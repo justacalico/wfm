@@ -18,6 +18,7 @@ class _Store {
   var deleteStale = false;
   var locked = false;
   var failManifest = false;
+  var failUploads = false;
   var failDownloads = <String>{};
   final pending = <String, String>{};
   final chunks = <int>[];
@@ -60,6 +61,9 @@ class _Store {
               : http.Response.bytes(b, 200);
         },
         'POST /api/projects/$pid/files/upload': (req) {
+          if (failUploads) {
+            return http.Response('{"error":"down"}', 500);
+          }
           final body = jsonDecode(req.body);
           if (staleOnce.remove(body['path'])) {
             return http.Response(
@@ -340,6 +344,45 @@ void main() {
       expect(utf8.decode(store.files['project.fcproj']!), '{"edited":true}');
       expect(run.released, isTrue);
       expect(runner.runs, isEmpty);
+    });
+
+    test('a push-requested marker uploads without waiting for the scanner',
+        () async {
+      store.files['project.fcproj'] = utf8.encode('{}');
+      store.revs['project.fcproj'] = 1;
+      final r2 = CraftRunner(api,
+          spawn: (e, a, {workingDirectory, env}) async => proc,
+          pushInterval: const Duration(hours: 1));
+      final run = await r2.open('filmcraft', pid, dir, exe.path,
+          takeOver: (_) async => false, lockLost: (_) {});
+      w('project.fcproj', '{"saved":true}');
+      final mark = File('${dir.path}/.wfm/push-requested')
+        ..createSync(recursive: true);
+      mark.writeAsStringSync('1');
+      await Future.delayed(const Duration(milliseconds: 200));
+      expect(mark.existsSync(), isFalse);
+      expect(utf8.decode(store.files['project.fcproj']!), '{"saved":true}');
+      proc.done.complete(0);
+      await run.done.future;
+    });
+
+    test('a failing push-requested push lands on the run', () async {
+      store.files['project.fcproj'] = utf8.encode('{}');
+      store.revs['project.fcproj'] = 1;
+      final r2 = CraftRunner(api,
+          spawn: (e, a, {workingDirectory, env}) async => proc,
+          pushInterval: const Duration(hours: 1));
+      final run = await r2.open('filmcraft', pid, dir, exe.path,
+          takeOver: (_) async => false, lockLost: (_) {});
+      store.failUploads = true;
+      w('project.fcproj', '{"saved":true}');
+      File('${dir.path}/.wfm/push-requested')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('1');
+      await Future.delayed(const Duration(milliseconds: 200));
+      expect(run.lastError, isNotNull);
+      proc.done.complete(0);
+      await run.done.future;
     });
 
     test('refuses a second open of the same project', () async {

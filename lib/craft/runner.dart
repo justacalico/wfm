@@ -57,6 +57,7 @@ class CraftRun {
   final Checkout checkout;
   final done = Completer<void>();
   Timer? heartbeat, scanner;
+  StreamSubscription<FileSystemEvent>? pushWatcher;
   bool lockLost = false, released = false;
   Object? lastError;
 
@@ -236,10 +237,23 @@ class CraftRunner {
         return SyncResult();
       }));
     });
+    // The editor drops `.wfm/push-requested` after a save or an import: the
+    // push starts on that marker instead of waiting for the next scan.
+    final mark = p.join(checkoutDir.path, '.wfm', 'push-requested');
+    await Directory(p.dirname(mark)).create(recursive: true);
+    run.pushWatcher = Directory(p.dirname(mark)).watch().listen((e) {
+      if (e.path != mark) return;
+      unawaited(File(mark).delete().catchError((_) => File(mark)));
+      unawaited(run.pushTracked().onError((e, _) {
+        run.lastError = e;
+        return SyncResult();
+      }));
+    });
     runs[key] = run;
     unawaited(proc.exit.then((_) async {
       run.heartbeat?.cancel();
       run.scanner?.cancel();
+      run.pushWatcher?.cancel();
       try {
         await run.pushTracked();
       } catch (e) {
@@ -313,6 +327,7 @@ class CraftRunner {
     for (final run in runs.values.toList()) {
       run.heartbeat?.cancel();
       run.scanner?.cancel();
+      run.pushWatcher?.cancel();
       run.proc.kill();
       try {
         await run.pushTracked();

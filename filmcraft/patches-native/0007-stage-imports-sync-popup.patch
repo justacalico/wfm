@@ -1,5 +1,5 @@
 diff --git a/apps/filmcraft/src/lazy_remote.rs b/apps/filmcraft/src/lazy_remote.rs
-index f44b7ee..731308a 100644
+index f44b7ee..766a645 100644
 --- a/apps/filmcraft/src/lazy_remote.rs
 +++ b/apps/filmcraft/src/lazy_remote.rs
 @@ -137,18 +137,35 @@ impl ByteReader for HttpReader {
@@ -173,7 +173,7 @@ index f44b7ee..731308a 100644
                  let len = match self.remote.len(&url) {
                      Ok(l) => l,
                      Err(e) => return Some(Err(e)),
-@@ -263,10 +333,41 @@ impl Services for LazyServices {
+@@ -263,10 +333,54 @@ impl Services for LazyServices {
                      len,
                  })))
              }
@@ -185,7 +185,12 @@ index f44b7ee..731308a 100644
 +    /// Imports must land in the synced tree: a file already in the checkout is
 +    /// left where it is, anything else is copied under `Raw/`; either way the
 +    /// document keeps the portable `/files/` name the web build would use.
++    /// `/files/` paths are already remote references (the index restore passes
++    /// them through `file.import`), nothing stages them.
 +    fn stage_import(&self, path: &str) -> io::Result<String> {
++        if path.starts_with("/files/") {
++            return Ok(path.to_string());
++        }
 +        let src = Path::new(path);
 +        let rel = src
 +            .strip_prefix(&self.remote.root)
@@ -213,10 +218,18 @@ index f44b7ee..731308a 100644
 +        Ok(format!("/files/{}", files_name(&rel)))
 +    }
 +
++    /// A save or import just changed the checkout: drop a marker the shell
++    /// watches so the push starts now rather than on its next scan.
++    fn request_push(&self) {
++        let mark = self.remote.root.join(".wfm").join("push-requested");
++        let _ = std::fs::create_dir_all(mark.parent().unwrap_or(&self.remote.root));
++        let _ = std::fs::write(&mark, b"1");
++    }
++
      fn list_dir(&self, dir: &str) -> Option<io::Result<Vec<String>>> {
          self.inner.list_dir(dir)
      }
-@@ -275,13 +376,13 @@ impl Services for LazyServices {
+@@ -275,13 +389,13 @@ impl Services for LazyServices {
          let remote = self.remote.clone();
          let files = self.files.clone();
          Some(Arc::new(move |p: &str| {
@@ -238,7 +251,7 @@ index f44b7ee..731308a 100644
          }))
      }
 diff --git a/crates/engine/src/commands.rs b/crates/engine/src/commands.rs
-index a1b19b4..0b21441 100644
+index a1b19b4..c31fd67 100644
 --- a/crates/engine/src/commands.rs
 +++ b/crates/engine/src/commands.rs
 @@ -1825,6 +1825,15 @@ fn build() -> Vec<CommandSpec> {
@@ -257,11 +270,27 @@ index a1b19b4..0b21441 100644
                  if as_sequence || (detect && detect_image_sequence(s, &path)) {
                      match import_image_sequence(s, &path, bin) {
                          Ok((id, frames, missing)) => {
+@@ -1880,6 +1889,7 @@ fn build() -> Vec<CommandSpec> {
+             if ids.is_empty() && sequences.is_empty() && reports.is_empty() && !errors.is_empty() {
+                 return Err(EngineError::Other(errors.join("; ")));
+             }
++            s.services.request_push();
+             // Project Settings ▸ Ingest: copy / transcode / create proxies
+             // (image sequences are many files: ingest copies and transcodes single files only)
+             let item_ids: Vec<ItemId> = ids.iter().filter(|i| !image_sequences.iter().any(|q| q["item"].as_u64() == Some(**i))).map(|i| ItemId(*i)).collect();
+@@ -5355,6 +5365,7 @@ fn write_project(s: &mut Session, path: &str, adopt: bool) -> Result<Value> {
+         s.loaded_schema = filmcraft_format::SCHEMA_VERSION;
+     }
+     Ok(json!({"path": path, "bytes": bytes.len(), "ms": t0.elapsed().as_secs_f64() * 1000.0, "backup": backup}))
++        .inspect(|_| s.services.request_push())
+ }
+ 
+ fn schema_backup_path(path: &str, schema: u32) -> String {
 diff --git a/crates/engine/src/lib.rs b/crates/engine/src/lib.rs
-index f8a7f6a..8d28760 100644
+index f8a7f6a..742bb74 100644
 --- a/crates/engine/src/lib.rs
 +++ b/crates/engine/src/lib.rs
-@@ -196,6 +196,12 @@ pub trait Services: Send + Sync {
+@@ -196,6 +196,16 @@ pub trait Services: Send + Sync {
      fn file_loader(&self) -> Option<filmcraft_media::sequence::FrameLoader> {
          None
      }
@@ -271,6 +300,10 @@ index f8a7f6a..8d28760 100644
 +    fn stage_import(&self, path: &str) -> std::io::Result<String> {
 +        Ok(path.to_string())
 +    }
++    /// A save or import just changed the synced tree: hosts that mirror it
++    /// elsewhere (the WFM shell pushes to the server) get a nudge to start
++    /// now instead of waiting for their next poll.
++    fn request_push(&self) {}
      /// Exports are encoded in memory and handed to [`Services::write_file`] (hosts without a
      /// filesystem, e.g. the web: the file is then offered as a download). Otherwise they stream
      /// to the output path.
@@ -288,6 +321,44 @@ index cf2232c..dd98988 100644
          if self.sync_status.quit_after_sync && !self.sync_status.syncing() {
              self.sync_status.quit_after_sync = false;
              if self.session.is_dirty() {
+diff --git a/crates/ui-egui/src/app/files.rs b/crates/ui-egui/src/app/files.rs
+index 0b3e856..154b260 100644
+--- a/crates/ui-egui/src/app/files.rs
++++ b/crates/ui-egui/src/app/files.rs
+@@ -39,6 +39,9 @@ impl FilmcraftApp {
+                             app.ui.status = tlf!("Imported {n} preset(s)", n = presets.len());
+                         }
+                     }
++                    if r.is_ok() && app.sync_status.path.is_some() {
++                        app.ui.sync_popup = true;
++                    }
+                     r
+                 })
+             }
+@@ -49,6 +52,9 @@ impl FilmcraftApp {
+                 if let Err(e) = &r {
+                     app.ui.status = e.clone();
+                 }
++                if r.is_ok() && app.sync_status.path.is_some() {
++                    app.ui.sync_popup = true;
++                }
+                 r
+             }),
+             "file.saveAs" | "file.save" | "file.saveCopy" => {
+@@ -59,7 +65,12 @@ impl FilmcraftApp {
+                     let Some(path) = paths.into_iter().next() else { return Ok(Value::Null) };
+                     let r = app.session.execute(cmd, json!({"path": path})).map_err(|e| e.to_string());
+                     match &r {
+-                        Ok(_) => crate::menus::saved_status(app, cmd, &path),
++                        Ok(_) => {
++                            crate::menus::saved_status(app, cmd, &path);
++                            if app.sync_status.path.is_some() {
++                                app.ui.sync_popup = true;
++                            }
++                        }
+                         Err(e) => app.ui.status = e.clone(),
+                     }
+                     r
 diff --git a/crates/ui-egui/src/app/frame.rs b/crates/ui-egui/src/app/frame.rs
 index 6ab855c..991f422 100644
 --- a/crates/ui-egui/src/app/frame.rs
@@ -356,7 +427,7 @@ index 63348c6..5fe4944 100644
          crate::panels::timeline::reveal_playhead(app, ctx);
      }
 diff --git a/crates/ui-egui/src/panels/clip_dialogs.rs b/crates/ui-egui/src/panels/clip_dialogs.rs
-index ff118af..0dca390 100644
+index ff118af..66442d1 100644
 --- a/crates/ui-egui/src/panels/clip_dialogs.rs
 +++ b/crates/ui-egui/src/panels/clip_dialogs.rs
 @@ -174,6 +174,7 @@ pub fn intercept_quit(app: &mut FilmcraftApp) -> bool {
@@ -367,6 +438,26 @@ index ff118af..0dca390 100644
              app.ui.status =
                  tl!("Upload in progress — the window closes when it finishes").into();
              return true;
+@@ -759,6 +760,9 @@ pub fn show(app: &mut FilmcraftApp, ctx: &egui::Context) {
+                     app.ui.clip_dialog = Some(d);
+                     return;
+                 }
++                if app.sync_status.path.is_some() {
++                    app.ui.sync_popup = true;
++                }
+                 leave(app, ctx, &d);
+                 return;
+             }
+@@ -786,6 +790,9 @@ pub fn show(app: &mut FilmcraftApp, ctx: &egui::Context) {
+                     return Ok(Value::Null);
+                 };
+                 let r = app.session.execute("file.saveAs", json!({"path": path})).map_err(|e| e.to_string());
++                if r.is_ok() && app.sync_status.path.is_some() {
++                    app.ui.sync_popup = true;
++                }
+                 match &r {
+                     Ok(_) if !app.session.is_dirty() => leave(app, &ctx2, &prompt),
+                     Ok(_) => app.ui.clip_dialog = Some(prompt),
 diff --git a/crates/ui-egui/src/state.rs b/crates/ui-egui/src/state.rs
 index e3a7852..73ac2f4 100644
 --- a/crates/ui-egui/src/state.rs
