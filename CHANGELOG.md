@@ -2,6 +2,19 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.51.0 - 2026-11-28
+#### Features
+- (**craft**) 保存或导入后通知 shell 立即推送并在各入口打开同步弹窗 - (0b1512e) - HttpAnimations
+- (**craft**) FilmCraft 状态栏显示同步进度并在上传期间延迟关闭 - (5eed25c) - HttpAnimations
+#### Bug Fixes
+- (**craft**) 关闭引擎后不再排入同步任务，测试排空运行后再删除目录 - (002d3ac) - HttpAnimations
+- (**craft**) 检出目录被删除后不再重建 .wfm，测试改为轮询等待 - (4929351) - HttpAnimations
+- (**craft**) 同步弹窗仅在上传时出现，保存走底部状态栏 - (c7bf101) - HttpAnimations
+- (**craft**) 导入媒体暂存进检出目录并在保存导入时显示同步弹窗 - (f629a06) - HttpAnimations
+- (**craft**) 原生 FilmCraft 打开项目时载入文档、分栏与媒体 - (ead8a2e) - HttpAnimations
+
+- - -
+
 ## v0.50.0 - 2026-11-28
 #### Features
 - 桌面端打开工程只拉取文档，媒体按需远程读取 (#126) - (6e14c30) - calico
