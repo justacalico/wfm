@@ -57,6 +57,8 @@ class Checkout {
 
   Future<void> save() async {
     final f = _manifestFile;
+    // A torn-down checkout must not be resurrected by a late manifest write.
+    if (!dir.existsSync()) return;
     await f.parent.create(recursive: true);
     await f.writeAsString(jsonEncode({
       'entries': {for (final e in manifest.entries) e.key: e.value.toJson()}
@@ -120,10 +122,22 @@ class SyncEngine {
   bool _busy = false;
 
   void Function(String rel, int done, int total)? onProgress;
+  void Function(String rel, int sent, int total)? onFileProgress;
+
+  /// Which direction the current operation reports progress for.
+  String phase = 'pull';
 
   int _ts() => DateTime.now().millisecondsSinceEpoch;
 
+  /// Set when the owning run is closing: queued strays from timers and watch
+  /// events stop linking into the ops chain, so awaiting the last operation
+  /// drains every writer the run will ever have.
+  bool closed = false;
+
   Future<SyncResult> _enqueue(Future<SyncResult> Function() op) {
+    if (closed) {
+      return _ops.then((_) => SyncResult(), onError: (_) => SyncResult());
+    }
     final res = _ops.then((_) {
       _busy = true;
       return op();
@@ -138,6 +152,7 @@ class SyncEngine {
       _enqueue(() => _pull(docOnly: docOnly));
 
   Future<SyncResult> _pull({bool docOnly = false}) async {
+    phase = 'pull';
     final res = SyncResult();
     await checkout.load();
     final remote = {
@@ -184,6 +199,8 @@ class SyncEngine {
   }
 
   Future<void> _fetch(FileEntry e, [String? toRel]) async {
+    // A torn-down checkout must not be resurrected by a late pull.
+    if (!checkout.dir.existsSync()) return;
     final dest = toRel ?? e.path;
     final f = checkout.file(dest);
     await f.parent.create(recursive: true);
@@ -205,10 +222,14 @@ class SyncEngine {
   Future<SyncResult> push() => _enqueue(_push);
 
   Future<SyncResult> _push() async {
+    phase = 'push';
     final res = SyncResult();
     await checkout.load();
     final changed = await checkout.scan();
+    var i = 0;
     for (final rel in changed) {
+      i++;
+      onProgress?.call(rel, i, changed.length);
       final f = checkout.file(rel);
       if (!f.existsSync()) {
         final base = checkout.manifest[rel]?.rev;
@@ -272,7 +293,8 @@ class SyncEngine {
       await api.uploadChunked(projectId, rel, size, (a, b) async {
         await raf.setPosition(a);
         return raf.read(b - a);
-      }, null, clientId, base);
+      }, (sent, total) => onFileProgress?.call(rel, sent, total), clientId,
+          base);
     } finally {
       await raf.close();
     }

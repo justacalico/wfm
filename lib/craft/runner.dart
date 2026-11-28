@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+
+import 'package:path/path.dart' as p;
 
 import '../api.dart';
 import 'sync.dart';
@@ -54,8 +57,37 @@ class CraftRun {
   final Checkout checkout;
   final done = Completer<void>();
   Timer? heartbeat, scanner;
+  StreamSubscription<FileSystemEvent>? pushWatcher;
   bool lockLost = false, released = false;
   Object? lastError;
+
+  /// Last reported sync state, mirrored to `<checkout>/.wfm/sync.json` so a
+  /// craft editor window can show what the shell is uploading.
+  Map<String, Object?> syncInfo = {'state': 'idle'};
+
+  File get _syncFile => File(p.join(checkout.dir.path, '.wfm', 'sync.json'));
+
+  Future<void> _flushSync() => _writeSyncJson(_syncFile, syncInfo);
+
+  /// A push that reports itself to the status file while it runs.
+  Future<SyncResult> pushTracked() async {
+    if (engine.closed) return SyncResult();
+    syncInfo['state'] = 'syncing';
+    syncInfo['phase'] = 'push';
+    unawaited(_flushSync());
+    try {
+      final r = await engine.push();
+      syncInfo['state'] = 'idle';
+      syncInfo.remove('error');
+      return r;
+    } catch (e) {
+      syncInfo['state'] = 'error';
+      syncInfo['error'] = '$e';
+      rethrow;
+    } finally {
+      unawaited(_flushSync());
+    }
+  }
 
   String get lockKind => CraftRunner.lockKindOf(craft);
 
@@ -64,6 +96,28 @@ class CraftRun {
 
 typedef LockLost = void Function(CraftRun run);
 typedef SyncStatus = void Function(String phase, int done, int total);
+
+/// Writes the editor-facing sync record atomically (tmp + rename): readers in
+/// the craft window can never see a torn file from two in-flight writes.
+Future<void> _writeSyncJson(File f, Map<String, Object?> info) async {
+  try {
+    // A torn-down checkout must not be resurrected by a late status write.
+    if (!f.parent.parent.existsSync()) return;
+    f.parent.createSync(recursive: true);
+    final tmp = File('${f.path}.tmp');
+    tmp.writeAsStringSync(jsonEncode({
+      ...info,
+      'updated': DateTime.now().millisecondsSinceEpoch,
+    }));
+    tmp.renameSync(f.path);
+  } catch (_) {}
+}
+
+/// The extensions the web host treats as importable media; the remote index
+/// lists the same set so the bundled FilmCraft restores the same clips.
+final _mediaName = RegExp(
+    r'\.(mp4|mov|mkv|webm|avi|mts|m2ts|mxf|mp3|wav|aac|flac|ogg|oga|m4a|opus|png|jpe?g|webp|gif|tiff?|bmp|srt|vtt|dng|exr|hdr)$',
+    caseSensitive: false);
 
 /// Owns all live native craft sessions. One run per (craft, project); a
 /// second open of the same pair is refused, everything else runs side by
@@ -116,17 +170,44 @@ class CraftRunner {
     }
     final checkout = Checkout(checkoutDir);
     await checkoutDir.create(recursive: true);
-    final engine = SyncEngine(api, projectId, clientId, checkout)
-      ..onProgress = (rel, done, total) => status?.call('pull', done, total);
+    final syncFile = File(p.join(checkoutDir.path, '.wfm', 'sync.json'));
+    final syncInfo = <String, Object?>{'state': 'idle'};
+    Future<void> flushSync() => _writeSyncJson(syncFile, syncInfo);
+    final engine = SyncEngine(api, projectId, clientId, checkout);
+    engine.onProgress = (rel, done, total) {
+      status?.call(engine.phase, done, total);
+      syncInfo.addAll({
+        'state': 'syncing',
+        'phase': engine.phase,
+        'file': rel,
+        'done': done,
+        'total': total,
+      });
+      unawaited(flushSync());
+    };
+    engine.onFileProgress = (rel, sent, total) {
+      syncInfo.addAll({
+        'state': 'syncing',
+        'phase': engine.phase,
+        'file': rel,
+        'sent': sent,
+        'bytes': total,
+      });
+      unawaited(flushSync());
+    };
     CraftProcess proc;
     late CraftRun run;
     try {
       await engine.pull(docOnly: !pullMedia);
+      if (!pullMedia) await _writeRemoteIndex(projectId, checkout);
+      syncInfo['state'] = 'idle';
+      await flushSync();
       final doc = '${checkoutDir.path}/project.fcproj';
       proc = await _spawn(exe, [doc],
           workingDirectory: checkoutDir.path,
           env: {
             if (dataDir != null) 'FILMCRAFT_DATA_DIR': dataDir,
+            'WFM_SYNC_STATUS': syncFile.path,
             if (!pullMedia) ...{
               'FILMCRAFT_REMOTE_URL': api.baseUrl,
               'FILMCRAFT_REMOTE_TOKEN': api.sessionToken,
@@ -140,7 +221,8 @@ class CraftRunner {
       } catch (_) {}
       rethrow;
     }
-    run = CraftRun(craft, projectId, runId, proc, engine, checkout);
+    run = CraftRun(craft, projectId, runId, proc, engine, checkout)
+      ..syncInfo = syncInfo;
     run.heartbeat = Timer.periodic(beatInterval, (_) async {
       try {
         if (!await api.lockHeartbeat(projectId, kind, clientId)) {
@@ -151,7 +233,19 @@ class CraftRunner {
     });
     run.scanner = Timer.periodic(pushInterval, (_) {
       if (engine.busy) return;
-      unawaited(engine.push().onError((e, _) {
+      unawaited(run.pushTracked().onError((e, _) {
+        run.lastError = e;
+        return SyncResult();
+      }));
+    });
+    // The editor drops `.wfm/push-requested` after a save or an import: the
+    // push starts on that marker instead of waiting for the next scan.
+    final mark = p.join(checkoutDir.path, '.wfm', 'push-requested');
+    await Directory(p.dirname(mark)).create(recursive: true);
+    run.pushWatcher = Directory(p.dirname(mark)).watch().listen((e) {
+      if (e.path != mark || engine.closed) return;
+      unawaited(File(mark).delete().catchError((_) => File(mark)));
+      unawaited(run.pushTracked().onError((e, _) {
         run.lastError = e;
         return SyncResult();
       }));
@@ -160,8 +254,13 @@ class CraftRunner {
     unawaited(proc.exit.then((_) async {
       run.heartbeat?.cancel();
       run.scanner?.cancel();
+      run.pushWatcher?.cancel();
+      // The last push links into the ops chain before `closed` stops new work,
+      // so awaiting it drains every sync the run still owes the server.
+      final last = run.pushTracked();
+      engine.closed = true;
       try {
-        await engine.push();
+        await last;
       } catch (e) {
         run.lastError = e;
       }
@@ -175,19 +274,78 @@ class CraftRunner {
     return run;
   }
 
+  /// The index the bundled FilmCraft reads for a lazy open
+  /// (`<checkout>/.wfm/remote.json`): every folder and media path on the
+  /// server, so the editor can rebuild the bins and reference media that was
+  /// never downloaded. Mirrors the folder/media-ref messages the web host
+  /// sends — same folder set, same media filter. Media staged in the checkout
+  /// that the shell has not pushed yet is listed too: an index holding only
+  /// the server's files would mark it missing on the next open.
+  Future<void> _writeRemoteIndex(String projectId, Checkout checkout) async {
+    final folders = <String>{};
+    final media = <String>{};
+    for (final e in await api.manifest(projectId)) {
+      if (e.path == 'Exports' || e.path.startsWith('Exports/')) continue;
+      if (e.isDir) {
+        folders.add(e.path);
+      } else if (!e.name.endsWith('.fcproj') && _mediaName.hasMatch(e.name)) {
+        media.add(e.path);
+      }
+    }
+    final root = checkout.dir.path;
+    for (final e in checkout.dir.listSync(recursive: true)) {
+      final rel = p.relative(e.path, from: root).replaceAll('\\', '/');
+      if (rel == '.wfm' ||
+          rel.startsWith('.wfm/') ||
+          rel == 'Exports' ||
+          rel.startsWith('Exports/')) {
+        continue;
+      }
+      if (e is Directory) {
+        folders.add(rel);
+      } else if (e is File &&
+          !rel.endsWith('.fcproj') &&
+          _mediaName.hasMatch(p.basename(rel))) {
+        media.add(rel);
+      }
+    }
+    // A media file's parent folders exist implicitly; list them so every bin
+    // the media belongs to is rebuilt even when the manifest skips directories.
+    for (final m in media) {
+      var d = p.dirname(m);
+      while (d != '.' && d.isNotEmpty) {
+        folders.add(d);
+        d = p.dirname(d);
+      }
+    }
+    final f = File(p.join(checkout.dir.path, '.wfm', 'remote.json'));
+    if (!checkout.dir.existsSync()) return;
+    await f.parent.create(recursive: true);
+    await f.writeAsString(jsonEncode({
+      'folders': folders.toList()..sort(),
+      'media': media.toList()..sort(),
+    }));
+  }
+
   /// Best-effort shutdown for app exit: kill children, push, release.
   Future<void> shutdown() async {
     for (final run in runs.values.toList()) {
       run.heartbeat?.cancel();
       run.scanner?.cancel();
+      run.pushWatcher?.cancel();
+      final last = run.pushTracked();
+      run.engine.closed = true;
       run.proc.kill();
       try {
-        await run.engine.push();
+        await last;
       } catch (_) {}
       try {
         await api.lockRelease(run.projectId, run.lockKind, run.clientId);
       } catch (_) {}
       runs.remove('${run.craft}:${run.projectId}');
+      // The exit handler finishes the run once its final push lands; waiting
+      // for it keeps no writer alive past shutdown.
+      await run.done.future;
     }
   }
 }

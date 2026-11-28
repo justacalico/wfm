@@ -18,6 +18,7 @@ class _Store {
   var deleteStale = false;
   var locked = false;
   var failManifest = false;
+  var failUploads = false;
   var failDownloads = <String>{};
   final pending = <String, String>{};
   final chunks = <int>[];
@@ -60,6 +61,9 @@ class _Store {
               : http.Response.bytes(b, 200);
         },
         'POST /api/projects/$pid/files/upload': (req) {
+          if (failUploads) {
+            return http.Response('{"error":"down"}', 500);
+          }
           final body = jsonDecode(req.body);
           if (staleOnce.remove(body['path'])) {
             return http.Response(
@@ -133,6 +137,15 @@ void main() {
     f.parent.createSync(recursive: true);
     f.writeAsStringSync(content);
     return f;
+  }
+
+  // Watch events and pushes land on real time; poll rather than sleep a fixed
+  // delay a loaded box can overrun.
+  Future<void> until(bool Function() cond) async {
+    final end = DateTime.now().add(const Duration(seconds: 5));
+    while (!cond() && DateTime.now().isBefore(end)) {
+      await Future.delayed(const Duration(milliseconds: 10));
+    }
   }
 
   test('docPath classifies craft docs', () {
@@ -342,6 +355,49 @@ void main() {
       expect(runner.runs, isEmpty);
     });
 
+    test('a push-requested marker uploads without waiting for the scanner',
+        () async {
+      store.files['project.fcproj'] = utf8.encode('{}');
+      store.revs['project.fcproj'] = 1;
+      final r2 = CraftRunner(api,
+          spawn: (e, a, {workingDirectory, env}) async => proc,
+          pushInterval: const Duration(hours: 1));
+      final run = await r2.open('filmcraft', pid, dir, exe.path,
+          takeOver: (_) async => false, lockLost: (_) {});
+      w('project.fcproj', '{"saved":true}');
+      final mark = File('${dir.path}/.wfm/push-requested')
+        ..createSync(recursive: true);
+      mark.writeAsStringSync('1');
+      await until(() =>
+          !mark.existsSync() &&
+          utf8.decode(store.files['project.fcproj']!) == '{"saved":true}');
+      expect(mark.existsSync(), isFalse);
+      expect(utf8.decode(store.files['project.fcproj']!), '{"saved":true}');
+      proc.done.complete(0);
+      await run.done.future;
+      // A closed engine refuses new work instead of linking strays.
+      expect(await run.engine.push(), isA<SyncResult>());
+    });
+
+    test('a failing push-requested push lands on the run', () async {
+      store.files['project.fcproj'] = utf8.encode('{}');
+      store.revs['project.fcproj'] = 1;
+      final r2 = CraftRunner(api,
+          spawn: (e, a, {workingDirectory, env}) async => proc,
+          pushInterval: const Duration(hours: 1));
+      final run = await r2.open('filmcraft', pid, dir, exe.path,
+          takeOver: (_) async => false, lockLost: (_) {});
+      store.failUploads = true;
+      w('project.fcproj', '{"saved":true}');
+      File('${dir.path}/.wfm/push-requested')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('1');
+      await until(() => run.lastError != null);
+      expect(run.lastError, isNotNull);
+      proc.done.complete(0);
+      await run.done.future;
+    });
+
     test('refuses a second open of the same project', () async {
       await runner.open('filmcraft', pid, dir, exe.path,
           takeOver: (_) async => false, lockLost: (_) {});
@@ -408,6 +464,78 @@ void main() {
       await run.done.future;
     });
 
+    test('lazy open writes the remote index for the editor', () async {
+      final proc = _Proc();
+      final api2 = Api(FakeClient({
+        'POST /api/projects/p1/locks': (_) => {'acquired': true},
+        'GET /api/projects/p1/manifest': (_) => [
+              {'name': 'Raw', 'path': 'Raw', 'type': 'dir'},
+              {'name': 'A-Roll', 'path': 'Raw/A-Roll', 'type': 'dir'},
+              {'name': 'Exports', 'path': 'Exports', 'type': 'dir'},
+              {
+                'name': 'clip.wav',
+                'path': 'Raw/A-Roll/clip.wav',
+                'type': 'file',
+                'rev': 'r1',
+                'size': 10,
+                'modified': 0
+              },
+              {
+                'name': 'project.fcproj',
+                'path': 'project.fcproj',
+                'type': 'file',
+                'rev': 'r2',
+                'size': 2,
+                'modified': 0
+              },
+              {
+                'name': 'notes.txt',
+                'path': 'Raw/notes.txt',
+                'type': 'file',
+                'rev': 'r3',
+                'size': 3,
+                'modified': 0
+              },
+              {
+                'name': 'out.mp4',
+                'path': 'Exports/out.mp4',
+                'type': 'file',
+                'rev': 'r4',
+                'size': 4,
+                'modified': 0
+              },
+              {
+                'name': 'shot.PNG',
+                'path': 'Raw/shot.PNG',
+                'type': 'file',
+                'rev': 'r5',
+                'size': 5,
+                'modified': 0
+              },
+            ],
+        'GET /api/projects/p1/download': (_) => http.Response.bytes([], 200),
+      }))
+        ..baseUrl = 'http://test';
+      // A file imported into the checkout but not yet pushed still belongs in
+      // the index — the editor must resolve it on the next open.
+      await Directory('${dir.path}/Raw/Staged').create(recursive: true);
+      await File('${dir.path}/Raw/Staged/new.wav').writeAsBytes([0]);
+      await File('${dir.path}/Raw/Staged/draft.fcproj').writeAsBytes([0]);
+      await Directory('${dir.path}/Exports').create(recursive: true);
+      await File('${dir.path}/Exports/out.mp4').writeAsBytes([0]);
+      final r2 = CraftRunner(api2,
+          spawn: (e, a, {workingDirectory, env}) async => proc);
+      final run = await r2.open('filmcraft', pid, dir, exe.path,
+          takeOver: (_) async => false, lockLost: (_) {}, pullMedia: false);
+      final ix =
+          jsonDecode(await File('${dir.path}/.wfm/remote.json').readAsString());
+      expect(ix['folders'], ['Raw', 'Raw/A-Roll', 'Raw/Staged']);
+      expect(ix['media'],
+          ['Raw/A-Roll/clip.wav', 'Raw/Staged/new.wav', 'Raw/shot.PNG']);
+      proc.done.complete(0);
+      await run.done.future;
+    });
+
     test('force-fail when still locked reports locked', () {
       store.locked = true;
       expect(
@@ -443,7 +571,7 @@ void main() {
       final run = await runner.open('filmcraft', pid, dir, exe.path,
           takeOver: (_) async => false, lockLost: (_) => lost = true);
       store.locked = true;
-      await Future.delayed(const Duration(milliseconds: 80));
+      await until(() => lost);
       expect(lost, isTrue);
       expect(run.lockLost, isTrue);
       proc.done.complete(0);
@@ -454,10 +582,33 @@ void main() {
       await runner.open('filmcraft', pid, dir, exe.path,
           takeOver: (_) async => false, lockLost: (_) {});
       w('note.txt', 'sync-me');
-      await Future.delayed(const Duration(milliseconds: 90));
+      await until(() => store.files['note.txt'] != null);
       expect(store.files['note.txt'] != null, isTrue);
       proc.done.complete(0);
       await runner.runs.values.first.done.future;
+    });
+
+    test('sync status file reports pushes to the editor', () async {
+      final run = await runner.open('filmcraft', pid, dir, exe.path,
+          takeOver: (_) async => false, lockLost: (_) {});
+      final f = File('${dir.path}/.wfm/sync.json');
+      expect(jsonDecode(f.readAsStringSync())['state'], 'idle');
+      w('note.txt', 'sync-me');
+      Map<String, Object?>? st;
+      await until(() {
+        try {
+          st = jsonDecode(f.readAsStringSync()) as Map<String, Object?>;
+        } catch (_) {
+          return false;
+        }
+        return st?['state'] == 'idle' && st?['file'] != null;
+      });
+      expect(st?['state'], 'idle');
+      expect(['note.txt', 'wfm-filmcraft'].contains(st?['file']), isTrue);
+      expect(st?['sent'], st?['bytes']);
+      expect(run.syncInfo['phase'], 'push');
+      proc.done.complete(0);
+      await run.done.future;
     });
 
     test('shutdown kills children and releases', () async {
