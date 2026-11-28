@@ -65,8 +65,7 @@ class CraftRun {
   /// craft editor window can show what the shell is uploading.
   Map<String, Object?> syncInfo = {'state': 'idle'};
 
-  File get _syncFile =>
-      File(p.join(checkout.dir.path, '.wfm', 'sync.json'));
+  File get _syncFile => File(p.join(checkout.dir.path, '.wfm', 'sync.json'));
 
   Future<void> _flushSync() => _writeSyncJson(_syncFile, syncInfo);
 
@@ -168,8 +167,7 @@ class CraftRunner {
     }
     final checkout = Checkout(checkoutDir);
     await checkoutDir.create(recursive: true);
-    final syncFile =
-        File(p.join(checkoutDir.path, '.wfm', 'sync.json'));
+    final syncFile = File(p.join(checkoutDir.path, '.wfm', 'sync.json'));
     final syncInfo = <String, Object?>{'state': 'idle'};
     Future<void> flushSync() => _writeSyncJson(syncFile, syncInfo);
     final engine = SyncEngine(api, projectId, clientId, checkout);
@@ -276,8 +274,7 @@ class CraftRunner {
   /// sends — same folder set, same media filter. Media staged in the checkout
   /// that the shell has not pushed yet is listed too: an index holding only
   /// the server's files would mark it missing on the next open.
-  Future<void> _writeRemoteIndex(
-      String projectId, Checkout checkout) async {
+  Future<void> _writeRemoteIndex(String projectId, Checkout checkout) async {
     final folders = <String>{};
     final media = <String>{};
     for (final e in await api.manifest(projectId)) {
