@@ -1,0 +1,286 @@
+diff --git a/apps/filmcraft/src/lazy_remote.rs b/apps/filmcraft/src/lazy_remote.rs
+index 14ea670..f44b7ee 100644
+--- a/apps/filmcraft/src/lazy_remote.rs
++++ b/apps/filmcraft/src/lazy_remote.rs
+@@ -5,6 +5,7 @@
+ //! `FILMCRAFT_REMOTE_PROJECT` and `FILMCRAFT_REMOTE_ROOT`; unset, the app
+ //! keeps plain filesystem services.
+ 
++use std::collections::HashMap;
+ use std::io;
+ use std::path::{Path, PathBuf};
+ use std::sync::Arc;
+@@ -54,7 +55,12 @@ impl Remote {
+     fn url(&self, path: &str) -> Option<String> {
+         let rel = Path::new(path).strip_prefix(&self.root).ok()?;
+         let rel = rel.to_string_lossy().replace('\\', "/");
+-        Some(format!("{}?path={}", self.url, pct_encode(&rel)))
++        Some(self.url_for(&rel))
++    }
++
++    /// The download URL of a project-relative path (`Raw/A-Roll/clip.wav`).
++    fn url_for(&self, rel: &str) -> String {
++        format!("{}?path={}", self.url, pct_encode(rel))
+     }
+ 
+     fn get_range(&self, url: &str, offset: u64, len: usize) -> io::Result<Vec<u8>> {
+@@ -131,9 +137,66 @@ impl ByteReader for HttpReader {
+     }
+ }
+ 
++/// The remote URL a media path resolves to: a checkout-relative path under
++/// the remote root, or a `/files/` name the remote index maps to a project
++/// path (the form the web build writes into saved documents). `None` for a
++/// path that exists locally or maps to nothing — it stays a filesystem read.
++fn remote_url(remote: &Remote, files: &HashMap<String, String>, path: &str) -> Option<String> {
++    if Path::new(path).exists() {
++        return None;
++    }
++    if let Some(name) = path.strip_prefix("/files/") {
++        return files.get(name).map(|rel| remote.url_for(rel));
++    }
++    remote.url(path)
++}
++
++/// The `/files/` name a saved document uses for a project path (`/` and `\`
++/// become `_`), matching the name the web build registers for the same file.
++fn files_name(rel: &str) -> String {
++    rel.chars().map(|c| if c == '/' || c == '\\' { '_' } else { c }).collect()
++}
++
++/// What the shell writes to `<remote root>/.wfm/remote.json` for a lazy open:
++/// the server's folders (to rebuild as bins) and media paths.
++#[derive(Debug, Default)]
++struct RemoteIndex {
++    folders: Vec<String>,
++    media: Vec<String>,
++}
++
++fn remote_index(root: &Path) -> Option<RemoteIndex> {
++    let bytes = std::fs::read(root.join(".wfm").join("remote.json")).ok()?;
++    let v: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
++    let list = |key: &str| {
++        v.get(key)
++            .and_then(serde_json::Value::as_array)
++            .map(|a| a.iter().filter_map(|e| e.as_str().map(str::to_string)).collect())
++            .unwrap_or_default()
++    };
++    Some(RemoteIndex {
++        folders: list("folders"),
++        media: list("media"),
++    })
++}
++
++/// The `/files/` names the index maps to project paths: the flattened path
++/// the web build registers, plus the bare basename documents may hold instead.
++fn index_files(ix: &RemoteIndex) -> HashMap<String, String> {
++    let mut files = HashMap::new();
++    for rel in &ix.media {
++        files.insert(files_name(rel), rel.clone());
++        if let Some(base) = rel.rsplit('/').next().filter(|b| *b != rel.as_str()) {
++            files.entry(base.to_string()).or_insert_with(|| rel.clone());
++        }
++    }
++    files
++}
++
+ pub struct LazyServices {
+     inner: FsServices,
+     remote: Arc<Remote>,
++    files: HashMap<String, String>,
+ }
+ 
+ /// Shell env set → lazy services; unset → `None` and the app stays offline.
+@@ -142,29 +205,23 @@ pub fn from_env() -> Option<LazyServices> {
+     let token = std::env::var("FILMCRAFT_REMOTE_TOKEN").ok().filter(|s| !s.is_empty())?;
+     let pid = std::env::var("FILMCRAFT_REMOTE_PROJECT").ok().filter(|s| !s.is_empty())?;
+     let root = std::env::var("FILMCRAFT_REMOTE_ROOT").ok().filter(|s| !s.is_empty())?;
++    let root = PathBuf::from(root);
++    let files = remote_index(&root).map(|ix| index_files(&ix)).unwrap_or_default();
+     Some(LazyServices {
+         inner: FsServices,
+         remote: Arc::new(Remote {
+             agent: agent(),
+             url: format!("{}/api/projects/{}/download", base.trim_end_matches('/'), pid),
+             token,
+-            root: PathBuf::from(root),
++            root,
+         }),
++        files,
+     })
+ }
+ 
+-impl LazyServices {
+-    fn remote_url(&self, path: &str) -> Option<String> {
+-        if Path::new(path).exists() {
+-            return None;
+-        }
+-        self.remote.url(path)
+-    }
+-}
+-
+ impl Services for LazyServices {
+     fn read_file(&self, path: &str) -> io::Result<Vec<u8>> {
+-        match self.remote_url(path) {
++        match remote_url(&self.remote, &self.files, path) {
+             Some(url) => self.remote.get_all(&url),
+             None => self.inner.read_file(path),
+         }
+@@ -179,14 +236,14 @@ impl Services for LazyServices {
+     }
+ 
+     fn file_size(&self, path: &str) -> io::Result<u64> {
+-        match self.remote_url(path) {
++        match remote_url(&self.remote, &self.files, path) {
+             Some(url) => self.remote.len(&url),
+             None => self.inner.file_size(path),
+         }
+     }
+ 
+     fn read_range(&self, path: &str, offset: u64, len: usize) -> io::Result<Vec<u8>> {
+-        match self.remote_url(path) {
++        match remote_url(&self.remote, &self.files, path) {
+             Some(url) if len > 0 => self.remote.get_range(&url, offset, len),
+             Some(_) => Ok(Vec::new()),
+             None => self.inner.read_range(path, offset, len),
+@@ -194,7 +251,7 @@ impl Services for LazyServices {
+     }
+ 
+     fn reader(&self, path: &str) -> Option<io::Result<filmcraft_media::SharedReader>> {
+-        match self.remote_url(path) {
++        match remote_url(&self.remote, &self.files, path) {
+             Some(url) => {
+                 let len = match self.remote.len(&url) {
+                     Ok(l) => l,
+@@ -216,11 +273,12 @@ impl Services for LazyServices {
+ 
+     fn file_loader(&self) -> Option<FrameLoader> {
+         let remote = self.remote.clone();
++        let files = self.files.clone();
+         Some(Arc::new(move |p: &str| {
+             if Path::new(p).exists() {
+                 filmcraft_media::reader::read_regular_file(Path::new(p))
+             } else {
+-                match remote.url(p) {
++                match remote_url(&remote, &files, p) {
+                     Some(url) => remote.get_all(&url),
+                     None => Err(io::Error::new(io::ErrorKind::NotFound, p.to_string())),
+                 }
+@@ -240,3 +298,102 @@ impl Services for LazyServices {
+         self.inner.home_dir()
+     }
+ }
++
++/// The bin under `root` matching the folder chain `dirs`, created piece by
++/// piece when missing: the id of the deepest bin (the root's own id for an
++/// empty chain).
++fn bin_for(
++    root: &filmcraft_engine::project::Bin,
++    s: &mut filmcraft_engine::Session,
++    dirs: &[String],
++) -> Result<filmcraft_engine::project::BinId, String> {
++    use filmcraft_engine::project::{BinEntry, BinId};
++    let mut parent = root.id;
++    for name in dirs {
++        parent = match root
++            .find_bin(parent)
++            .and_then(|b| {
++                b.children.iter().find_map(|c| match c {
++                    BinEntry::Bin(b) if b.name == *name => Some(b.id),
++                    _ => None,
++                })
++            }) {
++            Some(id) => id,
++            None => match s.execute("file.newBin", serde_json::json!({"name": name, "parent": parent.0})) {
++                Ok(v) => BinId(v.get("bin").and_then(serde_json::Value::as_u64).unwrap_or_default()),
++                Err(e) => return Err(e.to_string()),
++            },
++        };
++    }
++    Ok(parent)
++}
++
++/// `Raw/A-Roll/clip.wav` → `["Raw", "A-Roll"]`: the folder chain a media path
++/// sits in, used for its bin.
++fn dir_chain(rel: &str) -> Vec<String> {
++    rel.rsplit_once('/')
++        .map(|(d, _)| d)
++        .unwrap_or("")
++        .split('/')
++        .filter(|d| !d.is_empty())
++        .map(str::to_string)
++        .collect()
++}
++
++/// Rebuild what the web host's open sends: the server's folders become bins,
++/// and every media file the open project does not already reference is
++/// imported under the bin matching its folder, by the `/files/` name a saved
++/// document holds for it. A document round-trips between the builds either
++/// way: a file it names resolves through the same index. Nothing to do
++/// outside a lazy open.
++pub fn restore(s: &mut filmcraft_engine::Session) {
++    let Some(root) = std::env::var_os("FILMCRAFT_REMOTE_ROOT")
++        .map(PathBuf::from)
++        .filter(|p| !p.as_os_str().is_empty())
++    else {
++        return;
++    };
++    let Some(ix) = remote_index(&root) else {
++        return;
++    };
++    for dirs in ix
++        .folders
++        .iter()
++        .map(|f| f.split('/').filter(|d| !d.is_empty()).map(str::to_string).collect::<Vec<_>>())
++        .chain(ix.media.iter().map(|m| dir_chain(m)))
++    {
++        let proot = s.project.root.clone();
++        if let Err(e) = bin_for(&proot, s, &dirs) {
++            log::warn!("remote index: {e}");
++        }
++    }
++    for rel in &ix.media {
++        let path = format!("/files/{}", files_name(rel));
++        let mut candidates = vec![path.clone()];
++        if let Some(base) = rel.rsplit('/').next().filter(|b| *b != rel.as_str()) {
++            candidates.push(format!("/files/{base}"));
++        }
++        candidates.push(root.join(rel).to_string_lossy().replace('\\', "/"));
++        let referenced = s.project.items.values().any(|i| match &i.kind {
++            filmcraft_engine::project::ItemKind::Media(m) => {
++                matches!(&m.media, filmcraft_engine::project::MediaRef::File { path: p } if candidates.iter().any(|c| c == p))
++            }
++            _ => false,
++        });
++        if referenced {
++            continue;
++        }
++        let dirs = dir_chain(rel);
++        let proot = s.project.root.clone();
++        let bin = match bin_for(&proot, s, &dirs) {
++            Ok(b) => b,
++            Err(e) => {
++                log::warn!("remote index: {e}");
++                continue;
++            }
++        };
++        if let Err(e) = s.execute("file.import", serde_json::json!({"paths": [path], "bin": bin.0})) {
++            log::warn!("remote index: {rel}: {e}");
++        }
++    }
++}
+diff --git a/apps/filmcraft/src/main.rs b/apps/filmcraft/src/main.rs
+index 24dabdc..9b743bc 100644
+--- a/apps/filmcraft/src/main.rs
++++ b/apps/filmcraft/src/main.rs
+@@ -382,6 +382,10 @@ fn app_creator(launch: Launch, graphics: graphics::GraphicsStart, created: Arc<A
+         } else if demo {
+             let _ = session.execute("file.openDemoProject", json!({}));
+         }
++        // The WFM shell's remote index: the server folders come back as bins
++        // and the media the open project does not already reference is
++        // imported into them, like the web host's folder/media-ref messages.
++        lazy_remote::restore(&mut session);
+         if !media.is_empty() {
+             let _ = session.execute("file.import", json!({"paths": media}));
+         }

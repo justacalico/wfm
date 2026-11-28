@@ -120,6 +120,10 @@ class SyncEngine {
   bool _busy = false;
 
   void Function(String rel, int done, int total)? onProgress;
+  void Function(String rel, int sent, int total)? onFileProgress;
+
+  /// Which direction the current operation reports progress for.
+  String phase = 'pull';
 
   int _ts() => DateTime.now().millisecondsSinceEpoch;
 
@@ -138,6 +142,7 @@ class SyncEngine {
       _enqueue(() => _pull(docOnly: docOnly));
 
   Future<SyncResult> _pull({bool docOnly = false}) async {
+    phase = 'pull';
     final res = SyncResult();
     await checkout.load();
     final remote = {
@@ -205,10 +210,14 @@ class SyncEngine {
   Future<SyncResult> push() => _enqueue(_push);
 
   Future<SyncResult> _push() async {
+    phase = 'push';
     final res = SyncResult();
     await checkout.load();
     final changed = await checkout.scan();
+    var i = 0;
     for (final rel in changed) {
+      i++;
+      onProgress?.call(rel, i, changed.length);
       final f = checkout.file(rel);
       if (!f.existsSync()) {
         final base = checkout.manifest[rel]?.rev;
@@ -272,7 +281,8 @@ class SyncEngine {
       await api.uploadChunked(projectId, rel, size, (a, b) async {
         await raf.setPosition(a);
         return raf.read(b - a);
-      }, null, clientId, base);
+      }, (sent, total) => onFileProgress?.call(rel, sent, total), clientId,
+          base);
     } finally {
       await raf.close();
     }

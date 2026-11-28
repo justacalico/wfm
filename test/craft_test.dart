@@ -408,6 +408,70 @@ void main() {
       await run.done.future;
     });
 
+    test('lazy open writes the remote index for the editor', () async {
+      final proc = _Proc();
+      final api2 = Api(FakeClient({
+        'POST /api/projects/p1/locks': (_) => {'acquired': true},
+        'GET /api/projects/p1/manifest': (_) => [
+              {'name': 'Raw', 'path': 'Raw', 'type': 'dir'},
+              {'name': 'A-Roll', 'path': 'Raw/A-Roll', 'type': 'dir'},
+              {'name': 'Exports', 'path': 'Exports', 'type': 'dir'},
+              {
+                'name': 'clip.wav',
+                'path': 'Raw/A-Roll/clip.wav',
+                'type': 'file',
+                'rev': 'r1',
+                'size': 10,
+                'modified': 0
+              },
+              {
+                'name': 'project.fcproj',
+                'path': 'project.fcproj',
+                'type': 'file',
+                'rev': 'r2',
+                'size': 2,
+                'modified': 0
+              },
+              {
+                'name': 'notes.txt',
+                'path': 'Raw/notes.txt',
+                'type': 'file',
+                'rev': 'r3',
+                'size': 3,
+                'modified': 0
+              },
+              {
+                'name': 'out.mp4',
+                'path': 'Exports/out.mp4',
+                'type': 'file',
+                'rev': 'r4',
+                'size': 4,
+                'modified': 0
+              },
+              {
+                'name': 'shot.PNG',
+                'path': 'Raw/shot.PNG',
+                'type': 'file',
+                'rev': 'r5',
+                'size': 5,
+                'modified': 0
+              },
+            ],
+        'GET /api/projects/p1/download': (_) => http.Response.bytes([], 200),
+      }))
+        ..baseUrl = 'http://test';
+      final r2 = CraftRunner(api2,
+          spawn: (e, a, {workingDirectory, env}) async => proc);
+      final run = await r2.open('filmcraft', pid, dir, exe.path,
+          takeOver: (_) async => false, lockLost: (_) {}, pullMedia: false);
+      final ix =
+          jsonDecode(await File('${dir.path}/.wfm/remote.json').readAsString());
+      expect(ix['folders'], ['Raw', 'Raw/A-Roll']);
+      expect(ix['media'], ['Raw/A-Roll/clip.wav', 'Raw/shot.PNG']);
+      proc.done.complete(0);
+      await run.done.future;
+    });
+
     test('force-fail when still locked reports locked', () {
       store.locked = true;
       expect(
@@ -458,6 +522,22 @@ void main() {
       expect(store.files['note.txt'] != null, isTrue);
       proc.done.complete(0);
       await runner.runs.values.first.done.future;
+    });
+
+    test('sync status file reports pushes to the editor', () async {
+      final run = await runner.open('filmcraft', pid, dir, exe.path,
+          takeOver: (_) async => false, lockLost: (_) {});
+      final f = File('${dir.path}/.wfm/sync.json');
+      expect(jsonDecode(f.readAsStringSync())['state'], 'idle');
+      w('note.txt', 'sync-me');
+      await Future.delayed(const Duration(milliseconds: 90));
+      final st = jsonDecode(f.readAsStringSync());
+      expect(st['state'], 'idle');
+      expect(['note.txt', 'wfm-filmcraft'].contains(st['file']), isTrue);
+      expect(st['sent'], st['bytes']);
+      expect(run.syncInfo['phase'], 'push');
+      proc.done.complete(0);
+      await run.done.future;
     });
 
     test('shutdown kills children and releases', () async {
