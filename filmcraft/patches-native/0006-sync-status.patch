@@ -1,0 +1,339 @@
+diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
+index a0b87d8..cf2232c 100644
+--- a/crates/ui-egui/src/app.rs
++++ b/crates/ui-egui/src/app.rs
+@@ -100,6 +100,7 @@ impl FilmcraftApp {
+             ui_error: None,
+             panic_next_frame: false,
+             quit_confirmed: false,
++            sync_status: crate::sync_status::SyncStatus::new(),
+             fonts_ready: false,
+             integrated_titlebar: false,
+             last_timeline_width: 1000.0,
+@@ -278,6 +279,20 @@ impl FilmcraftApp {
+             // Keep polling the auto-save worker (status, "also save the project" results) while hidden.
+             ctx.request_repaint_after(std::time::Duration::from_secs(1));
+         }
++        // The host shell's pull/push status file: a live window tracks it, and a close that
++        // landed mid-upload goes through once the transfer settles (or the shell went silent).
++        self.sync_status.poll(now);
++        if self.sync_status.path.is_some() {
++            ctx.request_repaint_after(std::time::Duration::from_millis(400));
++        }
++        if self.sync_status.quit_after_sync && !self.sync_status.syncing() {
++            self.sync_status.quit_after_sync = false;
++            if self.session.is_dirty() {
++                self.ui.status = tl!("Unsaved changes — save before closing").into();
++            } else {
++                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
++            }
++        }
+         self.sync_pool();
+         // a frame server rebuilt by sync_pool (another project opened) gets its wake-up now: no
+         // poll asks for the next frame, so its finished frames would wait for the mouse (#2438 review)
+diff --git a/crates/ui-egui/src/app/frame.rs b/crates/ui-egui/src/app/frame.rs
+index ed63979..6ab855c 100644
+--- a/crates/ui-egui/src/app/frame.rs
++++ b/crates/ui-egui/src/app/frame.rs
+@@ -139,6 +139,7 @@ impl FilmcraftApp {
+             self.ui.status.clear();
+         }
+         let right = self.job_status(ui, sb, &t).unwrap_or(sb.max.x);
++        let right = self.sync_status_ui(ui, sb, right, &t);
+         // A label, not painted text, so a path or an error can be selected and copied (#2295);
+         // too long a message ends in "…" before the job's progress and shows in full on hover.
+         let text = egui::Rect::from_min_max(egui::pos2(sb.min.x + 10.0, sb.min.y), egui::pos2((right - 10.0).max(sb.min.x + 10.0), sb.max.y));
+@@ -224,6 +225,64 @@ impl FilmcraftApp {
+         Some(start)
+     }
+ 
++    /// The host shell's transfer state, right-aligned just left of the job area: nothing when
++    /// no status file exists (a plain, unhosted FilmCraft). Returns where its text starts.
++    fn sync_status_ui(&mut self, ui: &mut egui::Ui, sb: egui::Rect, right: f32, t: &Tokens) -> f32 {
++        let Some(text) = self.sync_text() else { return right };
++        let p = ui.painter();
++        let font = Tokens::ui(11.0);
++        let (pieces, width) = widgets::tabular_text(p, &text, &font, t.text_dim);
++        let x = right - 10.0 - width;
++        widgets::paint_tabular(p, egui::pos2(x, sb.center().y), pieces, t.text_dim);
++        self.auto.add(
++            "status.sync",
++            egui::Rect::from_min_size(egui::pos2(x, sb.min.y), egui::vec2(width, sb.height())),
++            &text,
++        );
++        if let Some(f) = self.sync_status.state.as_ref().and_then(|s| s.fraction()) {
++            let bar = egui::Rect::from_min_size(
++                egui::pos2(x, sb.center().y + 9.0),
++                egui::vec2(width, 3.0),
++            );
++            p.rect_filled(bar, 1.5, t.separator);
++            p.rect_filled(
++                egui::Rect::from_min_size(bar.min, egui::vec2(bar.width() * f as f32, bar.height())),
++                1.5,
++                t.accent,
++            );
++        }
++        x - 10.0
++    }
++
++    /// The one-line form of the shell's sync state for the status bar.
++    fn sync_text(&self) -> Option<String> {
++        let st = self.sync_status.state.as_ref()?;
++        if self.sync_status.syncing() {
++            let what = if st.phase == "pull" { tl!("Downloading") } else { tl!("Uploading") };
++            let mut s = if st.file.is_empty() {
++                format!("{what}…")
++            } else if st.total > 1 {
++                format!("{what} {} ({}/{})…", st.file, st.done, st.total)
++            } else {
++                format!("{what} {}…", st.file)
++            };
++            if let Some(f) = st.fraction() {
++                s += &format!(" {:.0}%", f * 100.0);
++            }
++            if let Some(secs) = self.sync_status.eta_secs() {
++                s += &tlf!(" · ~{secs}s left", secs = secs);
++            }
++            return Some(s);
++        }
++        match st.state.as_str() {
++            "error" if !st.error.is_empty() => Some(tlf!("Sync failed: {error}", error = st.error)),
++            "error" => Some(tl!("Sync failed").to_string()),
++            "idle" if self.session.is_dirty() => Some(tl!("Unsaved changes").to_string()),
++            "idle" => Some(tl!("All changes synced").to_string()),
++            _ => None,
++        }
++    }
++
+     /// Contextual hint for the status bar (Premiere shows tool/gesture hints here).
+     fn hint_text(&self) -> String {
+         let mac = cfg!(target_os = "macos");
+diff --git a/crates/ui-egui/src/i18n/es.tsv b/crates/ui-egui/src/i18n/es.tsv
+index b98bef1..8efa826 100644
+--- a/crates/ui-egui/src/i18n/es.tsv
++++ b/crates/ui-egui/src/i18n/es.tsv
+@@ -3754,3 +3754,12 @@
+ 	Toggle Color Grading Section	Alternar sección de gradación de color
+ 	Color Grading Section	Sección de gradación de color
+ 	Read Video Scopes	Leer medidores de vídeo
++	Unsaved changes — save before closing	Cambios sin guardar — guarda antes de cerrar
++	Upload in progress — the window closes when it finishes	Subida en curso — la ventana se cierra al terminar
++	Downloading	Descargando
++	Uploading	Subiendo
++	 · ~{secs}s left	 · quedan ~{secs} s
++	Sync failed: {error}	Error de sincronización: {error}
++	Sync failed	Error de sincronización
++	Unsaved changes	Cambios sin guardar
++	All changes synced	Todos los cambios sincronizados
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+index a2b0cdc..d1f9c91 100644
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -70,6 +70,7 @@ pub mod scrub;
+ mod shuttle;
+ pub mod source_playback;
+ pub mod state;
++pub mod sync_status;
+ pub mod theme;
+ pub mod updates_ui;
+ pub mod widgets;
+@@ -343,6 +344,9 @@ pub struct FilmcraftApp {
+     /// The next close request quits without asking to save (Save / Don't Save was chosen in the
+     /// quit prompt, or the control channel's `app.quit`).
+     pub quit_confirmed: bool,
++    /// The hosting shell's transfer state (`WFM_SYNC_STATUS` file): shown in
++    /// the status bar and waited on before the window closes.
++    pub sync_status: sync_status::SyncStatus,
+     fonts_ready: bool,
+     pub integrated_titlebar: bool,
+     pub last_timeline_width: f32,
+diff --git a/crates/ui-egui/src/panels/clip_dialogs.rs b/crates/ui-egui/src/panels/clip_dialogs.rs
+index 153ff24..ff118af 100644
+--- a/crates/ui-egui/src/panels/clip_dialogs.rs
++++ b/crates/ui-egui/src/panels/clip_dialogs.rs
+@@ -164,9 +164,20 @@ pub fn ask_before_open(app: &mut FilmcraftApp, path: &str) -> Option<Result<Valu
+ 
+ /// A request to close the window (Quit, the title bar's close button, the OS): with unsaved
+ /// changes it is cancelled and Save / Don't Save / Cancel is asked first, as in Premiere (#266).
++/// Saved work the shell is still uploading waits instead of asking — the close goes through by
++/// itself once the transfer settles (see `quit_after_sync`), so closing can never strand a push.
+ /// Returns whether the close must be cancelled.
+ pub fn intercept_quit(app: &mut FilmcraftApp) -> bool {
+-    if app.quit_confirmed || !app.session.is_dirty() {
++    if app.quit_confirmed {
++        return false;
++    }
++    if !app.session.is_dirty() {
++        if app.sync_status.syncing() {
++            app.sync_status.quit_after_sync = true;
++            app.ui.status =
++                tl!("Upload in progress — the window closes when it finishes").into();
++            return true;
++        }
+         return false;
+     }
+     if app.ui.clip_dialog.as_ref().is_none_or(|d| d.command != "app.quit") {
+diff --git a/crates/ui-egui/src/sync_status.rs b/crates/ui-egui/src/sync_status.rs
+new file mode 100644
+index 0000000..a962e81
+--- /dev/null
++++ b/crates/ui-egui/src/sync_status.rs
+@@ -0,0 +1,122 @@
++//! What the hosting shell writes next to the project: `WFM_SYNC_STATUS` points
++//! at a JSON file (`.wfm/sync.json` in the checkout) it rewrites while pulling
++//! or pushing the project tree. The status bar shows the transfer and the quit
++//! guard waits for it, so an in-flight upload is never invisible.
++//!
++//! The file is optional and rewritten whole, so a missing or half-written read
++//! is just "no state" until the next poll — never an error the user sees. No
++//! wall clocks: staleness and speed count polls, so this module also runs in
++//! the web build where `SystemTime` is unavailable.
++
++use serde::Deserialize;
++use std::path::PathBuf;
++
++/// One shell-written record; fields it does not send stay at their defaults.
++#[derive(Clone, Debug, Default, Deserialize)]
++pub struct SyncState {
++    #[serde(default)]
++    pub state: String,
++    #[serde(default)]
++    pub phase: String,
++    #[serde(default)]
++    pub file: String,
++    #[serde(default)]
++    pub done: u64,
++    #[serde(default)]
++    pub total: u64,
++    #[serde(default)]
++    pub sent: u64,
++    #[serde(default)]
++    pub bytes: u64,
++    #[serde(default)]
++    pub error: String,
++    /// Epoch milliseconds when the shell wrote the file.
++    #[serde(default)]
++    pub updated: u64,
++}
++
++impl SyncState {
++    /// Upload fraction of the current file, when the shell reports bytes.
++    pub fn fraction(&self) -> Option<f64> {
++        (self.state == "syncing" && self.bytes > 0)
++            .then(|| (self.sent as f64 / self.bytes as f64).clamp(0.0, 1.0))
++    }
++}
++
++/// How often the file is re-read, in egui seconds; cheap for a status line.
++const POLL_S: f64 = 0.4;
++
++/// A "syncing" entry this many polls old without the `updated` stamp moving
++/// counts as abandoned: a live transfer reports bytes constantly, only a dead
++/// shell goes quiet. ~16 s at the poll cadence.
++const STALE_POLLS: u32 = 40;
++
++pub struct SyncStatus {
++    pub path: Option<PathBuf>,
++    pub state: Option<SyncState>,
++    /// Set when a close request landed during an upload: the window closes
++    /// itself once the shell goes idle or the entry goes stale.
++    pub quit_after_sync: bool,
++    last_poll: f64,
++    last_updated: u64,
++    unchanged: u32,
++    /// Previous poll's byte count, for a rough upload-rate estimate.
++    last_sent: u64,
++    per_poll: f64,
++}
++
++impl SyncStatus {
++    pub fn new() -> Self {
++        Self {
++            path: std::env::var_os("WFM_SYNC_STATUS").map(PathBuf::from),
++            state: None,
++            quit_after_sync: false,
++            last_poll: -POLL_S,
++            last_updated: 0,
++            unchanged: 0,
++            last_sent: 0,
++            per_poll: 0.0,
++        }
++    }
++
++    /// Re-reads the file at most every [`POLL_S`]; call every frame with the
++    /// frame's `now` (egui seconds).
++    pub fn poll(&mut self, now: f64) {
++        if self.path.is_none() || now - self.last_poll < POLL_S {
++            return;
++        }
++        self.last_poll = now;
++        let read = self
++            .path
++            .as_ref()
++            .and_then(|p| std::fs::read_to_string(p).ok())
++            .and_then(|s| serde_json::from_str::<SyncState>(&s).ok());
++        let Some(st) = read else { return };
++        if st.state == "syncing" && st.updated == self.last_updated {
++            self.unchanged += 1;
++        } else {
++            self.unchanged = 0;
++            self.last_updated = st.updated;
++        }
++        if st.state == "syncing" && st.file == self.state.as_ref().map(|s| s.file.as_str()).unwrap_or("") {
++            self.per_poll = st.sent.saturating_sub(self.last_sent) as f64;
++        }
++        self.last_sent = st.sent;
++        self.state = Some(st);
++    }
++
++    /// True while the shell reports an active, fresh transfer.
++    pub fn syncing(&self) -> bool {
++        self.state
++            .as_ref()
++            .is_some_and(|s| s.state == "syncing" && self.unchanged < STALE_POLLS)
++    }
++
++    /// Seconds of upload left at the observed rate, when there is one.
++    pub fn eta_secs(&self) -> Option<u64> {
++        let st = self.state.as_ref()?;
++        (self.per_poll > 0.0 && st.bytes > st.sent).then(|| {
++            ((st.bytes - st.sent) as f64 / self.per_poll * POLL_S) as u64
++        })
++    }
++}
+diff --git a/crates/ui-egui/tests/it/clip_dialogs_ui.rs b/crates/ui-egui/tests/it/clip_dialogs_ui.rs
+index 845c82e..0b564cb 100644
+--- a/crates/ui-egui/tests/it/clip_dialogs_ui.rs
++++ b/crates/ui-egui/tests/it/clip_dialogs_ui.rs
+@@ -451,6 +451,31 @@ fn quitting_with_unsaved_changes_asks_to_save() {
+     assert!(!d.sent(&egui::ViewportCommand::CancelClose), "the confirmed quit goes through");
+ }
+ 
++/// Saved work the host shell is still uploading holds the window open without asking anything:
++/// the close is deferred, not lost, and goes through by itself once the transfer settles.
++#[test]
++fn quit_waits_for_a_shell_upload() {
++    use filmcraft_ui_egui::sync_status::SyncState;
++    let mut d = Driver::new();
++    d.app().sync_status.state = Some(SyncState {
++        state: "syncing".into(),
++        phase: "push".into(),
++        file: "project.fcproj".into(),
++        sent: 1,
++        bytes: 2,
++        updated: 1,
++        ..Default::default()
++    });
++    d.request_close();
++    assert!(d.sent(&egui::ViewportCommand::CancelClose), "an upload in flight holds the window");
++    assert!(d.app().sync_status.quit_after_sync);
++    assert!(d.app().ui.clip_dialog.is_none(), "saved work waits silently, no prompt");
++    d.app().sync_status.state = Some(SyncState { state: "idle".into(), updated: 2, ..Default::default() });
++    d.frames(1);
++    assert!(d.sent(&egui::ViewportCommand::Close), "the settled upload lets the close through");
++    assert!(!d.app().sync_status.quit_after_sync);
++}
++
+ /// #1943: the macOS menu bar's Quit (Cmd+Q) sends `app.quit` to the command inbox; with unsaved
+ /// changes that closes the window through the prompt instead of quitting outright.
+ #[test]
