@@ -57,6 +57,8 @@ class Checkout {
 
   Future<void> save() async {
     final f = _manifestFile;
+    // A torn-down checkout must not be resurrected by a late manifest write.
+    if (!dir.existsSync()) return;
     await f.parent.create(recursive: true);
     await f.writeAsString(jsonEncode({
       'entries': {for (final e in manifest.entries) e.key: e.value.toJson()}
@@ -189,6 +191,8 @@ class SyncEngine {
   }
 
   Future<void> _fetch(FileEntry e, [String? toRel]) async {
+    // A torn-down checkout must not be resurrected by a late pull.
+    if (!checkout.dir.existsSync()) return;
     final dest = toRel ?? e.path;
     final f = checkout.file(dest);
     await f.parent.create(recursive: true);

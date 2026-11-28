@@ -139,6 +139,15 @@ void main() {
     return f;
   }
 
+  // Watch events and pushes land on real time; poll rather than sleep a fixed
+  // delay a loaded box can overrun.
+  Future<void> until(bool Function() cond) async {
+    final end = DateTime.now().add(const Duration(seconds: 5));
+    while (!cond() && DateTime.now().isBefore(end)) {
+      await Future.delayed(const Duration(milliseconds: 10));
+    }
+  }
+
   test('docPath classifies craft docs', () {
     expect(Checkout.docPath('project.fcproj'), isTrue);
     expect(Checkout.docPath('project.wfm.json'), isTrue);
@@ -359,7 +368,9 @@ void main() {
       final mark = File('${dir.path}/.wfm/push-requested')
         ..createSync(recursive: true);
       mark.writeAsStringSync('1');
-      await Future.delayed(const Duration(milliseconds: 200));
+      await until(() =>
+          !mark.existsSync() &&
+          utf8.decode(store.files['project.fcproj']!) == '{"saved":true}');
       expect(mark.existsSync(), isFalse);
       expect(utf8.decode(store.files['project.fcproj']!), '{"saved":true}');
       proc.done.complete(0);
@@ -379,7 +390,7 @@ void main() {
       File('${dir.path}/.wfm/push-requested')
         ..createSync(recursive: true)
         ..writeAsStringSync('1');
-      await Future.delayed(const Duration(milliseconds: 200));
+      await until(() => run.lastError != null);
       expect(run.lastError, isNotNull);
       proc.done.complete(0);
       await run.done.future;
@@ -558,7 +569,7 @@ void main() {
       final run = await runner.open('filmcraft', pid, dir, exe.path,
           takeOver: (_) async => false, lockLost: (_) => lost = true);
       store.locked = true;
-      await Future.delayed(const Duration(milliseconds: 80));
+      await until(() => lost);
       expect(lost, isTrue);
       expect(run.lockLost, isTrue);
       proc.done.complete(0);
@@ -569,7 +580,7 @@ void main() {
       await runner.open('filmcraft', pid, dir, exe.path,
           takeOver: (_) async => false, lockLost: (_) {});
       w('note.txt', 'sync-me');
-      await Future.delayed(const Duration(milliseconds: 90));
+      await until(() => store.files['note.txt'] != null);
       expect(store.files['note.txt'] != null, isTrue);
       proc.done.complete(0);
       await runner.runs.values.first.done.future;
@@ -581,11 +592,18 @@ void main() {
       final f = File('${dir.path}/.wfm/sync.json');
       expect(jsonDecode(f.readAsStringSync())['state'], 'idle');
       w('note.txt', 'sync-me');
-      await Future.delayed(const Duration(milliseconds: 90));
-      final st = jsonDecode(f.readAsStringSync());
-      expect(st['state'], 'idle');
-      expect(['note.txt', 'wfm-filmcraft'].contains(st['file']), isTrue);
-      expect(st['sent'], st['bytes']);
+      Map<String, Object?>? st;
+      await until(() {
+        try {
+          st = jsonDecode(f.readAsStringSync()) as Map<String, Object?>;
+        } catch (_) {
+          return false;
+        }
+        return st?['state'] == 'idle' && st?['file'] != null;
+      });
+      expect(st?['state'], 'idle');
+      expect(['note.txt', 'wfm-filmcraft'].contains(st?['file']), isTrue);
+      expect(st?['sent'], st?['bytes']);
       expect(run.syncInfo['phase'], 'push');
       proc.done.complete(0);
       await run.done.future;

@@ -100,6 +100,8 @@ typedef SyncStatus = void Function(String phase, int done, int total);
 /// the craft window can never see a torn file from two in-flight writes.
 Future<void> _writeSyncJson(File f, Map<String, Object?> info) async {
   try {
+    // A torn-down checkout must not be resurrected by a late status write.
+    if (!f.parent.parent.existsSync()) return;
     await f.parent.create(recursive: true);
     final tmp = File('${f.path}.tmp');
     await tmp.writeAsString(jsonEncode({
@@ -312,6 +314,7 @@ class CraftRunner {
       }
     }
     final f = File(p.join(checkout.dir.path, '.wfm', 'remote.json'));
+    if (!checkout.dir.existsSync()) return;
     await f.parent.create(recursive: true);
     await f.writeAsString(jsonEncode({
       'folders': folders.toList()..sort(),
