@@ -1,0 +1,555 @@
+diff --git a/apps/filmcraft/src/lazy_remote.rs b/apps/filmcraft/src/lazy_remote.rs
+index f44b7ee..731308a 100644
+--- a/apps/filmcraft/src/lazy_remote.rs
++++ b/apps/filmcraft/src/lazy_remote.rs
+@@ -137,18 +137,35 @@ impl ByteReader for HttpReader {
+     }
+ }
+ 
+-/// The remote URL a media path resolves to: a checkout-relative path under
+-/// the remote root, or a `/files/` name the remote index maps to a project
+-/// path (the form the web build writes into saved documents). `None` for a
+-/// path that exists locally or maps to nothing — it stays a filesystem read.
+-fn remote_url(remote: &Remote, files: &HashMap<String, String>, path: &str) -> Option<String> {
++/// Where a media path's bytes come from: an HTTP range read on the server, or
++/// the local filesystem — including a `/files/` name whose project path a
++/// staged import already wrote into the checkout.
++enum Resolved {
++    Remote(String),
++    Local(PathBuf),
++}
++
++fn resolve(remote: &Remote, files: &HashMap<String, String>, path: &str) -> Resolved {
+     if Path::new(path).exists() {
+-        return None;
++        return Resolved::Local(PathBuf::from(path));
+     }
+     if let Some(name) = path.strip_prefix("/files/") {
+-        return files.get(name).map(|rel| remote.url_for(rel));
++        return match files.get(name) {
++            Some(rel) => {
++                let local = remote.root.join(rel);
++                if local.exists() {
++                    Resolved::Local(local)
++                } else {
++                    Resolved::Remote(remote.url_for(rel))
++                }
++            }
++            None => Resolved::Local(PathBuf::from(path)),
++        };
++    }
++    match remote.url(path) {
++        Some(url) => Resolved::Remote(url),
++        None => Resolved::Local(PathBuf::from(path)),
+     }
+-    remote.url(path)
+ }
+ 
+ /// The `/files/` name a saved document uses for a project path (`/` and `\`
+@@ -193,10 +210,40 @@ fn index_files(ix: &RemoteIndex) -> HashMap<String, String> {
+     files
+ }
+ 
++/// Every file under the checkout also answers to its `/files/` name, so media
++/// staged by an import resolves even before the shell pushes it — the index
++/// only lists what the server had when the project opened. Entries already in
++/// the map are overwritten: the local copy is the newest.
++fn checkout_files(root: &Path, files: &mut HashMap<String, String>) {
++    let mut dirs = vec![root.to_path_buf()];
++    let mut visited = 0usize;
++    while let Some(dir) = dirs.pop() {
++        visited += 1;
++        if visited > 10_000 {
++            break;
++        }
++        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
++        for e in rd.flatten() {
++            let p = e.path();
++            if e.file_type().is_ok_and(|t| t.is_dir()) {
++                if e.file_name() != ".wfm" {
++                    dirs.push(p);
++                }
++            } else if let Ok(rel) = p.strip_prefix(root) {
++                let rel = rel.to_string_lossy().replace('\\', "/");
++                files.insert(files_name(&rel), rel.clone());
++                if let Some(base) = rel.rsplit('/').next().filter(|b| *b != rel.as_str()) {
++                    files.entry(base.to_string()).or_insert_with(|| rel.clone());
++                }
++            }
++        }
++    }
++}
++
+ pub struct LazyServices {
+     inner: FsServices,
+     remote: Arc<Remote>,
+-    files: HashMap<String, String>,
++    files: Arc<std::sync::RwLock<HashMap<String, String>>>,
+ }
+ 
+ /// Shell env set → lazy services; unset → `None` and the app stays offline.
+@@ -206,7 +253,8 @@ pub fn from_env() -> Option<LazyServices> {
+     let pid = std::env::var("FILMCRAFT_REMOTE_PROJECT").ok().filter(|s| !s.is_empty())?;
+     let root = std::env::var("FILMCRAFT_REMOTE_ROOT").ok().filter(|s| !s.is_empty())?;
+     let root = PathBuf::from(root);
+-    let files = remote_index(&root).map(|ix| index_files(&ix)).unwrap_or_default();
++    let mut files = remote_index(&root).map(|ix| index_files(&ix)).unwrap_or_default();
++    checkout_files(&root, &mut files);
+     Some(LazyServices {
+         inner: FsServices,
+         remote: Arc::new(Remote {
+@@ -215,15 +263,37 @@ pub fn from_env() -> Option<LazyServices> {
+             token,
+             root,
+         }),
+-        files,
++        files: Arc::new(std::sync::RwLock::new(files)),
+     })
+ }
+ 
++/// `dir/name`, or `dir/name (2).ext` and so on when the first is taken.
++fn unique_name(dir: &Path, name: &str) -> PathBuf {
++    let (stem, ext) = match name.rsplit_once('.') {
++        Some((s, e)) if !s.is_empty() => (s.to_string(), format!(".{e}")),
++        _ => (name.to_string(), String::new()),
++    };
++    for n in 1..1000 {
++        let cand = if n == 1 { dir.join(name) } else { dir.join(format!("{stem} ({n}){ext}")) };
++        if !cand.exists() {
++            return cand;
++        }
++    }
++    dir.join(name)
++}
++
++impl LazyServices {
++    fn resolved(&self, path: &str) -> Resolved {
++        let files = self.files.read().unwrap_or_else(|e| e.into_inner());
++        resolve(&self.remote, &files, path)
++    }
++}
++
+ impl Services for LazyServices {
+     fn read_file(&self, path: &str) -> io::Result<Vec<u8>> {
+-        match remote_url(&self.remote, &self.files, path) {
+-            Some(url) => self.remote.get_all(&url),
+-            None => self.inner.read_file(path),
++        match self.resolved(path) {
++            Resolved::Remote(url) => self.remote.get_all(&url),
++            Resolved::Local(p) => self.inner.read_file(&p.to_string_lossy()),
+         }
+     }
+ 
+@@ -236,23 +306,23 @@ impl Services for LazyServices {
+     }
+ 
+     fn file_size(&self, path: &str) -> io::Result<u64> {
+-        match remote_url(&self.remote, &self.files, path) {
+-            Some(url) => self.remote.len(&url),
+-            None => self.inner.file_size(path),
++        match self.resolved(path) {
++            Resolved::Remote(url) => self.remote.len(&url),
++            Resolved::Local(p) => self.inner.file_size(&p.to_string_lossy()),
+         }
+     }
+ 
+     fn read_range(&self, path: &str, offset: u64, len: usize) -> io::Result<Vec<u8>> {
+-        match remote_url(&self.remote, &self.files, path) {
+-            Some(url) if len > 0 => self.remote.get_range(&url, offset, len),
+-            Some(_) => Ok(Vec::new()),
+-            None => self.inner.read_range(path, offset, len),
++        match self.resolved(path) {
++            Resolved::Remote(url) if len > 0 => self.remote.get_range(&url, offset, len),
++            Resolved::Remote(_) => Ok(Vec::new()),
++            Resolved::Local(p) => self.inner.read_range(&p.to_string_lossy(), offset, len),
+         }
+     }
+ 
+     fn reader(&self, path: &str) -> Option<io::Result<filmcraft_media::SharedReader>> {
+-        match remote_url(&self.remote, &self.files, path) {
+-            Some(url) => {
++        match self.resolved(path) {
++            Resolved::Remote(url) => {
+                 let len = match self.remote.len(&url) {
+                     Ok(l) => l,
+                     Err(e) => return Some(Err(e)),
+@@ -263,10 +333,41 @@ impl Services for LazyServices {
+                     len,
+                 })))
+             }
+-            None => self.inner.reader(path),
++            Resolved::Local(p) => self.inner.reader(&p.to_string_lossy()),
+         }
+     }
+ 
++    /// Imports must land in the synced tree: a file already in the checkout is
++    /// left where it is, anything else is copied under `Raw/`; either way the
++    /// document keeps the portable `/files/` name the web build would use.
++    fn stage_import(&self, path: &str) -> io::Result<String> {
++        let src = Path::new(path);
++        let rel = src
++            .strip_prefix(&self.remote.root)
++            .ok()
++            .map(|p| p.to_string_lossy().replace('\\', "/"))
++            .filter(|r| !r.is_empty() && !r.starts_with(".wfm/"));
++        let rel = match rel {
++            Some(r) => r,
++            None => {
++                let name = src
++                    .file_name()
++                    .map(|n| n.to_string_lossy().into_owned())
++                    .filter(|n| !n.is_empty())
++                    .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, path.to_string()))?;
++                let dest = unique_name(&self.remote.root.join("Raw"), &name);
++                std::fs::create_dir_all(self.remote.root.join("Raw"))?;
++                std::fs::copy(src, &dest)?;
++                format!("Raw/{}", dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or(name))
++            }
++        };
++        self.files
++            .write()
++            .unwrap_or_else(|e| e.into_inner())
++            .insert(files_name(&rel), rel.clone());
++        Ok(format!("/files/{}", files_name(&rel)))
++    }
++
+     fn list_dir(&self, dir: &str) -> Option<io::Result<Vec<String>>> {
+         self.inner.list_dir(dir)
+     }
+@@ -275,13 +376,13 @@ impl Services for LazyServices {
+         let remote = self.remote.clone();
+         let files = self.files.clone();
+         Some(Arc::new(move |p: &str| {
+-            if Path::new(p).exists() {
+-                filmcraft_media::reader::read_regular_file(Path::new(p))
+-            } else {
+-                match remote_url(&remote, &files, p) {
+-                    Some(url) => remote.get_all(&url),
+-                    None => Err(io::Error::new(io::ErrorKind::NotFound, p.to_string())),
+-                }
++            let resolved = {
++                let files = files.read().unwrap_or_else(|e| e.into_inner());
++                resolve(&remote, &files, p)
++            };
++            match resolved {
++                Resolved::Remote(url) => remote.get_all(&url),
++                Resolved::Local(f) => filmcraft_media::reader::read_regular_file(&f),
+             }
+         }))
+     }
+diff --git a/crates/engine/src/commands.rs b/crates/engine/src/commands.rs
+index a1b19b4..0b21441 100644
+--- a/crates/engine/src/commands.rs
++++ b/crates/engine/src/commands.rs
+@@ -1825,6 +1825,15 @@ fn build() -> Vec<CommandSpec> {
+             let as_sequence = p.get("imageSequence").and_then(Value::as_bool).unwrap_or(false);
+             let detect = !as_sequence && s.prefs.media.import_image_sequences && paths.len() == 1;
+             for path in paths {
++                // Hosts that sync media (the WFM checkout) stage the file first and hand back
++                // the reference the document should keep.
++                let path = match s.services.stage_import(&path) {
++                    Ok(p) => p,
++                    Err(e) => {
++                        errors.push(format!("{path}: {e}"));
++                        continue;
++                    }
++                };
+                 if as_sequence || (detect && detect_image_sequence(s, &path)) {
+                     match import_image_sequence(s, &path, bin) {
+                         Ok((id, frames, missing)) => {
+diff --git a/crates/engine/src/lib.rs b/crates/engine/src/lib.rs
+index f8a7f6a..8d28760 100644
+--- a/crates/engine/src/lib.rs
++++ b/crates/engine/src/lib.rs
+@@ -196,6 +196,12 @@ pub trait Services: Send + Sync {
+     fn file_loader(&self) -> Option<filmcraft_media::sequence::FrameLoader> {
+         None
+     }
++    /// Where an import should read `path` from: the path unchanged. Hosts that must get media
++    /// into a synced tree (the WFM shell's lazy checkout) copy it there and return the reference
++    /// the document should store instead.
++    fn stage_import(&self, path: &str) -> std::io::Result<String> {
++        Ok(path.to_string())
++    }
+     /// Exports are encoded in memory and handed to [`Services::write_file`] (hosts without a
+     /// filesystem, e.g. the web: the file is then offered as a download). Otherwise they stream
+     /// to the output path.
+diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
+index cf2232c..dd98988 100644
+--- a/crates/ui-egui/src/app.rs
++++ b/crates/ui-egui/src/app.rs
+@@ -285,6 +285,9 @@ impl FilmcraftApp {
+         if self.sync_status.path.is_some() {
+             ctx.request_repaint_after(std::time::Duration::from_millis(400));
+         }
++        if self.sync_status.started() {
++            self.ui.sync_popup = true;
++        }
+         if self.sync_status.quit_after_sync && !self.sync_status.syncing() {
+             self.sync_status.quit_after_sync = false;
+             if self.session.is_dirty() {
+diff --git a/crates/ui-egui/src/app/frame.rs b/crates/ui-egui/src/app/frame.rs
+index 6ab855c..991f422 100644
+--- a/crates/ui-egui/src/app/frame.rs
++++ b/crates/ui-egui/src/app/frame.rs
+@@ -100,6 +100,7 @@ impl FilmcraftApp {
+         self.pending_timeline_drop = None;
+         panels::dialogs::show(self, &ctx);
+         panels::file_dialogs::show_overwrite(self, &ctx);
++        crate::sync_status::dialog(self, &ctx);
+         updates_ui::show(self, &ctx);
+         if !self.ui.show_status_bar {
+             return;
+@@ -234,11 +235,15 @@ impl FilmcraftApp {
+         let (pieces, width) = widgets::tabular_text(p, &text, &font, t.text_dim);
+         let x = right - 10.0 - width;
+         widgets::paint_tabular(p, egui::pos2(x, sb.center().y), pieces, t.text_dim);
+-        self.auto.add(
+-            "status.sync",
+-            egui::Rect::from_min_size(egui::pos2(x, sb.min.y), egui::vec2(width, sb.height())),
+-            &text,
+-        );
++        let sync_rect = egui::Rect::from_min_size(egui::pos2(x, sb.min.y), egui::vec2(width, sb.height()));
++        self.auto.add("status.sync", sync_rect, &text);
++        if ui
++            .interact(sync_rect, egui::Id::unique("status-sync"), egui::Sense::click())
++            .on_hover_cursor(egui::CursorIcon::PointingHand)
++            .clicked()
++        {
++            self.ui.sync_popup = true;
++        }
+         if let Some(f) = self.sync_status.state.as_ref().and_then(|s| s.fraction()) {
+             let bar = egui::Rect::from_min_size(
+                 egui::pos2(x, sb.center().y + 9.0),
+diff --git a/crates/ui-egui/src/i18n/es.tsv b/crates/ui-egui/src/i18n/es.tsv
+index 8efa826..fb9222d 100644
+--- a/crates/ui-egui/src/i18n/es.tsv
++++ b/crates/ui-egui/src/i18n/es.tsv
+@@ -3763,3 +3763,10 @@
+ 	Sync failed	Error de sincronización
+ 	Unsaved changes	Cambios sin guardar
+ 	All changes synced	Todos los cambios sincronizados
++	Syncing to WFM	Sincronizando con WFM
++	Synced	Sincronizado
++	All changes synced.	Todos los cambios sincronizados.
++	~{secs}s left	quedan ~{secs} s
++	The window will close when the upload finishes.	La ventana se cerrará cuando termine la subida.
++	Keep the app open until this finishes — your work uploads to the WFM server.	Mantén la aplicación abierta hasta que termine — tu trabajo se sube al servidor WFM.
++	Waiting for the sync status…	Esperando el estado de sincronización…
+diff --git a/crates/ui-egui/src/menus.rs b/crates/ui-egui/src/menus.rs
+index 63348c6..5fe4944 100644
+--- a/crates/ui-egui/src/menus.rs
++++ b/crates/ui-egui/src/menus.rs
+@@ -633,6 +633,14 @@ pub fn invoke_command(app: &mut FilmcraftApp, ctx: &egui::Context, id: &str, mut
+             saved_status(app, id, &path);
+         }
+     }
++    // A save or an import hands work to the shell: the transfer popup opens
++    // right away and shows the upload as soon as the shell starts pushing.
++    if r.is_ok()
++        && app.sync_status.path.is_some()
++        && matches!(id, "file.save" | "file.saveAs" | "file.import")
++    {
++        app.ui.sync_popup = true;
++    }
+     if r.is_ok() && matches!(id, "playhead.start" | "playhead.end") {
+         crate::panels::timeline::reveal_playhead(app, ctx);
+     }
+diff --git a/crates/ui-egui/src/panels/clip_dialogs.rs b/crates/ui-egui/src/panels/clip_dialogs.rs
+index ff118af..0dca390 100644
+--- a/crates/ui-egui/src/panels/clip_dialogs.rs
++++ b/crates/ui-egui/src/panels/clip_dialogs.rs
+@@ -174,6 +174,7 @@ pub fn intercept_quit(app: &mut FilmcraftApp) -> bool {
+     if !app.session.is_dirty() {
+         if app.sync_status.syncing() {
+             app.sync_status.quit_after_sync = true;
++            app.ui.sync_popup = true;
+             app.ui.status =
+                 tl!("Upload in progress — the window closes when it finishes").into();
+             return true;
+diff --git a/crates/ui-egui/src/state.rs b/crates/ui-egui/src/state.rs
+index e3a7852..73ac2f4 100644
+--- a/crates/ui-egui/src/state.rs
++++ b/crates/ui-egui/src/state.rs
+@@ -502,6 +502,10 @@ pub struct UiState {
+     pub cinema_prev_focus: Option<PanelKind>,
+     /// Transient status line shown in the footer.
+     pub status: String,
++    /// The WFM sync popup (`sync_status::dialog`): up while a shell transfer
++    /// is watched, dismissible any time.
++    #[serde(skip)]
++    pub sync_popup: bool,
+     /// A link the web browser couldn't open, shown with its address until closed
+     /// ([`crate::links::show_failed`]).
+     #[serde(default)]
+@@ -1034,6 +1038,7 @@ impl Default for UiState {
+             dark: true,
+             show_scopes: false,
+             status: String::new(),
++            sync_popup: false,
+             failed_link: None,
+             eyedropper: None,
+             keyframe_selection: Vec::new(),
+diff --git a/crates/ui-egui/src/sync_status.rs b/crates/ui-egui/src/sync_status.rs
+index a962e81..190037e 100644
+--- a/crates/ui-egui/src/sync_status.rs
++++ b/crates/ui-egui/src/sync_status.rs
+@@ -63,6 +63,8 @@ pub struct SyncStatus {
+     /// Previous poll's byte count, for a rough upload-rate estimate.
+     last_sent: u64,
+     per_poll: f64,
++    /// [`Self::syncing`] on the last [`Self::started`] call.
++    was_syncing: bool,
+ }
+ 
+ impl SyncStatus {
+@@ -76,6 +78,7 @@ impl SyncStatus {
+             unchanged: 0,
+             last_sent: 0,
+             per_poll: 0.0,
++            was_syncing: false,
+         }
+     }
+ 
+@@ -112,6 +115,15 @@ impl SyncStatus {
+             .is_some_and(|s| s.state == "syncing" && self.unchanged < STALE_POLLS)
+     }
+ 
++    /// Rising edge of [`Self::syncing`]: a transfer just started, so the sync
++    /// dialog opens itself exactly once per transfer.
++    pub fn started(&mut self) -> bool {
++        let now = self.syncing();
++        let edge = now && !self.was_syncing;
++        self.was_syncing = now;
++        edge
++    }
++
+     /// Seconds of upload left at the observed rate, when there is one.
+     pub fn eta_secs(&self) -> Option<u64> {
+         let st = self.state.as_ref()?;
+@@ -120,3 +132,125 @@ impl SyncStatus {
+         })
+     }
+ }
++
++/// The transfer as a popup: the file on the wire, a progress bar, how much is
++/// left, and a line saying the window waits for the upload to finish if it was
++/// asked to close. Opens itself when a transfer starts (`FilmcraftApp` calls
++/// [`SyncStatus::started`] every frame); OK dismisses it and the status bar
++/// keeps reporting.
++pub fn dialog(app: &mut crate::FilmcraftApp, ctx: &egui::Context) {
++    if !app.ui.sync_popup {
++        return;
++    }
++    use egui::{Align, CornerRadius, Frame, Layout, Margin, RichText};
++    let t = app.tokens;
++    let st = app.sync_status.state.clone();
++    let syncing = app.sync_status.syncing();
++    let eta = app.sync_status.eta_secs();
++    let waiting = app.sync_status.quit_after_sync;
++    let mut open = true;
++    egui::Modal::new(egui::Id::unique("sync-modal"))
++        .frame(crate::panels::file_dialogs::modal_frame(&t))
++        .show(ctx, |ui| {
++            ui.set_width(420.0);
++            Frame::new()
++                .inner_margin(Margin { left: 28, right: 28, top: 24, bottom: 20 })
++                .show(ui, |ui| {
++                    let title = match st.as_ref().map(|s| s.state.as_str()) {
++                        _ if syncing => tl!("Syncing to WFM"),
++                        Some("error") => tl!("Sync failed"),
++                        _ => tl!("Synced"),
++                    };
++                    ui.label(RichText::new(title).size(18.0).strong().color(t.text));
++                    ui.add_space(6.0);
++                    ui.separator();
++                    ui.add_space(10.0);
++                    if let Some(st) = &st {
++                        if syncing && !st.file.is_empty() {
++                            let file = if st.total > 1 {
++                                format!("{} ({}/{})", st.file, st.done, st.total)
++                            } else {
++                                st.file.clone()
++                            };
++                            ui.label(RichText::new(file).size(13.5).color(t.text));
++                        }
++                        let what = if st.phase == "pull" { tl!("Downloading") } else { tl!("Uploading") };
++                        let line = if st.state == "error" && !st.error.is_empty() {
++                            tlf!("Sync failed: {error}", error = st.error.clone()).to_string()
++                        } else if st.state == "error" {
++                            tl!("Sync failed").to_string()
++                        } else if syncing {
++                            match st.fraction() {
++                                Some(f) => format!("{what}… {:.0}%", f * 100.0),
++                                None => format!("{what}…"),
++                            }
++                        } else {
++                            tl!("All changes synced.").to_string()
++                        };
++                        ui.label(RichText::new(line).size(13.0).color(t.text_dim));
++                        if syncing {
++                            ui.add_space(8.0);
++                            let f = st.fraction().unwrap_or(0.0) as f32;
++                            let bar = egui::ProgressBar::new(f)
++                                .desired_width(ui.available_width())
++                                .desired_height(6.0)
++                                .fill(t.accent)
++                                .corner_radius(CornerRadius::same(3));
++                            let r = ui.add(if st.bytes > 0 { bar } else { bar.animate(true) });
++                            app.auto.add("sync.progress", r.rect, &format!("{:.0}%", f * 100.0));
++                            ui.add_space(4.0);
++                            let mut bits = String::new();
++                            if st.bytes > 0 {
++                                bits = format!("{} / {}", fmt_bytes(st.sent), fmt_bytes(st.bytes));
++                            }
++                            if let Some(secs) = eta {
++                                if !bits.is_empty() {
++                                    bits.push_str(" · ");
++                                }
++                                bits.push_str(&tlf!("~{secs}s left", secs = secs));
++                            }
++                            if !bits.is_empty() {
++                                ui.label(RichText::new(bits).size(12.0).color(t.text_dim));
++                            }
++                            ui.add_space(6.0);
++                            ui.label(
++                                RichText::new(if waiting {
++                                    tl!("The window will close when the upload finishes.")
++                                } else {
++                                    tl!("Keep the app open until this finishes — your work uploads to the WFM server.")
++                                })
++                                .size(12.0)
++                                .color(t.text_faint),
++                            );
++                        }
++                    } else {
++                        ui.label(RichText::new(tl!("Waiting for the sync status…")).size(13.0).color(t.text_dim));
++                    }
++                    ui.add_space(18.0);
++                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
++                        if crate::panels::file_dialogs::button(app, ui, "sync.ok", tl!("OK"), true) {
++                            open = false;
++                        }
++                    });
++                });
++        });
++    app.ui.sync_popup = open;
++}
++
++/// `12.3 MB` — one decimal under 10, whole units after.
++fn fmt_bytes(n: u64) -> String {
++    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
++    let mut v = n as f64;
++    let mut u = 0;
++    while v >= 1024.0 && u < UNITS.len() - 1 {
++        v /= 1024.0;
++        u += 1;
++    }
++    if u == 0 {
++        format!("{n} {}", UNITS[u])
++    } else if v < 10.0 {
++        format!("{v:.1} {}", UNITS[u])
++    } else {
++        format!("{v:.0} {}", UNITS[u])
++    }
++}

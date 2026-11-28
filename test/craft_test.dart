@@ -460,14 +460,22 @@ void main() {
         'GET /api/projects/p1/download': (_) => http.Response.bytes([], 200),
       }))
         ..baseUrl = 'http://test';
+      // A file imported into the checkout but not yet pushed still belongs in
+      // the index — the editor must resolve it on the next open.
+      await Directory('${dir.path}/Raw/Staged').create(recursive: true);
+      await File('${dir.path}/Raw/Staged/new.wav').writeAsBytes([0]);
+      await File('${dir.path}/Raw/Staged/draft.fcproj').writeAsBytes([0]);
+      await Directory('${dir.path}/Exports').create(recursive: true);
+      await File('${dir.path}/Exports/out.mp4').writeAsBytes([0]);
       final r2 = CraftRunner(api2,
           spawn: (e, a, {workingDirectory, env}) async => proc);
       final run = await r2.open('filmcraft', pid, dir, exe.path,
           takeOver: (_) async => false, lockLost: (_) {}, pullMedia: false);
       final ix =
           jsonDecode(await File('${dir.path}/.wfm/remote.json').readAsString());
-      expect(ix['folders'], ['Raw', 'Raw/A-Roll']);
-      expect(ix['media'], ['Raw/A-Roll/clip.wav', 'Raw/shot.PNG']);
+      expect(ix['folders'], ['Raw', 'Raw/A-Roll', 'Raw/Staged']);
+      expect(ix['media'],
+          ['Raw/A-Roll/clip.wav', 'Raw/Staged/new.wav', 'Raw/shot.PNG']);
       proc.done.complete(0);
       await run.done.future;
     });

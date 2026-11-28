@@ -259,11 +259,13 @@ class CraftRunner {
   /// (`<checkout>/.wfm/remote.json`): every folder and media path on the
   /// server, so the editor can rebuild the bins and reference media that was
   /// never downloaded. Mirrors the folder/media-ref messages the web host
-  /// sends — same folder set, same media filter.
+  /// sends — same folder set, same media filter. Media staged in the checkout
+  /// that the shell has not pushed yet is listed too: an index holding only
+  /// the server's files would mark it missing on the next open.
   Future<void> _writeRemoteIndex(
       String projectId, Checkout checkout) async {
-    final folders = <String>[];
-    final media = <String>[];
+    final folders = <String>{};
+    final media = <String>{};
     for (final e in await api.manifest(projectId)) {
       if (e.path == 'Exports' || e.path.startsWith('Exports/')) continue;
       if (e.isDir) {
@@ -272,11 +274,38 @@ class CraftRunner {
         media.add(e.path);
       }
     }
-    folders.sort();
-    media.sort();
+    final root = checkout.dir.path;
+    for (final e in checkout.dir.listSync(recursive: true)) {
+      final rel = p.relative(e.path, from: root).replaceAll('\\', '/');
+      if (rel == '.wfm' ||
+          rel.startsWith('.wfm/') ||
+          rel == 'Exports' ||
+          rel.startsWith('Exports/')) {
+        continue;
+      }
+      if (e is Directory) {
+        folders.add(rel);
+      } else if (e is File &&
+          !rel.endsWith('.fcproj') &&
+          _mediaName.hasMatch(p.basename(rel))) {
+        media.add(rel);
+      }
+    }
+    // A media file's parent folders exist implicitly; list them so every bin
+    // the media belongs to is rebuilt even when the manifest skips directories.
+    for (final m in media) {
+      var d = p.dirname(m);
+      while (d != '.' && d.isNotEmpty) {
+        folders.add(d);
+        d = p.dirname(d);
+      }
+    }
     final f = File(p.join(checkout.dir.path, '.wfm', 'remote.json'));
     await f.parent.create(recursive: true);
-    await f.writeAsString(jsonEncode({'folders': folders, 'media': media}));
+    await f.writeAsString(jsonEncode({
+      'folders': folders.toList()..sort(),
+      'media': media.toList()..sort(),
+    }));
   }
 
   /// Best-effort shutdown for app exit: kill children, push, release.
