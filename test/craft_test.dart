@@ -375,6 +375,8 @@ void main() {
       expect(utf8.decode(store.files['project.fcproj']!), '{"saved":true}');
       proc.done.complete(0);
       await run.done.future;
+      // A closed engine refuses new work instead of linking strays.
+      expect(await run.engine.push(), isA<SyncResult>());
     });
 
     test('a failing push-requested push lands on the run', () async {

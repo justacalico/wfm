@@ -129,7 +129,15 @@ class SyncEngine {
 
   int _ts() => DateTime.now().millisecondsSinceEpoch;
 
+  /// Set when the owning run is closing: queued strays from timers and watch
+  /// events stop linking into the ops chain, so awaiting the last operation
+  /// drains every writer the run will ever have.
+  bool closed = false;
+
   Future<SyncResult> _enqueue(Future<SyncResult> Function() op) {
+    if (closed) {
+      return _ops.then((_) => SyncResult(), onError: (_) => SyncResult());
+    }
     final res = _ops.then((_) {
       _busy = true;
       return op();

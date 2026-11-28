@@ -71,6 +71,7 @@ class CraftRun {
 
   /// A push that reports itself to the status file while it runs.
   Future<SyncResult> pushTracked() async {
+    if (engine.closed) return SyncResult();
     syncInfo['state'] = 'syncing';
     syncInfo['phase'] = 'push';
     unawaited(_flushSync());
@@ -102,13 +103,13 @@ Future<void> _writeSyncJson(File f, Map<String, Object?> info) async {
   try {
     // A torn-down checkout must not be resurrected by a late status write.
     if (!f.parent.parent.existsSync()) return;
-    await f.parent.create(recursive: true);
+    f.parent.createSync(recursive: true);
     final tmp = File('${f.path}.tmp');
-    await tmp.writeAsString(jsonEncode({
+    tmp.writeAsStringSync(jsonEncode({
       ...info,
       'updated': DateTime.now().millisecondsSinceEpoch,
     }));
-    await tmp.rename(f.path);
+    tmp.renameSync(f.path);
   } catch (_) {}
 }
 
@@ -242,7 +243,7 @@ class CraftRunner {
     final mark = p.join(checkoutDir.path, '.wfm', 'push-requested');
     await Directory(p.dirname(mark)).create(recursive: true);
     run.pushWatcher = Directory(p.dirname(mark)).watch().listen((e) {
-      if (e.path != mark) return;
+      if (e.path != mark || engine.closed) return;
       unawaited(File(mark).delete().catchError((_) => File(mark)));
       unawaited(run.pushTracked().onError((e, _) {
         run.lastError = e;
@@ -254,8 +255,12 @@ class CraftRunner {
       run.heartbeat?.cancel();
       run.scanner?.cancel();
       run.pushWatcher?.cancel();
+      // The last push links into the ops chain before `closed` stops new work,
+      // so awaiting it drains every sync the run still owes the server.
+      final last = run.pushTracked();
+      engine.closed = true;
       try {
-        await run.pushTracked();
+        await last;
       } catch (e) {
         run.lastError = e;
       }
@@ -328,14 +333,19 @@ class CraftRunner {
       run.heartbeat?.cancel();
       run.scanner?.cancel();
       run.pushWatcher?.cancel();
+      final last = run.pushTracked();
+      run.engine.closed = true;
       run.proc.kill();
       try {
-        await run.pushTracked();
+        await last;
       } catch (_) {}
       try {
         await api.lockRelease(run.projectId, run.lockKind, run.clientId);
       } catch (_) {}
       runs.remove('${run.craft}:${run.projectId}');
+      // The exit handler finishes the run once its final push lands; waiting
+      // for it keeps no writer alive past shutdown.
+      await run.done.future;
     }
   }
 }

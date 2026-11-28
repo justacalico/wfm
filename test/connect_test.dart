@@ -361,12 +361,19 @@ void main() {
     await t.pumpWidget(launcher((ctx) =>
         openEditor(ctx, api, '${api.baseUrl}/filmcraft/wfm.html?project=p1')));
     await tapGo(t);
+    for (var i = 0; i < 50 && spawned == null; i++) {
+      await drainIo(t, 1);
+    }
     expect(spawned, isNotNull);
     expect(spawned!.first, '${tmp.path}/wfm-filmcraft');
     expect(spawned!.last, endsWith('project.fcproj'));
     expect(find.byType(AlertDialog), findsNothing);
     proc.done.complete(0);
-    await drainIo(t);
+    for (var i = 0;
+        i < 50 && (craftRunnerForTesting?.runs.isNotEmpty ?? false);
+        i++) {
+      await drainIo(t, 1);
+    }
     expect(craftRunnerForTesting!.runs, isEmpty);
   });
 
@@ -402,7 +409,11 @@ void main() {
     await drainIo(t);
     expect(calls, 2);
     proc.done.complete(0);
-    await drainIo(t);
+    for (var i = 0;
+        i < 50 && (craftRunnerForTesting?.runs.isNotEmpty ?? false);
+        i++) {
+      await drainIo(t, 1);
+    }
   });
 
   testWidgets('filmcraft open failures snack the reason', (t) async {
@@ -422,7 +433,11 @@ void main() {
     await drainIo(t);
     expect(find.text(l10n.editAlreadyOpen), findsOneWidget);
     proc.done.complete(0);
-    await drainIo(t);
+    for (var i = 0;
+        i < 50 && (craftRunnerForTesting?.runs.isNotEmpty ?? false);
+        i++) {
+      await drainIo(t, 1);
+    }
   });
 
   testWidgets('filmcraft declined take-over snacks', (t) async {
@@ -570,7 +585,11 @@ void main() {
     }
     expect(find.text(l10n.editLockLost), findsWidgets);
     proc.done.complete(0);
-    await drainIo(t);
+    for (var i = 0;
+        i < 50 && (craftRunnerForTesting?.runs.isNotEmpty ?? false);
+        i++) {
+      await drainIo(t, 1);
+    }
   });
 
   testWidgets('filmcraft lock loss after close falls back to nav context',
@@ -593,7 +612,11 @@ void main() {
     await t.pumpWidget(const SizedBox());
     await t.pump(const Duration(milliseconds: 100));
     proc.done.complete(0);
-    await drainIo(t);
+    for (var i = 0;
+        i < 50 && (craftRunnerForTesting?.runs.isNotEmpty ?? false);
+        i++) {
+      await drainIo(t, 1);
+    }
   });
 
   testWidgets('filmcraft unknown open failure snacks missing', (t) async {
