@@ -89,7 +89,6 @@ Everything is a flag or env var (`wfm --help`):
   the Docker image include postgres; source builds need `--features postgres`)
 - `WFM_MEDIA` - `s3` or `local`; S3 settings via `WFM_S3_*`. Any S3-compatible
   store works: RustFS, MinIO, AWS, Backblaze
-- `WFM_RENDER_WORKERS` / `WFM_LOCAL_RENDERS` - local ffmpeg workers
 - `WFM_FFMPEG` / `WFM_FFPROBE` - binary paths
 - `WFM_WEB_DIR` / `WFM_FILMCRAFT_DIR` / `WFM_SCRIPTCRAFT_DIR` /
   `WFM_DECKCRAFT_DIR` - serve frontends from disk instead of embedded
@@ -142,6 +141,7 @@ local pools).
 
 ### Remote render nodes
 
+The server never renders itself; every server render runs on a render node.
 Create a node under Manage > Render nodes, then on the worker machine:
 
 ```sh

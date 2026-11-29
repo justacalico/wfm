@@ -14,10 +14,8 @@ pub struct Config {
     /// out for the owner, None leaves it to the settings page.
     pub enforce_https: Option<bool>,
     pub cors_origins: Vec<String>,
-    pub render_workers: usize,
     pub filmcraft_cli: String,
     pub ffmpeg: String,
-    pub local_renders: bool,
     pub db_url: Option<String>,
     pub session_ttl: i64,
     pub audit_days: i64,
@@ -145,10 +143,8 @@ impl Config {
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty())
                 .collect(),
-            render_workers: env_int("WFM_RENDER_WORKERS", 1).max(0) as usize,
             filmcraft_cli: env("WFM_FILMCRAFT_CLI", "filmcraft-cli"),
             ffmpeg: env("WFM_FFMPEG", "ffmpeg"),
-            local_renders: env_bool("WFM_LOCAL_RENDERS", true),
             db_url: std::env::var("WFM_DB").ok().filter(|s| !s.is_empty()),
             session_ttl: env_int("WFM_SESSION_DAYS", 7) * 86400,
             audit_days: env_int("WFM_AUDIT_DAYS", 0),
@@ -202,12 +198,8 @@ impl Config {
                         .filter(|s| !s.is_empty())
                         .collect()
                 }
-                "--render-workers" => {
-                    c.render_workers = next(&mut i)?.parse::<usize>().map_err(|e| e.to_string())?
-                }
                 "--filmcraft-cli" => c.filmcraft_cli = next(&mut i)?,
                 "--ffmpeg" => c.ffmpeg = next(&mut i)?,
-                "--no-local-renders" => c.local_renders = false,
                 "--db" => c.db_url = Some(next(&mut i)?),
                 "--media" => c.media_kind = next(&mut i)?,
                 "--media-path" => c.media_path = Some(PathBuf::from(next(&mut i)?)),
@@ -302,7 +294,7 @@ impl Config {
                                                     (token via WFM_WORKER_TOKEN preferred)\n\
                          Env: WFM_ADDR WFM_DATA WFM_DB WFM_WEB_DIR WFM_FILMCRAFT_DIR WFM_SCRIPTCRAFT_DIR WFM_DECKCRAFT_DIR \
                          WFM_MAX_UPLOAD_MB WFM_SECURE_COOKIES WFM_CORS_ORIGINS \
-                         WFM_RENDER_WORKERS WFM_FILMCRAFT_CLI WFM_LOCAL_RENDERS \
+                         WFM_FILMCRAFT_CLI \
                          WFM_ENFORCE_HTTPS WFM_SESSION_DAYS WFM_LOCK_TTL WFM_WORKER_TOKEN \
                          WFM_TRUSTED_PROXIES"
                     );

@@ -360,5 +360,6 @@
     "placeholders": {
       "time": {}
     }
-  }
+  },
+  "renderNoNode": "No render node connected. Check one in under Render nodes to enable server renders."
 }

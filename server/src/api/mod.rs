@@ -5476,10 +5476,8 @@ mod tests {
                 secure_cookies: false,
                 enforce_https: None,
                 cors_origins: vec![],
-                render_workers: 0,
                 filmcraft_cli: String::new(),
                 ffmpeg: String::new(),
-                local_renders: false,
                 db_url: None,
                 session_ttl: 86400,
                 audit_days: 0,
@@ -7431,6 +7429,9 @@ mod tests {
             trusted_proxies: "10.0.0.0/8".into(),
             backup_count: None,
             enforce_https: enforce,
+            storage_gate_mode: None,
+            storage_gate_value: None,
+            storage_quota_gb: None,
         })
     }
 
@@ -7448,6 +7449,9 @@ mod tests {
                 trusted_proxies: "".into(),
                 backup_count: None,
                 enforce_https: Some(true),
+                storage_gate_mode: None,
+                storage_gate_value: None,
+                storage_quota_gb: None,
             }),
         )
         .await;
@@ -7462,6 +7466,9 @@ mod tests {
                 trusted_proxies: "".into(),
                 backup_count: None,
                 enforce_https: Some(false),
+                storage_gate_mode: None,
+                storage_gate_value: None,
+                storage_quota_gb: None,
             }),
         )
         .await;
@@ -7675,12 +7682,9 @@ fn mode_server() -> String {
     "server".into()
 }
 
-/// True when something on this deployment can run a queued render: local
-/// workers, or a render node that checked in recently.
+/// True when a render node has checked in recently; the web server itself
+/// never runs renders.
 async fn server_render_capacity(s: &Arc<AppState>) -> bool {
-    if s.cfg.local_renders && s.cfg.render_workers > 0 {
-        return true;
-    }
     let fresh = AppState::now() - 120;
     s.db.node_list()
         .await

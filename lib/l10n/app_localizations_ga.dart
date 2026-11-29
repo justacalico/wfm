@@ -1620,4 +1620,8 @@ class AppLocalizationsGa extends AppLocalizations {
   String etaLeft(Object time) {
     return '$time fágtha';
   }
+
+  @override
+  String get renderNoNode =>
+      'Níl aon nód rindrithe nasctha. Cláraigh nód faoi Nóid rindrithe chun rindriú freastalaí a chumasú.';
 }

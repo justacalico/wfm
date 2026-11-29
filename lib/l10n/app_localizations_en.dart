@@ -1610,6 +1610,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String etaLeft(Object time) {
     return '$time left';
   }
+
+  @override
+  String get renderNoNode =>
+      'No render node connected. Check one in under Render nodes to enable server renders.';
 }
 
 /// The translations for English, as used in the United Kingdom (`en_GB`).
@@ -2393,4 +2397,8 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
   String etaLeft(Object time) {
     return '$time left';
   }
+
+  @override
+  String get renderNoNode =>
+      'No render node connected. Check one in under Render nodes to enable server renders.';
 }

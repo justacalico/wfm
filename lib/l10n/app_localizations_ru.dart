@@ -1613,4 +1613,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String etaLeft(Object time) {
     return 'осталось $time';
   }
+
+  @override
+  String get renderNoNode => '   .     « »,     .';
 }

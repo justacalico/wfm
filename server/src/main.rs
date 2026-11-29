@@ -85,10 +85,6 @@ async fn main() {
     }
 
     render::spawn_janitor(state.clone());
-    if state.cfg.local_renders {
-        render::spawn_workers(state.clone());
-    }
-
     let cors = web::cors_layer(&state);
     let app = api::router(state.clone())
         .merge(web::router(state.clone()))

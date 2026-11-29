@@ -10,7 +10,7 @@ use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 
 use crate::auth::AppState;
 use crate::files;
-use crate::model::{RenderJob, RenderSpec, RenderStageFile};
+use crate::model::{RenderSpec, RenderStageFile};
 
 const JOB_LEASE: i64 = 90;
 /// Give up on a command_run that produces no output for two lease periods;
@@ -414,33 +414,6 @@ async fn newest_mtime(p: &Path) -> Option<SystemTime> {
     Some(newest)
 }
 
-/// Local render workers draining the queue on this machine.
-pub fn spawn_workers(state: Arc<AppState>) {
-    for i in 0..state.cfg.render_workers {
-        let st = state.clone();
-        tokio::spawn(async move { worker_loop(st, i).await });
-    }
-}
-
-async fn worker_loop(state: Arc<AppState>, idx: usize) {
-    let worker_name = format!("local-{idx}");
-    loop {
-        let job = match state.db.job_next_queued().await {
-            Ok(Some(j)) => j,
-            _ => {
-                tokio::time::sleep(Duration::from_secs(3)).await;
-                continue;
-            }
-        };
-        let lease = AppState::now() + JOB_LEASE;
-        match state.db.job_claim(&job.id, &worker_name, lease).await {
-            Ok(true) => {}
-            _ => continue,
-        }
-        run_job(&state, &job, &worker_name).await;
-    }
-}
-
 /// Download one project blob to `dest`.
 pub async fn blob_download(
     b: &Arc<dyn crate::blobs::Blobs>,
@@ -454,33 +427,6 @@ pub async fn blob_download(
     while let Some(chunk) = stream.next().await {
         let chunk = chunk.map_err(|e| e.to_string())?;
         f.write_all(&chunk).await.map_err(|e| e.to_string())?;
-    }
-    Ok(())
-}
-
-/// Stage the project under `dir`: project.fcproj plus every media file under
-/// `dir/files/<staged name>` so `media.autoRelink` can fix the `/files/` paths.
-pub async fn stage_project(
-    s: &Arc<AppState>,
-    project_dir: &str,
-    spec: &RenderSpec,
-    dir: &Path,
-) -> Result<(), String> {
-    let fcproj = dir.join(files::PROJECT_FILE);
-    blob_download(
-        &s.blobs,
-        &format!("{project_dir}/{}", files::PROJECT_FILE),
-        &fcproj,
-    )
-    .await
-    .map_err(|_| "no saved FilmCraft project: open it in the editor once".to_string())?;
-    let files_dir = dir.join("files");
-    for m in &spec.media {
-        let dest = files_dir.join(&m.name);
-        if let Some(p) = dest.parent() {
-            let _ = std::fs::create_dir_all(p);
-        }
-        blob_download(&s.blobs, &format!("{project_dir}/{}", m.path), &dest).await?;
     }
     Ok(())
 }
@@ -539,193 +485,7 @@ pub async fn render_with_cli(
     Ok(produced)
 }
 
-async fn run_job(state: &Arc<AppState>, job: &RenderJob, worker: &str) {
-    let fail = |state: &Arc<AppState>, job: &RenderJob, e: String| {
-        let (state, job, w) = (state.clone(), job.clone(), worker.to_string());
-        async move {
-            let _ = state
-                .db
-                .job_finish(&job.id, &w, "failed", &e, AppState::now())
-                .await;
-            let _ = state
-                .db
-                .lock_release(&job.project_id, "render", &job.id)
-                .await;
-            state.cancels.lock().unwrap().remove(&job.id);
-            let pname = state
-                .db
-                .project_by_id(&job.project_id)
-                .await
-                .map(|p| p.display_name)
-                .unwrap_or_default();
-            state
-                .notify(
-                    &job.user_id,
-                    "render_failed",
-                    serde_json::json!({
-                        "project": job.project_id,
-                        "projectName": pname,
-                        "name": job.output_name,
-                        "error": e,
-                    }),
-                )
-                .await;
-        }
-    };
 
-    let project = match state.db.project_by_id(&job.project_id).await {
-        Ok(p) => p,
-        Err(_) => {
-            fail(state, job, "project gone".into()).await;
-            return;
-        }
-    };
-    let spec: RenderSpec = match serde_json::from_str(&job.spec) {
-        Ok(s) => s,
-        Err(e) => {
-            fail(state, job, format!("bad spec: {e}")).await;
-            return;
-        }
-    };
-    let stage = state.cfg.data_dir.join("render").join(&job.id);
-    let _ = std::fs::remove_dir_all(&stage);
-    if let Err(e) = std::fs::create_dir_all(&stage) {
-        fail(state, job, e.to_string()).await;
-        return;
-    }
-    if let Err(e) = stage_project(state, &project.dir, &spec, &stage).await {
-        let _ = std::fs::remove_dir_all(&stage);
-        fail(state, job, e).await;
-        return;
-    }
-
-    let out_name =
-        files::valid_project_name_or_err(&spec.output).unwrap_or_else(|_| "export".into());
-    let alive = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
-    let (state2, jid, w2, alive2) = (
-        state.clone(),
-        job.id.clone(),
-        worker.to_string(),
-        alive.clone(),
-    );
-    let mut last_report = std::time::Instant::now();
-    let (state3, jid2) = (state.clone(), job.id.clone());
-    let result = render_with_cli(
-        &state.cfg.filmcraft_cli,
-        &stage,
-        &spec,
-        move |p, status| {
-            if last_report.elapsed().as_secs() >= 2 {
-                last_report = std::time::Instant::now();
-                let (st, id, w, a, txt) = (state2.clone(), jid.clone(), w2.clone(), alive2.clone(), status.to_string());
-                tokio::spawn(async move {
-                    // The update no-ops once the job is requeued or finished
-                    // under someone else, telling us to stop rendering.
-                    if let Ok(mine) = st
-                        .db
-                        .job_progress(&id, &w, p, AppState::now() + JOB_LEASE, &txt)
-                        .await
-                    {
-                        a.store(mine, std::sync::atomic::Ordering::Relaxed);
-                    }
-                });
-            }
-        },
-        move || {
-            !alive.load(std::sync::atomic::Ordering::Relaxed)
-                || state3.cancels.lock().unwrap().contains(&jid2)
-        },
-    )
-    .await;
-
-    match result {
-        Ok(produced) => {
-            // The claim may have been requeued while rendering; a stale
-            // worker must not publish over the new run's output.
-            match state.db.job_by_id(&job.id).await {
-                Ok(j) if j.status == "running" && j.worker == worker => {}
-                _ => {
-                    let _ = std::fs::remove_dir_all(&stage);
-                    state.cancels.lock().unwrap().remove(&job.id);
-                    return;
-                }
-            }
-            let mut uploaded = Vec::new();
-            let multi = produced.len() > 1;
-            let mut put_err = None;
-            for f in produced {
-                let ext = f
-                    .extension()
-                    .map(|e| format!(".{}", e.to_string_lossy()))
-                    .unwrap_or_default();
-                let base = f
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                let name = if multi {
-                    base
-                } else {
-                    format!("{out_name}{ext}")
-                };
-                let put = async {
-                    let mut f = tokio::fs::File::open(&f).await.map_err(|e| e.to_string())?;
-                    let len = f.metadata().await.map_err(|e| e.to_string())?.len();
-                    state
-                        .blobs
-                        .put(&format!("{}/Exports/{name}", project.dir), len, &mut f)
-                        .await
-                }
-                .await;
-                if let Err(e) = put {
-                    put_err = Some(e);
-                    break;
-                }
-                uploaded.push(name);
-            }
-            let _ = std::fs::remove_dir_all(&stage);
-            if let Some(e) = put_err {
-                fail(state, job, format!("publish: {e}")).await;
-                return;
-            }
-            let _ = state
-                .db
-                .job_finish(&job.id, worker, "done", "", AppState::now())
-                .await;
-            let _ = state
-                .db
-                .lock_release(&job.project_id, "render", &job.id)
-                .await;
-            state.cancels.lock().unwrap().remove(&job.id);
-            if let Ok(u) = state.db.user_by_id(&job.user_id).await {
-                state
-                    .audit(
-                        "project",
-                        &u,
-                        "render_done",
-                        &project.display_name,
-                        &uploaded.join(", "),
-                        "",
-                    )
-                    .await;
-            }
-            state
-                .notify(
-                    &job.user_id,
-                    "render_done",
-                    serde_json::json!({
-                        "project": project.id,
-                        "projectName": project.display_name,
-                        "name": uploaded.join(", "),
-                    }),
-                )
-                .await;
-        }
-        Err(e) => {
-            let _ = std::fs::remove_dir_all(&stage);
-            fail(state, job, e).await;
-        }
-    }
-}
 
 #[cfg(test)]
 mod tests {

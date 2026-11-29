@@ -2923,6 +2923,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{time} left'**
   String etaLeft(Object time);
+
+  /// No description provided for @renderNoNode.
+  ///
+  /// In en, this message translates to:
+  /// **'No render node connected. Check one in under Render nodes to enable server renders.'**
+  String get renderNoNode;
 }
 
 class _AppLocalizationsDelegate

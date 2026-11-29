@@ -2028,14 +2028,18 @@ class _RenderDialogState extends State<RenderDialog> {
   }
 
   Widget _drop<T>(String label, T? value, List<(T?, String)> items,
-          void Function(T?) set) =>
+          void Function(T?) set,
+          [Set<T> disabled = const {}]) =>
       DropdownButtonFormField<T>(
         isExpanded: true,
         initialValue: value,
         decoration: dec(label),
         items: [
           for (final (v, label) in items)
-            DropdownMenuItem<T>(value: v, child: Text(label)),
+            DropdownMenuItem<T>(
+                value: v,
+                enabled: !disabled.contains(v),
+                child: Text(label)),
         ],
         onChanged: set,
       );
@@ -2084,10 +2088,31 @@ class _RenderDialogState extends State<RenderDialog> {
                                   [
                                     ('device',
                                         '${l10n.renderWeb} (${l10n.unstable})'),
-                                    if (info.serverRender)
-                                      ('server', l10n.renderOnServer),
+                                    ('server', l10n.renderOnServer),
                                   ],
-                                  (v) => setState(() => _mode = v ?? 'device')),
+                                  (v) => setState(() => _mode = v ?? 'device'),
+                                  info.serverRender ? {} : {'server'}),
+                              if (!info.serverRender)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Icon(Icons.dns_outlined,
+                                            size: 16,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .outline),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(l10n.renderNoNode,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodySmall),
+                                        ),
+                                      ]),
+                                ),
                               if (_mode == 'device')
                                 Padding(
                                   padding: const EdgeInsets.only(top: 4),

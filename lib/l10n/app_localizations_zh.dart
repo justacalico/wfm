@@ -1589,4 +1589,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String etaLeft(Object time) {
     return '剩余 $time';
   }
+
+  @override
+  String get renderNoNode => '没有已签到的渲染节点。在“渲染节点”里登记一个节点后才能用服务端渲染。';
 }

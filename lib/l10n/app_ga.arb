@@ -765,5 +765,6 @@
     "placeholders": {
       "time": {}
     }
-  }
+  },
+  "renderNoNode": "Níl aon nód rindrithe nasctha. Cláraigh nód faoi Nóid rindrithe chun rindriú freastalaí a chumasú."
 }
