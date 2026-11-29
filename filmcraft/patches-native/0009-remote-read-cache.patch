@@ -1,0 +1,67 @@
+--- a/apps/filmcraft/src/lazy_remote.rs
++++ b/apps/filmcraft/src/lazy_remote.rs
+@@ -15,6 +15,8 @@
+ use filmcraft_media::sequence::FrameLoader;
+ 
+ const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
++const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
++const READ_AHEAD: u64 = 4 * 1024 * 1024;
+ 
+ struct Remote {
+     agent: ureq::Agent,
+@@ -34,6 +36,7 @@
+                 .build(),
+         )
+         .timeout_connect(Some(CONNECT_TIMEOUT))
++        .timeout_global(Some(REQUEST_TIMEOUT))
+         .build()
+         .into()
+ }
+@@ -114,6 +117,7 @@
+     remote: Arc<Remote>,
+     url: String,
+     len: u64,
++    chunk: std::sync::Mutex<(u64, Vec<u8>)>,
+ }
+ 
+ impl ByteReader for HttpReader {
+@@ -125,14 +129,27 @@
+         if buf.is_empty() {
+             return Ok(());
+         }
+-        let data = self.remote.get_range(&self.url, offset, buf.len())?;
+-        if data.len() != buf.len() {
++        {
++            let chunk = self.chunk.lock().unwrap_or_else(|e| e.into_inner());
++            let (start, data) = &*chunk;
++            let end = start.saturating_add(data.len() as u64);
++            if offset >= *start && offset.saturating_add(buf.len() as u64) <= end {
++                let at = (offset - start) as usize;
++                buf.copy_from_slice(&data[at..at + buf.len()]);
++                return Ok(());
++            }
++        }
++        let want = (buf.len() as u64).max(READ_AHEAD.min(self.len.saturating_sub(offset)));
++        let data = self.remote.get_range(&self.url, offset, want as usize)?;
++        let got = data.len().min(buf.len());
++        buf[..got].copy_from_slice(&data[..got]);
++        *self.chunk.lock().unwrap_or_else(|e| e.into_inner()) = (offset, data);
++        if got != buf.len() {
+             return Err(io::Error::new(
+                 io::ErrorKind::UnexpectedEof,
+-                format!("short read: {} of {} bytes", data.len(), buf.len()),
++                format!("short read: {got} of {} bytes", buf.len()),
+             ));
+         }
+-        buf.copy_from_slice(&data);
+         Ok(())
+     }
+ }
+@@ -331,6 +348,7 @@
+                     remote: self.remote.clone(),
+                     url,
+                     len,
++                    chunk: std::sync::Mutex::new((0, Vec::new())),
+                 })))
+             }
+             Resolved::Local(p) => self.inner.reader(&p.to_string_lossy()),

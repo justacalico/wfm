@@ -613,6 +613,7 @@
   "editorsInBrowser": "Oscail eagarthóirí sa bhrabhsálaí",
   "editorsInBrowserHint": "Oscail ScriptCraft agus DeckCraft i do bhrabhsálaí réamhshocraithe in ionad fuinneog na haipe.",
   "editPreparing": "Tionscadal á ullmhú…",
+  "editLaunching": "Ag tosú an eagarthóra…",
   "editPulling": "Comhaid an tionscadail á n-íoslódáil ({done} as {total})",
   "editLockTitle": "Tá an tionscadal á chur in eagar",
   "editLockHeld": "Tá {holder} ag cur an tionscadail seo in eagar faoi láthair. Gabháil ceannas ar an eagarthóireacht?",

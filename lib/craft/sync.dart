@@ -88,6 +88,7 @@ class Checkout {
           .relative(f.path, from: dir.path)
           .replaceAll(Platform.pathSeparator, '/');
       if (rel == '.wfm' || rel.startsWith('.wfm/')) continue;
+      if (rel == 'Auto-Save' || rel.startsWith('Auto-Save/')) continue;
       seen.add(rel);
       final st = await f.stat();
       if (dirty(rel, st)) out.add(rel);
@@ -217,8 +218,10 @@ class SyncEngine {
 
   /// Push local changes: new files create with base "none", modified files
   /// update with their last-synced rev, and files deleted locally delete
-  /// remotely. A 409 mid-push means the server moved; its bytes are kept as
-  /// a conflict file and ours is retried over the fresh rev.
+  /// remotely. An untracked local copy of a file the server already has is
+  /// adopted by size, never re-uploaded; `(conflict)` copies stay local and
+  /// never upload at all. A 409 mid-push means the server moved; its bytes
+  /// are kept as a conflict file and ours is retried over the fresh rev.
   Future<SyncResult> push() => _enqueue(_push);
 
   Future<SyncResult> _push() async {
@@ -226,6 +229,10 @@ class SyncEngine {
     final res = SyncResult();
     await checkout.load();
     final changed = await checkout.scan();
+    final remote = {
+      for (final e in await api.manifest(projectId))
+        if (!e.isDir) e.path: e
+    };
     var i = 0;
     for (final rel in changed) {
       i++;
@@ -245,18 +252,37 @@ class SyncEngine {
         checkout.manifest.remove(rel);
         continue;
       }
-      final base = checkout.manifest[rel]?.rev ?? 'none';
-      await _put(rel, f, base, res.conflicts);
+      // `(conflict N)` copies are sync artifacts: the bytes the server had
+      // when a push raced. Re-uploading them nests them under yet another
+      // conflict name on every scan, so they never leave the checkout.
+      if (p.posix.basename(rel).contains('(conflict ')) continue;
+      var base = checkout.manifest[rel]?.rev;
+      final e = remote[rel];
+      if (base == null && e != null) {
+        // An untracked local copy of a file the server already holds:
+        // leftovers a doc-only pull never recorded. Same size means the same
+        // bytes, so take the remote rev and skip the upload entirely.
+        final st0 = await f.stat();
+        if (st0.size == e.size) {
+          checkout.manifest[rel] = SyncEntry(
+              rev: e.rev,
+              size: st0.size,
+              mtime: st0.modified.millisecondsSinceEpoch);
+          continue;
+        }
+        base = e.rev;
+      }
+      await _put(rel, f, base ?? 'none', res.conflicts);
       final st = await f.stat();
       checkout.manifest[rel] = SyncEntry(
           rev: '', size: st.size, mtime: st.modified.millisecondsSinceEpoch);
       res.pushed++;
     }
-    final remote = {
+    final remoteNow = {
       for (final e in await api.manifest(projectId))
         if (!e.isDir) e.path: e
     };
-    for (final e in remote.values) {
+    for (final e in remoteNow.values) {
       final known = checkout.manifest[e.path];
       if (known != null) known.rev = e.rev;
     }

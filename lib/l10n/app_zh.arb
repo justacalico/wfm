@@ -613,6 +613,7 @@
   "editorsInBrowser": "在浏览器中打开编辑器",
   "editorsInBrowserHint": "在默认浏览器中打开 ScriptCraft 和 DeckCraft，而不是应用窗口。",
   "editPreparing": "正在准备项目…",
+  "editLaunching": "正在启动编辑器…",
   "editPulling": "正在下载项目文件（{done}/{total}）",
   "editLockTitle": "项目正在编辑中",
   "editLockHeld": "{holder} 正在编辑此项目。要接管编辑吗？",

@@ -1415,6 +1415,9 @@ class AppLocalizationsGa extends AppLocalizations {
   String get editPreparing => 'Tionscadal á ullmhú…';
 
   @override
+  String get editLaunching => 'Ag tosú an eagarthóra…';
+
+  @override
   String editPulling(Object done, Object total) {
     return 'Comhaid an tionscadail á n-íoslódáil ($done as $total)';
   }

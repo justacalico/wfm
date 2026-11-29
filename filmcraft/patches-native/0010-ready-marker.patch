@@ -1,0 +1,16 @@
+--- a/apps/filmcraft/src/main.rs
++++ b/apps/filmcraft/src/main.rs
+@@ -340,6 +340,13 @@
+             Arc::new(move |ui| {
+                 if ui.ctx().cumulative_frame_nr() >= 2 && !confirmed.swap(true, Ordering::Relaxed) {
+                     graphics.confirm();
++                    if let Some(f) = std::env::var_os("WFM_READY_FILE") {
++                        let f = std::path::PathBuf::from(f);
++                        if let Some(d) = f.parent() {
++                            let _ = std::fs::create_dir_all(d);
++                        }
++                        let _ = std::fs::write(&f, "1");
++                    }
+                 }
+             }),
+         );

@@ -1,0 +1,51 @@
+diff --git a/apps/filmcraft/src/lazy_remote.rs b/apps/filmcraft/src/lazy_remote.rs
+--- a/apps/filmcraft/src/lazy_remote.rs
++++ b/apps/filmcraft/src/lazy_remote.rs
+@@ -488,6 +488,47 @@
+     let Some(ix) = remote_index(&root) else {
+         return;
+     };
++    // A `/files/` name the document still holds but the server no longer has
++    // is a file deleted on WFM: drop the dead entry instead of asking for a
++    // relink. Entries still on a sequence are offlined by `project.delete`
++    // rather than dropped, so the edit survives.
++    let mut files = index_files(&ix);
++    checkout_files(&root, &mut files);
++    let dead: Vec<filmcraft_engine::project::ItemId> = s
++        .project
++        .items
++        .iter()
++        .filter_map(|(id, item)| {
++            let path = match &item.kind {
++                filmcraft_engine::project::ItemKind::Media(m) => {
++                    match &m.media {
++                        filmcraft_engine::project::MediaRef::File { path } => path.as_str(),
++                        _ => return None,
++                    }
++                }
++                _ => return None,
++            };
++            let alive = match path.strip_prefix("/files/") {
++                Some(name) => files.contains_key(name),
++                None => {
++                    Path::new(path).exists()
++                        || Path::new(path)
++                            .strip_prefix(&root)
++                            .ok()
++                            .is_some_and(|rel| ix.media.iter().any(|m| rel == Path::new(m)))
++                }
++            };
++            (!alive).then_some(*id)
++        })
++        .collect();
++    if !dead.is_empty() {
++        s.state.project_selection = dead.clone();
++        let ids: Vec<u64> = dead.iter().map(|i| i.0).collect();
++        if let Err(e) = s.execute("project.delete", serde_json::json!({"items": ids})) {
++            log::warn!("remote index: dead media prune failed: {e}");
++        }
++        s.state.project_selection.clear();
++    }
+     for dirs in ix
+         .folders
+         .iter()

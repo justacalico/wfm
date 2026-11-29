@@ -1390,6 +1390,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get editPreparing => '正在准备项目…';
 
   @override
+  String get editLaunching => '正在启动编辑器…';
+
+  @override
   String editPulling(Object done, Object total) {
     return '正在下载项目文件（$done/$total）';
   }

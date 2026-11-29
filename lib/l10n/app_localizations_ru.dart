@@ -1409,6 +1409,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get editPreparing => 'Подготовка проекта…';
 
   @override
+  String get editLaunching => 'Запуск редактора…';
+
+  @override
   String editPulling(Object done, Object total) {
     return 'Загрузка файлов проекта ($done из $total)';
   }
