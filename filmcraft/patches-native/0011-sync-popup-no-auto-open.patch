@@ -1,0 +1,60 @@
+diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
+--- a/crates/ui-egui/src/app.rs
++++ b/crates/ui-egui/src/app.rs
+@@ -285,9 +285,6 @@
+         if self.sync_status.path.is_some() {
+             ctx.request_repaint_after(std::time::Duration::from_millis(400));
+         }
+-        if self.sync_status.started() {
+-            self.ui.sync_popup = true;
+-        }
+         if self.sync_status.quit_after_sync && !self.sync_status.syncing() {
+             self.sync_status.quit_after_sync = false;
+             if self.session.is_dirty() {
+diff --git a/crates/ui-egui/src/sync_status.rs b/crates/ui-egui/src/sync_status.rs
+--- a/crates/ui-egui/src/sync_status.rs
++++ b/crates/ui-egui/src/sync_status.rs
+@@ -63,8 +63,6 @@
+     /// Previous poll's byte count, for a rough upload-rate estimate.
+     last_sent: u64,
+     per_poll: f64,
+-    /// [`Self::syncing`] on the last [`Self::started`] call.
+-    was_syncing: bool,
+ }
+ 
+ impl SyncStatus {
+@@ -77,7 +75,6 @@
+             unchanged: 0,
+             last_sent: 0,
+             per_poll: 0.0,
+-            was_syncing: false,
+         }
+     }
+ 
+@@ -109,15 +109,6 @@
+             .is_some_and(|s| s.state == "syncing" && self.unchanged < STALE_POLLS)
+     }
+ 
+-    /// Rising edge of [`Self::syncing`]: a transfer just started, so the sync
+-    /// dialog opens itself exactly once per transfer.
+-    pub fn started(&mut self) -> bool {
+-        let now = self.syncing();
+-        let edge = now && !self.was_syncing;
+-        self.was_syncing = now;
+-        edge
+-    }
+-
+     /// Seconds of upload left at the observed rate, when there is one.
+     pub fn eta_secs(&self) -> Option<u64> {
+         let st = self.state.as_ref()?;
+@@ -137,8 +129,7 @@
+ /// The transfer as a popup: the file on the wire, a progress bar, how much is
+ /// left, and a line saying the window waits for the upload to finish if it was
+-/// asked to close. Opens itself when a transfer starts (`FilmcraftApp` calls
+-/// [`SyncStatus::started`] every frame); OK dismisses it and the status bar
+-/// keeps reporting.
++/// asked to close. The status bar opens it on click or while a close waits on
++/// a transfer; OK dismisses it and the status bar keeps reporting.
+ pub fn dialog(app: &mut crate::FilmcraftApp, ctx: &egui::Context) {
+     if !app.ui.sync_popup {
+         return;
