@@ -1860,7 +1860,7 @@ class _RenderDialogState extends State<RenderDialog> {
   RenderInfo? _info;
   String? _infoError;
   int _seq = 0;
-  String _mode = 'device';
+  String _mode = isNativeApp ? 'client' : 'device';
   final _out = TextEditingController(text: 'export');
   String _format = 'h264';
   (int, int)? _res;
@@ -1891,7 +1891,7 @@ class _RenderDialogState extends State<RenderDialog> {
           _info = i;
           _seq = i.activeSequence ??
               (i.sequences.isEmpty ? 0 : i.sequences.first.id);
-          if (i.serverRender) _mode = 'server';
+          if (i.serverRender && !isNativeApp) _mode = 'server';
         });
       }
     }).catchError((e) {
@@ -2039,6 +2039,12 @@ class _RenderDialogState extends State<RenderDialog> {
         await openEditor(context, Api.i,
             Api.i.renderUrl(widget.project.id, job.id, theme: theme));
       }
+      if (_mode == 'client') {
+        unawaited(Api.i.ops
+            .run('render-${job.id}', context.l10n.opClientRender, 0,
+                (_) => launchClientRender(Api.i, widget.project.id, job))
+            .catchError((_) {}));
+      }
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted) {
@@ -2116,9 +2122,13 @@ class _RenderDialogState extends State<RenderDialog> {
                                     ('device',
                                         '${l10n.renderWeb} (${l10n.unstable})'),
                                     ('server', l10n.renderOnServer),
+                                    ('client', l10n.renderClient),
                                   ],
                                   (v) => setState(() => _mode = v ?? 'device'),
-                                  info.serverRender ? {} : {'server'}),
+                                  {
+                                    if (!info.serverRender) 'server',
+                                    if (!isNativeApp) 'client',
+                                  }),
                               if (!info.serverRender)
                                 Padding(
                                   padding: const EdgeInsets.only(top: 4),
@@ -2134,6 +2144,28 @@ class _RenderDialogState extends State<RenderDialog> {
                                         const SizedBox(width: 6),
                                         Expanded(
                                           child: Text(l10n.renderNoNode,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodySmall),
+                                        ),
+                                      ]),
+                                ),
+                              if (!isNativeApp)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Icon(Icons
+                                            .desktop_windows_outlined,
+                                            size: 16,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .outline),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(l10n.renderClientNote,
                                               style: Theme.of(context)
                                                   .textTheme
                                                   .bodySmall),

@@ -1656,6 +1656,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get opResync => 'Resyncing storage';
+
+  @override
+  String get renderClient => 'Client';
+
+  @override
+  String get renderClientNote =>
+      'Client render is only available in the desktop app.';
+
+  @override
+  String get opClientRender => 'Rendering on this device';
 }
 
 /// The translations for English, as used in the United Kingdom (`en_GB`).
@@ -2485,4 +2495,14 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get opResync => 'Resyncing storage';
+
+  @override
+  String get renderClient => 'Client';
+
+  @override
+  String get renderClientNote =>
+      'Client render is only available in the desktop app.';
+
+  @override
+  String get opClientRender => 'Rendering on this device';
 }

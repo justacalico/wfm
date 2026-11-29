@@ -1658,4 +1658,13 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get opResync => '  ';
+
+  @override
+  String get renderClient => '';
+
+  @override
+  String get renderClientNote => ' -   .';
+
+  @override
+  String get opClientRender => '   ';
 }

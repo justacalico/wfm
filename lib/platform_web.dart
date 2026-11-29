@@ -42,6 +42,9 @@ Future<void> openExternal(String url) async {
   web.window.open(url, '_blank');
 }
 
+Future<void> launchClientRender(Api api, String pid, RenderJob job) async =>
+    throw UnsupportedError('client render needs the desktop app');
+
 void Function(String url)? openEditorForTesting;
 
 Future<void> openEditor(BuildContext context, Api api, String url,

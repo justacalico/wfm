@@ -780,5 +780,8 @@
   "opDeletingRender": "Rindreáil á scriosadh",
   "opRetryingRender": "Rindreáil á atriail",
   "opCancelingRender": "Rindreáil á cealú",
-  "opResync": "Stóras á athshioncronú"
+  "opResync": "Stóras á athshioncronú",
+  "renderClient": "Cliant",
+  "renderClientNote": "Níl rindriú cliant ar fáil ach san aip dheisce.",
+  "opClientRender": "Rindreáil ar an gléas seo"
 }

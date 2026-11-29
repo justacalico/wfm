@@ -1634,4 +1634,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get opResync => '正在重新同步存储';
+
+  @override
+  String get renderClient => '客户端';
+
+  @override
+  String get renderClientNote => '客户端渲染只能在桌面应用中使用。';
+
+  @override
+  String get opClientRender => '正在此设备上渲染';
 }

@@ -7725,8 +7725,11 @@ async fn create_render(
         Ok(p) => p,
         Err(r) => return r,
     };
-    if req.mode != "server" && req.mode != "device" {
-        return err(StatusCode::BAD_REQUEST, "mode must be server or device");
+    if !matches!(req.mode.as_str(), "server" | "device" | "client") {
+        return err(
+            StatusCode::BAD_REQUEST,
+            "mode must be server, device or client",
+        );
     }
     if req.mode == "server" && !server_render_capacity(&s).await {
         return err(StatusCode::CONFLICT, "no server render capacity");
@@ -7760,12 +7763,12 @@ async fn create_render(
         Ok(s) => s,
         Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
     };
-    let device = req.mode == "device";
+    let local = req.mode != "server";
     let job = RenderJob {
         id: model::new_id(),
         project_id: id.clone(),
         user_id: session.user.id.clone(),
-        status: if device {
+        status: if local {
             "running".into()
         } else {
             "queued".into()
@@ -7776,8 +7779,8 @@ async fn create_render(
         output_name: output,
         progress: 0.0,
         error: String::new(),
-        worker: if device {
-            "device".into()
+        worker: if local {
+            req.mode.clone()
         } else {
             String::new()
         },
@@ -7794,7 +7797,7 @@ async fn create_render(
             other => db_resp(other),
         };
     }
-    if device {
+    if local {
         let _ =
             s.db.job_progress(&job.id, &job.worker, 0.0, AppState::now() + 90, "")
                 .await;
@@ -8024,8 +8027,8 @@ async fn device_render_job(
         s.db.job_by_id(id)
             .await
             .map_err(|_| err(StatusCode::NOT_FOUND, "no such render"))?;
-    if job.mode != "device" {
-        return Err(err(StatusCode::BAD_REQUEST, "not a device render"));
+    if job.mode == "server" {
+        return Err(err(StatusCode::BAD_REQUEST, "not a client render"));
     }
     if job.user_id != session.user.id {
         return Err(err(StatusCode::FORBIDDEN, "not your render"));
@@ -8110,12 +8113,12 @@ async fn retry_render(
         Ok(s) => s,
         Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
     };
-    let device = job.mode == "device";
+    let local = job.mode != "server";
     let next = RenderJob {
         id: model::new_id(),
         project_id: job.project_id.clone(),
         user_id: session.user.id.clone(),
-        status: if device {
+        status: if local {
             "running".into()
         } else {
             "queued".into()
@@ -8126,8 +8129,8 @@ async fn retry_render(
         output_name: job.output_name.clone(),
         progress: 0.0,
         error: String::new(),
-        worker: if device {
-            "device".into()
+        worker: if local {
+            job.mode.clone()
         } else {
             String::new()
         },
@@ -8144,7 +8147,7 @@ async fn retry_render(
             other => db_resp(other),
         };
     }
-    if device {
+    if local {
         let _ =
             s.db.job_progress(&next.id, &next.worker, 0.0, AppState::now() + 90, "")
                 .await;
@@ -8485,7 +8488,7 @@ struct NodeReq {
 /// these names could claim and finish those jobs, so they are reserved.
 fn reserved_worker_name(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
-    n == "device" || n.starts_with("local-")
+    n == "device" || n == "client" || n.starts_with("local-")
 }
 
 async fn create_node(

@@ -175,7 +175,7 @@ class SessionInfo {
 }
 
 class RenderJob {
-  final String id, status, statusText, outputName, error, worker, mode;
+  final String id, status, statusText, outputName, error, worker, mode, spec;
   final double progress;
   final int createdAt, finishedAt;
   RenderJob.fromJson(Map<String, dynamic> j)
@@ -186,6 +186,7 @@ class RenderJob {
         error = j['error'] ?? '',
         worker = j['worker'] ?? '',
         mode = j['mode'] ?? 'server',
+        spec = j['spec'] ?? '{}',
         progress = (j['progress'] ?? 0).toDouble(),
         createdAt = j['createdAt'] ?? 0,
         finishedAt = j['finishedAt'] ?? 0;
@@ -1066,6 +1067,14 @@ class Api {
       RenderJob.fromJson(await post('/projects/$pid/renders', spec));
 
   Future<void> cancelRender(String id) => post('/renders/$id/cancel', {});
+
+  Future<bool> renderProgress(String id, double progress, String status) async =>
+      (await post('/renders/$id/progress',
+              {'progress': progress, 'status': status}))['canceled'] ==
+          true;
+
+  Future<void> renderFinish(String id, String error) =>
+      post('/renders/$id/finish', {'error': error});
 
   Future<void> takeOverProject(String id) =>
       post('/projects/$id/take-over', {});

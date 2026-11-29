@@ -375,5 +375,8 @@
   "opDeletingRender": "Deleting render",
   "opRetryingRender": "Retrying render",
   "opCancelingRender": "Canceling render",
-  "opResync": "Resyncing storage"
+  "opResync": "Resyncing storage",
+  "renderClient": "Client",
+  "renderClientNote": "Client render is only available in the desktop app.",
+  "opClientRender": "Rendering on this device"
 }

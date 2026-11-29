@@ -780,5 +780,8 @@
   "opDeletingRender": " ",
   "opRetryingRender": " ",
   "opCancelingRender": " ",
-  "opResync": "  "
+  "opResync": "  ",
+  "renderClient": "",
+  "renderClientNote": " -   .",
+  "opClientRender": "   "
 }

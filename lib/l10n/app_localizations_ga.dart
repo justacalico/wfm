@@ -1666,4 +1666,14 @@ class AppLocalizationsGa extends AppLocalizations {
 
   @override
   String get opResync => 'Stóras á athshioncronú';
+
+  @override
+  String get renderClient => 'Cliant';
+
+  @override
+  String get renderClientNote =>
+      'Níl rindriú cliant ar fáil ach san aip dheisce.';
+
+  @override
+  String get opClientRender => 'Rindreáil ar an gléas seo';
 }

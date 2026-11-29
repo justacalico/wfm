@@ -3013,6 +3013,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Resyncing storage'**
   String get opResync;
+
+  /// No description provided for @renderClient.
+  ///
+  /// In en, this message translates to:
+  /// **'Client'**
+  String get renderClient;
+
+  /// No description provided for @renderClientNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Client render is only available in the desktop app.'**
+  String get renderClientNote;
+
+  /// No description provided for @opClientRender.
+  ///
+  /// In en, this message translates to:
+  /// **'Rendering on this device'**
+  String get opClientRender;
 }
 
 class _AppLocalizationsDelegate

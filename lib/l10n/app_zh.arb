@@ -780,5 +780,8 @@
   "opDeletingRender": "正在删除渲染",
   "opRetryingRender": "正在重试渲染",
   "opCancelingRender": "正在取消渲染",
-  "opResync": "正在重新同步存储"
+  "opResync": "正在重新同步存储",
+  "renderClient": "客户端",
+  "renderClientNote": "客户端渲染只能在桌面应用中使用。",
+  "opClientRender": "正在此设备上渲染"
 }

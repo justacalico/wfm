@@ -277,7 +277,7 @@ class CraftRunner {
       if (!pullMedia) {
         status?.call('index', 0, 0);
         sw = Stopwatch()..start();
-        final idx = await _writeRemoteIndex(projectId, checkout);
+        final idx = await writeRemoteIndex(projectId, checkout);
         log.add('remote index in ${sw.elapsedMilliseconds}ms: '
             '${idx.folders} folder(s), ${idx.media} media');
       }
@@ -425,7 +425,7 @@ class CraftRunner {
   /// that the shell has not pushed yet is listed too: an index holding only
   /// the server's files would mark it missing on the next open. Returns the
   /// counts written for the run log.
-  Future<({int folders, int media})> _writeRemoteIndex(
+  Future<({int folders, int media})> writeRemoteIndex(
       String projectId, Checkout checkout) async {
     final folders = <String>{};
     final media = <String>{};
