@@ -7350,10 +7350,44 @@ mod tests {
 
     fn settings_body(enforce: Option<bool>) -> Json<SettingsReq> {
         Json(SettingsReq {
-            trusted_proxies: "".into(),
+            trusted_proxies: "10.0.0.0/8".into(),
             backup_count: None,
             enforce_https: enforce,
         })
+    }
+
+    #[tokio::test]
+    async fn enforce_https_needs_trusted_proxies() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let owner = user(Role::Owner);
+
+        let r = put_settings(
+            State(s.clone()),
+            session(&owner),
+            Json(SettingsReq {
+                trusted_proxies: "".into(),
+                backup_count: None,
+                enforce_https: Some(true),
+            }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+        assert!(!s.enforce_https());
+        assert_eq!(s.db.setting_get("enforce_https").await.unwrap(), None);
+
+        let r = put_settings(
+            State(s.clone()),
+            session(&owner),
+            Json(SettingsReq {
+                trusted_proxies: "".into(),
+                backup_count: None,
+                enforce_https: Some(false),
+            }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
     }
 
     #[tokio::test]
@@ -8134,6 +8168,15 @@ async fn put_settings(
         return err(
             StatusCode::BAD_REQUEST,
             "backup count must be between 1 and 20",
+        );
+    }
+    if req.enforce_https == Some(true)
+        && nets.is_empty()
+        && !s.enforce_https_locked()
+    {
+        return err(
+            StatusCode::BAD_REQUEST,
+            "trusted proxies required before enforcing https",
         );
     }
     if let Err(e) = s.db.setting_set("trusted_proxies", list).await {
