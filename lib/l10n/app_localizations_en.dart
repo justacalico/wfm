@@ -1562,6 +1562,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String notifAnnComment(Object from, Object name) {
     return '$from commented on $name';
   }
+
+  @override
+  String get preferencesSection => 'Preferences';
+
+  @override
+  String get aboutSection => 'About';
 }
 
 /// The translations for English, as used in the United Kingdom (`en_GB`).
@@ -2294,4 +2300,10 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
   String notifAnnComment(Object from, Object name) {
     return '$from commented on $name';
   }
+
+  @override
+  String get preferencesSection => 'Preferences';
+
+  @override
+  String get aboutSection => 'About';
 }

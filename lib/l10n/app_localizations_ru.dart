@@ -1566,4 +1566,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String notifAnnComment(Object from, Object name) {
     return '$from прокомментировал(а) $name';
   }
+
+  @override
+  String get preferencesSection => 'Предпочтения';
+
+  @override
+  String get aboutSection => 'О программе';
 }

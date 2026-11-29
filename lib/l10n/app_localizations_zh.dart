@@ -1542,4 +1542,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String notifAnnComment(Object from, Object name) {
     return '$from 评论了 $name';
   }
+
+  @override
+  String get preferencesSection => '偏好';
+
+  @override
+  String get aboutSection => '关于';
 }

@@ -1573,4 +1573,10 @@ class AppLocalizationsGa extends AppLocalizations {
   String notifAnnComment(Object from, Object name) {
     return 'Rinne $from trácht ar $name';
   }
+
+  @override
+  String get preferencesSection => 'Sainroghanna';
+
+  @override
+  String get aboutSection => 'Faoi';
 }

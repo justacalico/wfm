@@ -170,11 +170,24 @@ class _SettingsPageState extends State<SettingsPage> {
     if (u == null) return const SizedBox.shrink();
     final app = context.findAncestorStateOfType<WfmAppState>()!;
     final tight = MediaQuery.sizeOf(context).width < 720;
+    Widget section(String title, [String? hint]) => Padding(
+          padding: const EdgeInsets.only(top: 24, bottom: 8),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: Theme.of(context).textTheme.titleSmall),
+            if (hint != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child:
+                    Text(hint, style: Theme.of(context).textTheme.bodySmall),
+              ),
+          ]),
+        );
     return ListView(padding: const EdgeInsets.all(24), children: [
       if (!tight) ...[
         Text(l10n.settings, style: Theme.of(context).textTheme.headlineSmall),
-        const SizedBox(height: 16),
+        const SizedBox(height: 8),
       ],
+      section(l10n.account),
       ListTile(
         leading: Tooltip(
           message: l10n.changePhoto,
@@ -221,11 +234,7 @@ class _SettingsPageState extends State<SettingsPage> {
         onTap: () => Navigator.of(context)
             .push(MaterialPageRoute(builder: (_) => const SessionsPage())),
       ),
-      const SizedBox(height: 16),
-      Align(
-          alignment: Alignment.centerLeft,
-          child: Text(l10n.editors,
-              style: Theme.of(context).textTheme.titleSmall)),
+      section(l10n.editors),
       ListTile(
         dense: true,
         contentPadding: EdgeInsets.zero,
@@ -253,13 +262,32 @@ class _SettingsPageState extends State<SettingsPage> {
         onTap: () => Navigator.of(context).push(MaterialPageRoute(
             builder: (_) => const ShortcutsPage(app: 'deckcraft'))),
       ),
+      if (isNativeApp)
+        SwitchListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          secondary: const Icon(Icons.open_in_browser_outlined, size: 18),
+          title: Text(l10n.editorsInBrowser),
+          subtitle: Text(l10n.editorsInBrowserHint),
+          value: _editorsExternal,
+          onChanged: (v) {
+            setState(() => _editorsExternal = v);
+            SharedPreferences.getInstance()
+                .then((p) => p.setBool('editorsExternal', v));
+          },
+        ),
+      ListTile(
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.smart_toy_outlined, size: 18),
+        title: Text(l10n.mcp),
+        subtitle: Text(l10n.mcpSubtitle),
+        trailing: const Icon(Icons.chevron_right, size: 18),
+        onTap: () => Navigator.of(context)
+            .push(MaterialPageRoute(builder: (_) => const McpPage())),
+      ),
       if (Api.i.caps.creatable.isNotEmpty) ...[
-        const SizedBox(height: 16),
-        Align(
-            alignment: Alignment.centerLeft,
-            child: Text(l10n.autoShares,
-                style: Theme.of(context).textTheme.titleSmall)),
-        Text(l10n.autoSharesHint, style: Theme.of(context).textTheme.bodySmall),
+        section(l10n.autoShares, l10n.autoSharesHint),
         for (final a in _autoShares ?? [])
           ListTile(
             dense: true,
@@ -284,6 +312,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 icon: const Icon(Icons.add, size: 18),
                 label: Text(l10n.autoShareAdd))),
       ],
+      section(l10n.preferencesSection),
       AnimatedBuilder(
         animation: Listenable.merge([app.themeCtl, app.localeCtl]),
         builder: (context, _) => Column(children: [
@@ -343,35 +372,8 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ]),
       ),
-      if (isNativeApp)
-        SwitchListTile(
-          dense: true,
-          contentPadding: EdgeInsets.zero,
-          secondary: const Icon(Icons.open_in_browser_outlined, size: 18),
-          title: Text(l10n.editorsInBrowser),
-          subtitle: Text(l10n.editorsInBrowserHint),
-          value: _editorsExternal,
-          onChanged: (v) {
-            setState(() => _editorsExternal = v);
-            SharedPreferences.getInstance()
-                .then((p) => p.setBool('editorsExternal', v));
-          },
-        ),
-      ListTile(
-        dense: true,
-        contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.smart_toy_outlined, size: 18),
-        title: Text(l10n.mcp),
-        subtitle: Text(l10n.mcpSubtitle),
-        trailing: const Icon(Icons.chevron_right, size: 18),
-        onTap: () => Navigator.of(context)
-            .push(MaterialPageRoute(builder: (_) => const McpPage())),
-      ),
       if (u.isOwner && _server != null) ...[
-        const SizedBox(height: 24),
-        Text(l10n.serverSection,
-            style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
+        section(l10n.serverSection),
         TextField(
           controller: _proxiesCtl,
           decoration: dec(l10n.trustedProxies, l10n.trustedProxiesHint),
@@ -419,7 +421,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ),
       ],
-      const SizedBox(height: 24),
+      section(l10n.aboutSection),
       ListTile(
         leading: const Icon(Icons.system_update_outlined),
         title: Text(l10n.checkUpdates),

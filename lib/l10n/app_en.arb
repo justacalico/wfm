@@ -740,5 +740,7 @@
       "from": {},
       "name": {}
     }
-  }
+  },
+  "preferencesSection": "Preferences",
+  "aboutSection": "About"
 }
