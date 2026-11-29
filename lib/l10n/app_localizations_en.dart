@@ -575,9 +575,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get renderMode => 'Render on';
 
   @override
-  String get renderOnDevice => 'This device';
-
-  @override
   String get renderOnServer => 'Server';
 
   @override
@@ -752,55 +749,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String sessionLastSeen(Object time) {
     return 'Last seen $time';
   }
-
-  @override
-  String get mcp => 'AI assistant';
-
-  @override
-  String get mcpSubtitle => 'Let an agent run WFM for you';
-
-  @override
-  String get mcpHint =>
-      'Point an AI agent at this server and it can create projects, upload footage and edit timelines on your behalf. Nothing installs on your device; the agent connects over the network with a token you create here.';
-
-  @override
-  String get mcpUrl => 'Server URL';
-
-  @override
-  String get mcpTokens => 'Agent tokens';
-
-  @override
-  String get mcpTokensHint =>
-      'Each token works like a password for one agent. Revoke it at any time.';
-
-  @override
-  String get mcpEmpty => 'No tokens yet. Create one to let an agent in.';
-
-  @override
-  String get mcpNew => 'New token';
-
-  @override
-  String get mcpName => 'Token name';
-
-  @override
-  String get mcpNameHint => 'e.g. Claude desktop';
-
-  @override
-  String get mcpReady => 'Token ready';
-
-  @override
-  String get mcpOnce =>
-      'The token is only shown this once. Copy the prompt or the config below into your agent.';
-
-  @override
-  String get mcpPrompt => 'Prompt to paste';
-
-  @override
-  String get mcpConfig => 'Config to paste';
-
-  @override
-  String get mcpRevokeBody =>
-      'The agent using this token loses access immediately. Revoke it?';
 
   @override
   String get readOnly => 'Read only';
@@ -1562,6 +1510,189 @@ class AppLocalizationsEn extends AppLocalizations {
   String notifAnnComment(Object from, Object name) {
     return '$from commented on $name';
   }
+
+  @override
+  String get preferencesSection => 'Preferences';
+
+  @override
+  String get aboutSection => 'About';
+
+  @override
+  String get navDownloads => 'Downloads';
+
+  @override
+  String downloadsIntro(Object tag) {
+    return 'Get the WFM desktop app ($tag). The craft editors and helper tools are bundled inside.';
+  }
+
+  @override
+  String get downloadsLinux => 'Linux';
+
+  @override
+  String get downloadsMacos => 'macOS';
+
+  @override
+  String get downloadsWindows => 'Windows';
+
+  @override
+  String get downloadsOther => 'Server and other files';
+
+  @override
+  String get viewAllReleases => 'View all releases';
+
+  @override
+  String get renderWeb => 'Web render';
+
+  @override
+  String get unstable => 'unstable';
+
+  @override
+  String get renderWebUnstable =>
+      'Web render runs in this browser tab. It is unstable on large projects and the tab must stay open until the render finishes.';
+
+  @override
+  String get storageGate => 'Storage gate';
+
+  @override
+  String get storageGateHint =>
+      'Refuse uploads and renders when free space drops below the threshold.';
+
+  @override
+  String get storageGateMode => 'Mode';
+
+  @override
+  String get storageGateOff => 'Off';
+
+  @override
+  String get storageGatePercent => 'Percentage free';
+
+  @override
+  String get storageGateGb => 'Gigabytes free';
+
+  @override
+  String get storageGateBelowPercent => 'Block under % free';
+
+  @override
+  String get storageGateBelowGb => 'Block under GB free';
+
+  @override
+  String get storageGateQuota => 'Object pool quota (GB)';
+
+  @override
+  String get storageGateQuotaHint =>
+      'Object stores report no capacity; the percentage gate is measured against this size.';
+
+  @override
+  String storageFree(Object size) {
+    return '$size free';
+  }
+
+  @override
+  String storageGateThresholdPct(Object value) {
+    return 'Blocks uploads and renders under $value% free space.';
+  }
+
+  @override
+  String storageGateThresholdGb(Object value) {
+    return 'Blocks uploads and renders under $value GB free space.';
+  }
+
+  @override
+  String get storageGateTripped =>
+      'Tripped: uploads and renders are currently blocked.';
+
+  @override
+  String storageGateQuotaLine(Object gb) {
+    return 'Object pool quota $gb GB.';
+  }
+
+  @override
+  String etaLeft(Object time) {
+    return '$time left';
+  }
+
+  @override
+  String get renderNoNode =>
+      'No render node connected. Check one in under Render nodes to enable server renders.';
+
+  @override
+  String get opDeletingFiles => 'Deleting files';
+
+  @override
+  String get opMovingFiles => 'Moving files';
+
+  @override
+  String get opDuplicating => 'Duplicating project';
+
+  @override
+  String get opTakingOver => 'Taking over project';
+
+  @override
+  String get opDeletingProject => 'Deleting project';
+
+  @override
+  String get opRenamingFile => 'Renaming file';
+
+  @override
+  String get opDeletingFile => 'Deleting file';
+
+  @override
+  String get opRenamingFolder => 'Renaming folder';
+
+  @override
+  String get opDeletingFolder => 'Deleting folder';
+
+  @override
+  String get opBackup => 'Creating backup';
+
+  @override
+  String get opDeletingRender => 'Deleting render';
+
+  @override
+  String get opRetryingRender => 'Retrying render';
+
+  @override
+  String get opCancelingRender => 'Canceling render';
+
+  @override
+  String get opResync => 'Resyncing storage';
+
+  @override
+  String get renderClient => 'Client';
+
+  @override
+  String get renderClientNote =>
+      'Client render is only available in the desktop app.';
+
+  @override
+  String get opClientRender => 'Rendering on this device';
+
+  @override
+  String get navLogs => 'Server logs';
+
+  @override
+  String get logLevel => 'Level';
+
+  @override
+  String get logAll => 'All';
+
+  @override
+  String get logError => 'Errors';
+
+  @override
+  String get logWarn => 'Warnings';
+
+  @override
+  String get logInfo => 'Info';
+
+  @override
+  String get logDebug => 'Debug';
+
+  @override
+  String get noLogs => 'No log entries yet';
+
+  @override
+  String get search => 'Search';
 }
 
 /// The translations for English, as used in the United Kingdom (`en_GB`).
@@ -1622,55 +1753,6 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get revoke => 'Revoke';
-
-  @override
-  String get mcp => 'AI assistant';
-
-  @override
-  String get mcpSubtitle => 'Let an agent run WFM for you';
-
-  @override
-  String get mcpHint =>
-      'Point an AI agent at this server and it can create projects, upload footage and edit timelines on your behalf. Nothing installs on your device; the agent connects over the network with a token you create here.';
-
-  @override
-  String get mcpUrl => 'Server URL';
-
-  @override
-  String get mcpTokens => 'Agent tokens';
-
-  @override
-  String get mcpTokensHint =>
-      'Each token works like a password for one agent. Revoke it at any time.';
-
-  @override
-  String get mcpEmpty => 'No tokens yet. Create one to let an agent in.';
-
-  @override
-  String get mcpNew => 'New token';
-
-  @override
-  String get mcpName => 'Token name';
-
-  @override
-  String get mcpNameHint => 'e.g. Claude desktop';
-
-  @override
-  String get mcpReady => 'Token ready';
-
-  @override
-  String get mcpOnce =>
-      'The token is only shown this once. Copy the prompt or the config below into your agent.';
-
-  @override
-  String get mcpPrompt => 'Prompt to paste';
-
-  @override
-  String get mcpConfig => 'Config to paste';
-
-  @override
-  String get mcpRevokeBody =>
-      'The agent using this token loses access immediately. Revoke it?';
 
   @override
   String get changePhoto => 'Change photo';
@@ -2294,4 +2376,187 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
   String notifAnnComment(Object from, Object name) {
     return '$from commented on $name';
   }
+
+  @override
+  String get preferencesSection => 'Preferences';
+
+  @override
+  String get aboutSection => 'About';
+
+  @override
+  String get navDownloads => 'Downloads';
+
+  @override
+  String downloadsIntro(Object tag) {
+    return 'Get the WFM desktop app ($tag). The craft editors and helper tools are bundled inside.';
+  }
+
+  @override
+  String get downloadsLinux => 'Linux';
+
+  @override
+  String get downloadsMacos => 'macOS';
+
+  @override
+  String get downloadsWindows => 'Windows';
+
+  @override
+  String get downloadsOther => 'Server and other files';
+
+  @override
+  String get viewAllReleases => 'View all releases';
+
+  @override
+  String get renderWeb => 'Web render';
+
+  @override
+  String get unstable => 'unstable';
+
+  @override
+  String get renderWebUnstable =>
+      'Web render runs in this browser tab. It is unstable on large projects and the tab must stay open until the render finishes.';
+
+  @override
+  String get storageGate => 'Storage gate';
+
+  @override
+  String get storageGateHint =>
+      'Refuse uploads and renders when free space drops below the threshold.';
+
+  @override
+  String get storageGateMode => 'Mode';
+
+  @override
+  String get storageGateOff => 'Off';
+
+  @override
+  String get storageGatePercent => 'Percentage free';
+
+  @override
+  String get storageGateGb => 'Gigabytes free';
+
+  @override
+  String get storageGateBelowPercent => 'Block under % free';
+
+  @override
+  String get storageGateBelowGb => 'Block under GB free';
+
+  @override
+  String get storageGateQuota => 'Object pool quota (GB)';
+
+  @override
+  String get storageGateQuotaHint =>
+      'Object stores report no capacity; the percentage gate is measured against this size.';
+
+  @override
+  String storageFree(Object size) {
+    return '$size free';
+  }
+
+  @override
+  String storageGateThresholdPct(Object value) {
+    return 'Blocks uploads and renders under $value% free space.';
+  }
+
+  @override
+  String storageGateThresholdGb(Object value) {
+    return 'Blocks uploads and renders under $value GB free space.';
+  }
+
+  @override
+  String get storageGateTripped =>
+      'Tripped: uploads and renders are currently blocked.';
+
+  @override
+  String storageGateQuotaLine(Object gb) {
+    return 'Object pool quota $gb GB.';
+  }
+
+  @override
+  String etaLeft(Object time) {
+    return '$time left';
+  }
+
+  @override
+  String get renderNoNode =>
+      'No render node connected. Check one in under Render nodes to enable server renders.';
+
+  @override
+  String get opDeletingFiles => 'Deleting files';
+
+  @override
+  String get opMovingFiles => 'Moving files';
+
+  @override
+  String get opDuplicating => 'Duplicating project';
+
+  @override
+  String get opTakingOver => 'Taking over project';
+
+  @override
+  String get opDeletingProject => 'Deleting project';
+
+  @override
+  String get opRenamingFile => 'Renaming file';
+
+  @override
+  String get opDeletingFile => 'Deleting file';
+
+  @override
+  String get opRenamingFolder => 'Renaming folder';
+
+  @override
+  String get opDeletingFolder => 'Deleting folder';
+
+  @override
+  String get opBackup => 'Creating backup';
+
+  @override
+  String get opDeletingRender => 'Deleting render';
+
+  @override
+  String get opRetryingRender => 'Retrying render';
+
+  @override
+  String get opCancelingRender => 'Canceling render';
+
+  @override
+  String get opResync => 'Resyncing storage';
+
+  @override
+  String get renderClient => 'Client';
+
+  @override
+  String get renderClientNote =>
+      'Client render is only available in the desktop app.';
+
+  @override
+  String get opClientRender => 'Rendering on this device';
+
+  @override
+  String get navLogs => 'Server logs';
+
+  @override
+  String get logLevel => 'Level';
+
+  @override
+  String get logAll => 'All';
+
+  @override
+  String get logError => 'Errors';
+
+  @override
+  String get logWarn => 'Warnings';
+
+  @override
+  String get logInfo => 'Info';
+
+  @override
+  String get logDebug => 'Debug';
+
+  @override
+  String get noLogs => 'No log entries yet';
+
+  @override
+  String get search => 'Search';
 }

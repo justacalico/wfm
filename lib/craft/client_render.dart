@@ -1,0 +1,292 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:path/path.dart' as p;
+
+import '../api.dart';
+import 'log.dart';
+import 'runner.dart';
+import 'sync.dart';
+
+typedef ClientRenderSpawn = Future<CraftProcess> Function(
+    String exe, List<String> args,
+    {String? workingDirectory, Map<String, String>? env});
+
+typedef ClientRenderConnect = Future<Socket> Function(String host, int port);
+
+class ClientRenderHooks {
+  ClientRenderSpawn spawn = _spawnProcess;
+  ClientRenderConnect connect = Socket.connect;
+  Duration deadline = const Duration(seconds: 60);
+}
+
+ClientRenderHooks clientRenderHooks = ClientRenderHooks();
+
+Future<CraftProcess> _spawnProcess(String exe, List<String> args,
+        {String? workingDirectory, Map<String, String>? env}) async =>
+    _Proc(await Process.start(exe, args,
+        workingDirectory: workingDirectory, environment: env));
+
+class _Proc implements CraftProcess {
+  _Proc(this.p);
+  final Process p;
+  @override
+  int get pid => p.pid;
+  @override
+  Future<int> get exit => p.exitCode;
+  @override
+  Stream<List<int>> get stdout => p.stdout;
+  @override
+  Stream<List<int>> get stderr => p.stderr;
+  @override
+  void kill() => p.kill();
+}
+
+const _fmtExt = {
+  'h264': '.mp4',
+  'hevc': '.mp4',
+  'prores': '.mov',
+  'dnxhr': '.mov',
+  'apv': '.mp4',
+  'mjpeg': '.avi',
+  'mxf-op1a': '.mxf',
+  'mxf-opatom': '.mxf',
+  'png': '.png',
+  'tiff': '.tiff',
+  'bmp': '.bmp',
+  'jpg': '.jpg',
+  'tga': '.tga',
+  'dpx': '.dpx',
+  'exr': '.exr',
+  'gif': '.gif',
+  'wav': '.wav',
+  'aiff': '.aiff',
+  'aac': '.m4a',
+  'mp3': '.mp3',
+  'flac': '.flac',
+};
+
+/// A JSON-lines client for the `--control` channel of a running FilmCraft:
+/// one request per line, one reply per line, replies matched by id.
+class ControlClient {
+  ControlClient(this.socket, this.token)
+      : lines = socket
+            .cast<List<int>>()
+            .transform(utf8.decoder)
+            .transform(const LineSplitter());
+  final Socket socket;
+  final String token;
+  final Stream<String> lines;
+  final _pending = <int, Completer<Map<String, dynamic>>>{};
+  int _next = 0;
+  var _pumping = false;
+
+  void _pump() {
+    if (_pumping) return;
+    _pumping = true;
+    lines.listen((line) {
+      Map<String, dynamic> j;
+      try {
+        j = jsonDecode(line);
+      } catch (_) {
+        return;
+      }
+      final c = _pending.remove((j['id'] as num?)?.toInt());
+      c?.complete(j);
+    });
+  }
+
+  Future<dynamic> call(String method, [Map<String, dynamic>? params]) async {
+    _pump();
+    final id = ++_next;
+    final c = Completer<Map<String, dynamic>>();
+    _pending[id] = c;
+    socket.add(utf8.encode(jsonEncode({
+      'id': id,
+      'token': token,
+      'method': method,
+      'params': params ?? {},
+    })));
+    socket.add(utf8.encode('\n'));
+    await socket.flush();
+    final r = await c.future.timeout(const Duration(seconds: 60));
+    if (r['ok'] != true) throw StateError('${r['error'] ?? method}');
+    return r['result'];
+  }
+
+  void close() {
+    for (final c in _pending.values) {
+      if (!c.isCompleted) {
+        c.completeError(StateError('control channel closed'));
+      }
+    }
+    socket.destroy();
+  }
+}
+
+String _controlToken() {
+  const hex = '0123456789abcdef';
+  final r = Random.secure();
+  return List.generate(64, (_) => hex[r.nextInt(16)]).join();
+}
+
+/// Runs a `client`-mode render job: pull the doc, spawn the bundled
+/// FilmCraft with remote media and a locked-down control channel, drive
+/// file.exportMedia over it, report progress to the server, upload the
+/// output to Exports/ and finish the job.
+Future<void> runClientRender(
+  Api api,
+  String projectId,
+  RenderJob job,
+  CraftRunner runner,
+  Directory checkoutDir,
+  String exe, {
+  String? dataDir,
+  CraftLog? log0,
+  void Function(String status)? onStatus,
+}) async {
+  final log = log0 ?? CraftLog('render:$projectId');
+  final checkout = Checkout(checkoutDir);
+  await checkoutDir.create(recursive: true);
+  final engine = SyncEngine(api, projectId, 'render:${job.id}', checkout);
+  await engine.pull(docOnly: true);
+  final idx = await runner.writeRemoteIndex(projectId, checkout);
+  log.add('remote index: ${idx.folders} folders, ${idx.media} media');
+  final doc = File(p.join(checkoutDir.path, 'project.fcproj'));
+  if (!doc.existsSync()) {
+    throw StateError('no project doc');
+  }
+  final spec = jsonDecode(job.spec.isEmpty ? '{}' : job.spec);
+  final params = Map<String, dynamic>.from(spec['params'] ?? {});
+  final fmt =
+      '${params['format'] ?? (params['settings'] is Map ? params['settings']['format'] : '') ?? ''}';
+  final outDir = p.join(checkoutDir.path, 'out');
+  await Directory(outDir).create(recursive: true);
+  final outBase = p.join(outDir, '${job.outputName}${_fmtExt[fmt] ?? '.mp4'}');
+
+  final ls = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+  final port = ls.port;
+  await ls.close();
+  final token = _controlToken();
+  final proc = await clientRenderHooks.spawn(
+      exe, [doc.path, '--control', '$port', '--control-input-only'],
+      workingDirectory: checkoutDir.path,
+      env: {
+        'FILMCRAFT_CONTROL_TOKEN': token,
+        if (dataDir != null) 'FILMCRAFT_DATA_DIR': dataDir,
+        'FILMCRAFT_REMOTE_URL': api.baseUrl,
+        'FILMCRAFT_REMOTE_TOKEN': api.sessionToken,
+        'FILMCRAFT_REMOTE_PROJECT': projectId,
+        'FILMCRAFT_REMOTE_ROOT': checkoutDir.path,
+      });
+  log.add('spawned $exe --control $port pid=${proc.pid}');
+
+  Socket? sock;
+  final deadline = DateTime.now().add(clientRenderHooks.deadline);
+  while (sock == null) {
+    try {
+      sock = await clientRenderHooks
+          .connect(InternetAddress.loopbackIPv4.address, port)
+          .timeout(const Duration(seconds: 3));
+    } catch (_) {
+      if (DateTime.now().isAfter(deadline)) {
+        proc.kill();
+        throw StateError('control channel never came up');
+      }
+      await Future.delayed(const Duration(milliseconds: 250));
+    }
+  }
+  final ctl = ControlClient(sock, token);
+  var error = '';
+  try {
+    await ctl.call('ui.set', {'mode': 'export'});
+    params['path'] = outBase;
+    params['wait'] = false;
+    if ((spec['sequence'] ?? 0) != 0) params['sequence'] = spec['sequence'];
+    onStatus?.call('rendering');
+    final started = await ctl.call(
+        'engine.execute', {'command': 'file.exportMedia', 'params': params});
+    var exportJob =
+        (started is Map ? (started['job'] as num?)?.toInt() : null) ?? 0;
+    var canceled = false;
+    for (;;) {
+      await Future.delayed(const Duration(seconds: 1));
+      final list = await ctl.call('engine.execute', {'command': 'jobs.list'});
+      final jobs = list is List ? list : (list is Map ? list['jobs'] : null);
+      final running = <Map<String, dynamic>>[
+        for (final j in (jobs is List ? jobs : const []))
+          if (j is Map && j['finished'] != true) j.cast<String, dynamic>(),
+      ];
+      Map<String, dynamic>? j;
+      for (final c in running) {
+        if (((c['id'] as num?)?.toInt() ?? 0) == exportJob) {
+          j = c;
+          break;
+        }
+      }
+      j ??= running.isEmpty ? null : running.last;
+      if (j == null) break;
+      exportJob = (j['id'] as num?)?.toInt() ?? exportJob;
+      final progress = ((j['progress'] ?? 0) as num).toDouble();
+      final status = '${j['status'] ?? ''}';
+      if (await api.renderProgress(job.id, progress, status)) {
+        canceled = true;
+        try {
+          await ctl.call('engine.execute', {
+            'command': 'jobs.cancel',
+            'params': {'job': exportJob}
+          });
+        } catch (_) {}
+        error = 'canceled';
+        break;
+      }
+      if (progress >= 1) break;
+    }
+    if (error.isEmpty) {
+      onStatus?.call('uploading');
+      await api.renderProgress(job.id, 1, 'uploading output');
+      final produced = <File>[
+        for (final e in Directory(outDir).listSync())
+          if (e is File) e
+      ];
+      if (produced.isEmpty) {
+        error = 'export produced no output';
+      } else {
+        await api.mkdir(projectId, 'Exports').catchError((_) {});
+        for (final f in produced) {
+          final raf = await f.open();
+          try {
+            final len = await raf.length();
+            if (len <= Api.i.chunkSize) {
+              await api.upload(projectId, 'Exports/${p.basename(f.path)}',
+                  await raf.read(len));
+            } else {
+              await api.uploadChunked(
+                  projectId, 'Exports/${p.basename(f.path)}', len,
+                  (a, b) async {
+                await raf.setPosition(a);
+                return raf.read(b - a);
+              }, null, 'render:${job.id}', '');
+            }
+          } finally {
+            await raf.close();
+          }
+        }
+      }
+    } else if (canceled) {
+      error = 'canceled';
+    }
+  } catch (e) {
+    error = '$e';
+  } finally {
+    try {
+      await ctl.call('app.quit');
+    } catch (_) {}
+    ctl.close();
+    proc.kill();
+  }
+  await api.renderFinish(job.id, error);
+  if (error.isNotEmpty) throw StateError(error);
+}

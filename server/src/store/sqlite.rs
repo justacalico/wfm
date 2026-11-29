@@ -185,10 +185,11 @@ fn map_job(r: &rusqlite::Row<'_>) -> rusqlite::Result<RenderJob> {
         attempts: r.get(10)?,
         created_at: r.get(11)?,
         finished_at: r.get(12)?,
+        status_text: r.get(13)?,
     })
 }
 
-const JOB_COLS: &str = "id,project_id,user_id,status,mode,spec,output_name,progress,error,worker,attempts,created_at,finished_at";
+const JOB_COLS: &str = "id,project_id,user_id,status,mode,spec,output_name,progress,error,worker,attempts,created_at,finished_at,status_text";
 
 fn map_node(r: &rusqlite::Row<'_>) -> rusqlite::Result<RenderNode> {
     Ok(RenderNode {
@@ -1456,12 +1457,17 @@ impl Db for SqliteDb {
         worker: &str,
         progress: f64,
         lease_until: i64,
+        status_text: &str,
     ) -> DbResult<bool> {
-        let (id, w) = (id.to_string(), worker.to_string());
+        let (id, w, st) = (
+            id.to_string(),
+            worker.to_string(),
+            status_text.to_string(),
+        );
         self.q(move |c| {
                 c.execute(
-                    "UPDATE render_jobs SET progress=?, lease_until=? WHERE id=? AND worker=? AND status='running'",
-                    params![progress, lease_until, id, w],
+                    "UPDATE render_jobs SET progress=?, lease_until=?, status_text=? WHERE id=? AND worker=? AND status='running'",
+                    params![progress, lease_until, st, id, w],
                 )
             })
             .await
@@ -2734,6 +2740,7 @@ mod tests {
             project_id: "p".into(),
             user_id: "u".into(),
             status: "queued".into(),
+            status_text: String::new(),
             mode: "server".into(),
             spec: "{}".into(),
             output_name: "out".into(),
@@ -2752,9 +2759,9 @@ mod tests {
         db.job_create(&job("j")).await.unwrap();
         assert!(db.job_claim("j", "w1", 200).await.unwrap());
 
-        assert!(db.job_progress("j", "w1", 0.5, 300).await.unwrap());
+        assert!(db.job_progress("j", "w1", 0.5, 300, "half").await.unwrap());
         // A foreign or stale worker can neither report nor finish.
-        assert!(!db.job_progress("j", "w2", 0.6, 300).await.unwrap());
+        assert!(!db.job_progress("j", "w2", 0.6, 300, "half").await.unwrap());
         db.job_finish("j", "w2", "failed", "oops", 400)
             .await
             .unwrap();

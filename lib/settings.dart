@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'main.dart';
-import 'mcp.dart';
 import 'platform.dart';
 import 'sessions.dart';
 import 'shortcuts.dart';
@@ -28,6 +27,9 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   ServerSettings? _server;
   final _proxiesCtl = TextEditingController();
+  final _gateValueCtl = TextEditingController();
+  final _gateQuotaCtl = TextEditingController();
+  String _gateMode = 'off';
   bool _savingProxies = false;
   UpdateResult _update = UpdateResult.idle;
   AppUpdate? _latest;
@@ -44,6 +46,11 @@ class _SettingsPageState extends State<SettingsPage> {
           setState(() {
             _server = v;
             _proxiesCtl.text = v.trustedProxies;
+            _gateMode = v.storageGateMode;
+            _gateValueCtl.text =
+                v.storageGateValue == 0 ? '' : '${v.storageGateValue}';
+            _gateQuotaCtl.text =
+                v.storageQuotaGb == 0 ? '' : '${v.storageQuotaGb}';
           });
         }
       }).catchError((_) {});
@@ -94,6 +101,8 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   void dispose() {
     _proxiesCtl.dispose();
+    _gateValueCtl.dispose();
+    _gateQuotaCtl.dispose();
     super.dispose();
   }
 
@@ -106,6 +115,18 @@ class _SettingsPageState extends State<SettingsPage> {
       if (mounted) snack(context, e);
     } finally {
       if (mounted) setState(() => _savingProxies = false);
+    }
+  }
+
+  Future<void> _saveGate() async {
+    final value = double.tryParse(_gateValueCtl.text.trim()) ?? 0;
+    final quota = double.tryParse(_gateQuotaCtl.text.trim()) ?? 0;
+    try {
+      await Api.i
+          .saveStorageGate(mode: _gateMode, value: value, quotaGb: quota);
+      if (mounted) snack(context, context.l10n.settingsSaved, good: true);
+    } catch (e) {
+      if (mounted) snack(context, e);
     }
   }
 
@@ -170,11 +191,24 @@ class _SettingsPageState extends State<SettingsPage> {
     if (u == null) return const SizedBox.shrink();
     final app = context.findAncestorStateOfType<WfmAppState>()!;
     final tight = MediaQuery.sizeOf(context).width < 720;
+    Widget section(String title, [String? hint]) => Padding(
+          padding: const EdgeInsets.only(top: 24, bottom: 8),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: Theme.of(context).textTheme.titleSmall),
+            if (hint != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(hint, style: Theme.of(context).textTheme.bodySmall),
+              ),
+          ]),
+        );
     return ListView(padding: const EdgeInsets.all(24), children: [
       if (!tight) ...[
         Text(l10n.settings, style: Theme.of(context).textTheme.headlineSmall),
-        const SizedBox(height: 16),
+        const SizedBox(height: 8),
       ],
+      section(l10n.account),
       ListTile(
         leading: Tooltip(
           message: l10n.changePhoto,
@@ -221,69 +255,7 @@ class _SettingsPageState extends State<SettingsPage> {
         onTap: () => Navigator.of(context)
             .push(MaterialPageRoute(builder: (_) => const SessionsPage())),
       ),
-      const SizedBox(height: 16),
-      Align(
-          alignment: Alignment.centerLeft,
-          child: Text(l10n.editors,
-              style: Theme.of(context).textTheme.titleSmall)),
-      ListTile(
-        dense: true,
-        contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.keyboard_outlined, size: 18),
-        title: Text(l10n.filmcraftShortcuts),
-        trailing: const Icon(Icons.chevron_right, size: 18),
-        onTap: () => Navigator.of(context)
-            .push(MaterialPageRoute(builder: (_) => const ShortcutsPage())),
-      ),
-      ListTile(
-        dense: true,
-        contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.keyboard_outlined, size: 18),
-        title: Text(l10n.scriptcraftShortcuts),
-        trailing: const Icon(Icons.chevron_right, size: 18),
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => const ShortcutsPage(app: 'scriptcraft'))),
-      ),
-      ListTile(
-        dense: true,
-        contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.keyboard_outlined, size: 18),
-        title: Text(l10n.deckcraftShortcuts),
-        trailing: const Icon(Icons.chevron_right, size: 18),
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => const ShortcutsPage(app: 'deckcraft'))),
-      ),
-      if (Api.i.caps.creatable.isNotEmpty) ...[
-        const SizedBox(height: 16),
-        Align(
-            alignment: Alignment.centerLeft,
-            child: Text(l10n.autoShares,
-                style: Theme.of(context).textTheme.titleSmall)),
-        Text(l10n.autoSharesHint, style: Theme.of(context).textTheme.bodySmall),
-        for (final a in _autoShares ?? [])
-          ListTile(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.person_add_outlined, size: 18),
-            title:
-                Text(a.inviteeName.isEmpty ? a.inviteeUsername : a.inviteeName),
-            subtitle: Text(
-                '${a.level == 'edit' ? l10n.canEdit : l10n.canView}  ·  ${switch (a.status) {
-              'accepted' => l10n.autoShareAccepted,
-              'declined' => l10n.autoShareDeclined,
-              _ => l10n.autoSharePending
-            }}'),
-            trailing: IconButton(
-                icon: const Icon(Icons.close, size: 18),
-                onPressed: () => _removeAutoShare(a)),
-          ),
-        Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-                onPressed: _addAutoShare,
-                icon: const Icon(Icons.add, size: 18),
-                label: Text(l10n.autoShareAdd))),
-      ],
+      section(l10n.preferencesSection),
       AnimatedBuilder(
         animation: Listenable.merge([app.themeCtl, app.localeCtl]),
         builder: (context, _) => Column(children: [
@@ -343,6 +315,34 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ]),
       ),
+      section(l10n.editors),
+      ListTile(
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.keyboard_outlined, size: 18),
+        title: Text(l10n.filmcraftShortcuts),
+        trailing: const Icon(Icons.chevron_right, size: 18),
+        onTap: () => Navigator.of(context)
+            .push(MaterialPageRoute(builder: (_) => const ShortcutsPage())),
+      ),
+      ListTile(
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.keyboard_outlined, size: 18),
+        title: Text(l10n.scriptcraftShortcuts),
+        trailing: const Icon(Icons.chevron_right, size: 18),
+        onTap: () => Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => const ShortcutsPage(app: 'scriptcraft'))),
+      ),
+      ListTile(
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.keyboard_outlined, size: 18),
+        title: Text(l10n.deckcraftShortcuts),
+        trailing: const Icon(Icons.chevron_right, size: 18),
+        onTap: () => Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => const ShortcutsPage(app: 'deckcraft'))),
+      ),
       if (isNativeApp)
         SwitchListTile(
           dense: true,
@@ -357,21 +357,34 @@ class _SettingsPageState extends State<SettingsPage> {
                 .then((p) => p.setBool('editorsExternal', v));
           },
         ),
-      ListTile(
-        dense: true,
-        contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.smart_toy_outlined, size: 18),
-        title: Text(l10n.mcp),
-        subtitle: Text(l10n.mcpSubtitle),
-        trailing: const Icon(Icons.chevron_right, size: 18),
-        onTap: () => Navigator.of(context)
-            .push(MaterialPageRoute(builder: (_) => const McpPage())),
-      ),
+      if (Api.i.caps.creatable.isNotEmpty) ...[
+        section(l10n.autoShares, l10n.autoSharesHint),
+        for (final a in _autoShares ?? [])
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.person_add_outlined, size: 18),
+            title:
+                Text(a.inviteeName.isEmpty ? a.inviteeUsername : a.inviteeName),
+            subtitle: Text(
+                '${a.level == 'edit' ? l10n.canEdit : l10n.canView}  ·  ${switch (a.status) {
+              'accepted' => l10n.autoShareAccepted,
+              'declined' => l10n.autoShareDeclined,
+              _ => l10n.autoSharePending
+            }}'),
+            trailing: IconButton(
+                icon: const Icon(Icons.close, size: 18),
+                onPressed: () => _removeAutoShare(a)),
+          ),
+        Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+                onPressed: _addAutoShare,
+                icon: const Icon(Icons.add, size: 18),
+                label: Text(l10n.autoShareAdd))),
+      ],
       if (u.isOwner && _server != null) ...[
-        const SizedBox(height: 24),
-        Text(l10n.serverSection,
-            style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
+        section(l10n.serverSection),
         TextField(
           controller: _proxiesCtl,
           decoration: dec(l10n.trustedProxies, l10n.trustedProxiesHint),
@@ -410,6 +423,55 @@ class _SettingsPageState extends State<SettingsPage> {
             }
           },
         ),
+        const SizedBox(height: 12),
+        Text(l10n.storageGate, style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 4),
+        Text(l10n.storageGateHint,
+            style: Theme.of(context).textTheme.bodySmall),
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(
+            child: DropdownButtonFormField<String>(
+              isExpanded: true,
+              initialValue: _gateMode,
+              decoration: dec(l10n.storageGateMode),
+              items: [
+                DropdownMenuItem(
+                    value: 'off', child: Text(l10n.storageGateOff)),
+                DropdownMenuItem(
+                    value: 'percent', child: Text(l10n.storageGatePercent)),
+                DropdownMenuItem(value: 'gb', child: Text(l10n.storageGateGb)),
+              ],
+              onChanged: (v) {
+                if (v == null) return;
+                setState(() => _gateMode = v);
+                _saveGate();
+              },
+            ),
+          ),
+          if (_gateMode != 'off') ...[
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                controller: _gateValueCtl,
+                keyboardType: TextInputType.number,
+                decoration: dec(_gateMode == 'percent'
+                    ? l10n.storageGateBelowPercent
+                    : l10n.storageGateBelowGb),
+                onSubmitted: (_) => _saveGate(),
+              ),
+            ),
+          ],
+        ]),
+        if (_gateMode != 'off') ...[
+          const SizedBox(height: 8),
+          TextField(
+            controller: _gateQuotaCtl,
+            keyboardType: TextInputType.number,
+            decoration: dec(l10n.storageGateQuota, l10n.storageGateQuotaHint),
+            onSubmitted: (_) => _saveGate(),
+          ),
+        ],
         const SizedBox(height: 8),
         Align(
           alignment: Alignment.centerLeft,
@@ -419,7 +481,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ),
       ],
-      const SizedBox(height: 24),
+      section(l10n.aboutSection),
       ListTile(
         leading: const Icon(Icons.system_update_outlined),
         title: Text(l10n.checkUpdates),

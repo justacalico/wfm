@@ -23,7 +23,6 @@ use crate::model::{
 use crate::render;
 use crate::store::{AuditFilter, DbError, LockOutcome};
 
-pub mod mcp;
 
 fn blob_key(dir: &str, rel: &str) -> String {
     format!("{}/{}", dir.trim_matches('/'), rel.trim_matches('/'))
@@ -42,6 +41,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/health", get(health))
         .route("/version", get(version))
         .route("/update-check", get(update_check))
+        .route("/downloads", get(downloads))
         .route("/setup", get(setup_status).post(setup_owner))
         .route("/login", post(login))
         .route("/logout", post(logout))
@@ -179,6 +179,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/renders/{id}/cancel", post(cancel_render))
         .route("/renders/{id}/retry", post(retry_render))
         .route("/renders/{id}", delete(delete_render))
+        .route("/logs", get(get_logs))
         .route("/renders/{id}/progress", post(render_progress))
         .route("/renders/{id}/finish", post(render_finish))
         .route("/settings", get(get_settings).put(put_settings))
@@ -191,9 +192,6 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/worker/jobs/{id}/progress", post(worker_progress))
         .route("/worker/jobs/{id}/complete", post(worker_complete))
         .route("/worker/jobs/{id}/fail", post(worker_fail))
-        .route("/mcp", get(mcp::info).post(mcp::rpc))
-        .route("/mcp/tokens", get(mcp::list_tokens).post(mcp::create_token))
-        .route("/mcp/tokens/{id}", delete(mcp::delete_token))
         .with_state(state);
     Router::new().nest("/api", api)
 }
@@ -286,6 +284,68 @@ async fn update_check(State(s): State<Arc<AppState>>, _session: Session) -> Resp
     match fetch_update_check().await {
         Ok(v) => {
             *s.update_check.lock().unwrap() = Some((std::time::Instant::now(), v.clone()));
+            Json(v).into_response()
+        }
+        Err(e) => err(StatusCode::BAD_GATEWAY, &e),
+    }
+}
+
+async fn fetch_downloads() -> Result<Value, String> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let r = client
+        .get("https://gitlab.com/api/v4/projects/HttpAnimations%2Fwfm/releases?per_page=20&order_by=released_at&sort=desc")
+        .header(reqwest::header::USER_AGENT, "wfm")
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !r.status().is_success() {
+        return Err(format!("releases: {}", r.status()));
+    }
+    let items: Vec<Value> = r.json().await.map_err(|e| e.to_string())?;
+    let mut best: Option<((u64, u64, u64), &Value)> = None;
+    for e in &items {
+        if let Some(v) = parse_semver(e["tag_name"].as_str().unwrap_or("")) {
+            if best.as_ref().is_none_or(|(b, _)| v > *b) {
+                best = Some((v, e));
+            }
+        }
+    }
+    let Some((_, e)) = best else {
+        return Err("no releases".to_string());
+    };
+    let tag = e["tag_name"].as_str().unwrap_or("").to_string();
+    let assets: Vec<Value> = e["assets"]["links"]
+        .as_array()
+        .map(|l| {
+            l.iter()
+                .map(|a| {
+                    json!({
+                        "name": a["name"].as_str().unwrap_or(""),
+                        "url": a["direct_asset_url"].as_str().or_else(|| a["url"].as_str()).unwrap_or(""),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok(json!({
+        "tag": tag,
+        "url": format!("https://gitlab.com/HttpAnimations/wfm/-/releases/{tag}"),
+        "assets": assets,
+    }))
+}
+
+async fn downloads(State(s): State<Arc<AppState>>, _session: Session) -> Response {
+    if let Some((at, v)) = s.downloads.lock().unwrap().clone() {
+        if at.elapsed() < std::time::Duration::from_secs(300) {
+            return Json(v).into_response();
+        }
+    }
+    match fetch_downloads().await {
+        Ok(v) => {
+            *s.downloads.lock().unwrap() = Some((std::time::Instant::now(), v.clone()));
             Json(v).into_response()
         }
         Err(e) => err(StatusCode::BAD_GATEWAY, &e),
@@ -1848,11 +1908,80 @@ async fn storage_stats(State(s): State<Arc<AppState>>, session: Session) -> Resp
         }
     }
     pools.push(json!({"id": "database", "used": db_bytes, "total": 0}));
+    let quota_gb: f64 = s
+        .db
+        .setting_get("storage_quota_gb")
+        .await
+        .ok()
+        .flatten()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0.0);
     Json(json!({
         "pools": pools,
         "users": users,
+        "gate": {
+            "mode": s.db.setting_get("storage_gate_mode").await.ok().flatten().unwrap_or_else(|| "off".into()),
+            "value": s.db.setting_get("storage_gate_value").await.ok().flatten().and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0),
+            "quotaGb": quota_gb,
+            "tripped": storage_gate_msg(&s).await.is_some(),
+        },
     }))
     .into_response()
+}
+
+/// Optional owner-configured storage gate: when free space drops below the
+/// threshold, upload and render routes refuse work before bytes flow.
+/// `mode` is "off", "percent" (free ratio under value) or "gb" (free bytes
+/// under value GB). Object pools reporting total=0 are unmeasurable unless a
+/// notional `storage_quota_gb` is configured.
+async fn storage_gate_msg(s: &Arc<AppState>) -> Option<String> {
+    let mode = s.db.setting_get("storage_gate_mode").await.ok()??;
+    if mode == "off" {
+        return None;
+    }
+    let value: f64 = s
+        .db
+        .setting_get("storage_gate_value")
+        .await
+        .ok()??
+        .parse()
+        .ok()?;
+    if value <= 0.0 {
+        return None;
+    }
+    let quota_gb: f64 = s
+        .db
+        .setting_get("storage_quota_gb")
+        .await
+        .ok()
+        .flatten()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0.0);
+    for (name, used, total) in s.blobs.pool_stats().await.unwrap_or_default() {
+        let mut total = total as f64;
+        if total <= 0.0 {
+            if quota_gb <= 0.0 {
+                continue;
+            }
+            total = quota_gb * 1024.0 * 1024.0 * 1024.0;
+        }
+        let free = (total - used as f64).max(0.0);
+        let tripped = match mode.as_str() {
+            "percent" => free / total * 100.0 < value,
+            "gb" => free < value * 1024.0 * 1024.0 * 1024.0,
+            _ => false,
+        };
+        if tripped {
+            return Some(format!("storage pool '{name}' is nearly full"));
+        }
+    }
+    None
+}
+
+async fn storage_gate(s: &Arc<AppState>) -> Option<Response> {
+    storage_gate_msg(s)
+        .await
+        .map(|m| err(StatusCode::INSUFFICIENT_STORAGE, &m))
 }
 
 /// Admin trigger: replicated storage copies objects a node is missing.
@@ -4545,6 +4674,9 @@ async fn upload_file(
     if quota_exceeded(&s, &p.owner_id, len).await {
         return err(StatusCode::PAYLOAD_TOO_LARGE, "storage quota exceeded");
     }
+    if let Some(r) = storage_gate(&s).await {
+        return r;
+    }
     let key = match files::clean_rel_key(&q.path) {
         Ok(k) => k,
         Err(e) => return fs_resp(e),
@@ -4621,6 +4753,9 @@ async fn upload_start(
         Ok(p) => p,
         Err(r) => return r,
     };
+    if let Some(r) = storage_gate(&s).await {
+        return r;
+    }
     let key = match files::clean_rel_key(&b.path) {
         Ok(k) => k,
         Err(e) => return fs_resp(e),
@@ -4680,6 +4815,9 @@ async fn upload_chunk(
         Some(u) => u,
         None => return err(StatusCode::NOT_FOUND, "unknown upload"),
     };
+    if let Some(r) = storage_gate(&s).await {
+        return r;
+    }
     if q.offset != u.received {
         return (StatusCode::CONFLICT, Json(json!({"received": u.received}))).into_response();
     }
@@ -4802,6 +4940,7 @@ async fn upload_complete(
         "",
     )
     .await;
+    tracing::info!("upload complete project={} path={} bytes={}", u.project, u.key, u.received);
     Json(json!({"ok": true, "size": u.received})).into_response()
 }
 
@@ -5339,10 +5478,8 @@ mod tests {
                 secure_cookies: false,
                 enforce_https: None,
                 cors_origins: vec![],
-                render_workers: 0,
                 filmcraft_cli: String::new(),
                 ffmpeg: String::new(),
-                local_renders: false,
                 db_url: None,
                 session_ttl: 86400,
                 audit_days: 0,
@@ -5369,6 +5506,7 @@ mod tests {
             chunk_uploads: Mutex::new(HashMap::new()),
             handoffs: Mutex::new(HashMap::new()),
             update_check: Mutex::new(None),
+            downloads: Mutex::new(None),
             trusted: RwLock::new(vec![]),
             enforce_https: std::sync::atomic::AtomicBool::new(false),
         })
@@ -7290,10 +7428,53 @@ mod tests {
 
     fn settings_body(enforce: Option<bool>) -> Json<SettingsReq> {
         Json(SettingsReq {
-            trusted_proxies: "".into(),
+            trusted_proxies: "10.0.0.0/8".into(),
             backup_count: None,
             enforce_https: enforce,
+            storage_gate_mode: None,
+            storage_gate_value: None,
+            storage_quota_gb: None,
         })
+    }
+
+    #[tokio::test]
+    async fn enforce_https_needs_trusted_proxies() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let owner = user(Role::Owner);
+
+        let r = put_settings(
+            State(s.clone()),
+            session(&owner),
+            Json(SettingsReq {
+                trusted_proxies: "".into(),
+                backup_count: None,
+                enforce_https: Some(true),
+                storage_gate_mode: None,
+                storage_gate_value: None,
+                storage_quota_gb: None,
+            }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+        assert!(!s.enforce_https());
+        assert_eq!(s.db.setting_get("enforce_https").await.unwrap(), None);
+
+        let r = put_settings(
+            State(s.clone()),
+            session(&owner),
+            Json(SettingsReq {
+                trusted_proxies: "".into(),
+                backup_count: None,
+                enforce_https: Some(false),
+                storage_gate_mode: None,
+                storage_gate_value: None,
+                storage_quota_gb: None,
+            }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
     }
 
     #[tokio::test]
@@ -7503,12 +7684,9 @@ fn mode_server() -> String {
     "server".into()
 }
 
-/// True when something on this deployment can run a queued render: local
-/// workers, or a render node that checked in recently.
+/// True when a render node has checked in recently; the web server itself
+/// never runs renders.
 async fn server_render_capacity(s: &Arc<AppState>) -> bool {
-    if s.cfg.local_renders && s.cfg.render_workers > 0 {
-        return true;
-    }
     let fresh = AppState::now() - 120;
     s.db.node_list()
         .await
@@ -7549,11 +7727,17 @@ async fn create_render(
         Ok(p) => p,
         Err(r) => return r,
     };
-    if req.mode != "server" && req.mode != "device" {
-        return err(StatusCode::BAD_REQUEST, "mode must be server or device");
+    if !matches!(req.mode.as_str(), "server" | "device" | "client") {
+        return err(
+            StatusCode::BAD_REQUEST,
+            "mode must be server, device or client",
+        );
     }
     if req.mode == "server" && !server_render_capacity(&s).await {
         return err(StatusCode::CONFLICT, "no server render capacity");
+    }
+    if let Some(r) = storage_gate(&s).await {
+        return r;
     }
     let params = match sanitize_export_params(&req.params) {
         Ok(p) => p,
@@ -7581,23 +7765,24 @@ async fn create_render(
         Ok(s) => s,
         Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
     };
-    let device = req.mode == "device";
+    let local = req.mode != "server";
     let job = RenderJob {
         id: model::new_id(),
         project_id: id.clone(),
         user_id: session.user.id.clone(),
-        status: if device {
+        status: if local {
             "running".into()
         } else {
             "queued".into()
         },
+        status_text: String::new(),
         mode: req.mode.clone(),
         spec,
         output_name: output,
         progress: 0.0,
         error: String::new(),
-        worker: if device {
-            "device".into()
+        worker: if local {
+            req.mode.clone()
         } else {
             String::new()
         },
@@ -7614,11 +7799,12 @@ async fn create_render(
             other => db_resp(other),
         };
     }
-    if device {
+    if local {
         let _ =
-            s.db.job_progress(&job.id, &job.worker, 0.0, AppState::now() + 90)
+            s.db.job_progress(&job.id, &job.worker, 0.0, AppState::now() + 90, "")
                 .await;
     }
+    tracing::info!("render {} mode={} project={} user={}", job.id, job.mode, id, session.user.username);
     let _ =
         s.db.lock_acquire(
             &id,
@@ -7770,8 +7956,9 @@ async fn render_progress(
     let canceled = s.cancels.lock().unwrap().contains(&id);
     if !canceled {
         let p = req["progress"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0);
+        let status = req["status"].as_str().unwrap_or("").chars().take(200).collect::<String>();
         let _ =
-            s.db.job_progress(&id, &job.worker, p, AppState::now() + 90)
+            s.db.job_progress(&id, &job.worker, p, AppState::now() + 90, &status)
                 .await;
     }
     Json(json!({"ok": true, "canceled": canceled})).into_response()
@@ -7802,6 +7989,11 @@ async fn render_finish(
     let _ =
         s.db.job_finish(&id, &job.worker, status, &e, AppState::now())
             .await;
+    if e.is_empty() {
+        tracing::info!("render {id} done output={}", job.output_name);
+    } else {
+        tracing::warn!("render {id} failed: {e}");
+    }
     let _ = s.db.lock_release(&job.project_id, "render", &job.id).await;
     if let Ok(p) = s.db.project_by_id(&job.project_id).await {
         if e.is_empty() {
@@ -7843,8 +8035,8 @@ async fn device_render_job(
         s.db.job_by_id(id)
             .await
             .map_err(|_| err(StatusCode::NOT_FOUND, "no such render"))?;
-    if job.mode != "device" {
-        return Err(err(StatusCode::BAD_REQUEST, "not a device render"));
+    if job.mode == "server" {
+        return Err(err(StatusCode::BAD_REQUEST, "not a client render"));
     }
     if job.user_id != session.user.id {
         return Err(err(StatusCode::FORBIDDEN, "not your render"));
@@ -7908,6 +8100,9 @@ async fn retry_render(
     if job.mode == "server" && !server_render_capacity(&s).await {
         return err(StatusCode::CONFLICT, "no server render capacity");
     }
+    if let Some(r) = storage_gate(&s).await {
+        return r;
+    }
     let spec: Value = match serde_json::from_str(&job.spec) {
         Ok(v) => v,
         Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
@@ -7926,23 +8121,24 @@ async fn retry_render(
         Ok(s) => s,
         Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
     };
-    let device = job.mode == "device";
+    let local = job.mode != "server";
     let next = RenderJob {
         id: model::new_id(),
         project_id: job.project_id.clone(),
         user_id: session.user.id.clone(),
-        status: if device {
+        status: if local {
             "running".into()
         } else {
             "queued".into()
         },
+        status_text: String::new(),
         mode: job.mode.clone(),
         spec,
         output_name: job.output_name.clone(),
         progress: 0.0,
         error: String::new(),
-        worker: if device {
-            "device".into()
+        worker: if local {
+            job.mode.clone()
         } else {
             String::new()
         },
@@ -7959,9 +8155,9 @@ async fn retry_render(
             other => db_resp(other),
         };
     }
-    if device {
+    if local {
         let _ =
-            s.db.job_progress(&next.id, &next.worker, 0.0, AppState::now() + 90)
+            s.db.job_progress(&next.id, &next.worker, 0.0, AppState::now() + 90, "")
                 .await;
     }
     let _ =
@@ -8037,11 +8233,22 @@ async fn get_settings(State(s): State<Arc<AppState>>, session: Session) -> Respo
             .collect::<Vec<_>>()
             .join(", "),
     };
+    let quota_gb: f64 = s
+        .db
+        .setting_get("storage_quota_gb")
+        .await
+        .ok()
+        .flatten()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0.0);
     Json(json!({
         "trustedProxies": effective,
         "backupCount": backup_limit(&s).await,
         "enforceHttps": s.enforce_https(),
         "enforceHttpsLocked": s.enforce_https_locked(),
+        "storageGateMode": s.db.setting_get("storage_gate_mode").await.ok().flatten().unwrap_or_else(|| "off".into()),
+        "storageGateValue": s.db.setting_get("storage_gate_value").await.ok().flatten().and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0),
+        "storageQuotaGb": quota_gb,
     }))
     .into_response()
 }
@@ -8052,6 +8259,34 @@ struct SettingsReq {
     trusted_proxies: String,
     backup_count: Option<usize>,
     enforce_https: Option<bool>,
+    storage_gate_mode: Option<String>,
+    storage_gate_value: Option<f64>,
+    storage_quota_gb: Option<f64>,
+}
+
+#[derive(Deserialize)]
+struct LogsQuery {
+    level: Option<String>,
+    after: Option<u64>,
+}
+
+async fn get_logs(
+    State(s): State<Arc<AppState>>,
+    session: Session,
+    Query(q): Query<LogsQuery>,
+) -> Response {
+    let _ = &s;
+    if session.user.role != Role::Owner {
+        return err(StatusCode::FORBIDDEN, "owner only");
+    }
+    let entries = crate::logbuf::tail(q.level.as_deref(), q.after.unwrap_or(0));
+    Json(json!({
+        "entries": entries
+            .iter()
+            .map(|e| json!({"seq": e.seq, "ts": e.ts, "level": e.level, "msg": e.msg}))
+            .collect::<Vec<_>>()
+    }))
+    .into_response()
 }
 
 async fn put_settings(
@@ -8076,11 +8311,97 @@ async fn put_settings(
             "backup count must be between 1 and 20",
         );
     }
+    if req.enforce_https == Some(true)
+        && nets.is_empty()
+        && !s.enforce_https_locked()
+    {
+        return err(
+            StatusCode::BAD_REQUEST,
+            "trusted proxies required before enforcing https",
+        );
+    }
+    if let Some(mode) = req.storage_gate_mode.as_deref() {
+        if !matches!(mode, "off" | "percent" | "gb") {
+            return err(StatusCode::BAD_REQUEST, "bad storage gate mode");
+        }
+        if mode != "off" {
+            let v = req.storage_gate_value.unwrap_or(0.0);
+            match mode {
+                "percent" if v <= 0.0 || v > 99.0 => {
+                    return err(
+                        StatusCode::BAD_REQUEST,
+                        "storage gate percent must be 1-99",
+                    );
+                }
+                "gb" if v <= 0.0 => {
+                    return err(
+                        StatusCode::BAD_REQUEST,
+                        "storage gate size must be positive",
+                    );
+                }
+                _ => {}
+            }
+            let quota = match req.storage_quota_gb {
+                Some(v) => v,
+                None => s
+                    .db
+                    .setting_get("storage_quota_gb")
+                    .await
+                    .ok()
+                    .flatten()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(0.0),
+            };
+            if mode == "percent" && quota <= 0.0 {
+                let unmeasurable = s
+                    .blobs
+                    .pool_stats()
+                    .await
+                    .unwrap_or_default()
+                    .iter()
+                    .any(|(_, _, total)| *total == 0);
+                if unmeasurable {
+                    return err(
+                        StatusCode::BAD_REQUEST,
+                        "percentage gate needs a pool quota for object storage",
+                    );
+                }
+            }
+        }
+    }
+    if let Some(v) = req.storage_quota_gb {
+        if v < 0.0 {
+            return err(StatusCode::BAD_REQUEST, "pool quota must be positive");
+        }
+    }
     if let Err(e) = s.db.setting_set("trusted_proxies", list).await {
         return db_resp(e);
     }
     if let Some(count) = req.backup_count {
         if let Err(e) = s.db.setting_set("backup_count", &count.to_string()).await {
+            return db_resp(e);
+        }
+    }
+    if let Some(mode) = &req.storage_gate_mode {
+        if let Err(e) = s.db.setting_set("storage_gate_mode", mode).await {
+            return db_resp(e);
+        }
+    }
+    if let Some(v) = req.storage_gate_value {
+        if let Err(e) = s
+            .db
+            .setting_set("storage_gate_value", &v.to_string())
+            .await
+        {
+            return db_resp(e);
+        }
+    }
+    if let Some(v) = req.storage_quota_gb {
+        if let Err(e) = s
+            .db
+            .setting_set("storage_quota_gb", &v.to_string())
+            .await
+        {
             return db_resp(e);
         }
     }
@@ -8200,7 +8521,7 @@ struct NodeReq {
 /// these names could claim and finish those jobs, so they are reserved.
 fn reserved_worker_name(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
-    n == "device" || n.starts_with("local-")
+    n == "device" || n == "client" || n.starts_with("local-")
 }
 
 async fn create_node(
@@ -8367,6 +8688,7 @@ async fn worker_file(
 #[derive(Deserialize)]
 struct ProgressReq {
     progress: f64,
+    status: Option<String>,
 }
 
 async fn worker_progress(
@@ -8383,12 +8705,19 @@ async fn worker_progress(
     if canceled {
         return Json(json!({"ok": true, "canceled": true})).into_response();
     }
+    let status = req
+        .status
+        .unwrap_or_default()
+        .chars()
+        .take(200)
+        .collect::<String>();
     let _ =
         s.db.job_progress(
             &id,
             &job.worker,
             req.progress.clamp(0.0, 1.0),
             AppState::now() + 90,
+            &status,
         )
         .await;
     Json(json!({"ok": true})).into_response()
@@ -8445,6 +8774,7 @@ async fn worker_complete(
         let _ =
             s.db.job_finish(&id, &job.worker, "done", "", AppState::now())
                 .await;
+        tracing::info!("render {id} done by {} output={}", job.worker, name);
         let _ = s.db.lock_release(&job.project_id, "render", &job.id).await;
         s.cancels.lock().unwrap().remove(&id);
         if let Ok(u) = s.db.user_by_id(&job.user_id).await {
@@ -8488,6 +8818,7 @@ async fn worker_fail(
         Err(r) => return r,
     };
     let msg: String = req.error.chars().take(500).collect();
+    tracing::warn!("render {id} failed by {}: {msg}", job.worker);
     let _ =
         s.db.job_finish(&id, &job.worker, "failed", &msg, AppState::now())
             .await;

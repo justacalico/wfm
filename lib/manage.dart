@@ -16,7 +16,7 @@ class ManagePage extends StatelessWidget {
     final tight = MediaQuery.sizeOf(context).width < 720;
     final tabs = <(String, Widget)>[
       if (Api.i.caps.manage) (l10n.accounts, const AccountsTab()),
-      if (Api.i.user?.isStaff ?? false) (l10n.classes, const ClassesTab()),
+      if (Api.i.user?.role == 'teacher') (l10n.classes, const ClassesTab()),
       if (Api.i.caps.audit) (l10n.activity, const AuditTab()),
       if (Api.i.user?.isAdmin ?? false) (l10n.storage, const StorageTab()),
       if (Api.i.user?.isAdmin ?? false) (l10n.renderNodes, const NodesTab()),
@@ -1339,7 +1339,8 @@ class _StorageTabState extends State<StorageTab> {
 
   Future<void> _resync() async {
     try {
-      final r = await Api.i.storageResync();
+      final r = await Api.i.ops.run('storage-resync', context.l10n.opResync, 0,
+          (_) => Api.i.storageResync());
       if (!mounted) return;
       final l10n = context.l10n;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -1400,6 +1401,27 @@ class _StorageTabState extends State<StorageTab> {
                       onPressed: _resync,
                       icon: const Icon(Icons.sync),
                       label: Text(l10n.storageResync))),
+              if (stats.gate.mode != 'off')
+                Card(
+                  color: stats.gate.tripped
+                      ? Theme.of(context).colorScheme.errorContainer
+                      : null,
+                  clipBehavior: Clip.antiAlias,
+                  child: ListTile(
+                    leading: Icon(stats.gate.tripped
+                        ? Icons.warning_amber_outlined
+                        : Icons.shield_outlined),
+                    title: Text(l10n.storageGate),
+                    subtitle: Text([
+                      stats.gate.mode == 'percent'
+                          ? l10n.storageGateThresholdPct(stats.gate.value)
+                          : l10n.storageGateThresholdGb(stats.gate.value),
+                      if (stats.gate.quotaGb > 0)
+                        l10n.storageGateQuotaLine(stats.gate.quotaGb),
+                      if (stats.gate.tripped) l10n.storageGateTripped,
+                    ].join(' ')),
+                  ),
+                ),
               for (final p in stats.pools)
                 Card(
                   clipBehavior: Clip.antiAlias,
@@ -1415,6 +1437,9 @@ class _StorageTabState extends State<StorageTab> {
                               const SizedBox(height: 6),
                               LinearProgressIndicator(
                                   value: (p.used / p.total).clamp(0, 1)),
+                              const SizedBox(height: 4),
+                              Text(
+                                  l10n.storageFree(fmtBytes(p.total - p.used))),
                             ],
                           )
                         : null,

@@ -921,23 +921,24 @@ void main() {
       await run.done.future;
     });
 
-    test('a project with no doc on the server gets a named one', () async {
-      final run = await runner.open('filmcraft', pid, dir, exe.path,
+    test('a project with no doc on the server names the new one', () async {
+      Map<String, String>? spawnEnv;
+      final r2 = CraftRunner(api, spawn: (e, a, {workingDirectory, env}) async {
+        spawnEnv = Map.of(env!);
+        File(env['WFM_READY_FILE']!).createSync(recursive: true);
+        return proc;
+      }, readyTimeout: const Duration(milliseconds: 20));
+      final run = await r2.open('filmcraft', pid, dir, exe.path,
           takeOver: (_) async => false,
           lockLost: (_) {},
           projectName: 'The Pico Neo 3 Pro');
       final doc = File('${dir.path}/project.fcproj');
-      expect(doc.existsSync(), isTrue);
-      final j = jsonDecode(await doc.readAsString());
-      expect(j['project']['name'], 'The Pico Neo 3 Pro');
-      expect(j['format'], 'filmcraft.project');
-      expect(spawned.single.last, doc.path);
+      expect(doc.existsSync(), isFalse);
+      expect(spawnEnv!['WFM_PROJECT_NAME'], 'The Pico Neo 3 Pro');
+      expect(spawned.isEmpty, isTrue);
       expect(run.log.lines.any((l) => l.contains('no project doc')), isTrue);
       proc.done.complete(0);
       await run.done.future;
-      // The synthesized doc is a real local file: the closing push puts it
-      // on the server.
-      expect(store.files.containsKey('project.fcproj'), isTrue);
     });
 
     test('heartbeat loss marks the run', () async {

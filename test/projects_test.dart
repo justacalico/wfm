@@ -2082,6 +2082,29 @@ void main() {
       await t.pumpWidget(const SizedBox());
     });
 
+    testWidgets('running render shows status text and an ETA', (t) async {
+      var progress = 0.5;
+      installApi(extra: {
+        'GET /api/projects/p1/renders': (_) => [
+              {
+                'id': 'r1',
+                'status': 'running',
+                'statusText': 'Encoding frames',
+                'outputName': 'o1',
+                'progress': progress
+              }
+            ],
+        'GET /api/projects/p1/files': (_) => [],
+      });
+      await pump(t, Scaffold(body: RendersTab(project: p1)));
+      expect(find.textContaining('Encoding frames'), findsOneWidget);
+      progress = 0.505;
+      await t.pump(const Duration(seconds: 5));
+      await settle(t);
+      expect(find.textContaining('left'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    });
+
     testWidgets('empty renders state', (t) async {
       installApi(extra: {'GET /api/projects/p1/renders': (_) => []});
       await pump(t, Scaffold(body: RendersTab(project: p1)));
@@ -2109,6 +2132,8 @@ void main() {
           return {'id': 'r9', 'status': 'queued'};
         },
       });
+      isNativeAppForTesting = false;
+      addTearDown(() => isNativeAppForTesting = null);
       await t.pumpWidget(testApp(Scaffold(
           body: Builder(
               builder: (c) => TextButton(
@@ -2138,6 +2163,8 @@ void main() {
               'project': true,
             },
       });
+      isNativeAppForTesting = false;
+      addTearDown(() => isNativeAppForTesting = null);
       await t.pumpWidget(testApp(Scaffold(
           body: Builder(
               builder: (c) => TextButton(
@@ -2167,6 +2194,8 @@ void main() {
         'POST /api/projects/p1/renders': (_) =>
             http.Response('{"error":"bad spec"}', 400),
       });
+      isNativeAppForTesting = false;
+      addTearDown(() => isNativeAppForTesting = null);
       await t.pumpWidget(testApp(Scaffold(
           body: Builder(
               builder: (c) => TextButton(

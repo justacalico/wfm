@@ -209,6 +209,7 @@ pub trait Db: Send + Sync {
         worker: &str,
         progress: f64,
         lease_until: i64,
+        status_text: &str,
     ) -> DbResult<bool>;
     /// Only applies while the job is still `queued`/`running` and claimed by
     /// `worker`; a requeued or finished job ignores stale completions.

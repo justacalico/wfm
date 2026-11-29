@@ -17,12 +17,15 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use auth::AppState;
 
+mod logbuf;
+
 #[tokio::main]
 async fn main() {
-    tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
-        )
+    use tracing_subscriber::prelude::*;
+    tracing_subscriber::registry()
+        .with(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
+        .with(tracing_subscriber::fmt::layer())
+        .with(logbuf::BufLayer)
         .init();
 
     let cfg = match config::Config::load() {
@@ -68,6 +71,7 @@ async fn main() {
         chunk_uploads: Mutex::new(HashMap::new()),
         handoffs: Mutex::new(HashMap::new()),
         update_check: Mutex::new(None),
+            downloads: Mutex::new(None),
         trusted: RwLock::new(cfg.trusted_proxies.clone()),
         enforce_https: AtomicBool::new(cfg.enforce_https.unwrap_or(false)),
     });
@@ -84,10 +88,6 @@ async fn main() {
     }
 
     render::spawn_janitor(state.clone());
-    if state.cfg.local_renders {
-        render::spawn_workers(state.clone());
-    }
-
     let cors = web::cors_layer(&state);
     let app = api::router(state.clone())
         .merge(web::router(state.clone()))
@@ -95,6 +95,13 @@ async fn main() {
             state.clone(),
             web::enforce_https,
         ))
+        .layer(
+            tower_http::trace::TraceLayer::new_for_http()
+                .make_span_with(tower_http::trace::DefaultMakeSpan::new()
+                    .level(tracing::Level::INFO))
+                .on_response(tower_http::trace::DefaultOnResponse::new()
+                    .level(tracing::Level::INFO)),
+        )
         .layer(cors);
 
     let addr: SocketAddr = state

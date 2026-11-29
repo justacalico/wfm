@@ -160,15 +160,17 @@ pages:
     - git config --global --add safe.directory "$CI_PROJECT_DIR/.flutter"
     - git config --global --add safe.directory "$CI_PROJECT_DIR"
     - flutter --version
-    - mkdir -p landing/assets/screenshots
-    - cp test/goldens/light/home.png test/goldens/light/projects.png test/goldens/light/project_files.png landing/assets/screenshots/ 2>/dev/null || true
+    - |
+      for t in light dark oled; do
+        mkdir -p "landing/assets/screenshots/$t"
+        cp "test/goldens/$t/home.png" "test/goldens/$t/projects.png" "test/goldens/$t/project_files.png" "landing/assets/screenshots/$t/" 2>/dev/null || true
+      done
+    - cp test/goldens/light/home_zh.png landing/assets/screenshots/light/ 2>/dev/null || true
   script:
     - cd landing && flutter pub get && flutter build web --release --base-href "/" --no-web-resources-cdn && cd ..
-    - flutter pub get && flutter build web --release --base-href "/app/" --no-web-resources-cdn --output web-app
-    - mkdir -p public public/app
+    - mkdir -p public
     - cp -r landing/build/web/* public/
-    - cp -r web-app/* public/app/
-    - ls public public/app
+    - ls public
   artifacts:
     paths:
       - public

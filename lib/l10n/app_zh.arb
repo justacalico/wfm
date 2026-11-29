@@ -313,7 +313,6 @@
     }
   },
   "renderMode": "渲染位置",
-  "renderOnDevice": "本机渲染",
   "renderOnServer": "服务器渲染",
   "renderNameTaken": "名称已被使用",
   "renderNameTakenBody": "已存在名为“{name}”的渲染，覆盖将清除旧渲染。",
@@ -379,21 +378,6 @@
   "revoke": "撤销",
   "revokeSessionBody": "退出此会话？",
   "sessionLastSeen": "最近活动 {time}",
-  "mcp": "AI 助手",
-  "mcpSubtitle": "让代理帮你操作 WFM",
-  "mcpHint": "把 AI 代理指向本服务器，它就能帮你创建项目、上传素材、剪辑时间线。你的设备无需安装任何东西，代理通过网络凭你创建的令牌连接。",
-  "mcpUrl": "服务器地址",
-  "mcpTokens": "代理令牌",
-  "mcpTokensHint": "每个令牌相当于一个代理的密码，可随时吊销。",
-  "mcpEmpty": "还没有令牌。创建一个即可让代理接入。",
-  "mcpNew": "新建令牌",
-  "mcpName": "令牌名称",
-  "mcpNameHint": "例如：Claude 桌面版",
-  "mcpReady": "令牌已生成",
-  "mcpOnce": "令牌仅显示这一次。请复制下面的提示词或配置到你的代理。",
-  "mcpPrompt": "待粘贴的提示词",
-  "mcpConfig": "待粘贴的配置",
-  "mcpRevokeBody": "使用该令牌的代理将立即失去访问权限。确定吊销？",
   "readOnly": "只读",
   "takeOver": "取得所有权",
   "takeOverBody": "接管项目 {name}？",
@@ -723,5 +707,90 @@
       "from": {},
       "name": {}
     }
-  }
+  },
+  "preferencesSection": "偏好",
+  "aboutSection": "关于",
+  "navDownloads": "下载",
+  "downloadsIntro": "下载 WFM 桌面应用({tag}),编辑器和辅助工具已打包在内。",
+  "@downloadsIntro": {
+    "placeholders": {
+      "tag": {}
+    }
+  },
+  "downloadsLinux": "Linux",
+  "downloadsMacos": "macOS",
+  "downloadsWindows": "Windows",
+  "downloadsOther": "服务器及其他文件",
+  "viewAllReleases": "查看所有版本",
+  "renderWeb": "网页渲染",
+  "unstable": "不稳定",
+  "renderWebUnstable": "网页渲染在当前浏览器标签页中运行。在大型项目上不稳定,渲染完成前请勿关闭标签页。",
+  "storageGate": "存储闸",
+  "storageGateHint": "当剩余空间低于阈值时拒绝上传与渲染。",
+  "storageGateMode": "模式",
+  "storageGateOff": "关闭",
+  "storageGatePercent": "按剩余百分比",
+  "storageGateGb": "按剩余 GB",
+  "storageGateBelowPercent": "剩余低于 % 时阻止",
+  "storageGateBelowGb": "剩余低于 GB 时阻止",
+  "storageGateQuota": "对象存储池配额(GB)",
+  "storageGateQuotaHint": "对象存储不报告容量,百分比模式以此容量为基准。",
+  "storageFree": "剩余 {size}",
+  "@storageFree": {
+    "placeholders": {
+      "size": {}
+    }
+  },
+  "storageGateThresholdPct": "剩余空间低于 {value}% 时阻止上传与渲染。",
+  "@storageGateThresholdPct": {
+    "placeholders": {
+      "value": {}
+    }
+  },
+  "storageGateThresholdGb": "剩余空间低于 {value} GB 时阻止上传与渲染。",
+  "@storageGateThresholdGb": {
+    "placeholders": {
+      "value": {}
+    }
+  },
+  "storageGateTripped": "已触发:当前已阻止上传与渲染。",
+  "storageGateQuotaLine": "对象存储池配额 {gb} GB。",
+  "@storageGateQuotaLine": {
+    "placeholders": {
+      "gb": {}
+    }
+  },
+  "etaLeft": "剩余 {time}",
+  "@etaLeft": {
+    "placeholders": {
+      "time": {}
+    }
+  },
+  "renderNoNode": "没有已签到的渲染节点。在“渲染节点”里登记一个节点后才能用服务端渲染。",
+  "opDeletingFiles": "正在删除文件",
+  "opMovingFiles": "正在移动文件",
+  "opDuplicating": "正在复制项目",
+  "opTakingOver": "正在接管项目",
+  "opDeletingProject": "正在删除项目",
+  "opRenamingFile": "正在重命名文件",
+  "opDeletingFile": "正在删除文件",
+  "opRenamingFolder": "正在重命名文件夹",
+  "opDeletingFolder": "正在删除文件夹",
+  "opBackup": "正在创建备份",
+  "opDeletingRender": "正在删除渲染",
+  "opRetryingRender": "正在重试渲染",
+  "opCancelingRender": "正在取消渲染",
+  "opResync": "正在重新同步存储",
+  "renderClient": "客户端",
+  "renderClientNote": "客户端渲染只能在桌面应用中使用。",
+  "opClientRender": "正在此设备上渲染",
+  "navLogs": "服务器日志",
+  "logLevel": "级别",
+  "logAll": "全部",
+  "logError": "错误",
+  "logWarn": "警告",
+  "logInfo": "信息",
+  "logDebug": "调试",
+  "noLogs": "暂无日志",
+  "search": "搜索"
 }

@@ -22,9 +22,6 @@ class AppLocalizationsGa extends AppLocalizations {
       'Is bainisteoir meán féin-óstáilte é WFM do chláir scannánaíochta scoile. Uaslódálann daltaí físeán, scríobhann siad scripteanna, pleanáilann siad scéalchláir, gearrann siad in eagarthóir brabhsála agus cuireann siad rindreálacha sa scuaine. Coinníonn múinteoirí cuntais, tascanna agus gníomhaíocht faoi smacht.';
 
   @override
-  String get openApp => 'Oscail an aip';
-
-  @override
   String get featureEditTitle => 'Scríobh, pleanáil, gearr';
 
   @override

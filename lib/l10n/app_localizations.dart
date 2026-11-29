@@ -1100,12 +1100,6 @@ abstract class AppLocalizations {
   /// **'Render on'**
   String get renderMode;
 
-  /// No description provided for @renderOnDevice.
-  ///
-  /// In en, this message translates to:
-  /// **'This device'**
-  String get renderOnDevice;
-
   /// No description provided for @renderOnServer.
   ///
   /// In en, this message translates to:
@@ -1435,96 +1429,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Last seen {time}'**
   String sessionLastSeen(Object time);
-
-  /// No description provided for @mcp.
-  ///
-  /// In en, this message translates to:
-  /// **'AI assistant'**
-  String get mcp;
-
-  /// No description provided for @mcpSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Let an agent run WFM for you'**
-  String get mcpSubtitle;
-
-  /// No description provided for @mcpHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Point an AI agent at this server and it can create projects, upload footage and edit timelines on your behalf. Nothing installs on your device; the agent connects over the network with a token you create here.'**
-  String get mcpHint;
-
-  /// No description provided for @mcpUrl.
-  ///
-  /// In en, this message translates to:
-  /// **'Server URL'**
-  String get mcpUrl;
-
-  /// No description provided for @mcpTokens.
-  ///
-  /// In en, this message translates to:
-  /// **'Agent tokens'**
-  String get mcpTokens;
-
-  /// No description provided for @mcpTokensHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Each token works like a password for one agent. Revoke it at any time.'**
-  String get mcpTokensHint;
-
-  /// No description provided for @mcpEmpty.
-  ///
-  /// In en, this message translates to:
-  /// **'No tokens yet. Create one to let an agent in.'**
-  String get mcpEmpty;
-
-  /// No description provided for @mcpNew.
-  ///
-  /// In en, this message translates to:
-  /// **'New token'**
-  String get mcpNew;
-
-  /// No description provided for @mcpName.
-  ///
-  /// In en, this message translates to:
-  /// **'Token name'**
-  String get mcpName;
-
-  /// No description provided for @mcpNameHint.
-  ///
-  /// In en, this message translates to:
-  /// **'e.g. Claude desktop'**
-  String get mcpNameHint;
-
-  /// No description provided for @mcpReady.
-  ///
-  /// In en, this message translates to:
-  /// **'Token ready'**
-  String get mcpReady;
-
-  /// No description provided for @mcpOnce.
-  ///
-  /// In en, this message translates to:
-  /// **'The token is only shown this once. Copy the prompt or the config below into your agent.'**
-  String get mcpOnce;
-
-  /// No description provided for @mcpPrompt.
-  ///
-  /// In en, this message translates to:
-  /// **'Prompt to paste'**
-  String get mcpPrompt;
-
-  /// No description provided for @mcpConfig.
-  ///
-  /// In en, this message translates to:
-  /// **'Config to paste'**
-  String get mcpConfig;
-
-  /// No description provided for @mcpRevokeBody.
-  ///
-  /// In en, this message translates to:
-  /// **'The agent using this token loses access immediately. Revoke it?'**
-  String get mcpRevokeBody;
 
   /// No description provided for @readOnly.
   ///
@@ -2851,6 +2755,336 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{from} commented on {name}'**
   String notifAnnComment(Object from, Object name);
+
+  /// No description provided for @preferencesSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Preferences'**
+  String get preferencesSection;
+
+  /// No description provided for @aboutSection.
+  ///
+  /// In en, this message translates to:
+  /// **'About'**
+  String get aboutSection;
+
+  /// No description provided for @navDownloads.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloads'**
+  String get navDownloads;
+
+  /// No description provided for @downloadsIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Get the WFM desktop app ({tag}). The craft editors and helper tools are bundled inside.'**
+  String downloadsIntro(Object tag);
+
+  /// No description provided for @downloadsLinux.
+  ///
+  /// In en, this message translates to:
+  /// **'Linux'**
+  String get downloadsLinux;
+
+  /// No description provided for @downloadsMacos.
+  ///
+  /// In en, this message translates to:
+  /// **'macOS'**
+  String get downloadsMacos;
+
+  /// No description provided for @downloadsWindows.
+  ///
+  /// In en, this message translates to:
+  /// **'Windows'**
+  String get downloadsWindows;
+
+  /// No description provided for @downloadsOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Server and other files'**
+  String get downloadsOther;
+
+  /// No description provided for @viewAllReleases.
+  ///
+  /// In en, this message translates to:
+  /// **'View all releases'**
+  String get viewAllReleases;
+
+  /// No description provided for @renderWeb.
+  ///
+  /// In en, this message translates to:
+  /// **'Web render'**
+  String get renderWeb;
+
+  /// No description provided for @unstable.
+  ///
+  /// In en, this message translates to:
+  /// **'unstable'**
+  String get unstable;
+
+  /// No description provided for @renderWebUnstable.
+  ///
+  /// In en, this message translates to:
+  /// **'Web render runs in this browser tab. It is unstable on large projects and the tab must stay open until the render finishes.'**
+  String get renderWebUnstable;
+
+  /// No description provided for @storageGate.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage gate'**
+  String get storageGate;
+
+  /// No description provided for @storageGateHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Refuse uploads and renders when free space drops below the threshold.'**
+  String get storageGateHint;
+
+  /// No description provided for @storageGateMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Mode'**
+  String get storageGateMode;
+
+  /// No description provided for @storageGateOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get storageGateOff;
+
+  /// No description provided for @storageGatePercent.
+  ///
+  /// In en, this message translates to:
+  /// **'Percentage free'**
+  String get storageGatePercent;
+
+  /// No description provided for @storageGateGb.
+  ///
+  /// In en, this message translates to:
+  /// **'Gigabytes free'**
+  String get storageGateGb;
+
+  /// No description provided for @storageGateBelowPercent.
+  ///
+  /// In en, this message translates to:
+  /// **'Block under % free'**
+  String get storageGateBelowPercent;
+
+  /// No description provided for @storageGateBelowGb.
+  ///
+  /// In en, this message translates to:
+  /// **'Block under GB free'**
+  String get storageGateBelowGb;
+
+  /// No description provided for @storageGateQuota.
+  ///
+  /// In en, this message translates to:
+  /// **'Object pool quota (GB)'**
+  String get storageGateQuota;
+
+  /// No description provided for @storageGateQuotaHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Object stores report no capacity; the percentage gate is measured against this size.'**
+  String get storageGateQuotaHint;
+
+  /// No description provided for @storageFree.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} free'**
+  String storageFree(Object size);
+
+  /// No description provided for @storageGateThresholdPct.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocks uploads and renders under {value}% free space.'**
+  String storageGateThresholdPct(Object value);
+
+  /// No description provided for @storageGateThresholdGb.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocks uploads and renders under {value} GB free space.'**
+  String storageGateThresholdGb(Object value);
+
+  /// No description provided for @storageGateTripped.
+  ///
+  /// In en, this message translates to:
+  /// **'Tripped: uploads and renders are currently blocked.'**
+  String get storageGateTripped;
+
+  /// No description provided for @storageGateQuotaLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Object pool quota {gb} GB.'**
+  String storageGateQuotaLine(Object gb);
+
+  /// No description provided for @etaLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'{time} left'**
+  String etaLeft(Object time);
+
+  /// No description provided for @renderNoNode.
+  ///
+  /// In en, this message translates to:
+  /// **'No render node connected. Check one in under Render nodes to enable server renders.'**
+  String get renderNoNode;
+
+  /// No description provided for @opDeletingFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting files'**
+  String get opDeletingFiles;
+
+  /// No description provided for @opMovingFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Moving files'**
+  String get opMovingFiles;
+
+  /// No description provided for @opDuplicating.
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicating project'**
+  String get opDuplicating;
+
+  /// No description provided for @opTakingOver.
+  ///
+  /// In en, this message translates to:
+  /// **'Taking over project'**
+  String get opTakingOver;
+
+  /// No description provided for @opDeletingProject.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting project'**
+  String get opDeletingProject;
+
+  /// No description provided for @opRenamingFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Renaming file'**
+  String get opRenamingFile;
+
+  /// No description provided for @opDeletingFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting file'**
+  String get opDeletingFile;
+
+  /// No description provided for @opRenamingFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Renaming folder'**
+  String get opRenamingFolder;
+
+  /// No description provided for @opDeletingFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting folder'**
+  String get opDeletingFolder;
+
+  /// No description provided for @opBackup.
+  ///
+  /// In en, this message translates to:
+  /// **'Creating backup'**
+  String get opBackup;
+
+  /// No description provided for @opDeletingRender.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleting render'**
+  String get opDeletingRender;
+
+  /// No description provided for @opRetryingRender.
+  ///
+  /// In en, this message translates to:
+  /// **'Retrying render'**
+  String get opRetryingRender;
+
+  /// No description provided for @opCancelingRender.
+  ///
+  /// In en, this message translates to:
+  /// **'Canceling render'**
+  String get opCancelingRender;
+
+  /// No description provided for @opResync.
+  ///
+  /// In en, this message translates to:
+  /// **'Resyncing storage'**
+  String get opResync;
+
+  /// No description provided for @renderClient.
+  ///
+  /// In en, this message translates to:
+  /// **'Client'**
+  String get renderClient;
+
+  /// No description provided for @renderClientNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Client render is only available in the desktop app.'**
+  String get renderClientNote;
+
+  /// No description provided for @opClientRender.
+  ///
+  /// In en, this message translates to:
+  /// **'Rendering on this device'**
+  String get opClientRender;
+
+  /// No description provided for @navLogs.
+  ///
+  /// In en, this message translates to:
+  /// **'Server logs'**
+  String get navLogs;
+
+  /// No description provided for @logLevel.
+  ///
+  /// In en, this message translates to:
+  /// **'Level'**
+  String get logLevel;
+
+  /// No description provided for @logAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get logAll;
+
+  /// No description provided for @logError.
+  ///
+  /// In en, this message translates to:
+  /// **'Errors'**
+  String get logError;
+
+  /// No description provided for @logWarn.
+  ///
+  /// In en, this message translates to:
+  /// **'Warnings'**
+  String get logWarn;
+
+  /// No description provided for @logInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Info'**
+  String get logInfo;
+
+  /// No description provided for @logDebug.
+  ///
+  /// In en, this message translates to:
+  /// **'Debug'**
+  String get logDebug;
+
+  /// No description provided for @noLogs.
+  ///
+  /// In en, this message translates to:
+  /// **'No log entries yet'**
+  String get noLogs;
+
+  /// No description provided for @search.
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get search;
 }
 
 class _AppLocalizationsDelegate

@@ -122,12 +122,6 @@ abstract class AppLocalizations {
   /// **'WFM is a self-hosted media manager for school film programs. Students upload footage, write scripts, plan storyboards, cut in a browser editor and queue renders. Teachers keep accounts, assignments and activity under control.'**
   String get heroBody;
 
-  /// No description provided for @openApp.
-  ///
-  /// In en, this message translates to:
-  /// **'Open the app'**
-  String get openApp;
-
   /// No description provided for @featureEditTitle.
   ///
   /// In en, this message translates to:

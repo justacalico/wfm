@@ -9,7 +9,7 @@ Self-hosted media project manager built for a school film program. Students
 upload footage, write scripts in [ScriptCraft](https://github.com/NoJuanNobody/scriptcraft),
 plan storyboards in [DeckCraft](https://github.com/storytold/deckcraft), edit in
 the browser with [FilmCraft](https://github.com/storytold/filmcraft), and queue
-renders on the server. Teachers manage accounts, assignments and the audit log.
+renders on the server.
 
 - **Site:** https://httpanimations.gitlab.io/wfm/ (app at [/app/](https://httpanimations.gitlab.io/wfm/app/))
 - **Releases:** https://gitlab.com/HttpAnimations/wfm/-/releases
@@ -17,18 +17,7 @@ renders on the server. Teachers manage accounts, assignments and the audit log.
 
 | Home | Projects | Files |
 |---|---|---|
-| ![home](test/goldens/light/home.png) | ![projects](test/goldens/light/projects.png) | ![files](test/goldens/light/project_files.png) |
-
-## Layout
-
-- `server/` - Rust (axum) backend: auth, projects, file API, render queue, audit
-- `lib/` - Flutter web app, embedded into the server binary
-- `filmcraft/`, `scriptcraft/`, `deckcraft/` - pinned craft sources, patches and
-  the `wfm.html` host page (locks, media bin, saves)
-- `server/migrations/{sqlite,postgres}/` - plain `.sql` migrations, applied in filename order
-- `landing/` - small standalone landing page (optional)
-- `deploy/` - ready-to-run compose file using the published image
-- `scripts/` - `build-<craft>.sh` for each craft, `build-web.sh`
+| ![home](test/goldens/dark/home.png) | ![projects](test/goldens/dark/projects.png) | ![files](test/goldens/dark/project_files.png) |
 
 ## Quick start (Docker)
 
@@ -89,7 +78,6 @@ Everything is a flag or env var (`wfm --help`):
   the Docker image include postgres; source builds need `--features postgres`)
 - `WFM_MEDIA` - `s3` or `local`; S3 settings via `WFM_S3_*`. Any S3-compatible
   store works: RustFS, MinIO, AWS, Backblaze
-- `WFM_RENDER_WORKERS` / `WFM_LOCAL_RENDERS` - local ffmpeg workers
 - `WFM_FFMPEG` / `WFM_FFPROBE` - binary paths
 - `WFM_WEB_DIR` / `WFM_FILMCRAFT_DIR` / `WFM_SCRIPTCRAFT_DIR` /
   `WFM_DECKCRAFT_DIR` - serve frontends from disk instead of embedded
@@ -100,10 +88,7 @@ Everything is a flag or env var (`wfm --help`):
 
 ### Databases
 
-Swap engines by pointing `WFM_DB` at another URL. All data access goes through
-the `Db` trait (`server/src/store.rs`); migrations are plain `.sql` files under
-`server/migrations/<dialect>/` applied in filename order. To add a backend,
-implement `Db` and register it in `store::connect`.
+SQLite by default; point `WFM_DB` at a postgres URL to use postgres instead.
 
 ### Media storage
 
@@ -133,8 +118,16 @@ to all the rest, so losing one node loses nothing. Each node's usage shows as
 its own pool under Manage > Storage, and admins can run Resync there to copy
 objects a replica is missing.
 
+Owners should turn on the storage gate under Settings > Server: uploads and
+renders are refused once a pool's free space drops below a percentage or an
+absolute GB threshold, which keeps a shared bucket or a small disk from being
+silently filled. Object stores report no capacity, so the percentage mode
+needs a notional pool quota entered next to it (or use the GB mode against
+local pools).
+
 ### Remote render nodes
 
+The server never renders itself; every server render runs on a render node.
 Create a node under Manage > Render nodes, then on the worker machine:
 
 ```sh
@@ -150,41 +143,15 @@ The node polls for jobs, downloads inputs, runs ffmpeg, and uploads the export.
 
 `student` < `mod` < `teacher` < `admin` < `owner`. Each account belongs to the
 tree of whoever created it; managers only see their own subtree. The first
-account created at `/api/setup` is the owner. Projects can be shared with
-other accounts through invites or scoped share links. Teachers can mark a
-project as a template and assign it to students; each student works in their
-own copy and submits it for review, with optional due dates and attempt
-limits.
+account created at `/api/setup` is the owner.
 
 ## Craft apps
 
-Three embedded editors are pinned and built the same way: upstream source is
-fetched at the version in `<craft>/VERSION`, patched with `<craft>/patches/`,
-and bundled into the server binary (`./scripts/build-<craft>.sh`):
+Three editors come built in:
 
-- **FilmCraft** - timeline video editor; saves `project.fcproj`
-- **ScriptCraft** - Fountain screenwriting; saves `Script/script.fountain`
-- **DeckCraft** - storyboards and slide decks; saves `Boards/boards.deckcraft`
-
-Each `<craft>/wfm.html` host page acquires the project edit lock, serves
-project media, and saves back to project storage. Projects are locked while
-open; a second tab gets a take-over prompt.
-
-## Interface
-
-The Flutter web UI ships English (incl. en_GB), Chinese, Russian and Irish,
-plus system/light/dark/OLED themes. Settings has an update checker that reads
-GitLab releases.
-
-## Testing
-
-```sh
-cd server && cargo test     # unit tests (paths, ranges, roles, ffmpeg args)
-flutter test --coverage     # unit + widget + golden tests, 100% line coverage
-flutter test --update-goldens   # regenerate golden PNGs under test/goldens/
-```
-
-CI requires the coverage gate and `dart format` to stay clean.
+- **FilmCraft** - timeline video editor
+- **ScriptCraft** - Fountain screenwriting
+- **DeckCraft** - storyboards and slide decks
 
 ## License
 

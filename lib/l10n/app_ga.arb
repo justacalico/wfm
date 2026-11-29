@@ -312,7 +312,6 @@
     }
   },
   "renderMode": "Rindreáil ar",
-  "renderOnDevice": "An gléas seo",
   "renderOnServer": "Freastalaí",
   "renderNameTaken": "Tá an t-ainm in úsáid cheana",
   "renderNameTakenBody": "Tá rindreáil darb ainm \"{name}\" ann cheana. Scriosfaidh forscríobh an rindreáil shean.",
@@ -374,21 +373,6 @@
     }
   },
   "sessions": "Seisiúin",
-  "mcp": "Cúntóir AI",
-  "mcpSubtitle": "Lig do ghníomhaire WFM a rith ar do shon",
-  "mcpHint": "Dírigh gníomhaire AI ar an bhfreastalaí seo agus is féidir leis tionscadail a chruthú, físeáin a uaslódáil agus amlínte a chur in eagar ar do shon. Ní shuiteáiltear aon rud ar do ghléas; nascann an gníomhaire thar an líonra le comhartha a chruthaíonn tú anseo.",
-  "mcpUrl": "URL an fhreastalaí",
-  "mcpTokens": "Comharthaí gníomhaire",
-  "mcpTokensHint": "Oibríonn gach comhartha mar phasfhocal do ghníomhaire amháin. Is féidir é a chúlghairm am ar bith.",
-  "mcpEmpty": "Níl aon chomhartha go fóill. Cruthaigh ceann chun gníomhaire a ligean isteach.",
-  "mcpNew": "Comhartha nua",
-  "mcpName": "Ainm an chomhartha",
-  "mcpNameHint": "m.sh. Claude deisce",
-  "mcpReady": "Comhartha réidh",
-  "mcpOnce": "Ní thaispeánfar an comhartha ach uair amháin. Cóipeáil an leid nó an cumraíocht thíos isteach i do ghníomhaire.",
-  "mcpPrompt": "Leid le greamú",
-  "mcpConfig": "Cumraíocht le greamú",
-  "mcpRevokeBody": "Caillfidh an gníomhaire a úsáideann an comhartha seo rochtain láithreach. Cúlghairm?",
   "currentSession": "An seisiún seo",
   "revoke": "Cúlghairm",
   "revokeSessionBody": "Logáil amach an seisiún seo?",
@@ -723,5 +707,90 @@
       "from": {},
       "name": {}
     }
-  }
+  },
+  "preferencesSection": "Sainroghanna",
+  "aboutSection": "Faoi",
+  "navDownloads": "Íoslódálacha",
+  "downloadsIntro": "Íoslódáil aip deisce WFM ({tag}). Tá na heagarthóirí agus na huirlisí cúnta cuimshithe ann.",
+  "@downloadsIntro": {
+    "placeholders": {
+      "tag": {}
+    }
+  },
+  "downloadsLinux": "Linux",
+  "downloadsMacos": "macOS",
+  "downloadsWindows": "Windows",
+  "downloadsOther": "Freastalaí agus comhaid eile",
+  "viewAllReleases": "Na heisiuintí go léir",
+  "renderWeb": "Rindreáil gréasáin",
+  "unstable": "éagobhsaí",
+  "renderWebUnstable": "Ritheann rindreáil gréasáin sa chluaisín brabhsálaí seo. Tá sé éagobhsaí ar thionscadail mhóra agus ní mór an chluaisín a fhágáil oscailte go dtí go mbeidh sé críochnaithe.",
+  "storageGate": "Geata stórais",
+  "storageGateHint": "Diúltaigh uaslódálacha agus rindreacha nuair a thiteann an spás saor faoi bhun na tairsí.",
+  "storageGateMode": "Mód",
+  "storageGateOff": "Múchta",
+  "storageGatePercent": "Céatadán saor",
+  "storageGateGb": "Gioghabheart saor",
+  "storageGateBelowPercent": "Bac faoi % saor",
+  "storageGateBelowGb": "Bac faoi GB saor",
+  "storageGateQuota": "Cuota linne réad (GB)",
+  "storageGateQuotaHint": "Ní thugann siopaí réad aon toilleadh le fios; déantar an geata céatadáin a thomhas in aghaidh an mhéide seo.",
+  "storageFree": "{size} saor",
+  "@storageFree": {
+    "placeholders": {
+      "size": {}
+    }
+  },
+  "storageGateThresholdPct": "Cuireann sé bac ar uaslódálacha agus ar rindreacha faoi {value}% spáis saor.",
+  "@storageGateThresholdPct": {
+    "placeholders": {
+      "value": {}
+    }
+  },
+  "storageGateThresholdGb": "Cuireann sé bac ar uaslódálacha agus ar rindreacha faoi {value} GB spáis saor.",
+  "@storageGateThresholdGb": {
+    "placeholders": {
+      "value": {}
+    }
+  },
+  "storageGateTripped": "Bainte as: tá uaslódálacha agus rindreacha bacaithe faoi láthair.",
+  "storageGateQuotaLine": "Cuota linne réad {gb} GB.",
+  "@storageGateQuotaLine": {
+    "placeholders": {
+      "gb": {}
+    }
+  },
+  "etaLeft": "{time} fágtha",
+  "@etaLeft": {
+    "placeholders": {
+      "time": {}
+    }
+  },
+  "renderNoNode": "Níl aon nód rindrithe nasctha. Cláraigh nód faoi Nóid rindrithe chun rindriú freastalaí a chumasú.",
+  "opDeletingFiles": "Comhaid á scriosadh",
+  "opMovingFiles": "Comhaid á mbogadh",
+  "opDuplicating": "Tionscadal á dhúbailt",
+  "opTakingOver": "Tionscadal á ghlacadh thar",
+  "opDeletingProject": "Tionscadal á scriosadh",
+  "opRenamingFile": "Comhad á athainmniú",
+  "opDeletingFile": "Comhad á scriosadh",
+  "opRenamingFolder": "Fillteán á athainmniú",
+  "opDeletingFolder": "Fillteán á scriosadh",
+  "opBackup": "Cúltaca á chruthú",
+  "opDeletingRender": "Rindreáil á scriosadh",
+  "opRetryingRender": "Rindreáil á atriail",
+  "opCancelingRender": "Rindreáil á cealú",
+  "opResync": "Stóras á athshioncronú",
+  "renderClient": "Cliant",
+  "renderClientNote": "Níl rindriú cliant ar fáil ach san aip dheisce.",
+  "opClientRender": "Rindreáil ar an gléas seo",
+  "navLogs": "Logaí freastalaí",
+  "logLevel": "Leibhéal",
+  "logAll": "Uile",
+  "logError": "Earráidí",
+  "logWarn": "Rabhaidh",
+  "logInfo": "Eolas",
+  "logDebug": "Dífhabhtú",
+  "noLogs": "Níl iontrálacha loga fós",
+  "search": "Cuardaigh"
 }

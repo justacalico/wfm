@@ -284,10 +284,8 @@ mod tests {
                 secure_cookies: false,
                 enforce_https: None,
                 cors_origins: vec![],
-                render_workers: 0,
                 filmcraft_cli: String::new(),
                 ffmpeg: String::new(),
-                local_renders: false,
                 db_url: None,
                 session_ttl: 86400,
                 audit_days: 0,
@@ -314,6 +312,7 @@ mod tests {
             chunk_uploads: Mutex::new(HashMap::new()),
             handoffs: Mutex::new(HashMap::new()),
             update_check: Mutex::new(None),
+            downloads: Mutex::new(None),
             trusted: RwLock::new(vec![]),
             enforce_https: std::sync::atomic::AtomicBool::new(false),
         })

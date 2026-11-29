@@ -21,9 +21,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'WFM is a self-hosted media manager for school film programs. Students upload footage, write scripts, plan storyboards, cut in a browser editor and queue renders. Teachers keep accounts, assignments and activity under control.';
 
   @override
-  String get openApp => 'Open the app';
-
-  @override
   String get featureEditTitle => 'Write, board and cut';
 
   @override

@@ -122,7 +122,8 @@ class _ProjectsPageState extends State<ProjectsPage> {
         context, context.l10n.renameFolder, context.l10n.folderName, f.name);
     if (name == null || name.isEmpty || !mounted) return;
     try {
-      await Api.i.renameFolder(f.id, name);
+      await Api.i.ops.run('renfolder-${f.id}', context.l10n.opRenamingFolder, 0,
+          (_) => Api.i.renameFolder(f.id, name));
       _load();
     } catch (e) {
       if (mounted) snack(context, e);
@@ -135,7 +136,8 @@ class _ProjectsPageState extends State<ProjectsPage> {
       return;
     }
     try {
-      await Api.i.deleteFolder(f.id);
+      await Api.i.ops.run('delfolder-${f.id}', context.l10n.opDeletingFolder, 0,
+          (_) => Api.i.deleteFolder(f.id));
       _load();
     } catch (e) {
       if (mounted) snack(context, e);
@@ -182,7 +184,8 @@ class _ProjectsPageState extends State<ProjectsPage> {
       return;
     }
     try {
-      await Api.i.takeOverProject(p.id);
+      await Api.i.ops.run('take-${p.id}', context.l10n.opTakingOver, 0,
+          (_) => Api.i.takeOverProject(p.id));
       _load();
     } catch (e) {
       if (mounted) snack(context, e);
@@ -190,8 +193,11 @@ class _ProjectsPageState extends State<ProjectsPage> {
   }
 
   Future<void> _duplicate(Project p) async {
+    final id = 'dup-${p.id}';
+    if (Api.i.ops.busy(id)) return;
     try {
-      await Api.i.duplicateProject(p.id);
+      await Api.i.ops.run(id, context.l10n.opDuplicating, 0,
+          (_) => Api.i.duplicateProject(p.id));
       if (mounted) snack(context, context.l10n.projectDuplicated);
       _load();
     } catch (e) {
@@ -660,8 +666,11 @@ class _ProjectPageState extends State<ProjectPage> {
   }
 
   Future<void> _duplicate() async {
+    final id = 'dup-${_p.id}';
+    if (Api.i.ops.busy(id)) return;
     try {
-      await Api.i.duplicateProject(_p.id);
+      await Api.i.ops.run(id, context.l10n.opDuplicating, 0,
+          (_) => Api.i.duplicateProject(_p.id));
       if (mounted) snack(context, context.l10n.projectDuplicated);
     } catch (e) {
       if (mounted) snack(context, e);
@@ -731,33 +740,35 @@ class _ProjectPageState extends State<ProjectPage> {
   Future<void> _backup() async {
     final l10n = context.l10n;
     try {
-      final docs = <(String, String)>[];
-      for (final e in await Api.i.manifest(_p.id)) {
-        final app = backupApp(e.path);
-        if (app != null) docs.add((app, e.path));
-      }
-      if (docs.isEmpty) {
-        if (mounted) snack(context, l10n.backupNothingToSave);
-        return;
-      }
-      var replace = false;
-      for (final (app, path) in docs) {
-        try {
-          await Api.i.createBackup(_p.id, app, path, replaceOldest: replace);
-        } on ApiException catch (e) {
-          if (e.status != 409) rethrow;
-          if (!mounted) return;
-          final limit = (await Api.i.backups(_p.id)).limit;
-          if (!mounted) return;
-          if (!await confirm(
-              context, l10n.createBackup, l10n.backupLimitReached(limit))) {
-            return;
-          }
-          replace = true;
-          await Api.i.createBackup(_p.id, app, path, replaceOldest: true);
+      await Api.i.ops.run('backup-${_p.id}', l10n.opBackup, 0, (_) async {
+        final docs = <(String, String)>[];
+        for (final e in await Api.i.manifest(_p.id)) {
+          final app = backupApp(e.path);
+          if (app != null) docs.add((app, e.path));
         }
-      }
-      if (mounted) snack(context, l10n.backupCreated, good: true);
+        if (docs.isEmpty) {
+          if (mounted) snack(context, l10n.backupNothingToSave);
+          return;
+        }
+        var replace = false;
+        for (final (app, path) in docs) {
+          try {
+            await Api.i.createBackup(_p.id, app, path, replaceOldest: replace);
+          } on ApiException catch (e) {
+            if (e.status != 409) rethrow;
+            if (!mounted) return;
+            final limit = (await Api.i.backups(_p.id)).limit;
+            if (!mounted) return;
+            if (!await confirm(
+                context, l10n.createBackup, l10n.backupLimitReached(limit))) {
+              return;
+            }
+            replace = true;
+            await Api.i.createBackup(_p.id, app, path, replaceOldest: true);
+          }
+        }
+        if (mounted) snack(context, l10n.backupCreated, good: true);
+      });
     } catch (e) {
       if (mounted) snack(context, e);
     }
@@ -769,7 +780,8 @@ class _ProjectPageState extends State<ProjectPage> {
       return;
     }
     try {
-      await Api.i.deleteProject(_p.id);
+      await Api.i.ops.run('del-${_p.id}', context.l10n.opDeletingProject, 0,
+          (_) => Api.i.deleteProject(_p.id));
       if (mounted) _close();
     } catch (e) {
       if (mounted) snack(context, e);
@@ -1115,13 +1127,18 @@ class _FilesTabState extends State<FilesTab> {
         context, l10n.deleteSelected, l10n.selectedCount(_selPaths.length))) {
       return;
     }
-    for (final p in _selPaths.toList()) {
-      try {
-        await Api.i.deleteFile(widget.project.id, p);
-      } catch (e) {
-        if (mounted) snack(context, e);
-        break;
-      }
+    final paths = _selPaths.toList();
+    try {
+      await Api.i.ops.run(
+          'bulkdel-${widget.project.id}', l10n.opDeletingFiles, paths.length,
+          (op) async {
+        for (final p in paths) {
+          await Api.i.deleteFile(widget.project.id, p);
+          op.bump();
+        }
+      });
+    } catch (e) {
+      if (mounted) snack(context, e);
     }
     if (mounted) {
       _exitSel();
@@ -1133,14 +1150,18 @@ class _FilesTabState extends State<FilesTab> {
     final dest = await promptText(context, context.l10n.moveSelected,
         context.l10n.destFolder, _path.isEmpty ? 'Raw' : _path);
     if (dest == null || dest.isEmpty || !mounted) return;
-    for (final p in _selPaths.toList()) {
-      final name = p.contains('/') ? p.split('/').last : p;
-      try {
-        await Api.i.move(widget.project.id, p, '$dest/$name');
-      } catch (e) {
-        if (mounted) snack(context, e);
-        break;
-      }
+    final paths = _selPaths.toList();
+    try {
+      await Api.i.ops.run('bulkmove-${widget.project.id}',
+          context.l10n.opMovingFiles, paths.length, (op) async {
+        for (final p in paths) {
+          final name = p.contains('/') ? p.split('/').last : p;
+          await Api.i.move(widget.project.id, p, '$dest/$name');
+          op.bump();
+        }
+      });
+    } catch (e) {
+      if (mounted) snack(context, e);
     }
     if (mounted) {
       _exitSel();
@@ -1287,7 +1308,11 @@ class _FilesTabState extends State<FilesTab> {
       }
     }
     try {
-      await Api.i.move(widget.project.id, e.path, dst);
+      await Api.i.ops.run(
+          'ren-${widget.project.id}-${e.path}',
+          context.l10n.opRenamingFile,
+          0,
+          (_) => Api.i.move(widget.project.id, e.path, dst));
       _load();
     } catch (err) {
       if (mounted) {
@@ -1306,7 +1331,11 @@ class _FilesTabState extends State<FilesTab> {
         context, context.l10n.delete, context.l10n.deleteFileBody(e.path)))
       return;
     try {
-      await Api.i.deleteFile(widget.project.id, e.path);
+      await Api.i.ops.run(
+          'delf-${widget.project.id}-${e.path}',
+          context.l10n.opDeletingFile,
+          0,
+          (_) => Api.i.deleteFile(widget.project.id, e.path));
       _load();
     } catch (err) {
       if (mounted) snack(context, err);
@@ -1581,6 +1610,8 @@ class _RendersTabState extends State<RendersTab> {
   List<RenderJob>? _jobs;
   bool _more = false;
   Timer? _timer;
+  final _prev = <String, (double, int)>{};
+  final _eta = <String, int>{};
 
   @override
   void initState() {
@@ -1603,6 +1634,21 @@ class _RendersTabState extends State<RendersTab> {
       final j = await Api.i
           .renders(widget.project.id, limit: shown < _page ? _page : shown);
       if (mounted) {
+        final now = DateTime.now().millisecondsSinceEpoch;
+        for (final job in j) {
+          if (!job.active) continue;
+          final prev = _prev[job.id];
+          if (prev != null &&
+              job.progress > prev.$1 &&
+              now > prev.$2 &&
+              job.progress > 0) {
+            final rate = (job.progress - prev.$1) / ((now - prev.$2) / 1000);
+            if (rate > 0) {
+              _eta[job.id] = ((1 - job.progress) / rate).round();
+            }
+          }
+          _prev[job.id] = (job.progress, now);
+        }
         setState(() {
           _jobs = j;
           _more = j.length >= (shown < _page ? _page : shown);
@@ -1627,7 +1673,8 @@ class _RendersTabState extends State<RendersTab> {
 
   Future<void> _cancel(RenderJob j) async {
     try {
-      await Api.i.cancelRender(j.id);
+      await Api.i.ops.run('cancelrender-${j.id}',
+          context.l10n.opCancelingRender, 0, (_) => Api.i.cancelRender(j.id));
       _load();
     } catch (e) {
       if (mounted) snack(context, e);
@@ -1637,7 +1684,8 @@ class _RendersTabState extends State<RendersTab> {
   Future<void> _retry(RenderJob j) async {
     final theme = _theme(context);
     try {
-      final next = await Api.i.retryRender(j.id);
+      final next = await Api.i.ops.run('retryrender-${j.id}',
+          context.l10n.opRetryingRender, 0, (_) => Api.i.retryRender(j.id));
       if (next.mode == 'device' && mounted) {
         await openEditor(context, Api.i,
             Api.i.renderUrl(widget.project.id, next.id, theme: theme));
@@ -1654,7 +1702,8 @@ class _RendersTabState extends State<RendersTab> {
       return;
     }
     try {
-      await Api.i.deleteRender(j.id);
+      await Api.i.ops.run('delrender-${j.id}', context.l10n.opDeletingRender, 0,
+          (_) => Api.i.deleteRender(j.id));
       _load();
     } catch (e) {
       if (mounted) snack(context, e);
@@ -1727,8 +1776,16 @@ class _RendersTabState extends State<RendersTab> {
                       subtitle: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(l10n.renderStatus(
-                                j.status, fmtAgo(l10n, j.createdAt))),
+                            Text([
+                              if (j.statusText.isNotEmpty)
+                                j.statusText
+                              else
+                                j.status,
+                              fmtAgo(l10n, j.createdAt),
+                              if (j.status == 'running' &&
+                                  (_eta[j.id] ?? 0) > 0)
+                                l10n.etaLeft(fmtDur(_eta[j.id]!)),
+                            ].join('  ·  ')),
                             if (j.active)
                               Padding(
                                 padding: const EdgeInsets.only(top: 4),
@@ -1807,7 +1864,7 @@ class _RenderDialogState extends State<RenderDialog> {
   RenderInfo? _info;
   String? _infoError;
   int _seq = 0;
-  String _mode = 'device';
+  String _mode = isNativeApp ? 'client' : 'device';
   final _out = TextEditingController(text: 'export');
   String _format = 'h264';
   (int, int)? _res;
@@ -1838,7 +1895,7 @@ class _RenderDialogState extends State<RenderDialog> {
           _info = i;
           _seq = i.activeSequence ??
               (i.sequences.isEmpty ? 0 : i.sequences.first.id);
-          if (i.serverRender) _mode = 'server';
+          if (i.serverRender && !isNativeApp) _mode = 'server';
         });
       }
     }).catchError((e) {
@@ -1986,6 +2043,12 @@ class _RenderDialogState extends State<RenderDialog> {
         await openEditor(context, Api.i,
             Api.i.renderUrl(widget.project.id, job.id, theme: theme));
       }
+      if (_mode == 'client') {
+        unawaited(Api.i.ops
+            .run('render-${job.id}', context.l10n.opClientRender, 0,
+                (_) => launchClientRender(Api.i, widget.project.id, job))
+            .catchError((_) {}));
+      }
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted) {
@@ -2002,14 +2065,16 @@ class _RenderDialogState extends State<RenderDialog> {
   }
 
   Widget _drop<T>(String label, T? value, List<(T?, String)> items,
-          void Function(T?) set) =>
+          void Function(T?) set,
+          [Set<T> disabled = const {}]) =>
       DropdownButtonFormField<T>(
         isExpanded: true,
         initialValue: value,
         decoration: dec(label),
         items: [
           for (final (v, label) in items)
-            DropdownMenuItem<T>(value: v, child: Text(label)),
+            DropdownMenuItem<T>(
+                value: v, enabled: !disabled.contains(v), child: Text(label)),
         ],
         onChanged: set,
       );
@@ -2056,11 +2121,81 @@ class _RenderDialogState extends State<RenderDialog> {
                                   l10n.renderMode,
                                   _mode,
                                   [
-                                    ('device', l10n.renderOnDevice),
-                                    if (info.serverRender)
-                                      ('server', l10n.renderOnServer),
+                                    (
+                                      'device',
+                                      '${l10n.renderWeb} (${l10n.unstable})'
+                                    ),
+                                    ('server', l10n.renderOnServer),
+                                    ('client', l10n.renderClient),
                                   ],
-                                  (v) => setState(() => _mode = v ?? 'device')),
+                                  (v) => setState(() => _mode = v ?? 'device'),
+                                  {
+                                    if (!info.serverRender) 'server',
+                                    if (!isNativeApp) 'client',
+                                  }),
+                              if (!info.serverRender)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Icon(Icons.dns_outlined,
+                                            size: 16,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .outline),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(l10n.renderNoNode,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodySmall),
+                                        ),
+                                      ]),
+                                ),
+                              if (!isNativeApp)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Icon(Icons.desktop_windows_outlined,
+                                            size: 16,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .outline),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(l10n.renderClientNote,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodySmall),
+                                        ),
+                                      ]),
+                                ),
+                              if (_mode == 'device')
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Icon(Icons.warning_amber_outlined,
+                                            size: 16,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .error),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(l10n.renderWebUnstable,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodySmall),
+                                        ),
+                                      ]),
+                                ),
                               const SizedBox(height: 8),
                               _field(l10n.outputName, _out),
                               const SizedBox(height: 8),

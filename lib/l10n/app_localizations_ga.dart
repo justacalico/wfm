@@ -579,9 +579,6 @@ class AppLocalizationsGa extends AppLocalizations {
   String get renderMode => 'Rindreáil ar';
 
   @override
-  String get renderOnDevice => 'An gléas seo';
-
-  @override
   String get renderOnServer => 'Freastalaí';
 
   @override
@@ -758,56 +755,6 @@ class AppLocalizationsGa extends AppLocalizations {
   String sessionLastSeen(Object time) {
     return 'Feicthe go déanaí $time';
   }
-
-  @override
-  String get mcp => 'Cúntóir AI';
-
-  @override
-  String get mcpSubtitle => 'Lig do ghníomhaire WFM a rith ar do shon';
-
-  @override
-  String get mcpHint =>
-      'Dírigh gníomhaire AI ar an bhfreastalaí seo agus is féidir leis tionscadail a chruthú, físeáin a uaslódáil agus amlínte a chur in eagar ar do shon. Ní shuiteáiltear aon rud ar do ghléas; nascann an gníomhaire thar an líonra le comhartha a chruthaíonn tú anseo.';
-
-  @override
-  String get mcpUrl => 'URL an fhreastalaí';
-
-  @override
-  String get mcpTokens => 'Comharthaí gníomhaire';
-
-  @override
-  String get mcpTokensHint =>
-      'Oibríonn gach comhartha mar phasfhocal do ghníomhaire amháin. Is féidir é a chúlghairm am ar bith.';
-
-  @override
-  String get mcpEmpty =>
-      'Níl aon chomhartha go fóill. Cruthaigh ceann chun gníomhaire a ligean isteach.';
-
-  @override
-  String get mcpNew => 'Comhartha nua';
-
-  @override
-  String get mcpName => 'Ainm an chomhartha';
-
-  @override
-  String get mcpNameHint => 'm.sh. Claude deisce';
-
-  @override
-  String get mcpReady => 'Comhartha réidh';
-
-  @override
-  String get mcpOnce =>
-      'Ní thaispeánfar an comhartha ach uair amháin. Cóipeáil an leid nó an cumraíocht thíos isteach i do ghníomhaire.';
-
-  @override
-  String get mcpPrompt => 'Leid le greamú';
-
-  @override
-  String get mcpConfig => 'Cumraíocht le greamú';
-
-  @override
-  String get mcpRevokeBody =>
-      'Caillfidh an gníomhaire a úsáideann an comhartha seo rochtain láithreach. Cúlghairm?';
 
   @override
   String get readOnly => 'Léamh amháin';
@@ -1573,4 +1520,187 @@ class AppLocalizationsGa extends AppLocalizations {
   String notifAnnComment(Object from, Object name) {
     return 'Rinne $from trácht ar $name';
   }
+
+  @override
+  String get preferencesSection => 'Sainroghanna';
+
+  @override
+  String get aboutSection => 'Faoi';
+
+  @override
+  String get navDownloads => 'Íoslódálacha';
+
+  @override
+  String downloadsIntro(Object tag) {
+    return 'Íoslódáil aip deisce WFM ($tag). Tá na heagarthóirí agus na huirlisí cúnta cuimshithe ann.';
+  }
+
+  @override
+  String get downloadsLinux => 'Linux';
+
+  @override
+  String get downloadsMacos => 'macOS';
+
+  @override
+  String get downloadsWindows => 'Windows';
+
+  @override
+  String get downloadsOther => 'Freastalaí agus comhaid eile';
+
+  @override
+  String get viewAllReleases => 'Na heisiuintí go léir';
+
+  @override
+  String get renderWeb => 'Rindreáil gréasáin';
+
+  @override
+  String get unstable => 'éagobhsaí';
+
+  @override
+  String get renderWebUnstable =>
+      'Ritheann rindreáil gréasáin sa chluaisín brabhsálaí seo. Tá sé éagobhsaí ar thionscadail mhóra agus ní mór an chluaisín a fhágáil oscailte go dtí go mbeidh sé críochnaithe.';
+
+  @override
+  String get storageGate => 'Geata stórais';
+
+  @override
+  String get storageGateHint =>
+      'Diúltaigh uaslódálacha agus rindreacha nuair a thiteann an spás saor faoi bhun na tairsí.';
+
+  @override
+  String get storageGateMode => 'Mód';
+
+  @override
+  String get storageGateOff => 'Múchta';
+
+  @override
+  String get storageGatePercent => 'Céatadán saor';
+
+  @override
+  String get storageGateGb => 'Gioghabheart saor';
+
+  @override
+  String get storageGateBelowPercent => 'Bac faoi % saor';
+
+  @override
+  String get storageGateBelowGb => 'Bac faoi GB saor';
+
+  @override
+  String get storageGateQuota => 'Cuota linne réad (GB)';
+
+  @override
+  String get storageGateQuotaHint =>
+      'Ní thugann siopaí réad aon toilleadh le fios; déantar an geata céatadáin a thomhas in aghaidh an mhéide seo.';
+
+  @override
+  String storageFree(Object size) {
+    return '$size saor';
+  }
+
+  @override
+  String storageGateThresholdPct(Object value) {
+    return 'Cuireann sé bac ar uaslódálacha agus ar rindreacha faoi $value% spáis saor.';
+  }
+
+  @override
+  String storageGateThresholdGb(Object value) {
+    return 'Cuireann sé bac ar uaslódálacha agus ar rindreacha faoi $value GB spáis saor.';
+  }
+
+  @override
+  String get storageGateTripped =>
+      'Bainte as: tá uaslódálacha agus rindreacha bacaithe faoi láthair.';
+
+  @override
+  String storageGateQuotaLine(Object gb) {
+    return 'Cuota linne réad $gb GB.';
+  }
+
+  @override
+  String etaLeft(Object time) {
+    return '$time fágtha';
+  }
+
+  @override
+  String get renderNoNode =>
+      'Níl aon nód rindrithe nasctha. Cláraigh nód faoi Nóid rindrithe chun rindriú freastalaí a chumasú.';
+
+  @override
+  String get opDeletingFiles => 'Comhaid á scriosadh';
+
+  @override
+  String get opMovingFiles => 'Comhaid á mbogadh';
+
+  @override
+  String get opDuplicating => 'Tionscadal á dhúbailt';
+
+  @override
+  String get opTakingOver => 'Tionscadal á ghlacadh thar';
+
+  @override
+  String get opDeletingProject => 'Tionscadal á scriosadh';
+
+  @override
+  String get opRenamingFile => 'Comhad á athainmniú';
+
+  @override
+  String get opDeletingFile => 'Comhad á scriosadh';
+
+  @override
+  String get opRenamingFolder => 'Fillteán á athainmniú';
+
+  @override
+  String get opDeletingFolder => 'Fillteán á scriosadh';
+
+  @override
+  String get opBackup => 'Cúltaca á chruthú';
+
+  @override
+  String get opDeletingRender => 'Rindreáil á scriosadh';
+
+  @override
+  String get opRetryingRender => 'Rindreáil á atriail';
+
+  @override
+  String get opCancelingRender => 'Rindreáil á cealú';
+
+  @override
+  String get opResync => 'Stóras á athshioncronú';
+
+  @override
+  String get renderClient => 'Cliant';
+
+  @override
+  String get renderClientNote =>
+      'Níl rindriú cliant ar fáil ach san aip dheisce.';
+
+  @override
+  String get opClientRender => 'Rindreáil ar an gléas seo';
+
+  @override
+  String get navLogs => 'Logaí freastalaí';
+
+  @override
+  String get logLevel => 'Leibhéal';
+
+  @override
+  String get logAll => 'Uile';
+
+  @override
+  String get logError => 'Earráidí';
+
+  @override
+  String get logWarn => 'Rabhaidh';
+
+  @override
+  String get logInfo => 'Eolas';
+
+  @override
+  String get logDebug => 'Dífhabhtú';
+
+  @override
+  String get noLogs => 'Níl iontrálacha loga fós';
+
+  @override
+  String get search => 'Cuardaigh';
 }

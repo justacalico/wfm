@@ -137,6 +137,22 @@ class _LandingPageState extends State<LandingPage> {
     } catch (_) {}
   }
 
+  Widget _screenshot(LandingAppState app, String name) {
+    final theme = app.landingTheme == LandingTheme.oled
+        ? 'oled'
+        : Theme.of(context).brightness == Brightness.dark
+            ? 'dark'
+            : 'light';
+    final locale = Localizations.localeOf(context).languageCode;
+    Widget plain() => Image.asset('assets/screenshots/$theme/$name.png',
+        width: 280,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => const SizedBox.shrink());
+    if (locale == 'en') return plain();
+    return Image.asset('assets/screenshots/$theme/${name}_$locale.png',
+        width: 280, fit: BoxFit.cover, errorBuilder: (_, __, ___) => plain());
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -262,10 +278,7 @@ class _LandingPageState extends State<LandingPage> {
                 for (final s in ['home', 'projects', 'project_files'])
                   ClipRRect(
                     borderRadius: BorderRadius.circular(8),
-                    child: Image.asset('assets/screenshots/$s.png',
-                        width: 280,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+                    child: _screenshot(app, s),
                   ),
               ]),
               const SizedBox(height: 40),
@@ -327,14 +340,6 @@ class _LandingPageState extends State<LandingPage> {
                 },
               ),
               const SizedBox(height: 40),
-              Wrap(spacing: 12, children: [
-                FilledButton.icon(
-                  onPressed: goApp,
-                  icon: const Icon(Icons.open_in_new, size: 18),
-                  label: Text(l10n.openApp),
-                ),
-              ]),
-              const SizedBox(height: 16),
               Text(l10n.licenseNote,
                   style: TextStyle(fontSize: 12, color: cs.outline)),
             ],

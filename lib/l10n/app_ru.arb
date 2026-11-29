@@ -313,7 +313,6 @@
     }
   },
   "renderMode": "Где рендерить",
-  "renderOnDevice": "Это устройство",
   "renderOnServer": "Сервер",
   "renderNameTaken": "Имя уже занято",
   "renderNameTakenBody": "Рендер с именем «{name}» уже существует. Перезапись удалит старый рендер.",
@@ -375,21 +374,6 @@
     }
   },
   "sessions": "Сеансы",
-  "mcp": "ИИ-ассистент",
-  "mcpSubtitle": "Дайте агенту управлять WFM за вас",
-  "mcpHint": "Укажите ИИ-агенту этот сервер, и он сможет создавать проекты, загружать материал и монтировать таймлайн от вашего имени. На ваше устройство ничего не устанавливается: агент подключается по сети с токеном, который вы создаёте здесь.",
-  "mcpUrl": "URL сервера",
-  "mcpTokens": "Токены агентов",
-  "mcpTokensHint": "Каждый токен работает как пароль для одного агента. Его можно отозвать в любой момент.",
-  "mcpEmpty": "Токенов пока нет. Создайте один, чтобы подключить агента.",
-  "mcpNew": "Новый токен",
-  "mcpName": "Имя токена",
-  "mcpNameHint": "например, Claude desktop",
-  "mcpReady": "Токен готов",
-  "mcpOnce": "Токен показывается только один раз. Скопируйте промпт или конфиг ниже в вашего агента.",
-  "mcpPrompt": "Промпт для вставки",
-  "mcpConfig": "Конфиг для вставки",
-  "mcpRevokeBody": "Агент, использующий этот токен, сразу потеряет доступ. Отозвать?",
   "currentSession": "Этот сеанс",
   "revoke": "Отозвать",
   "revokeSessionBody": "Завершить этот сеанс?",
@@ -723,5 +707,90 @@
       "from": {},
       "name": {}
     }
-  }
+  },
+  "preferencesSection": "Предпочтения",
+  "aboutSection": "О программе",
+  "navDownloads": "Загрузки",
+  "downloadsIntro": "Скачайте настольное приложение WFM ({tag}). Редакторы и вспомогательные утилиты уже в комплекте.",
+  "@downloadsIntro": {
+    "placeholders": {
+      "tag": {}
+    }
+  },
+  "downloadsLinux": "Linux",
+  "downloadsMacos": "macOS",
+  "downloadsWindows": "Windows",
+  "downloadsOther": "Сервер и прочие файлы",
+  "viewAllReleases": "Все релизы",
+  "renderWeb": "Веб-рендер",
+  "unstable": "нестабильно",
+  "renderWebUnstable": "Веб-рендер выполняется в этой вкладке браузера. На больших проектах он нестабилен; не закрывайте вкладку до окончания рендера.",
+  "storageGate": "Защита хранилища",
+  "storageGateHint": "Отклонять загрузки и рендеры, когда свободное место ниже порога.",
+  "storageGateMode": "Режим",
+  "storageGateOff": "Выкл",
+  "storageGatePercent": "Процент свободного",
+  "storageGateGb": "Гигабайты свободно",
+  "storageGateBelowPercent": "Блокировать ниже % свободного",
+  "storageGateBelowGb": "Блокировать ниже ГБ свободного",
+  "storageGateQuota": "Квота объектного пула (ГБ)",
+  "storageGateQuotaHint": "Объектные хранилища не сообщают объём; процентный режим считается от этой квоты.",
+  "storageFree": "Свободно {size}",
+  "@storageFree": {
+    "placeholders": {
+      "size": {}
+    }
+  },
+  "storageGateThresholdPct": "Блокирует загрузки и рендеры при свободном месте ниже {value}%.",
+  "@storageGateThresholdPct": {
+    "placeholders": {
+      "value": {}
+    }
+  },
+  "storageGateThresholdGb": "Блокирует загрузки и рендеры при свободном месте ниже {value} ГБ.",
+  "@storageGateThresholdGb": {
+    "placeholders": {
+      "value": {}
+    }
+  },
+  "storageGateTripped": "Сработало: загрузки и рендеры сейчас заблокированы.",
+  "storageGateQuotaLine": "Квота объектного пула {gb} ГБ.",
+  "@storageGateQuotaLine": {
+    "placeholders": {
+      "gb": {}
+    }
+  },
+  "etaLeft": "осталось {time}",
+  "@etaLeft": {
+    "placeholders": {
+      "time": {}
+    }
+  },
+  "renderNoNode": "   .     « »,     .",
+  "opDeletingFiles": " ",
+  "opMovingFiles": " ",
+  "opDuplicating": " ",
+  "opTakingOver": " ",
+  "opDeletingProject": " ",
+  "opRenamingFile": " ",
+  "opDeletingFile": " ",
+  "opRenamingFolder": " ",
+  "opDeletingFolder": " ",
+  "opBackup": "  ",
+  "opDeletingRender": " ",
+  "opRetryingRender": " ",
+  "opCancelingRender": " ",
+  "opResync": "  ",
+  "renderClient": "",
+  "renderClientNote": " -   .",
+  "opClientRender": "   ",
+  "navLogs": " ",
+  "logLevel": "",
+  "logAll": "",
+  "logError": "",
+  "logWarn": " ",
+  "logInfo": "",
+  "logDebug": "",
+  "noLogs": "   ",
+  "search": ""
 }

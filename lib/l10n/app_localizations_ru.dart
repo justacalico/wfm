@@ -577,9 +577,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get renderMode => 'Где рендерить';
 
   @override
-  String get renderOnDevice => 'Это устройство';
-
-  @override
   String get renderOnServer => 'Сервер';
 
   @override
@@ -754,56 +751,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String sessionLastSeen(Object time) {
     return 'Активность $time';
   }
-
-  @override
-  String get mcp => 'ИИ-ассистент';
-
-  @override
-  String get mcpSubtitle => 'Дайте агенту управлять WFM за вас';
-
-  @override
-  String get mcpHint =>
-      'Укажите ИИ-агенту этот сервер, и он сможет создавать проекты, загружать материал и монтировать таймлайн от вашего имени. На ваше устройство ничего не устанавливается: агент подключается по сети с токеном, который вы создаёте здесь.';
-
-  @override
-  String get mcpUrl => 'URL сервера';
-
-  @override
-  String get mcpTokens => 'Токены агентов';
-
-  @override
-  String get mcpTokensHint =>
-      'Каждый токен работает как пароль для одного агента. Его можно отозвать в любой момент.';
-
-  @override
-  String get mcpEmpty =>
-      'Токенов пока нет. Создайте один, чтобы подключить агента.';
-
-  @override
-  String get mcpNew => 'Новый токен';
-
-  @override
-  String get mcpName => 'Имя токена';
-
-  @override
-  String get mcpNameHint => 'например, Claude desktop';
-
-  @override
-  String get mcpReady => 'Токен готов';
-
-  @override
-  String get mcpOnce =>
-      'Токен показывается только один раз. Скопируйте промпт или конфиг ниже в вашего агента.';
-
-  @override
-  String get mcpPrompt => 'Промпт для вставки';
-
-  @override
-  String get mcpConfig => 'Конфиг для вставки';
-
-  @override
-  String get mcpRevokeBody =>
-      'Агент, использующий этот токен, сразу потеряет доступ. Отозвать?';
 
   @override
   String get readOnly => 'Только чтение';
@@ -1566,4 +1513,185 @@ class AppLocalizationsRu extends AppLocalizations {
   String notifAnnComment(Object from, Object name) {
     return '$from прокомментировал(а) $name';
   }
+
+  @override
+  String get preferencesSection => 'Предпочтения';
+
+  @override
+  String get aboutSection => 'О программе';
+
+  @override
+  String get navDownloads => 'Загрузки';
+
+  @override
+  String downloadsIntro(Object tag) {
+    return 'Скачайте настольное приложение WFM ($tag). Редакторы и вспомогательные утилиты уже в комплекте.';
+  }
+
+  @override
+  String get downloadsLinux => 'Linux';
+
+  @override
+  String get downloadsMacos => 'macOS';
+
+  @override
+  String get downloadsWindows => 'Windows';
+
+  @override
+  String get downloadsOther => 'Сервер и прочие файлы';
+
+  @override
+  String get viewAllReleases => 'Все релизы';
+
+  @override
+  String get renderWeb => 'Веб-рендер';
+
+  @override
+  String get unstable => 'нестабильно';
+
+  @override
+  String get renderWebUnstable =>
+      'Веб-рендер выполняется в этой вкладке браузера. На больших проектах он нестабилен; не закрывайте вкладку до окончания рендера.';
+
+  @override
+  String get storageGate => 'Защита хранилища';
+
+  @override
+  String get storageGateHint =>
+      'Отклонять загрузки и рендеры, когда свободное место ниже порога.';
+
+  @override
+  String get storageGateMode => 'Режим';
+
+  @override
+  String get storageGateOff => 'Выкл';
+
+  @override
+  String get storageGatePercent => 'Процент свободного';
+
+  @override
+  String get storageGateGb => 'Гигабайты свободно';
+
+  @override
+  String get storageGateBelowPercent => 'Блокировать ниже % свободного';
+
+  @override
+  String get storageGateBelowGb => 'Блокировать ниже ГБ свободного';
+
+  @override
+  String get storageGateQuota => 'Квота объектного пула (ГБ)';
+
+  @override
+  String get storageGateQuotaHint =>
+      'Объектные хранилища не сообщают объём; процентный режим считается от этой квоты.';
+
+  @override
+  String storageFree(Object size) {
+    return 'Свободно $size';
+  }
+
+  @override
+  String storageGateThresholdPct(Object value) {
+    return 'Блокирует загрузки и рендеры при свободном месте ниже $value%.';
+  }
+
+  @override
+  String storageGateThresholdGb(Object value) {
+    return 'Блокирует загрузки и рендеры при свободном месте ниже $value ГБ.';
+  }
+
+  @override
+  String get storageGateTripped =>
+      'Сработало: загрузки и рендеры сейчас заблокированы.';
+
+  @override
+  String storageGateQuotaLine(Object gb) {
+    return 'Квота объектного пула $gb ГБ.';
+  }
+
+  @override
+  String etaLeft(Object time) {
+    return 'осталось $time';
+  }
+
+  @override
+  String get renderNoNode => '   .     « »,     .';
+
+  @override
+  String get opDeletingFiles => ' ';
+
+  @override
+  String get opMovingFiles => ' ';
+
+  @override
+  String get opDuplicating => ' ';
+
+  @override
+  String get opTakingOver => ' ';
+
+  @override
+  String get opDeletingProject => ' ';
+
+  @override
+  String get opRenamingFile => ' ';
+
+  @override
+  String get opDeletingFile => ' ';
+
+  @override
+  String get opRenamingFolder => ' ';
+
+  @override
+  String get opDeletingFolder => ' ';
+
+  @override
+  String get opBackup => '  ';
+
+  @override
+  String get opDeletingRender => ' ';
+
+  @override
+  String get opRetryingRender => ' ';
+
+  @override
+  String get opCancelingRender => ' ';
+
+  @override
+  String get opResync => '  ';
+
+  @override
+  String get renderClient => '';
+
+  @override
+  String get renderClientNote => ' -   .';
+
+  @override
+  String get opClientRender => '   ';
+
+  @override
+  String get navLogs => ' ';
+
+  @override
+  String get logLevel => '';
+
+  @override
+  String get logAll => '';
+
+  @override
+  String get logError => '';
+
+  @override
+  String get logWarn => ' ';
+
+  @override
+  String get logInfo => '';
+
+  @override
+  String get logDebug => '';
+
+  @override
+  String get noLogs => '   ';
+
+  @override
+  String get search => '';
 }

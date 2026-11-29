@@ -15,9 +15,11 @@ void main() {
 
   testWidgets('landing page renders', (tester) async {
     await tester.pumpWidget(const LandingApp());
+    await tester.pumpAndSettle();
     expect(find.text('WFM'), findsOneWidget);
-    await tester.dragUntilVisible(find.text('Open the app'),
+    await tester.dragUntilVisible(find.text('All releases on GitLab'),
         find.byType(ListView), const Offset(0, -300));
-    expect(find.text('Open the app'), findsOneWidget);
+    expect(find.text('Downloads'), findsOneWidget);
+    expect(find.text('All releases on GitLab'), findsOneWidget);
   });
 }

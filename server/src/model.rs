@@ -185,6 +185,8 @@ pub struct RenderJob {
     #[serde(rename = "userId")]
     pub user_id: String,
     pub status: String,
+    #[serde(rename = "statusText")]
+    pub status_text: String,
     pub mode: String,
     pub spec: String,
     #[serde(rename = "outputName")]

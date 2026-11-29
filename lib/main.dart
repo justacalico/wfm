@@ -5,13 +5,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'announcements.dart';
 import 'api.dart';
 import 'connect.dart';
+import 'downloads.dart';
 import 'l10n/app_localizations.dart';
 import 'notifications.dart';
+import 'ops.dart';
 import 'platform.dart';
 import 'projects.dart';
 import 'shared.dart';
 import 'invite.dart';
 import 'link.dart';
+import 'logs.dart';
 import 'manage.dart';
 import 'settings.dart';
 import 'util.dart';
@@ -727,14 +730,17 @@ class ShellState extends State<Shell> {
   void closeUser() => setState(() => _openUser = null);
 
   Widget _body(List<Widget> pages) {
+    final Widget page;
     if (_open != null) {
-      return ProjectPage(
+      page = ProjectPage(
           project: _open!, onBack: closeProject, initialTab: _openTab);
+    } else if (_openUser != null) {
+      page = UserProjectsPage(user: _openUser!, onBack: closeUser);
+    } else {
+      page = pages[_page];
     }
-    if (_openUser != null) {
-      return UserProjectsPage(user: _openUser!, onBack: closeUser);
-    }
-    return pages[_page];
+    return Column(
+        children: [Expanded(child: page), opsBar(context, Api.i.ops)]);
   }
 
   List<(IconData, String)> _items(AppLocalizations l10n, bool showManage) => [
@@ -744,6 +750,8 @@ class ShellState extends State<Shell> {
         (Icons.notifications_outlined, l10n.navNotifications),
         (Icons.campaign_outlined, l10n.navAnnouncements),
         if (showManage) (Icons.manage_accounts_outlined, l10n.navManage),
+        if (Api.i.user?.role == 'owner') (Icons.article_outlined, l10n.navLogs),
+        (Icons.download_outlined, l10n.navDownloads),
         (Icons.settings_outlined, l10n.navSettings),
       ];
 
@@ -756,8 +764,45 @@ class ShellState extends State<Shell> {
         const NotificationsPage(),
         const AnnouncementsPage(),
         if (showManage) const ManagePage(),
+        if (Api.i.user?.role == 'owner') const ServerLogsPage(),
+        const DownloadsPage(),
         const SettingsPage(),
       ];
+
+  Widget _navItem(List<(IconData, String)> items, int i,
+      {VoidCallback? onTap}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1),
+      child: Material(
+        color: i == _page
+            ? Theme.of(context).colorScheme.secondaryContainer
+            : Colors.transparent,
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          dense: true,
+          leading: Icon(items[i].$1, size: 20),
+          title: Row(children: [
+            Flexible(child: Text(items[i].$2, overflow: TextOverflow.ellipsis)),
+            if (items[i].$1 == Icons.folder_shared_outlined &&
+                _pending > 0) ...[
+              const SizedBox(width: 6),
+              Badge(label: Text('$_pending')),
+            ],
+            if (items[i].$1 == Icons.notifications_outlined && _unread > 0) ...[
+              const SizedBox(width: 6),
+              Badge(label: Text('$_unread')),
+            ],
+          ]),
+          shape: const StadiumBorder(),
+          onTap: () {
+            go(i);
+            onTap?.call();
+          },
+        ),
+      ),
+    );
+  }
 
   Widget _navColumn(AppLocalizations l10n, {VoidCallback? onTap}) {
     final u = Api.i.user;
@@ -785,42 +830,16 @@ class ShellState extends State<Shell> {
         child: ListView(
             padding: const EdgeInsets.symmetric(horizontal: 8),
             children: [
-              for (var i = 0; i < items.length; i++)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 1),
-                  child: Material(
-                    color: i == _page
-                        ? Theme.of(context).colorScheme.secondaryContainer
-                        : Colors.transparent,
-                    shape: const StadiumBorder(),
-                    clipBehavior: Clip.antiAlias,
-                    child: ListTile(
-                      dense: true,
-                      leading: Icon(items[i].$1, size: 20),
-                      title: Row(children: [
-                        Flexible(
-                            child: Text(items[i].$2,
-                                overflow: TextOverflow.ellipsis)),
-                        if (items[i].$1 == Icons.folder_shared_outlined &&
-                            _pending > 0) ...[
-                          const SizedBox(width: 6),
-                          Badge(label: Text('$_pending')),
-                        ],
-                        if (items[i].$1 == Icons.notifications_outlined &&
-                            _unread > 0) ...[
-                          const SizedBox(width: 6),
-                          Badge(label: Text('$_unread')),
-                        ],
-                      ]),
-                      shape: const StadiumBorder(),
-                      onTap: () {
-                        go(i);
-                        onTap?.call();
-                      },
-                    ),
-                  ),
-                ),
+              for (var i = 0; i < items.length - 2; i++)
+                _navItem(items, i, onTap: onTap),
             ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Column(children: [
+          _navItem(items, items.length - 2, onTap: onTap),
+          _navItem(items, items.length - 1, onTap: onTap),
+        ]),
       ),
       const Divider(height: 1),
       ListTile(

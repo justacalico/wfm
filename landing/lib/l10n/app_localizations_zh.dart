@@ -21,9 +21,6 @@ class AppLocalizationsZh extends AppLocalizations {
       'WFM 是一个自托管的媒体管理器，面向学校影视课程。学生上传素材、写剧本、画分镜，在浏览器编辑器中剪辑，并排队渲染。教师则掌控账户、作业和活动记录。';
 
   @override
-  String get openApp => '打开应用';
-
-  @override
   String get featureEditTitle => '编剧、分镜、剪辑';
 
   @override

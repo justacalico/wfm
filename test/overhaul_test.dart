@@ -83,6 +83,44 @@ void main() {
     await settle(t);
   });
 
+  testWidgets('storage gate banner tripped and untripped', (t) async {
+    var mode = 'gb';
+    installApi(extra: {
+      'GET /api/storage': (_) => {
+            'pools': [
+              {'id': 'media', 'used': 100, 'total': 1000}
+            ],
+            'users': [],
+            'gate': {
+              'mode': mode,
+              'value': 2.5,
+              'quotaGb': 10,
+              'tripped': true
+            },
+          },
+    });
+    await pump(t, const StorageTab());
+    expect(find.text('Storage gate'), findsOneWidget);
+    expect(find.textContaining('under 2.5 GB free space'), findsOneWidget);
+    expect(find.textContaining('Object pool quota 10'), findsOneWidget);
+    expect(find.textContaining('Tripped'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('storage gate percent mode', (t) async {
+    installApi(extra: {
+      'GET /api/storage': (_) => {
+            'pools': [],
+            'users': [],
+            'gate': {'mode': 'percent', 'value': 12, 'tripped': false},
+          },
+    });
+    await pump(t, const StorageTab());
+    expect(find.textContaining('under 12.0% free space'), findsOneWidget);
+    expect(find.textContaining('Tripped'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('storage tab error and empty breakdown', (t) async {
     var empty = false;
     installApi(extra: {

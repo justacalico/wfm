@@ -570,9 +570,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get renderMode => '渲染位置';
 
   @override
-  String get renderOnDevice => '本机渲染';
-
-  @override
   String get renderOnServer => '服务器渲染';
 
   @override
@@ -746,52 +743,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String sessionLastSeen(Object time) {
     return '最近活动 $time';
   }
-
-  @override
-  String get mcp => 'AI 助手';
-
-  @override
-  String get mcpSubtitle => '让代理帮你操作 WFM';
-
-  @override
-  String get mcpHint =>
-      '把 AI 代理指向本服务器，它就能帮你创建项目、上传素材、剪辑时间线。你的设备无需安装任何东西，代理通过网络凭你创建的令牌连接。';
-
-  @override
-  String get mcpUrl => '服务器地址';
-
-  @override
-  String get mcpTokens => '代理令牌';
-
-  @override
-  String get mcpTokensHint => '每个令牌相当于一个代理的密码，可随时吊销。';
-
-  @override
-  String get mcpEmpty => '还没有令牌。创建一个即可让代理接入。';
-
-  @override
-  String get mcpNew => '新建令牌';
-
-  @override
-  String get mcpName => '令牌名称';
-
-  @override
-  String get mcpNameHint => '例如：Claude 桌面版';
-
-  @override
-  String get mcpReady => '令牌已生成';
-
-  @override
-  String get mcpOnce => '令牌仅显示这一次。请复制下面的提示词或配置到你的代理。';
-
-  @override
-  String get mcpPrompt => '待粘贴的提示词';
-
-  @override
-  String get mcpConfig => '待粘贴的配置';
-
-  @override
-  String get mcpRevokeBody => '使用该令牌的代理将立即失去访问权限。确定吊销？';
 
   @override
   String get readOnly => '只读';
@@ -1543,4 +1494,181 @@ class AppLocalizationsZh extends AppLocalizations {
   String notifAnnComment(Object from, Object name) {
     return '$from 评论了 $name';
   }
+
+  @override
+  String get preferencesSection => '偏好';
+
+  @override
+  String get aboutSection => '关于';
+
+  @override
+  String get navDownloads => '下载';
+
+  @override
+  String downloadsIntro(Object tag) {
+    return '下载 WFM 桌面应用($tag),编辑器和辅助工具已打包在内。';
+  }
+
+  @override
+  String get downloadsLinux => 'Linux';
+
+  @override
+  String get downloadsMacos => 'macOS';
+
+  @override
+  String get downloadsWindows => 'Windows';
+
+  @override
+  String get downloadsOther => '服务器及其他文件';
+
+  @override
+  String get viewAllReleases => '查看所有版本';
+
+  @override
+  String get renderWeb => '网页渲染';
+
+  @override
+  String get unstable => '不稳定';
+
+  @override
+  String get renderWebUnstable => '网页渲染在当前浏览器标签页中运行。在大型项目上不稳定,渲染完成前请勿关闭标签页。';
+
+  @override
+  String get storageGate => '存储闸';
+
+  @override
+  String get storageGateHint => '当剩余空间低于阈值时拒绝上传与渲染。';
+
+  @override
+  String get storageGateMode => '模式';
+
+  @override
+  String get storageGateOff => '关闭';
+
+  @override
+  String get storageGatePercent => '按剩余百分比';
+
+  @override
+  String get storageGateGb => '按剩余 GB';
+
+  @override
+  String get storageGateBelowPercent => '剩余低于 % 时阻止';
+
+  @override
+  String get storageGateBelowGb => '剩余低于 GB 时阻止';
+
+  @override
+  String get storageGateQuota => '对象存储池配额(GB)';
+
+  @override
+  String get storageGateQuotaHint => '对象存储不报告容量,百分比模式以此容量为基准。';
+
+  @override
+  String storageFree(Object size) {
+    return '剩余 $size';
+  }
+
+  @override
+  String storageGateThresholdPct(Object value) {
+    return '剩余空间低于 $value% 时阻止上传与渲染。';
+  }
+
+  @override
+  String storageGateThresholdGb(Object value) {
+    return '剩余空间低于 $value GB 时阻止上传与渲染。';
+  }
+
+  @override
+  String get storageGateTripped => '已触发:当前已阻止上传与渲染。';
+
+  @override
+  String storageGateQuotaLine(Object gb) {
+    return '对象存储池配额 $gb GB。';
+  }
+
+  @override
+  String etaLeft(Object time) {
+    return '剩余 $time';
+  }
+
+  @override
+  String get renderNoNode => '没有已签到的渲染节点。在“渲染节点”里登记一个节点后才能用服务端渲染。';
+
+  @override
+  String get opDeletingFiles => '正在删除文件';
+
+  @override
+  String get opMovingFiles => '正在移动文件';
+
+  @override
+  String get opDuplicating => '正在复制项目';
+
+  @override
+  String get opTakingOver => '正在接管项目';
+
+  @override
+  String get opDeletingProject => '正在删除项目';
+
+  @override
+  String get opRenamingFile => '正在重命名文件';
+
+  @override
+  String get opDeletingFile => '正在删除文件';
+
+  @override
+  String get opRenamingFolder => '正在重命名文件夹';
+
+  @override
+  String get opDeletingFolder => '正在删除文件夹';
+
+  @override
+  String get opBackup => '正在创建备份';
+
+  @override
+  String get opDeletingRender => '正在删除渲染';
+
+  @override
+  String get opRetryingRender => '正在重试渲染';
+
+  @override
+  String get opCancelingRender => '正在取消渲染';
+
+  @override
+  String get opResync => '正在重新同步存储';
+
+  @override
+  String get renderClient => '客户端';
+
+  @override
+  String get renderClientNote => '客户端渲染只能在桌面应用中使用。';
+
+  @override
+  String get opClientRender => '正在此设备上渲染';
+
+  @override
+  String get navLogs => '服务器日志';
+
+  @override
+  String get logLevel => '级别';
+
+  @override
+  String get logAll => '全部';
+
+  @override
+  String get logError => '错误';
+
+  @override
+  String get logWarn => '警告';
+
+  @override
+  String get logInfo => '信息';
+
+  @override
+  String get logDebug => '调试';
+
+  @override
+  String get noLogs => '暂无日志';
+
+  @override
+  String get search => '搜索';
 }

@@ -14,6 +14,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'api.dart';
 import 'craft/log.dart';
+import 'craft/client_render.dart';
 import 'craft/runner.dart';
 import 'main.dart';
 
@@ -223,6 +224,13 @@ Future<Directory> checkoutDirFor(Api api, String pid) async => Directory(p.join(
 
 Future<Directory> craftDataDirFor(Api api, String pid) async => Directory(p
     .join((await appSupport()).path, 'craftdata', serverKey(api.baseUrl), pid));
+
+Future<void> launchClientRender(Api api, String pid, RenderJob job) async {
+  final exe = await craftBinary('wfm-filmcraft');
+  final dir = await checkoutDirFor(api, pid);
+  await runClientRender(api, pid, job, runnerFor(api), dir, exe,
+      dataDir: (await craftDataDirFor(api, pid)).path);
+}
 
 Future<bool> editorsInBrowser() async {
   final t = editorsInBrowserForTesting;

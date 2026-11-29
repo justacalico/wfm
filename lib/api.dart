@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
+import 'ops.dart';
 import 'uploads.dart';
 
 class ApiException implements Exception {
@@ -173,33 +174,33 @@ class SessionInfo {
         current = j['current'] == true;
 }
 
-class McpToken {
-  final String id, name, token;
-  final int createdAt, expiresAt, lastSeen;
-  McpToken.fromJson(Map<String, dynamic> j)
-      : id = j['id'] ?? '',
-        name = j['name'] ?? '',
-        token = j['token'] ?? '',
-        createdAt = j['createdAt'] ?? 0,
-        expiresAt = j['expiresAt'] ?? 0,
-        lastSeen = j['lastSeen'] ?? 0;
-}
-
 class RenderJob {
-  final String id, status, outputName, error, worker, mode;
+  final String id, status, statusText, outputName, error, worker, mode, spec;
   final double progress;
   final int createdAt, finishedAt;
   RenderJob.fromJson(Map<String, dynamic> j)
       : id = j['id'] ?? '',
         status = j['status'] ?? '',
+        statusText = j['statusText'] ?? '',
         outputName = j['outputName'] ?? 'export',
         error = j['error'] ?? '',
         worker = j['worker'] ?? '',
         mode = j['mode'] ?? 'server',
+        spec = j['spec'] ?? '{}',
         progress = (j['progress'] ?? 0).toDouble(),
         createdAt = j['createdAt'] ?? 0,
         finishedAt = j['finishedAt'] ?? 0;
   bool get active => status == 'queued' || status == 'running';
+}
+
+class LogEntry {
+  final int seq, ts;
+  final String level, msg;
+  LogEntry.fromJson(Map<String, dynamic> j)
+      : seq = j['seq'] ?? 0,
+        ts = j['ts'] ?? 0,
+        level = j['level'] ?? 'info',
+        msg = j['msg'] ?? '';
 }
 
 class RenderSeq {
@@ -474,11 +475,17 @@ class ServerSettings {
   final int backupCount;
   bool enforceHttps;
   final bool enforceHttpsLocked;
+  final String storageGateMode;
+  final double storageGateValue;
+  final double storageQuotaGb;
   ServerSettings.fromJson(Map<String, dynamic> j)
       : trustedProxies = j['trustedProxies'] ?? '',
         backupCount = j['backupCount'] as int? ?? 5,
         enforceHttps = j['enforceHttps'] == true,
-        enforceHttpsLocked = j['enforceHttpsLocked'] == true;
+        enforceHttpsLocked = j['enforceHttpsLocked'] == true,
+        storageGateMode = j['storageGateMode'] ?? 'off',
+        storageGateValue = (j['storageGateValue'] as num?)?.toDouble() ?? 0,
+        storageQuotaGb = (j['storageQuotaGb'] as num?)?.toDouble() ?? 0;
 }
 
 class StoragePool {
@@ -488,6 +495,18 @@ class StoragePool {
       : id = j['id'] ?? '',
         used = j['used'] ?? 0,
         total = j['total'] ?? 0;
+}
+
+class ReleaseAssets {
+  final String tag, url;
+  final List<(String, String)> assets;
+  ReleaseAssets.fromJson(Map<String, dynamic> j)
+      : tag = j['tag'] ?? '',
+        url = j['url'] ?? '',
+        assets = [
+          for (final a in (j['assets'] as List? ?? []))
+            ('${a['name'] ?? ''}', '${a['url'] ?? ''}')
+        ];
 }
 
 class StorageUser {
@@ -500,12 +519,32 @@ class StorageUser {
         bytes = j['bytes'] ?? 0;
 }
 
+class StorageGate {
+  final String mode;
+  final double value, quotaGb;
+  final bool tripped;
+  const StorageGate()
+      : mode = 'off',
+        value = 0,
+        quotaGb = 0,
+        tripped = false;
+  StorageGate.fromJson(Map<String, dynamic> j)
+      : mode = j['mode'] ?? 'off',
+        value = (j['value'] as num?)?.toDouble() ?? 0,
+        quotaGb = (j['quotaGb'] as num?)?.toDouble() ?? 0,
+        tripped = j['tripped'] == true;
+}
+
 class StorageStats {
   final List<StoragePool> pools;
   final List<StorageUser> users;
+  final StorageGate gate;
   StorageStats.fromJson(Map<String, dynamic> j)
       : pools = [for (final e in j['pools'] ?? []) StoragePool.fromJson(e)],
-        users = [for (final e in j['users'] ?? []) StorageUser.fromJson(e)];
+        users = [for (final e in j['users'] ?? []) StorageUser.fromJson(e)],
+        gate = j['gate'] == null
+            ? const StorageGate()
+            : StorageGate.fromJson(j['gate']);
 }
 
 class AuditEntry {
@@ -551,6 +590,7 @@ class ShortcutBinding {
 
 class Api {
   final uploads = UploadQueue();
+  final ops = OpsQueue();
   int chunkSize = 80 * 1048576;
   static Api i = Api();
   final http.Client _c;
@@ -687,27 +727,11 @@ class Api {
 
   Future<void> revokeSession(String id) => del('/sessions/$id');
 
-  String get mcpUrl {
-    var origin = baseUrl;
-    // coverage:ignore-start
-    if (origin.isEmpty && Uri.base.scheme.startsWith('http')) {
-      origin = Uri.base.origin;
-    }
-    // coverage:ignore-end
-    return '$origin/api/mcp';
-  }
-
-  Future<List<McpToken>> mcpTokens() async => [
-        for (final t in (await get('/mcp/tokens')) as List) McpToken.fromJson(t)
-      ];
-
-  Future<McpToken> mcpTokenCreate(String name) async =>
-      McpToken.fromJson(await post('/mcp/tokens', {'name': name}));
-
-  Future<void> mcpTokenDelete(String id) => del('/mcp/tokens/$id');
-
   Future<String> serverVersion() async =>
       '${(await get('/version'))['version'] ?? ''}';
+
+  Future<ReleaseAssets> downloads() async =>
+      ReleaseAssets.fromJson(await get('/downloads'));
 
   Future<ServerSettings> serverSettings() async =>
       ServerSettings.fromJson(await get('/settings'));
@@ -728,6 +752,19 @@ class Api {
     await put('/settings', {
       'trustedProxies': s.trustedProxies,
       'backupCount': count,
+    });
+  }
+
+  Future<void> saveStorageGate(
+      {required String mode,
+      required double value,
+      required double quotaGb}) async {
+    final s = await serverSettings();
+    await put('/settings', {
+      'trustedProxies': s.trustedProxies,
+      'storageGateMode': mode,
+      'storageGateValue': value,
+      'storageQuotaGb': quotaGb,
     });
   }
 
@@ -1039,7 +1076,23 @@ class Api {
   Future<RenderJob> createRender(String pid, Map<String, dynamic> spec) async =>
       RenderJob.fromJson(await post('/projects/$pid/renders', spec));
 
+  Future<List<LogEntry>> logs({String? level, int after = 0}) async => [
+        for (final e in (await get(
+                '/logs?after=$after${level == null ? '' : '&level=$level'}'))[
+            'entries'])
+          LogEntry.fromJson(e)
+      ];
+
   Future<void> cancelRender(String id) => post('/renders/$id/cancel', {});
+
+  Future<bool> renderProgress(
+          String id, double progress, String status) async =>
+      (await post('/renders/$id/progress',
+          {'progress': progress, 'status': status}))['canceled'] ==
+      true;
+
+  Future<void> renderFinish(String id, String error) =>
+      post('/renders/$id/finish', {'error': error});
 
   Future<void> takeOverProject(String id) =>
       post('/projects/$id/take-over', {});

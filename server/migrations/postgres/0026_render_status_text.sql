@@ -1,0 +1,1 @@
+ALTER TABLE render_jobs ADD COLUMN status_text TEXT NOT NULL DEFAULT '';

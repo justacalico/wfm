@@ -313,7 +313,6 @@
     }
   },
   "renderMode": "Render on",
-  "renderOnDevice": "This device",
   "renderOnServer": "Server",
   "renderNameTaken": "Name already in use",
   "renderNameTakenBody": "A render named \"{name}\" already exists. Overwriting it will wipe the old render.",
@@ -389,21 +388,6 @@
   "revoke": "Revoke",
   "revokeSessionBody": "Sign out this session?",
   "sessionLastSeen": "Last seen {time}",
-  "mcp": "AI assistant",
-  "mcpSubtitle": "Let an agent run WFM for you",
-  "mcpHint": "Point an AI agent at this server and it can create projects, upload footage and edit timelines on your behalf. Nothing installs on your device; the agent connects over the network with a token you create here.",
-  "mcpUrl": "Server URL",
-  "mcpTokens": "Agent tokens",
-  "mcpTokensHint": "Each token works like a password for one agent. Revoke it at any time.",
-  "mcpEmpty": "No tokens yet. Create one to let an agent in.",
-  "mcpNew": "New token",
-  "mcpName": "Token name",
-  "mcpNameHint": "e.g. Claude desktop",
-  "mcpReady": "Token ready",
-  "mcpOnce": "The token is only shown this once. Copy the prompt or the config below into your agent.",
-  "mcpPrompt": "Prompt to paste",
-  "mcpConfig": "Config to paste",
-  "mcpRevokeBody": "The agent using this token loses access immediately. Revoke it?",
   "readOnly": "Read only",
   "takeOver": "Take ownership",
   "takeOverBody": "Take ownership of {name}?",
@@ -740,5 +724,90 @@
       "from": {},
       "name": {}
     }
-  }
+  },
+  "preferencesSection": "Preferences",
+  "aboutSection": "About",
+  "navDownloads": "Downloads",
+  "downloadsIntro": "Get the WFM desktop app ({tag}). The craft editors and helper tools are bundled inside.",
+  "@downloadsIntro": {
+    "placeholders": {
+      "tag": {}
+    }
+  },
+  "downloadsLinux": "Linux",
+  "downloadsMacos": "macOS",
+  "downloadsWindows": "Windows",
+  "downloadsOther": "Server and other files",
+  "viewAllReleases": "View all releases",
+  "renderWeb": "Web render",
+  "unstable": "unstable",
+  "renderWebUnstable": "Web render runs in this browser tab. It is unstable on large projects and the tab must stay open until the render finishes.",
+  "storageGate": "Storage gate",
+  "storageGateHint": "Refuse uploads and renders when free space drops below the threshold.",
+  "storageGateMode": "Mode",
+  "storageGateOff": "Off",
+  "storageGatePercent": "Percentage free",
+  "storageGateGb": "Gigabytes free",
+  "storageGateBelowPercent": "Block under % free",
+  "storageGateBelowGb": "Block under GB free",
+  "storageGateQuota": "Object pool quota (GB)",
+  "storageGateQuotaHint": "Object stores report no capacity; the percentage gate is measured against this size.",
+  "storageFree": "{size} free",
+  "@storageFree": {
+    "placeholders": {
+      "size": {}
+    }
+  },
+  "storageGateThresholdPct": "Blocks uploads and renders under {value}% free space.",
+  "@storageGateThresholdPct": {
+    "placeholders": {
+      "value": {}
+    }
+  },
+  "storageGateThresholdGb": "Blocks uploads and renders under {value} GB free space.",
+  "@storageGateThresholdGb": {
+    "placeholders": {
+      "value": {}
+    }
+  },
+  "storageGateTripped": "Tripped: uploads and renders are currently blocked.",
+  "storageGateQuotaLine": "Object pool quota {gb} GB.",
+  "@storageGateQuotaLine": {
+    "placeholders": {
+      "gb": {}
+    }
+  },
+  "etaLeft": "{time} left",
+  "@etaLeft": {
+    "placeholders": {
+      "time": {}
+    }
+  },
+  "renderNoNode": "No render node connected. Check one in under Render nodes to enable server renders.",
+  "opDeletingFiles": "Deleting files",
+  "opMovingFiles": "Moving files",
+  "opDuplicating": "Duplicating project",
+  "opTakingOver": "Taking over project",
+  "opDeletingProject": "Deleting project",
+  "opRenamingFile": "Renaming file",
+  "opDeletingFile": "Deleting file",
+  "opRenamingFolder": "Renaming folder",
+  "opDeletingFolder": "Deleting folder",
+  "opBackup": "Creating backup",
+  "opDeletingRender": "Deleting render",
+  "opRetryingRender": "Retrying render",
+  "opCancelingRender": "Canceling render",
+  "opResync": "Resyncing storage",
+  "renderClient": "Client",
+  "renderClientNote": "Client render is only available in the desktop app.",
+  "opClientRender": "Rendering on this device",
+  "navLogs": "Server logs",
+  "logLevel": "Level",
+  "logAll": "All",
+  "logError": "Errors",
+  "logWarn": "Warnings",
+  "logInfo": "Info",
+  "logDebug": "Debug",
+  "noLogs": "No log entries yet",
+  "search": "Search"
 }
