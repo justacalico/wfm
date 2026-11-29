@@ -827,25 +827,25 @@ abstract class AppLocalizations {
   /// No description provided for @newNode.
   ///
   /// In en, this message translates to:
-  /// **'New node'**
+  /// **'New render API key'**
   String get newNode;
 
   /// No description provided for @nodeName.
   ///
   /// In en, this message translates to:
-  /// **'Node name'**
+  /// **'API key name'**
   String get nodeName;
 
   /// No description provided for @nodeCreatedTitle.
   ///
   /// In en, this message translates to:
-  /// **'Node \"{name}\" created'**
+  /// **'Render API key \"{name}\" created'**
   String nodeCreatedTitle(Object name);
 
   /// No description provided for @nodeTokenNote.
   ///
   /// In en, this message translates to:
-  /// **'Save this token, it is shown once. Start the node with:'**
+  /// **'Save this API key, it is shown once. Start the node with:'**
   String get nodeTokenNote;
 
   /// No description provided for @noNodes.
@@ -2309,7 +2309,7 @@ abstract class AppLocalizations {
   /// No description provided for @nodeSetupHint.
   ///
   /// In en, this message translates to:
-  /// **'Install WFM on another machine, create a node here, then run the command it shows. The node polls this server for render jobs.'**
+  /// **'Install WFM on another machine, create a render API key here, then run the command it shows. The node polls this server for render jobs.'**
   String get nodeSetupHint;
 
   /// No description provided for @nodeGuide.

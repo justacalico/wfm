@@ -406,19 +406,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get nothingRecorded => 'Nothing recorded yet.';
 
   @override
-  String get newNode => 'New node';
+  String get newNode => 'New render API key';
 
   @override
-  String get nodeName => 'Node name';
+  String get nodeName => 'API key name';
 
   @override
   String nodeCreatedTitle(Object name) {
-    return 'Node \"$name\" created';
+    return 'Render API key \"$name\" created';
   }
 
   @override
   String get nodeTokenNote =>
-      'Save this token, it is shown once. Start the node with:';
+      'Save this API key, it is shown once. Start the node with:';
 
   @override
   String get noNodes =>
@@ -1248,7 +1248,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get nodeSetupHint =>
-      'Install WFM on another machine, create a node here, then run the command it shows. The node polls this server for render jobs.';
+      'Install WFM on another machine, create a render API key here, then run the command it shows. The node polls this server for render jobs.';
 
   @override
   String get nodeGuide => 'Setup guide';
@@ -2114,7 +2114,7 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get nodeSetupHint =>
-      'Install WFM on another machine, create a node here, then run the command it shows. The node polls this server for render jobs.';
+      'Install WFM on another machine, create a render API key here, then run the command it shows. The node polls this server for render jobs.';
 
   @override
   String get nodeGuide => 'Setup guide';

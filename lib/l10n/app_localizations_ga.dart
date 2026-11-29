@@ -409,19 +409,19 @@ class AppLocalizationsGa extends AppLocalizations {
   String get nothingRecorded => 'Níl aon taifead ann fós.';
 
   @override
-  String get newNode => 'Nód nua';
+  String get newNode => 'Eochair API rindreála nua';
 
   @override
-  String get nodeName => 'Ainm an nóid';
+  String get nodeName => 'Ainm na heochrach';
 
   @override
   String nodeCreatedTitle(Object name) {
-    return 'Cruthaíodh an nód \"$name\"';
+    return 'Cruthaíodh eochair API rindreála \"$name\"';
   }
 
   @override
   String get nodeTokenNote =>
-      'Sábháil an tóchamharc seo, ní thaispeánfar é ach uair amháin. Toscaigh an nód le:';
+      'Sábháil an eochair API seo, ní thaispeánfar í ach uair amháin. Toscaigh an nód le:';
 
   @override
   String get noNodes =>
@@ -1255,7 +1255,7 @@ class AppLocalizationsGa extends AppLocalizations {
 
   @override
   String get nodeSetupHint =>
-      'Suiteáil WFM ar mheaisín eile, cruthaigh nód anseo, agus rith an t-ordú a thaispeántar. Déanann an nód ainmniú ar an bhfreastalaí seo le haghaidh jabanna rindreála.';
+      'Suiteáil WFM ar mheaisín eile, cruthaigh eochair API rindreála anseo, agus rith an t-ordú a thaispeántar. Déanann an nód ainmniú ar an bhfreastalaí seo le haghaidh jabanna rindreála.';
 
   @override
   String get nodeGuide => 'Treoir shuiteála';

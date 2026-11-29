@@ -1,0 +1,32 @@
+diff --git a/apps/deckcraft-web/src/web.rs b/apps/deckcraft-web/src/web.rs
+--- a/apps/deckcraft-web/src/web.rs
++++ b/apps/deckcraft-web/src/web.rs
+@@ -157,6 +157,12 @@
+         }
+     }
+ 
++    /// Every eframe app on the origin shares the `egui_memory_ron`
++    /// localStorage key; the WFM build keeps its memory out of it.
++    fn persist_egui_memory(&self) -> bool {
++        false
++    }
++
+     /// Consume browser drops with fresh input, capture the identity before the asynchronous read,
+     /// and deliver the id, name, and bytes through the inbox.
+     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+diff --git a/apps/deckcraft-web/src/presenter.rs b/apps/deckcraft-web/src/presenter.rs
+--- a/apps/deckcraft-web/src/presenter.rs
++++ b/apps/deckcraft-web/src/presenter.rs
+@@ -270,6 +270,12 @@
+     }
+ }
+ impl eframe::App for Popup {
++    /// Every eframe app on the origin shares the `egui_memory_ron`
++    /// localStorage key; the WFM build keeps its memory out of it.
++    fn persist_egui_memory(&self) -> bool {
++        false
++    }
++
+     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+         let snapshot = self.snapshot.borrow();
+         let notes = snapshot.as_ref().map_or("", |snapshot| snapshot.notes.as_str());

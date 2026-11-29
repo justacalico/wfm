@@ -404,18 +404,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get nothingRecorded => '暂无记录。';
 
   @override
-  String get newNode => '新建节点';
+  String get newNode => '新建渲染 API 密钥';
 
   @override
-  String get nodeName => '节点名称';
+  String get nodeName => '密钥名称';
 
   @override
   String nodeCreatedTitle(Object name) {
-    return '节点“$name”已创建';
+    return '渲染 API 密钥“$name”已创建';
   }
 
   @override
-  String get nodeTokenNote => '请保存此令牌，它只显示一次。启动节点：';
+  String get nodeTokenNote => '请保存此 API 密钥，它只显示一次。启动节点：';
 
   @override
   String get noNodes => '没有渲染节点，服务器上的本地渲染仍会运行。';
@@ -1237,7 +1237,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get wipeAuditBody => '删除此活动日志中的所有条目？此操作无法撤销。';
 
   @override
-  String get nodeSetupHint => '在另一台机器上安装 WFM，在此创建节点，然后运行显示的命令。节点会轮询此服务器获取渲染任务。';
+  String get nodeSetupHint =>
+      '在另一台机器上安装 WFM，在此创建渲染 API 密钥，然后运行显示的命令。节点会轮询此服务器获取渲染任务。';
 
   @override
   String get nodeGuide => '配置指南';

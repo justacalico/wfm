@@ -2,6 +2,16 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.52.0 - 2026-11-29
+#### Features
+- (**craft**) 打开工程后后台预取媒体到检出 - (62a3358) - calico
+#### Bug Fixes
+- (**craft**) 内置编辑器改用 WFM 命名空间的应用标识 - (a6df48f) - calico
+- (**craft**) 自定义快捷键下发自带编辑器 - (e351f14) - calico
+- (**manage**) 渲染节点创建改称渲染 API 密钥 - (62153bb) - calico
+
+- - -
+
 ## v0.51.2 - 2026-11-29
 #### Bug Fixes
 - (**craft**) 编辑器自动保存快照不再上传 - (2b130b6) - calico

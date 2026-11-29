@@ -202,15 +202,15 @@
   "listView": "Amharc liosta",
   "noAccounts": "Níl aon chuntas ann fós.",
   "nothingRecorded": "Níl aon taifead ann fós.",
-  "newNode": "Nód nua",
-  "nodeName": "Ainm an nóid",
-  "nodeCreatedTitle": "Cruthaíodh an nód \"{name}\"",
+  "newNode": "Eochair API rindreála nua",
+  "nodeName": "Ainm na heochrach",
+  "nodeCreatedTitle": "Cruthaíodh eochair API rindreála \"{name}\"",
   "@nodeCreatedTitle": {
     "placeholders": {
       "name": {}
     }
   },
-  "nodeTokenNote": "Sábháil an tóchamharc seo, ní thaispeánfar é ach uair amháin. Toscaigh an nód le:",
+  "nodeTokenNote": "Sábháil an eochair API seo, ní thaispeánfar í ach uair amháin. Toscaigh an nód le:",
   "noNodes": "Níl aon nód rindreála ann. Rithfidh oibrithe áitiúla ar an bhfreastalaí i gcónaí.",
   "@lastSeen": {
     "placeholders": {
@@ -550,7 +550,7 @@
   },
   "wipeAudit": "Glan na logaí",
   "wipeAuditBody": "Scrios gach iontráil sa loga gníomhaíochta seo? Ní féidir é seo a chur ar ais.",
-  "nodeSetupHint": "Suiteáil WFM ar mheaisín eile, cruthaigh nód anseo, agus rith an t-ordú a thaispeántar. Déanann an nód ainmniú ar an bhfreastalaí seo le haghaidh jabanna rindreála.",
+  "nodeSetupHint": "Suiteáil WFM ar mheaisín eile, cruthaigh eochair API rindreála anseo, agus rith an t-ordú a thaispeántar. Déanann an nód ainmniú ar an bhfreastalaí seo le haghaidh jabanna rindreála.",
   "nodeGuide": "Treoir shuiteála",
   "storage": "Stóráil",
   "storageMedia": "Stóráil meán",

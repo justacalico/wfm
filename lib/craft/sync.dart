@@ -122,6 +122,14 @@ class SyncEngine {
   Future<void> _ops = Future.value();
   bool _busy = false;
 
+  /// Idle time between staged files: the pipe stays mostly free for playback.
+  Duration prefetchGap = const Duration(milliseconds: 250);
+
+  /// Extra pause per staged byte, as a bytes-per-second budget.
+  int prefetchRate = 8 * 1024 * 1024;
+
+  bool _prefetching = false;
+
   void Function(String rel, int done, int total)? onProgress;
   void Function(String rel, int sent, int total)? onFileProgress;
 
@@ -196,6 +204,66 @@ class SyncEngine {
       onProgress?.call(e.path, i, total);
     }
     await checkout.save();
+    return res;
+  }
+
+  /// Stage remote media into the checkout in the background after a lazy
+  /// open: one file at a time through the ops queue, so pushes interleave,
+  /// and only while the file is absent locally; a file the user staged or
+  /// the tracker already knows is never touched. Each fetch goes through a
+  /// `.wfm/` temp name and lands by rename, so the editor's local resolution
+  /// can never see a partial file. Returns the count staged.
+  Future<int> prefetchMedia() async {
+    if (_prefetching) return 0;
+    _prefetching = true;
+    var pulled = 0;
+    try {
+      final remote = [
+        for (final e in await api.manifest(projectId))
+          if (!e.isDir && !Checkout.docPath(e.path)) e
+      ];
+      for (final e in remote) {
+        if (closed || !checkout.dir.existsSync()) break;
+        pulled += (await _enqueue(() => _prefetchOne(e))).pulled;
+        if (closed || !checkout.dir.existsSync()) break;
+        await Future.delayed(prefetchGap +
+            Duration(microseconds: e.size * 1000000 ~/ prefetchRate));
+      }
+      return pulled;
+    } finally {
+      _prefetching = false;
+    }
+  }
+
+  Future<SyncResult> _prefetchOne(FileEntry e) async {
+    final res = SyncResult();
+    // Already tracked (synced, deleted or edited locally) or an untracked
+    // local copy: either way the file belongs to the normal pull/push flow.
+    if (checkout.manifest.containsKey(e.path)) return res;
+    if (await checkout.stat(e.path) != null) return res;
+    const tmp = '.wfm/prefetch.part';
+    try {
+      await _fetch(e, tmp);
+      checkout.manifest.remove(tmp);
+      final dest = checkout.file(e.path);
+      if (dest.existsSync()) {
+        // The user staged the same path mid-fetch; theirs wins.
+        await checkout.file(tmp).delete();
+        return res;
+      }
+      await dest.parent.create(recursive: true);
+      final st =
+          await checkout.file(tmp).rename(dest.path).then((f) => f.stat());
+      checkout.manifest[e.path] = SyncEntry(
+          rev: e.rev, size: st.size, mtime: st.modified.millisecondsSinceEpoch);
+      await checkout.save();
+      res.pulled = 1;
+    } catch (_) {
+      // A torn partial under `.wfm/` is invisible to scans; drop it anyway.
+      final f = checkout.file(tmp);
+      if (f.existsSync()) await f.delete();
+      rethrow;
+    }
     return res;
   }
 

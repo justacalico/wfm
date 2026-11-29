@@ -8,7 +8,7 @@ import 'package:wfm/api.dart';
 import 'package:wfm/craft/client_render.dart';
 import 'package:wfm/craft/log.dart';
 import 'package:wfm/craft/runner.dart';
-import 'package:wfm/platform.dart';
+import 'package:wfm/platform_io.dart';
 import 'helpers.dart';
 
 class _Proc implements CraftProcess {
