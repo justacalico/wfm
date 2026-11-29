@@ -1581,6 +1581,8 @@ class _RendersTabState extends State<RendersTab> {
   List<RenderJob>? _jobs;
   bool _more = false;
   Timer? _timer;
+  final _prev = <String, (double, int)>{};
+  final _eta = <String, int>{};
 
   @override
   void initState() {
@@ -1603,6 +1605,22 @@ class _RendersTabState extends State<RendersTab> {
       final j = await Api.i
           .renders(widget.project.id, limit: shown < _page ? _page : shown);
       if (mounted) {
+        final now = DateTime.now().millisecondsSinceEpoch;
+        for (final job in j) {
+          if (!job.active) continue;
+          final prev = _prev[job.id];
+          if (prev != null &&
+              job.progress > prev.$1 &&
+              now > prev.$2 &&
+              job.progress > 0) {
+            final rate =
+                (job.progress - prev.$1) / ((now - prev.$2) / 1000);
+            if (rate > 0) {
+              _eta[job.id] = ((1 - job.progress) / rate).round();
+            }
+          }
+          _prev[job.id] = (job.progress, now);
+        }
         setState(() {
           _jobs = j;
           _more = j.length >= (shown < _page ? _page : shown);
@@ -1727,8 +1745,16 @@ class _RendersTabState extends State<RendersTab> {
                       subtitle: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(l10n.renderStatus(
-                                j.status, fmtAgo(l10n, j.createdAt))),
+                            Text([
+                              if (j.statusText.isNotEmpty)
+                                j.statusText
+                              else
+                                j.status,
+                              fmtAgo(l10n, j.createdAt),
+                              if (j.status == 'running' &&
+                                  (_eta[j.id] ?? 0) > 0)
+                                l10n.etaLeft(fmtDur(_eta[j.id]!)),
+                            ].join('  ·  ')),
                             if (j.active)
                               Padding(
                                 padding: const EdgeInsets.only(top: 4),

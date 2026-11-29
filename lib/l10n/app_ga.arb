@@ -759,5 +759,11 @@
     "placeholders": {
       "gb": {}
     }
+  },
+  "etaLeft": "{time} fágtha",
+  "@etaLeft": {
+    "placeholders": {
+      "time": {}
+    }
   }
 }

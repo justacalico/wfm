@@ -1605,6 +1605,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String storageGateQuotaLine(Object gb) {
     return 'Object pool quota $gb GB.';
   }
+
+  @override
+  String etaLeft(Object time) {
+    return '$time left';
+  }
 }
 
 /// The translations for English, as used in the United Kingdom (`en_GB`).
@@ -2382,5 +2387,10 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
   @override
   String storageGateQuotaLine(Object gb) {
     return 'Object pool quota $gb GB.';
+  }
+
+  @override
+  String etaLeft(Object time) {
+    return '$time left';
   }
 }

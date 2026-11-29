@@ -174,12 +174,13 @@ class SessionInfo {
 }
 
 class RenderJob {
-  final String id, status, outputName, error, worker, mode;
+  final String id, status, statusText, outputName, error, worker, mode;
   final double progress;
   final int createdAt, finishedAt;
   RenderJob.fromJson(Map<String, dynamic> j)
       : id = j['id'] ?? '',
         status = j['status'] ?? '',
+        statusText = j['statusText'] ?? '',
         outputName = j['outputName'] ?? 'export',
         error = j['error'] ?? '',
         worker = j['worker'] ?? '',

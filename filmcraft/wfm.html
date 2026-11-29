@@ -404,10 +404,10 @@ async function handleSave(d) {
 let rendering = false, renderDone = false, renderOut = "";
 const fcExec = (id, params) => $("fc").contentWindow.filmcraft.execute(id, params || {});
 
-async function reportProgress(p) {
+async function reportProgress(p, status) {
   const r = await api("/renders/" + renderId + "/progress", {
     method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ progress: p })
+    body: JSON.stringify({ progress: p, status: status || "" })
   });
   return r.ok ? (await r.json()).canceled === true : false;
 }
@@ -449,6 +449,7 @@ async function runRender() {
   renderOut = out;
 
   overlay("Preparing the render…");
+  reportProgress(0, "preparing").catch(() => {});
   const t0 = Date.now();
   for (;;) {
     let insp = null;
@@ -480,7 +481,7 @@ async function runRender() {
       if (!j) return;
       exportJob = j.id;
       uplSet("Render", j.progress || 0, "", j.status || Math.round((j.progress || 0) * 100) + "%");
-      if (await reportProgress(j.progress || 0)) {
+      if (await reportProgress(j.progress || 0, j.status || "")) {
         canceled = true;
         fcExec("jobs.cancel", { job: exportJob }).catch(() => {});
       }
@@ -490,6 +491,7 @@ async function runRender() {
     await fcExec("file.exportMedia", params);
     clearInterval(poll);
     if (canceled) return finishRender("canceled");
+    reportProgress(1, "uploading output").catch(() => {});
     uplSet("Render", 1, "done", "Done");
     uplRemove("Render", 1500);
     finishRender("");

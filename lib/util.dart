@@ -31,6 +31,12 @@ String fmtAgo(AppLocalizations l10n, int ts) {
   return l10n.yearsAgo(d.inDays ~/ 365);
 }
 
+String fmtDur(int secs) {
+  if (secs < 60) return '${secs}s';
+  if (secs < 3600) return '${secs ~/ 60}m';
+  return '${secs ~/ 3600}h${(secs % 3600) ~/ 60}m';
+}
+
 String fmtIn(AppLocalizations l10n, int ts) {
   final d =
       DateTime.fromMillisecondsSinceEpoch(ts * 1000).difference(DateTime.now());

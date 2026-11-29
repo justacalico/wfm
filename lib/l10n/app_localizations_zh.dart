@@ -1584,4 +1584,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String storageGateQuotaLine(Object gb) {
     return '对象存储池配额 $gb GB。';
   }
+
+  @override
+  String etaLeft(Object time) {
+    return '剩余 $time';
+  }
 }

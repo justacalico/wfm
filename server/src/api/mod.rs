@@ -7766,6 +7766,7 @@ async fn create_render(
         } else {
             "queued".into()
         },
+        status_text: String::new(),
         mode: req.mode.clone(),
         spec,
         output_name: output,
@@ -7791,7 +7792,7 @@ async fn create_render(
     }
     if device {
         let _ =
-            s.db.job_progress(&job.id, &job.worker, 0.0, AppState::now() + 90)
+            s.db.job_progress(&job.id, &job.worker, 0.0, AppState::now() + 90, "")
                 .await;
     }
     let _ =
@@ -7945,8 +7946,9 @@ async fn render_progress(
     let canceled = s.cancels.lock().unwrap().contains(&id);
     if !canceled {
         let p = req["progress"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0);
+        let status = req["status"].as_str().unwrap_or("").chars().take(200).collect::<String>();
         let _ =
-            s.db.job_progress(&id, &job.worker, p, AppState::now() + 90)
+            s.db.job_progress(&id, &job.worker, p, AppState::now() + 90, &status)
                 .await;
     }
     Json(json!({"ok": true, "canceled": canceled})).into_response()
@@ -8114,6 +8116,7 @@ async fn retry_render(
         } else {
             "queued".into()
         },
+        status_text: String::new(),
         mode: job.mode.clone(),
         spec,
         output_name: job.output_name.clone(),
@@ -8139,7 +8142,7 @@ async fn retry_render(
     }
     if device {
         let _ =
-            s.db.job_progress(&next.id, &next.worker, 0.0, AppState::now() + 90)
+            s.db.job_progress(&next.id, &next.worker, 0.0, AppState::now() + 90, "")
                 .await;
     }
     let _ =
@@ -8645,6 +8648,7 @@ async fn worker_file(
 #[derive(Deserialize)]
 struct ProgressReq {
     progress: f64,
+    status: Option<String>,
 }
 
 async fn worker_progress(
@@ -8661,12 +8665,19 @@ async fn worker_progress(
     if canceled {
         return Json(json!({"ok": true, "canceled": true})).into_response();
     }
+    let status = req
+        .status
+        .unwrap_or_default()
+        .chars()
+        .take(200)
+        .collect::<String>();
     let _ =
         s.db.job_progress(
             &id,
             &job.worker,
             req.progress.clamp(0.0, 1.0),
             AppState::now() + 90,
+            &status,
         )
         .await;
     Json(json!({"ok": true})).into_response()

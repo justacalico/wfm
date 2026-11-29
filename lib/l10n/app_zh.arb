@@ -759,5 +759,11 @@
     "placeholders": {
       "gb": {}
     }
+  },
+  "etaLeft": "剩余 {time}",
+  "@etaLeft": {
+    "placeholders": {
+      "time": {}
+    }
   }
 }

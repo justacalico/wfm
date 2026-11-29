@@ -2917,6 +2917,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Object pool quota {gb} GB.'**
   String storageGateQuotaLine(Object gb);
+
+  /// No description provided for @etaLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'{time} left'**
+  String etaLeft(Object time);
 }
 
 class _AppLocalizationsDelegate

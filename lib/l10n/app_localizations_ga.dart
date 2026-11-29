@@ -1615,4 +1615,9 @@ class AppLocalizationsGa extends AppLocalizations {
   String storageGateQuotaLine(Object gb) {
     return 'Cuota linne réad $gb GB.';
   }
+
+  @override
+  String etaLeft(Object time) {
+    return '$time fágtha';
+  }
 }

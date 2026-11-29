@@ -1608,4 +1608,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String storageGateQuotaLine(Object gb) {
     return 'Квота объектного пула $gb ГБ.';
   }
+
+  @override
+  String etaLeft(Object time) {
+    return 'осталось $time';
+  }
 }

@@ -119,7 +119,17 @@ async fn run_job(client: &reqwest::Client, cfg: &WorkerCfg, job: &Job) -> Result
         &dir.join(files::PROJECT_FILE),
     )
     .await?;
-    for m in &spec.media {
+    let media_total = spec.media.len();
+    for (i, m) in spec.media.iter().enumerate() {
+        let _ = client
+            .post(format!("{}/api/worker/jobs/{}/progress", cfg.server, job.id))
+            .bearer_auth(&cfg.token)
+            .json(&serde_json::json!({
+                "progress": 0,
+                "status": format!("staging file {}/{}", i + 1, media_total),
+            }))
+            .send()
+            .await;
         if let Err(e) = pull_file(client, cfg, job, &m.path, &dir.join("files").join(&m.name)).await
         {
             cleanup(&dir);
@@ -140,23 +150,24 @@ async fn run_job(client: &reqwest::Client, cfg: &WorkerCfg, job: &Job) -> Result
         &cfg.filmcraft_cli,
         &dir,
         &spec,
-        move |p, _status| {
+        move |p, status| {
             if last.elapsed().as_secs() < 2 {
                 return;
             }
             last = std::time::Instant::now();
-            let (c, s, t, j, flag) = (
+            let (c, s, t, j, flag, txt) = (
                 client2.clone(),
                 server.clone(),
                 token.clone(),
                 jid.clone(),
                 canceled2.clone(),
+                status.to_string(),
             );
             tokio::spawn(async move {
                 if let Ok(r) = c
                     .post(format!("{s}/api/worker/jobs/{j}/progress"))
                     .bearer_auth(&t)
-                    .json(&serde_json::json!({"progress": p}))
+                    .json(&serde_json::json!({"progress": p, "status": txt}))
                     .send()
                     .await
                 {
@@ -179,6 +190,12 @@ async fn run_job(client: &reqwest::Client, cfg: &WorkerCfg, job: &Job) -> Result
         }
     };
 
+    let _ = client
+        .post(format!("{}/api/worker/jobs/{}/progress", cfg.server, job.id))
+        .bearer_auth(&cfg.token)
+        .json(&serde_json::json!({"progress": 1, "status": "uploading output"}))
+        .send()
+        .await;
     let out_name =
         files::valid_project_name_or_err(&job.output_name).unwrap_or_else(|_| "export".into());
     let multi = produced.len() > 1;

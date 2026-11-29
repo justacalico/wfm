@@ -614,16 +614,16 @@ async fn run_job(state: &Arc<AppState>, job: &RenderJob, worker: &str) {
         &state.cfg.filmcraft_cli,
         &stage,
         &spec,
-        move |p, _status| {
+        move |p, status| {
             if last_report.elapsed().as_secs() >= 2 {
                 last_report = std::time::Instant::now();
-                let (st, id, w, a) = (state2.clone(), jid.clone(), w2.clone(), alive2.clone());
+                let (st, id, w, a, txt) = (state2.clone(), jid.clone(), w2.clone(), alive2.clone(), status.to_string());
                 tokio::spawn(async move {
                     // The update no-ops once the job is requeued or finished
                     // under someone else, telling us to stop rendering.
                     if let Ok(mine) = st
                         .db
-                        .job_progress(&id, &w, p, AppState::now() + JOB_LEASE)
+                        .job_progress(&id, &w, p, AppState::now() + JOB_LEASE, &txt)
                         .await
                     {
                         a.store(mine, std::sync::atomic::Ordering::Relaxed);
