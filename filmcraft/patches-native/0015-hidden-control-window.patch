@@ -1,0 +1,45 @@
+--- a/apps/filmcraft/src/main.rs
++++ b/apps/filmcraft/src/main.rs
+@@ -93,5 +93,5 @@
+     let test_setup = |mode| {
+-        let mut options = native_options(false);
++        let mut options = native_options(false, false);
+         graphics::apply(&mut options, mode, eframe::wgpu::Backends::from_env());
+         options.wgpu_options.wgpu_setup
+     };
+@@ -182,5 +182,5 @@
+     let started = loop {
+-        let mut options = native_options(launch.control_port.is_some());
++        let mut options = native_options(launch.control_port.is_some(), launch.control_input_only);
+         // Before eframe creates the wgpu instance (e.g. no OpenGL on Windows, see graphics.rs).
+         graphics::apply(&mut options, graphics.mode(), backend_override);
+         let app_created = Arc::new(AtomicBool::new(false));
+@@ -298,4 +298,4 @@
+ /// The main window's options; built for each start attempt (they hold a one-shot hook).
+-fn native_options(agent: bool) -> eframe::NativeOptions {
++fn native_options(agent: bool, hidden: bool) -> eframe::NativeOptions {
+     eframe::NativeOptions {
+         viewport: egui::ViewportBuilder::default()
+@@ -309,6 +309,9 @@
+             .with_title_shown(false)
+             // Started for an agent (`--control`): open without taking the user's keyboard focus.
+             .with_active(!agent)
++            // A `--control-input-only` launch renders for its host, not for a user: keep the
++            // window hidden. Hidden logic ticks still drive jobs and drain the control queue.
++            .with_visible(!hidden)
+             .with_icon(app_icon())
+             // Wayland matches the window to the `gitlab.httpanimations.wfm.filmcraft.desktop`
+             // entry dev_icon installs.
+--- a/crates/ui-egui/src/app.rs
++++ b/crates/ui-egui/src/app.rs
+@@ -318,5 +318,10 @@
+     /// for hidden paints. Safe on hidden logic-only callbacks.
+     pub fn logic_inner(&mut self, ctx: &egui::Context) {
++        // eframe shows the window once the first frame paints; pin it hidden for sessions a
++        // host drives headless (`--control-input-only`).
++        if self.control_input_only {
++            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
++        }
+         // Remember the pass's clock before anything reads `now()`. A hidden logic-only tick keeps
+         // the last UI time (which is stale there), so `now()` never runs behind the host clock.
+         self.ui_clock = self.ui_clock.max(ctx.input(|i| i.time));

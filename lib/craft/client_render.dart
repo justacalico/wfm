@@ -20,6 +20,9 @@ class ClientRenderHooks {
   ClientRenderSpawn spawn = _spawnProcess;
   ClientRenderConnect connect = Socket.connect;
   Duration deadline = const Duration(seconds: 60);
+
+  /// '' disables the xvfb wrap; null auto-detects `xvfb-run` on Linux.
+  String? xvfbRun;
 }
 
 ClientRenderHooks clientRenderHooks = ClientRenderHooks();
@@ -127,6 +130,11 @@ class ControlClient {
   }
 }
 
+Future<String> _which(String exe) async {
+  final r = await Process.run('which', [exe]);
+  return r.exitCode == 0 ? '${r.stdout}'.trim() : '';
+}
+
 String _controlToken() {
   const hex = '0123456789abcdef';
   final r = Random.secure();
@@ -171,18 +179,28 @@ Future<void> runClientRender(
   final port = ls.port;
   await ls.close();
   final token = _controlToken();
-  final proc = await clientRenderHooks.spawn(
-      exe, [doc.path, '--control', '$port', '--control-input-only'],
-      workingDirectory: checkoutDir.path,
-      env: {
-        'FILMCRAFT_CONTROL_TOKEN': token,
-        if (dataDir != null) 'FILMCRAFT_DATA_DIR': dataDir,
-        'FILMCRAFT_REMOTE_URL': api.baseUrl,
-        'FILMCRAFT_REMOTE_TOKEN': api.sessionToken,
-        'FILMCRAFT_REMOTE_PROJECT': projectId,
-        'FILMCRAFT_REMOTE_ROOT': checkoutDir.path,
-      });
-  log.add('spawned $exe --control $port pid=${proc.pid}');
+  // A client render never needs a screen: under `xvfb-run` the window opens
+  // on a private virtual display instead of the user's.
+  final xvfb = clientRenderHooks.xvfbRun ??
+      (Platform.isLinux ? await _which('xvfb-run') : '');
+  final cmd = xvfb.isEmpty ? exe : xvfb;
+  final args = [
+    if (xvfb.isNotEmpty) ...['-a', exe],
+    doc.path,
+    '--control',
+    '$port',
+    '--control-input-only',
+  ];
+  final proc = await clientRenderHooks
+      .spawn(cmd, args, workingDirectory: checkoutDir.path, env: {
+    'FILMCRAFT_CONTROL_TOKEN': token,
+    if (dataDir != null) 'FILMCRAFT_DATA_DIR': dataDir,
+    'FILMCRAFT_REMOTE_URL': api.baseUrl,
+    'FILMCRAFT_REMOTE_TOKEN': api.sessionToken,
+    'FILMCRAFT_REMOTE_PROJECT': projectId,
+    'FILMCRAFT_REMOTE_ROOT': checkoutDir.path,
+  });
+  log.add('spawned ${args.join(' ')} pid=${proc.pid}');
 
   Socket? sock;
   final deadline = DateTime.now().add(clientRenderHooks.deadline);

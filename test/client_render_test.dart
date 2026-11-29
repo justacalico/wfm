@@ -122,7 +122,7 @@ void main() {
     jobsReply = () => [
           {'id': 7, 'progress': 1.0, 'status': 'muxing'}
         ];
-    clientRenderHooks = ClientRenderHooks();
+    clientRenderHooks = ClientRenderHooks()..xvfbRun = '';
     api = Api(FakeClient({
       ...apiRoutes({
         'GET /api/projects/$pid/manifest': [
@@ -317,6 +317,20 @@ void main() {
     expect(uploads, isEmpty);
     expect(chunked, 1);
     expect(finishError, '');
+  });
+
+  test('xvfb-run wraps the render spawn when set', () async {
+    clientRenderHooks.xvfbRun = '/x/xvfb-run';
+    await runClientRender(api, pid, job, CraftRunner(api), dir, 'fc-bin');
+    expect(envs.single['exe'], '/x/xvfb-run');
+    expect((envs.single['args'] as List).join(' '), startsWith('-a fc-bin'));
+  });
+
+  test('xvfb auto-detect wraps the spawn or leaves it direct', () async {
+    clientRenderHooks.xvfbRun = null;
+    await runClientRender(api, pid, job, CraftRunner(api), dir, 'fc-bin');
+    final exe = '${envs.single['exe']}';
+    expect(exe == 'fc-bin' || exe.endsWith('xvfb-run'), isTrue);
   });
 
   test('default spawn wraps a real process', () async {
