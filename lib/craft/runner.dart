@@ -129,6 +129,23 @@ Future<void> _writeSyncJson(File f, Map<String, Object?> info) async {
   } catch (_) {}
 }
 
+/// The subset of a user's WFM key map that belongs to `craft`: scriptcraft
+/// and deckcraft bindings are stored prefixed (`sc.`/`dc.`); filmcraft owns
+/// the unprefixed keys.
+Map<String, String> craftBindings(String craft, Map<String, String> all) {
+  const prefixes = {'scriptcraft': 'sc.', 'deckcraft': 'dc.'};
+  final mine = prefixes[craft];
+  final out = <String, String>{};
+  for (final e in all.entries) {
+    if (mine != null) {
+      if (e.key.startsWith(mine)) out[e.key.substring(mine.length)] = e.value;
+    } else if (!prefixes.values.any((x) => e.key.startsWith(x))) {
+      out[e.key] = e.value;
+    }
+  }
+  return out;
+}
+
 /// The extensions the web host treats as importable media; the remote index
 /// lists the same set so the bundled FilmCraft restores the same clips.
 final _mediaName = RegExp(
@@ -321,6 +338,19 @@ class CraftRunner {
       }
       syncInfo['state'] = 'idle';
       await flushSync();
+      // The editor's own shortcut store is upstream's and per-data-dir; the
+      // shell hands the WFM key map over as a file instead (`WFM_SHORTCUTS`),
+      // in the same `{"b": {…}}` shape the web host messages carry.
+      String? shortcutsPath;
+      try {
+        final b = craftBindings(craft, await api.shortcuts());
+        final f = File(p.join(checkoutDir.path, '.wfm', 'shortcuts.json'));
+        await f.parent.create(recursive: true);
+        await f.writeAsString(jsonEncode({'b': b}));
+        shortcutsPath = f.path;
+      } catch (e) {
+        log.add('shortcuts fetch failed: $e');
+      }
       final doc = File(p.join(checkoutDir.path, 'project.fcproj'));
       if (!doc.existsSync()) {
         // The server has no doc for this project: without one the editor
@@ -340,6 +370,7 @@ class CraftRunner {
             if (dataDir != null) 'FILMCRAFT_DATA_DIR': dataDir,
             'WFM_SYNC_STATUS': syncFile.path,
             'WFM_READY_FILE': readyFile.path,
+            if (shortcutsPath != null) 'WFM_SHORTCUTS': shortcutsPath,
             if (!pullMedia) ...{
               'FILMCRAFT_REMOTE_URL': api.baseUrl,
               'FILMCRAFT_REMOTE_TOKEN': api.sessionToken,

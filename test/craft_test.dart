@@ -22,6 +22,7 @@ class _Store {
   var failManifest = false;
   var failUploads = false;
   var failDownloads = <String>{};
+  Map<String, String>? shortcuts;
   final pending = <String, String>{};
   final chunks = <int>[];
 
@@ -92,6 +93,9 @@ class _Store {
           return {'ok': true};
         },
         'DELETE /api/uploads/u1': (_) => {'ok': true},
+        'GET /api/shortcuts': (_) => shortcuts == null
+            ? http.Response('{"error":"down"}', 500)
+            : {'bindings': shortcuts},
         'DELETE /api/projects/$pid/files': (req) {
           final path = req.url.queryParameters['path']!;
           final base = req.url.queryParameters['base']!;
@@ -643,6 +647,37 @@ void main() {
           () => run.log.lines.any((l) => l.contains('prefetch stopped')));
       proc.done.complete(0);
       await run.done.future;
+    });
+
+    test('open stages the WFM key map and hands it to the editor', () async {
+      store.files['project.fcproj'] = utf8.encode('{}');
+      store.revs['project.fcproj'] = 1;
+      store.shortcuts = {
+        'edit.rippleDelete': 'Shift+Q',
+        'file.newBin@Project': '',
+        'sc.view.focusMode': 'F9',
+        'dc.slide.next': 'N',
+      };
+      Map<String, String>? spawnEnv;
+      final r2 = CraftRunner(api, spawn: (e, a, {workingDirectory, env}) async {
+        spawnEnv = env;
+        File(env!['WFM_READY_FILE']!).createSync(recursive: true);
+        return proc;
+      }, readyTimeout: const Duration(milliseconds: 20));
+      final run = await r2.open('filmcraft', pid, dir, exe.path,
+          takeOver: (_) async => false, lockLost: (_) {});
+      final b = jsonDecode(
+          await File(spawnEnv!['WFM_SHORTCUTS']!).readAsString())['b'] as Map;
+      expect(b, {'edit.rippleDelete': 'Shift+Q', 'file.newBin@Project': ''});
+      proc.done.complete(0);
+      await run.done.future;
+    });
+
+    test('craftBindings picks each craft\'s share of the key map', () {
+      final all = {'edit.undo': 'Alt+Q', 'sc.a': 'X', 'dc.b': 'Y'};
+      expect(craftBindings('filmcraft', all), {'edit.undo': 'Alt+Q'});
+      expect(craftBindings('scriptcraft', all), {'a': 'X'});
+      expect(craftBindings('deckcraft', all), {'b': 'Y'});
     });
 
     test('status reports the open phases', () async {
