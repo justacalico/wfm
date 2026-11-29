@@ -724,5 +724,40 @@
   "viewAllReleases": "Все релизы",
   "renderWeb": "Веб-рендер",
   "unstable": "нестабильно",
-  "renderWebUnstable": "Веб-рендер выполняется в этой вкладке браузера. На больших проектах он нестабилен; не закрывайте вкладку до окончания рендера."
+  "renderWebUnstable": "Веб-рендер выполняется в этой вкладке браузера. На больших проектах он нестабилен; не закрывайте вкладку до окончания рендера.",
+  "storageGate": "Защита хранилища",
+  "storageGateHint": "Отклонять загрузки и рендеры, когда свободное место ниже порога.",
+  "storageGateMode": "Режим",
+  "storageGateOff": "Выкл",
+  "storageGatePercent": "Процент свободного",
+  "storageGateGb": "Гигабайты свободно",
+  "storageGateBelowPercent": "Блокировать ниже % свободного",
+  "storageGateBelowGb": "Блокировать ниже ГБ свободного",
+  "storageGateQuota": "Квота объектного пула (ГБ)",
+  "storageGateQuotaHint": "Объектные хранилища не сообщают объём; процентный режим считается от этой квоты.",
+  "storageFree": "Свободно {size}",
+  "@storageFree": {
+    "placeholders": {
+      "size": {}
+    }
+  },
+  "storageGateThresholdPct": "Блокирует загрузки и рендеры при свободном месте ниже {value}%.",
+  "@storageGateThresholdPct": {
+    "placeholders": {
+      "value": {}
+    }
+  },
+  "storageGateThresholdGb": "Блокирует загрузки и рендеры при свободном месте ниже {value} ГБ.",
+  "@storageGateThresholdGb": {
+    "placeholders": {
+      "value": {}
+    }
+  },
+  "storageGateTripped": "Сработало: загрузки и рендеры сейчас заблокированы.",
+  "storageGateQuotaLine": "Квота объектного пула {gb} ГБ.",
+  "@storageGateQuotaLine": {
+    "placeholders": {
+      "gb": {}
+    }
+  }
 }

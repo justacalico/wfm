@@ -462,11 +462,17 @@ class ServerSettings {
   final int backupCount;
   bool enforceHttps;
   final bool enforceHttpsLocked;
+  final String storageGateMode;
+  final double storageGateValue;
+  final double storageQuotaGb;
   ServerSettings.fromJson(Map<String, dynamic> j)
       : trustedProxies = j['trustedProxies'] ?? '',
         backupCount = j['backupCount'] as int? ?? 5,
         enforceHttps = j['enforceHttps'] == true,
-        enforceHttpsLocked = j['enforceHttpsLocked'] == true;
+        enforceHttpsLocked = j['enforceHttpsLocked'] == true,
+        storageGateMode = j['storageGateMode'] ?? 'off',
+        storageGateValue = (j['storageGateValue'] as num?)?.toDouble() ?? 0,
+        storageQuotaGb = (j['storageQuotaGb'] as num?)?.toDouble() ?? 0;
 }
 
 class StoragePool {
@@ -500,12 +506,32 @@ class StorageUser {
         bytes = j['bytes'] ?? 0;
 }
 
+class StorageGate {
+  final String mode;
+  final double value, quotaGb;
+  final bool tripped;
+  const StorageGate()
+      : mode = 'off',
+        value = 0,
+        quotaGb = 0,
+        tripped = false;
+  StorageGate.fromJson(Map<String, dynamic> j)
+      : mode = j['mode'] ?? 'off',
+        value = (j['value'] as num?)?.toDouble() ?? 0,
+        quotaGb = (j['quotaGb'] as num?)?.toDouble() ?? 0,
+        tripped = j['tripped'] == true;
+}
+
 class StorageStats {
   final List<StoragePool> pools;
   final List<StorageUser> users;
+  final StorageGate gate;
   StorageStats.fromJson(Map<String, dynamic> j)
       : pools = [for (final e in j['pools'] ?? []) StoragePool.fromJson(e)],
-        users = [for (final e in j['users'] ?? []) StorageUser.fromJson(e)];
+        users = [for (final e in j['users'] ?? []) StorageUser.fromJson(e)],
+        gate = j['gate'] == null
+            ? const StorageGate()
+            : StorageGate.fromJson(j['gate']);
 }
 
 class AuditEntry {
@@ -712,6 +738,19 @@ class Api {
     await put('/settings', {
       'trustedProxies': s.trustedProxies,
       'backupCount': count,
+    });
+  }
+
+  Future<void> saveStorageGate(
+      {required String mode,
+      required double value,
+      required double quotaGb}) async {
+    final s = await serverSettings();
+    await put('/settings', {
+      'trustedProxies': s.trustedProxies,
+      'storageGateMode': mode,
+      'storageGateValue': value,
+      'storageQuotaGb': quotaGb,
     });
   }
 

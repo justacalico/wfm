@@ -2827,6 +2827,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Web render runs in this browser tab. It is unstable on large projects and the tab must stay open until the render finishes.'**
   String get renderWebUnstable;
+
+  /// No description provided for @storageGate.
+  ///
+  /// In en, this message translates to:
+  /// **'Storage gate'**
+  String get storageGate;
+
+  /// No description provided for @storageGateHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Refuse uploads and renders when free space drops below the threshold.'**
+  String get storageGateHint;
+
+  /// No description provided for @storageGateMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Mode'**
+  String get storageGateMode;
+
+  /// No description provided for @storageGateOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get storageGateOff;
+
+  /// No description provided for @storageGatePercent.
+  ///
+  /// In en, this message translates to:
+  /// **'Percentage free'**
+  String get storageGatePercent;
+
+  /// No description provided for @storageGateGb.
+  ///
+  /// In en, this message translates to:
+  /// **'Gigabytes free'**
+  String get storageGateGb;
+
+  /// No description provided for @storageGateBelowPercent.
+  ///
+  /// In en, this message translates to:
+  /// **'Block under % free'**
+  String get storageGateBelowPercent;
+
+  /// No description provided for @storageGateBelowGb.
+  ///
+  /// In en, this message translates to:
+  /// **'Block under GB free'**
+  String get storageGateBelowGb;
+
+  /// No description provided for @storageGateQuota.
+  ///
+  /// In en, this message translates to:
+  /// **'Object pool quota (GB)'**
+  String get storageGateQuota;
+
+  /// No description provided for @storageGateQuotaHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Object stores report no capacity; the percentage gate is measured against this size.'**
+  String get storageGateQuotaHint;
+
+  /// No description provided for @storageFree.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} free'**
+  String storageFree(Object size);
+
+  /// No description provided for @storageGateThresholdPct.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocks uploads and renders under {value}% free space.'**
+  String storageGateThresholdPct(Object value);
+
+  /// No description provided for @storageGateThresholdGb.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocks uploads and renders under {value} GB free space.'**
+  String storageGateThresholdGb(Object value);
+
+  /// No description provided for @storageGateTripped.
+  ///
+  /// In en, this message translates to:
+  /// **'Tripped: uploads and renders are currently blocked.'**
+  String get storageGateTripped;
+
+  /// No description provided for @storageGateQuotaLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Object pool quota {gb} GB.'**
+  String storageGateQuotaLine(Object gb);
 }
 
 class _AppLocalizationsDelegate

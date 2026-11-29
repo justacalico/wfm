@@ -1400,6 +1400,27 @@ class _StorageTabState extends State<StorageTab> {
                       onPressed: _resync,
                       icon: const Icon(Icons.sync),
                       label: Text(l10n.storageResync))),
+              if (stats.gate.mode != 'off')
+                Card(
+                  color: stats.gate.tripped
+                      ? Theme.of(context).colorScheme.errorContainer
+                      : null,
+                  clipBehavior: Clip.antiAlias,
+                  child: ListTile(
+                    leading: Icon(stats.gate.tripped
+                        ? Icons.warning_amber_outlined
+                        : Icons.shield_outlined),
+                    title: Text(l10n.storageGate),
+                    subtitle: Text([
+                      stats.gate.mode == 'percent'
+                          ? l10n.storageGateThresholdPct(stats.gate.value)
+                          : l10n.storageGateThresholdGb(stats.gate.value),
+                      if (stats.gate.quotaGb > 0)
+                        l10n.storageGateQuotaLine(stats.gate.quotaGb),
+                      if (stats.gate.tripped) l10n.storageGateTripped,
+                    ].join(' ')),
+                  ),
+                ),
               for (final p in stats.pools)
                 Card(
                   clipBehavior: Clip.antiAlias,
@@ -1415,6 +1436,9 @@ class _StorageTabState extends State<StorageTab> {
                               const SizedBox(height: 6),
                               LinearProgressIndicator(
                                   value: (p.used / p.total).clamp(0, 1)),
+                              const SizedBox(height: 4),
+                              Text(l10n.storageFree(
+                                  fmtBytes(p.total - p.used))),
                             ],
                           )
                         : null,

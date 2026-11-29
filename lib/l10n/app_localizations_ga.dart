@@ -1559,4 +1559,60 @@ class AppLocalizationsGa extends AppLocalizations {
   @override
   String get renderWebUnstable =>
       'Ritheann rindreáil gréasáin sa chluaisín brabhsálaí seo. Tá sé éagobhsaí ar thionscadail mhóra agus ní mór an chluaisín a fhágáil oscailte go dtí go mbeidh sé críochnaithe.';
+
+  @override
+  String get storageGate => 'Geata stórais';
+
+  @override
+  String get storageGateHint =>
+      'Diúltaigh uaslódálacha agus rindreacha nuair a thiteann an spás saor faoi bhun na tairsí.';
+
+  @override
+  String get storageGateMode => 'Mód';
+
+  @override
+  String get storageGateOff => 'Múchta';
+
+  @override
+  String get storageGatePercent => 'Céatadán saor';
+
+  @override
+  String get storageGateGb => 'Gioghabheart saor';
+
+  @override
+  String get storageGateBelowPercent => 'Bac faoi % saor';
+
+  @override
+  String get storageGateBelowGb => 'Bac faoi GB saor';
+
+  @override
+  String get storageGateQuota => 'Cuota linne réad (GB)';
+
+  @override
+  String get storageGateQuotaHint =>
+      'Ní thugann siopaí réad aon toilleadh le fios; déantar an geata céatadáin a thomhas in aghaidh an mhéide seo.';
+
+  @override
+  String storageFree(Object size) {
+    return '$size saor';
+  }
+
+  @override
+  String storageGateThresholdPct(Object value) {
+    return 'Cuireann sé bac ar uaslódálacha agus ar rindreacha faoi $value% spáis saor.';
+  }
+
+  @override
+  String storageGateThresholdGb(Object value) {
+    return 'Cuireann sé bac ar uaslódálacha agus ar rindreacha faoi $value GB spáis saor.';
+  }
+
+  @override
+  String get storageGateTripped =>
+      'Bainte as: tá uaslódálacha agus rindreacha bacaithe faoi láthair.';
+
+  @override
+  String storageGateQuotaLine(Object gb) {
+    return 'Cuota linne réad $gb GB.';
+  }
 }

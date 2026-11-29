@@ -27,6 +27,9 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   ServerSettings? _server;
   final _proxiesCtl = TextEditingController();
+  final _gateValueCtl = TextEditingController();
+  final _gateQuotaCtl = TextEditingController();
+  String _gateMode = 'off';
   bool _savingProxies = false;
   UpdateResult _update = UpdateResult.idle;
   AppUpdate? _latest;
@@ -43,6 +46,11 @@ class _SettingsPageState extends State<SettingsPage> {
           setState(() {
             _server = v;
             _proxiesCtl.text = v.trustedProxies;
+            _gateMode = v.storageGateMode;
+            _gateValueCtl.text =
+                v.storageGateValue == 0 ? '' : '${v.storageGateValue}';
+            _gateQuotaCtl.text =
+                v.storageQuotaGb == 0 ? '' : '${v.storageQuotaGb}';
           });
         }
       }).catchError((_) {});
@@ -93,6 +101,8 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   void dispose() {
     _proxiesCtl.dispose();
+    _gateValueCtl.dispose();
+    _gateQuotaCtl.dispose();
     super.dispose();
   }
 
@@ -105,6 +115,18 @@ class _SettingsPageState extends State<SettingsPage> {
       if (mounted) snack(context, e);
     } finally {
       if (mounted) setState(() => _savingProxies = false);
+    }
+  }
+
+  Future<void> _saveGate() async {
+    final value = double.tryParse(_gateValueCtl.text.trim()) ?? 0;
+    final quota = double.tryParse(_gateQuotaCtl.text.trim()) ?? 0;
+    try {
+      await Api.i
+          .saveStorageGate(mode: _gateMode, value: value, quotaGb: quota);
+      if (mounted) snack(context, context.l10n.settingsSaved, good: true);
+    } catch (e) {
+      if (mounted) snack(context, e);
     }
   }
 
@@ -401,6 +423,59 @@ class _SettingsPageState extends State<SettingsPage> {
             }
           },
         ),
+        const SizedBox(height: 12),
+        Text(l10n.storageGate,
+            style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 4),
+        Text(l10n.storageGateHint,
+            style: Theme.of(context).textTheme.bodySmall),
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(
+            child: DropdownButtonFormField<String>(
+              isExpanded: true,
+              initialValue: _gateMode,
+              decoration: dec(l10n.storageGateMode),
+              items: [
+                DropdownMenuItem(
+                    value: 'off', child: Text(l10n.storageGateOff)),
+                DropdownMenuItem(
+                    value: 'percent',
+                    child: Text(l10n.storageGatePercent)),
+                DropdownMenuItem(
+                    value: 'gb', child: Text(l10n.storageGateGb)),
+              ],
+              onChanged: (v) {
+                if (v == null) return;
+                setState(() => _gateMode = v);
+                _saveGate();
+              },
+            ),
+          ),
+          if (_gateMode != 'off') ...[
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                controller: _gateValueCtl,
+                keyboardType: TextInputType.number,
+                decoration: dec(_gateMode == 'percent'
+                    ? l10n.storageGateBelowPercent
+                    : l10n.storageGateBelowGb),
+                onSubmitted: (_) => _saveGate(),
+              ),
+            ),
+          ],
+        ]),
+        if (_gateMode != 'off') ...[
+          const SizedBox(height: 8),
+          TextField(
+            controller: _gateQuotaCtl,
+            keyboardType: TextInputType.number,
+            decoration:
+                dec(l10n.storageGateQuota, l10n.storageGateQuotaHint),
+            onSubmitted: (_) => _saveGate(),
+          ),
+        ],
         const SizedBox(height: 8),
         Align(
           alignment: Alignment.centerLeft,

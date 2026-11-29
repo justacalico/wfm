@@ -133,6 +133,13 @@ to all the rest, so losing one node loses nothing. Each node's usage shows as
 its own pool under Manage > Storage, and admins can run Resync there to copy
 objects a replica is missing.
 
+Owners should turn on the storage gate under Settings > Server: uploads and
+renders are refused once a pool's free space drops below a percentage or an
+absolute GB threshold, which keeps a shared bucket or a small disk from being
+silently filled. Object stores report no capacity, so the percentage mode
+needs a notional pool quota entered next to it (or use the GB mode against
+local pools).
+
 ### Remote render nodes
 
 Create a node under Manage > Render nodes, then on the worker machine:

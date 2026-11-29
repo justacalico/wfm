@@ -724,5 +724,40 @@
   "viewAllReleases": "查看所有版本",
   "renderWeb": "网页渲染",
   "unstable": "不稳定",
-  "renderWebUnstable": "网页渲染在当前浏览器标签页中运行。在大型项目上不稳定,渲染完成前请勿关闭标签页。"
+  "renderWebUnstable": "网页渲染在当前浏览器标签页中运行。在大型项目上不稳定,渲染完成前请勿关闭标签页。",
+  "storageGate": "存储闸",
+  "storageGateHint": "当剩余空间低于阈值时拒绝上传与渲染。",
+  "storageGateMode": "模式",
+  "storageGateOff": "关闭",
+  "storageGatePercent": "按剩余百分比",
+  "storageGateGb": "按剩余 GB",
+  "storageGateBelowPercent": "剩余低于 % 时阻止",
+  "storageGateBelowGb": "剩余低于 GB 时阻止",
+  "storageGateQuota": "对象存储池配额(GB)",
+  "storageGateQuotaHint": "对象存储不报告容量,百分比模式以此容量为基准。",
+  "storageFree": "剩余 {size}",
+  "@storageFree": {
+    "placeholders": {
+      "size": {}
+    }
+  },
+  "storageGateThresholdPct": "剩余空间低于 {value}% 时阻止上传与渲染。",
+  "@storageGateThresholdPct": {
+    "placeholders": {
+      "value": {}
+    }
+  },
+  "storageGateThresholdGb": "剩余空间低于 {value} GB 时阻止上传与渲染。",
+  "@storageGateThresholdGb": {
+    "placeholders": {
+      "value": {}
+    }
+  },
+  "storageGateTripped": "已触发:当前已阻止上传与渲染。",
+  "storageGateQuotaLine": "对象存储池配额 {gb} GB。",
+  "@storageGateQuotaLine": {
+    "placeholders": {
+      "gb": {}
+    }
+  }
 }

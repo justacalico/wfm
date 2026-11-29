@@ -1549,6 +1549,62 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get renderWebUnstable =>
       'Web render runs in this browser tab. It is unstable on large projects and the tab must stay open until the render finishes.';
+
+  @override
+  String get storageGate => 'Storage gate';
+
+  @override
+  String get storageGateHint =>
+      'Refuse uploads and renders when free space drops below the threshold.';
+
+  @override
+  String get storageGateMode => 'Mode';
+
+  @override
+  String get storageGateOff => 'Off';
+
+  @override
+  String get storageGatePercent => 'Percentage free';
+
+  @override
+  String get storageGateGb => 'Gigabytes free';
+
+  @override
+  String get storageGateBelowPercent => 'Block under % free';
+
+  @override
+  String get storageGateBelowGb => 'Block under GB free';
+
+  @override
+  String get storageGateQuota => 'Object pool quota (GB)';
+
+  @override
+  String get storageGateQuotaHint =>
+      'Object stores report no capacity; the percentage gate is measured against this size.';
+
+  @override
+  String storageFree(Object size) {
+    return '$size free';
+  }
+
+  @override
+  String storageGateThresholdPct(Object value) {
+    return 'Blocks uploads and renders under $value% free space.';
+  }
+
+  @override
+  String storageGateThresholdGb(Object value) {
+    return 'Blocks uploads and renders under $value GB free space.';
+  }
+
+  @override
+  String get storageGateTripped =>
+      'Tripped: uploads and renders are currently blocked.';
+
+  @override
+  String storageGateQuotaLine(Object gb) {
+    return 'Object pool quota $gb GB.';
+  }
 }
 
 /// The translations for English, as used in the United Kingdom (`en_GB`).
@@ -2271,4 +2327,60 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
   @override
   String get renderWebUnstable =>
       'Web render runs in this browser tab. It is unstable on large projects and the tab must stay open until the render finishes.';
+
+  @override
+  String get storageGate => 'Storage gate';
+
+  @override
+  String get storageGateHint =>
+      'Refuse uploads and renders when free space drops below the threshold.';
+
+  @override
+  String get storageGateMode => 'Mode';
+
+  @override
+  String get storageGateOff => 'Off';
+
+  @override
+  String get storageGatePercent => 'Percentage free';
+
+  @override
+  String get storageGateGb => 'Gigabytes free';
+
+  @override
+  String get storageGateBelowPercent => 'Block under % free';
+
+  @override
+  String get storageGateBelowGb => 'Block under GB free';
+
+  @override
+  String get storageGateQuota => 'Object pool quota (GB)';
+
+  @override
+  String get storageGateQuotaHint =>
+      'Object stores report no capacity; the percentage gate is measured against this size.';
+
+  @override
+  String storageFree(Object size) {
+    return '$size free';
+  }
+
+  @override
+  String storageGateThresholdPct(Object value) {
+    return 'Blocks uploads and renders under $value% free space.';
+  }
+
+  @override
+  String storageGateThresholdGb(Object value) {
+    return 'Blocks uploads and renders under $value GB free space.';
+  }
+
+  @override
+  String get storageGateTripped =>
+      'Tripped: uploads and renders are currently blocked.';
+
+  @override
+  String storageGateQuotaLine(Object gb) {
+    return 'Object pool quota $gb GB.';
+  }
 }

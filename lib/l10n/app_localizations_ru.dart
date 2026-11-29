@@ -1552,4 +1552,60 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get renderWebUnstable =>
       'Веб-рендер выполняется в этой вкладке браузера. На больших проектах он нестабилен; не закрывайте вкладку до окончания рендера.';
+
+  @override
+  String get storageGate => 'Защита хранилища';
+
+  @override
+  String get storageGateHint =>
+      'Отклонять загрузки и рендеры, когда свободное место ниже порога.';
+
+  @override
+  String get storageGateMode => 'Режим';
+
+  @override
+  String get storageGateOff => 'Выкл';
+
+  @override
+  String get storageGatePercent => 'Процент свободного';
+
+  @override
+  String get storageGateGb => 'Гигабайты свободно';
+
+  @override
+  String get storageGateBelowPercent => 'Блокировать ниже % свободного';
+
+  @override
+  String get storageGateBelowGb => 'Блокировать ниже ГБ свободного';
+
+  @override
+  String get storageGateQuota => 'Квота объектного пула (ГБ)';
+
+  @override
+  String get storageGateQuotaHint =>
+      'Объектные хранилища не сообщают объём; процентный режим считается от этой квоты.';
+
+  @override
+  String storageFree(Object size) {
+    return 'Свободно $size';
+  }
+
+  @override
+  String storageGateThresholdPct(Object value) {
+    return 'Блокирует загрузки и рендеры при свободном месте ниже $value%.';
+  }
+
+  @override
+  String storageGateThresholdGb(Object value) {
+    return 'Блокирует загрузки и рендеры при свободном месте ниже $value ГБ.';
+  }
+
+  @override
+  String get storageGateTripped =>
+      'Сработало: загрузки и рендеры сейчас заблокированы.';
+
+  @override
+  String storageGateQuotaLine(Object gb) {
+    return 'Квота объектного пула $gb ГБ.';
+  }
 }

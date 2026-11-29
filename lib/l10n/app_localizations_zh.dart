@@ -1531,4 +1531,57 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get renderWebUnstable => '网页渲染在当前浏览器标签页中运行。在大型项目上不稳定,渲染完成前请勿关闭标签页。';
+
+  @override
+  String get storageGate => '存储闸';
+
+  @override
+  String get storageGateHint => '当剩余空间低于阈值时拒绝上传与渲染。';
+
+  @override
+  String get storageGateMode => '模式';
+
+  @override
+  String get storageGateOff => '关闭';
+
+  @override
+  String get storageGatePercent => '按剩余百分比';
+
+  @override
+  String get storageGateGb => '按剩余 GB';
+
+  @override
+  String get storageGateBelowPercent => '剩余低于 % 时阻止';
+
+  @override
+  String get storageGateBelowGb => '剩余低于 GB 时阻止';
+
+  @override
+  String get storageGateQuota => '对象存储池配额(GB)';
+
+  @override
+  String get storageGateQuotaHint => '对象存储不报告容量,百分比模式以此容量为基准。';
+
+  @override
+  String storageFree(Object size) {
+    return '剩余 $size';
+  }
+
+  @override
+  String storageGateThresholdPct(Object value) {
+    return '剩余空间低于 $value% 时阻止上传与渲染。';
+  }
+
+  @override
+  String storageGateThresholdGb(Object value) {
+    return '剩余空间低于 $value GB 时阻止上传与渲染。';
+  }
+
+  @override
+  String get storageGateTripped => '已触发:当前已阻止上传与渲染。';
+
+  @override
+  String storageGateQuotaLine(Object gb) {
+    return '对象存储池配额 $gb GB。';
+  }
 }

@@ -1907,11 +1907,80 @@ async fn storage_stats(State(s): State<Arc<AppState>>, session: Session) -> Resp
         }
     }
     pools.push(json!({"id": "database", "used": db_bytes, "total": 0}));
+    let quota_gb: f64 = s
+        .db
+        .setting_get("storage_quota_gb")
+        .await
+        .ok()
+        .flatten()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0.0);
     Json(json!({
         "pools": pools,
         "users": users,
+        "gate": {
+            "mode": s.db.setting_get("storage_gate_mode").await.ok().flatten().unwrap_or_else(|| "off".into()),
+            "value": s.db.setting_get("storage_gate_value").await.ok().flatten().and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0),
+            "quotaGb": quota_gb,
+            "tripped": storage_gate_msg(&s).await.is_some(),
+        },
     }))
     .into_response()
+}
+
+/// Optional owner-configured storage gate: when free space drops below the
+/// threshold, upload and render routes refuse work before bytes flow.
+/// `mode` is "off", "percent" (free ratio under value) or "gb" (free bytes
+/// under value GB). Object pools reporting total=0 are unmeasurable unless a
+/// notional `storage_quota_gb` is configured.
+async fn storage_gate_msg(s: &Arc<AppState>) -> Option<String> {
+    let mode = s.db.setting_get("storage_gate_mode").await.ok()??;
+    if mode == "off" {
+        return None;
+    }
+    let value: f64 = s
+        .db
+        .setting_get("storage_gate_value")
+        .await
+        .ok()??
+        .parse()
+        .ok()?;
+    if value <= 0.0 {
+        return None;
+    }
+    let quota_gb: f64 = s
+        .db
+        .setting_get("storage_quota_gb")
+        .await
+        .ok()
+        .flatten()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0.0);
+    for (name, used, total) in s.blobs.pool_stats().await.unwrap_or_default() {
+        let mut total = total as f64;
+        if total <= 0.0 {
+            if quota_gb <= 0.0 {
+                continue;
+            }
+            total = quota_gb * 1024.0 * 1024.0 * 1024.0;
+        }
+        let free = (total - used as f64).max(0.0);
+        let tripped = match mode.as_str() {
+            "percent" => free / total * 100.0 < value,
+            "gb" => free < value * 1024.0 * 1024.0 * 1024.0,
+            _ => false,
+        };
+        if tripped {
+            return Some(format!("storage pool '{name}' is nearly full"));
+        }
+    }
+    None
+}
+
+async fn storage_gate(s: &Arc<AppState>) -> Option<Response> {
+    storage_gate_msg(s)
+        .await
+        .map(|m| err(StatusCode::INSUFFICIENT_STORAGE, &m))
 }
 
 /// Admin trigger: replicated storage copies objects a node is missing.
@@ -4604,6 +4673,9 @@ async fn upload_file(
     if quota_exceeded(&s, &p.owner_id, len).await {
         return err(StatusCode::PAYLOAD_TOO_LARGE, "storage quota exceeded");
     }
+    if let Some(r) = storage_gate(&s).await {
+        return r;
+    }
     let key = match files::clean_rel_key(&q.path) {
         Ok(k) => k,
         Err(e) => return fs_resp(e),
@@ -4680,6 +4752,9 @@ async fn upload_start(
         Ok(p) => p,
         Err(r) => return r,
     };
+    if let Some(r) = storage_gate(&s).await {
+        return r;
+    }
     let key = match files::clean_rel_key(&b.path) {
         Ok(k) => k,
         Err(e) => return fs_resp(e),
@@ -4739,6 +4814,9 @@ async fn upload_chunk(
         Some(u) => u,
         None => return err(StatusCode::NOT_FOUND, "unknown upload"),
     };
+    if let Some(r) = storage_gate(&s).await {
+        return r;
+    }
     if q.offset != u.received {
         return (StatusCode::CONFLICT, Json(json!({"received": u.received}))).into_response();
     }
@@ -7649,6 +7727,9 @@ async fn create_render(
     if req.mode == "server" && !server_render_capacity(&s).await {
         return err(StatusCode::CONFLICT, "no server render capacity");
     }
+    if let Some(r) = storage_gate(&s).await {
+        return r;
+    }
     let params = match sanitize_export_params(&req.params) {
         Ok(p) => p,
         Err(e) => return err(StatusCode::BAD_REQUEST, &e),
@@ -8002,6 +8083,9 @@ async fn retry_render(
     if job.mode == "server" && !server_render_capacity(&s).await {
         return err(StatusCode::CONFLICT, "no server render capacity");
     }
+    if let Some(r) = storage_gate(&s).await {
+        return r;
+    }
     let spec: Value = match serde_json::from_str(&job.spec) {
         Ok(v) => v,
         Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
@@ -8131,11 +8215,22 @@ async fn get_settings(State(s): State<Arc<AppState>>, session: Session) -> Respo
             .collect::<Vec<_>>()
             .join(", "),
     };
+    let quota_gb: f64 = s
+        .db
+        .setting_get("storage_quota_gb")
+        .await
+        .ok()
+        .flatten()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0.0);
     Json(json!({
         "trustedProxies": effective,
         "backupCount": backup_limit(&s).await,
         "enforceHttps": s.enforce_https(),
         "enforceHttpsLocked": s.enforce_https_locked(),
+        "storageGateMode": s.db.setting_get("storage_gate_mode").await.ok().flatten().unwrap_or_else(|| "off".into()),
+        "storageGateValue": s.db.setting_get("storage_gate_value").await.ok().flatten().and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0),
+        "storageQuotaGb": quota_gb,
     }))
     .into_response()
 }
@@ -8146,6 +8241,9 @@ struct SettingsReq {
     trusted_proxies: String,
     backup_count: Option<usize>,
     enforce_https: Option<bool>,
+    storage_gate_mode: Option<String>,
+    storage_gate_value: Option<f64>,
+    storage_quota_gb: Option<f64>,
 }
 
 async fn put_settings(
@@ -8179,11 +8277,88 @@ async fn put_settings(
             "trusted proxies required before enforcing https",
         );
     }
+    if let Some(mode) = req.storage_gate_mode.as_deref() {
+        if !matches!(mode, "off" | "percent" | "gb") {
+            return err(StatusCode::BAD_REQUEST, "bad storage gate mode");
+        }
+        if mode != "off" {
+            let v = req.storage_gate_value.unwrap_or(0.0);
+            match mode {
+                "percent" if v <= 0.0 || v > 99.0 => {
+                    return err(
+                        StatusCode::BAD_REQUEST,
+                        "storage gate percent must be 1-99",
+                    );
+                }
+                "gb" if v <= 0.0 => {
+                    return err(
+                        StatusCode::BAD_REQUEST,
+                        "storage gate size must be positive",
+                    );
+                }
+                _ => {}
+            }
+            let quota = match req.storage_quota_gb {
+                Some(v) => v,
+                None => s
+                    .db
+                    .setting_get("storage_quota_gb")
+                    .await
+                    .ok()
+                    .flatten()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(0.0),
+            };
+            if mode == "percent" && quota <= 0.0 {
+                let unmeasurable = s
+                    .blobs
+                    .pool_stats()
+                    .await
+                    .unwrap_or_default()
+                    .iter()
+                    .any(|(_, _, total)| *total == 0);
+                if unmeasurable {
+                    return err(
+                        StatusCode::BAD_REQUEST,
+                        "percentage gate needs a pool quota for object storage",
+                    );
+                }
+            }
+        }
+    }
+    if let Some(v) = req.storage_quota_gb {
+        if v < 0.0 {
+            return err(StatusCode::BAD_REQUEST, "pool quota must be positive");
+        }
+    }
     if let Err(e) = s.db.setting_set("trusted_proxies", list).await {
         return db_resp(e);
     }
     if let Some(count) = req.backup_count {
         if let Err(e) = s.db.setting_set("backup_count", &count.to_string()).await {
+            return db_resp(e);
+        }
+    }
+    if let Some(mode) = &req.storage_gate_mode {
+        if let Err(e) = s.db.setting_set("storage_gate_mode", mode).await {
+            return db_resp(e);
+        }
+    }
+    if let Some(v) = req.storage_gate_value {
+        if let Err(e) = s
+            .db
+            .setting_set("storage_gate_value", &v.to_string())
+            .await
+        {
+            return db_resp(e);
+        }
+    }
+    if let Some(v) = req.storage_quota_gb {
+        if let Err(e) = s
+            .db
+            .setting_set("storage_quota_gb", &v.to_string())
+            .await
+        {
             return db_resp(e);
         }
     }

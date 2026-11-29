@@ -724,5 +724,40 @@
   "viewAllReleases": "Na heisiuintí go léir",
   "renderWeb": "Rindreáil gréasáin",
   "unstable": "éagobhsaí",
-  "renderWebUnstable": "Ritheann rindreáil gréasáin sa chluaisín brabhsálaí seo. Tá sé éagobhsaí ar thionscadail mhóra agus ní mór an chluaisín a fhágáil oscailte go dtí go mbeidh sé críochnaithe."
+  "renderWebUnstable": "Ritheann rindreáil gréasáin sa chluaisín brabhsálaí seo. Tá sé éagobhsaí ar thionscadail mhóra agus ní mór an chluaisín a fhágáil oscailte go dtí go mbeidh sé críochnaithe.",
+  "storageGate": "Geata stórais",
+  "storageGateHint": "Diúltaigh uaslódálacha agus rindreacha nuair a thiteann an spás saor faoi bhun na tairsí.",
+  "storageGateMode": "Mód",
+  "storageGateOff": "Múchta",
+  "storageGatePercent": "Céatadán saor",
+  "storageGateGb": "Gioghabheart saor",
+  "storageGateBelowPercent": "Bac faoi % saor",
+  "storageGateBelowGb": "Bac faoi GB saor",
+  "storageGateQuota": "Cuota linne réad (GB)",
+  "storageGateQuotaHint": "Ní thugann siopaí réad aon toilleadh le fios; déantar an geata céatadáin a thomhas in aghaidh an mhéide seo.",
+  "storageFree": "{size} saor",
+  "@storageFree": {
+    "placeholders": {
+      "size": {}
+    }
+  },
+  "storageGateThresholdPct": "Cuireann sé bac ar uaslódálacha agus ar rindreacha faoi {value}% spáis saor.",
+  "@storageGateThresholdPct": {
+    "placeholders": {
+      "value": {}
+    }
+  },
+  "storageGateThresholdGb": "Cuireann sé bac ar uaslódálacha agus ar rindreacha faoi {value} GB spáis saor.",
+  "@storageGateThresholdGb": {
+    "placeholders": {
+      "value": {}
+    }
+  },
+  "storageGateTripped": "Bainte as: tá uaslódálacha agus rindreacha bacaithe faoi láthair.",
+  "storageGateQuotaLine": "Cuota linne réad {gb} GB.",
+  "@storageGateQuotaLine": {
+    "placeholders": {
+      "gb": {}
+    }
+  }
 }

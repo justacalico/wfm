@@ -741,5 +741,40 @@
   "viewAllReleases": "View all releases",
   "renderWeb": "Web render",
   "unstable": "unstable",
-  "renderWebUnstable": "Web render runs in this browser tab. It is unstable on large projects and the tab must stay open until the render finishes."
+  "renderWebUnstable": "Web render runs in this browser tab. It is unstable on large projects and the tab must stay open until the render finishes.",
+  "storageGate": "Storage gate",
+  "storageGateHint": "Refuse uploads and renders when free space drops below the threshold.",
+  "storageGateMode": "Mode",
+  "storageGateOff": "Off",
+  "storageGatePercent": "Percentage free",
+  "storageGateGb": "Gigabytes free",
+  "storageGateBelowPercent": "Block under % free",
+  "storageGateBelowGb": "Block under GB free",
+  "storageGateQuota": "Object pool quota (GB)",
+  "storageGateQuotaHint": "Object stores report no capacity; the percentage gate is measured against this size.",
+  "storageFree": "{size} free",
+  "@storageFree": {
+    "placeholders": {
+      "size": {}
+    }
+  },
+  "storageGateThresholdPct": "Blocks uploads and renders under {value}% free space.",
+  "@storageGateThresholdPct": {
+    "placeholders": {
+      "value": {}
+    }
+  },
+  "storageGateThresholdGb": "Blocks uploads and renders under {value} GB free space.",
+  "@storageGateThresholdGb": {
+    "placeholders": {
+      "value": {}
+    }
+  },
+  "storageGateTripped": "Tripped: uploads and renders are currently blocked.",
+  "storageGateQuotaLine": "Object pool quota {gb} GB.",
+  "@storageGateQuotaLine": {
+    "placeholders": {
+      "gb": {}
+    }
+  }
 }
