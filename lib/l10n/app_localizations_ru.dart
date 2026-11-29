@@ -407,19 +407,19 @@ class AppLocalizationsRu extends AppLocalizations {
   String get nothingRecorded => 'Записей пока нет.';
 
   @override
-  String get newNode => 'Новый узел';
+  String get newNode => 'Новый ключ API рендера';
 
   @override
-  String get nodeName => 'Имя узла';
+  String get nodeName => 'Имя ключа';
 
   @override
   String nodeCreatedTitle(Object name) {
-    return 'Узел «$name» создан';
+    return 'Ключ API рендера «$name» создан';
   }
 
   @override
   String get nodeTokenNote =>
-      'Сохраните этот токен, он показывается один раз. Запустите узел командой:';
+      'Сохраните этот ключ API, он показывается один раз. Запустите узел командой:';
 
   @override
   String get noNodes =>
@@ -1303,7 +1303,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get nodeSetupHint =>
-      'Установите WFM на другой машине, создайте узел здесь и запустите показанную команду. Узел опрашивает этот сервер на наличие задач рендеринга.';
+      'Установите WFM на другой машине, создайте здесь ключ API рендера и запустите показанную команду. Узел опрашивает этот сервер на наличие задач рендеринга.';
 
   @override
   String get nodeGuide => 'Руководство';

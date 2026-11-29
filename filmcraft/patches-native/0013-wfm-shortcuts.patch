@@ -1,0 +1,56 @@
+diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
+--- a/crates/ui-egui/src/app.rs
++++ b/crates/ui-egui/src/app.rs
+@@ -24,6 +24,7 @@
+     /// directory and seeding IME epoch/sequence identity.
+     pub fn new(mut session: Session) -> Self {
+         session.shortcuts.register_external(menus::external_commands());
++        apply_wfm_shortcuts(&mut session.shortcuts);
+         let recovery = !session.recovery_candidates().is_empty();
+         let frames = Arc::new(FrameServer::new(session.media.clone(), session.services.clone(), session.previews.clone(), FrameServer::default_workers()));
+         let workspaces =
+@@ -204,6 +205,44 @@
+     }
+ }
+ 
++/// The shell's key map, handed over as `WFM_SHORTCUTS` naming a JSON file in
++/// the `{"b": {command[@Panel]: "keys"}}` shape the web host's `shortcuts`
++/// message carries; `""` clears a binding. Malformed entries are dropped,
++/// never fatal; a missing file just keeps the session's own bindings.
++fn apply_wfm_shortcuts(sc: &mut filmcraft_engine::shortcuts::Shortcuts) {
++    let Some(f) = std::env::var_os("WFM_SHORTCUTS") else {
++        return;
++    };
++    let Ok(s) = std::fs::read_to_string(f) else {
++        return;
++    };
++    let Ok(v) = serde_json::from_str::<serde_json::Value>(&s) else {
++        return;
++    };
++    let Some(b) = v["b"].as_object() else {
++        return;
++    };
++    for (k, keys) in b {
++        let Some(keys) = keys.as_str() else {
++            continue;
++        };
++        if keys.chars().count() > 100 {
++            continue;
++        }
++        let (cmd, panel) = k
++            .split_once('@')
++            .map_or((k.as_str(), None), |(c, p)| (c, Some(p)));
++        if cmd.is_empty() {
++            continue;
++        }
++        let _ = if keys.is_empty() {
++            sc.clear(cmd, None, panel).map(|_| ())
++        } else {
++            sc.set(cmd, keys, panel, false, false).map(|_| ())
++        };
++    }
++}
++
+ impl FilmcraftApp {
+     /// Install the theme once, then keep fonts ready; a saved language without its system face
+     /// falls back to English as before.

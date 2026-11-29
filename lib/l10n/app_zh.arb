@@ -202,15 +202,15 @@
   "listView": "列表视图",
   "noAccounts": "暂无账号。",
   "nothingRecorded": "暂无记录。",
-  "newNode": "新建节点",
-  "nodeName": "节点名称",
-  "nodeCreatedTitle": "节点“{name}”已创建",
+  "newNode": "新建渲染 API 密钥",
+  "nodeName": "密钥名称",
+  "nodeCreatedTitle": "渲染 API 密钥“{name}”已创建",
   "@nodeCreatedTitle": {
     "placeholders": {
       "name": {}
     }
   },
-  "nodeTokenNote": "请保存此令牌，它只显示一次。启动节点：",
+  "nodeTokenNote": "请保存此 API 密钥，它只显示一次。启动节点：",
   "noNodes": "没有渲染节点，服务器上的本地渲染仍会运行。",
   "lastSeen": "最近在线 {when}",
   "@lastSeen": {
@@ -566,7 +566,7 @@
   },
   "wipeAudit": "清空日志",
   "wipeAuditBody": "删除此活动日志中的所有条目？此操作无法撤销。",
-  "nodeSetupHint": "在另一台机器上安装 WFM，在此创建节点，然后运行显示的命令。节点会轮询此服务器获取渲染任务。",
+  "nodeSetupHint": "在另一台机器上安装 WFM，在此创建渲染 API 密钥，然后运行显示的命令。节点会轮询此服务器获取渲染任务。",
   "nodeGuide": "配置指南",
   "storage": "存储",
   "storageMedia": "媒体存储",
