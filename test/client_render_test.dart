@@ -1,0 +1,277 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:wfm/api.dart';
+import 'package:wfm/craft/client_render.dart';
+import 'package:wfm/craft/log.dart';
+import 'package:wfm/craft/runner.dart';
+import 'package:wfm/platform.dart';
+import 'helpers.dart';
+
+class _Proc implements CraftProcess {
+  final done = Completer<int>();
+  bool killed = false;
+  @override
+  int get pid => 777;
+  @override
+  Future<int> get exit => done.future;
+  @override
+  Stream<List<int>> get stdout => const Stream.empty();
+  @override
+  Stream<List<int>> get stderr => const Stream.empty();
+  @override
+  void kill() {
+    killed = true;
+    if (!done.isCompleted) done.complete(0);
+  }
+}
+
+class _CtlError {
+  _CtlError(this.msg);
+  final String msg;
+}
+
+void main() {
+  late Directory dir;
+  late Api api;
+  late _Proc proc;
+  late ServerSocket server;
+  late List<Map<String, dynamic>> envs;
+  late List<String> statuses;
+  late List<String> uploads;
+  late String? finishError;
+  var canceled = false;
+  var neverUp = false;
+  var chunked = 0;
+  dynamic jobsReply = () => [
+        {'id': 7, 'progress': 1.0, 'status': 'muxing'}
+      ];
+  const pid = 'p1';
+  final job = RenderJob.fromJson({
+    'id': 'r1',
+    'status': 'running',
+    'outputName': 'scene',
+    'mode': 'client',
+    'spec': jsonEncode({
+      'params': {'format': 'h264'},
+      'sequence': 21,
+    }),
+  });
+
+  Future<ServerSocket> fakeControl(
+      dynamic Function(String method, Map<String, dynamic> params, String token)
+          handle) async {
+    final s = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    s.listen((sock) {
+      sock
+          .cast<List<int>>()
+          .transform(utf8.decoder)
+          .transform(const LineSplitter())
+          .listen((line) {
+        Map<String, dynamic> j;
+        try {
+          j = jsonDecode(line) as Map<String, dynamic>;
+        } catch (_) {
+          return;
+        }
+        final r = handle('${j['method']}',
+            Map<String, dynamic>.from(j['params'] ?? {}), '${j['token']}');
+        if (r is _CtlError) {
+          sock.write(jsonEncode({'id': j['id'], 'ok': false, 'error': r.msg}));
+        } else {
+          sock.write(jsonEncode({'id': j['id'], 'ok': true, 'result': r}));
+        }
+        sock.write('\n');
+      });
+    });
+    return s;
+  }
+
+  dynamic handler(String method, Map<String, dynamic> params, String token) {
+    switch (method) {
+      case 'engine.execute':
+        if (params['command'] == 'file.exportMedia') {
+          File('${(params['params'] as Map)['path']}')
+              .writeAsBytesSync([1, 2, 3]);
+          return {'job': 7};
+        }
+        if (params['command'] == 'jobs.cancel') return {'ok': true};
+        return jobsReply();
+      case 'ui.set':
+      case 'app.quit':
+        return {};
+      default:
+        return _CtlError('unknown $method');
+    }
+  }
+
+  setUp(() async {
+    dir = Directory.systemTemp.createTempSync('client_render_test');
+    proc = _Proc();
+    envs = [];
+    statuses = [];
+    uploads = [];
+    finishError = null;
+    canceled = false;
+    neverUp = false;
+    chunked = 0;
+    jobsReply = () => [
+          {'id': 7, 'progress': 1.0, 'status': 'muxing'}
+        ];
+    clientRenderHooks = ClientRenderHooks();
+    api = Api(FakeClient({
+      ...apiRoutes({
+        'GET /api/projects/$pid/manifest': [
+          {
+            'name': 'project.fcproj',
+            'path': 'project.fcproj',
+            'type': 'file',
+            'rev': 'r1',
+            'size': 5,
+            'modified': 0
+          }
+        ],
+        'POST /api/renders/r1/finish': {'ok': true},
+        'POST /api/projects/$pid/mkdir': {'ok': true},
+      }),
+      'GET /api/projects/$pid/download': (req) =>
+          http.Response.bytes(utf8.encode('{}'), 200),
+      'PUT /api/projects/$pid/files': (req) {
+        uploads.add(req.url.queryParameters['path']!);
+        return {'ok': true};
+      },
+      'POST /api/projects/$pid/files/upload': (req) => {'id': 'u1'},
+      'PUT /api/uploads/u1/chunk': (req) => {'ok': true},
+      'POST /api/uploads/u1/complete': (req) {
+        chunked++;
+        return {'ok': true};
+      },
+      'POST /api/renders/r1/progress': (req) {
+        statuses.add('${jsonDecode(req.body)['status']}');
+        return {'canceled': canceled};
+      },
+      'POST /api/renders/r1/finish': (req) {
+        finishError = jsonDecode(req.body)['error'];
+        return {'ok': true};
+      },
+    }));
+    Api.i = api;
+    clientRenderHooks.spawn = (exe, args, {workingDirectory, env}) async {
+      envs.add({'exe': exe, 'args': args, 'env': env});
+      return proc;
+    };
+    clientRenderHooks.connect = (host, port) {
+      if (neverUp) return Future.error(const SocketException('down'));
+      return Socket.connect('127.0.0.1', server.port);
+    };
+    server = await fakeControl(handler);
+  });
+
+  tearDown(() async {
+    await server.close();
+    await dir.delete(recursive: true);
+  });
+
+  test('export, upload and finish', () async {
+    final log = CraftLog('t');
+    await runClientRender(api, pid, job, CraftRunner(api), dir, 'fc-bin',
+        log0: log, onStatus: statuses.add);
+    expect(envs.single['exe'], 'fc-bin');
+    expect((envs.single['args'] as List).join(' '),
+        contains('--control-input-only'));
+    expect((envs.single['env'] as Map)['FILMCRAFT_REMOTE_PROJECT'], pid);
+    expect((envs.single['env'] as Map)['FILMCRAFT_CONTROL_TOKEN'], isNotEmpty);
+    expect(statuses, containsAll(['rendering', 'uploading']));
+    expect(uploads.single, 'Exports/scene.mp4');
+    expect(finishError, '');
+    expect(proc.killed, isTrue);
+  });
+
+  test('server cancel aborts the export', () async {
+    canceled = true;
+    await expectLater(
+        runClientRender(api, pid, job, CraftRunner(api), dir, 'fc-bin'),
+        throwsStateError);
+    expect(finishError, 'canceled');
+    expect(proc.killed, isTrue);
+  });
+
+  test('control channel failure finishes the job with an error', () async {
+    server = await fakeControl((m, p, t) => _CtlError('dead'));
+    await expectLater(
+        runClientRender(api, pid, job, CraftRunner(api), dir, 'fc-bin'),
+        throwsStateError);
+    expect(finishError, contains('dead'));
+  });
+
+  test('missing project doc fails before spawning', () async {
+    api = Api(FakeClient({
+      'GET /api/projects/$pid/manifest': (req) => [],
+      'POST /api/renders/r1/finish': (req) => {'ok': true},
+    }));
+    await expectLater(
+        runClientRender(api, pid, job, CraftRunner(api), dir, 'fc-bin',
+            onStatus: statuses.add),
+        throwsStateError);
+    expect(envs, isEmpty);
+  });
+
+  test('control channel never coming up kills the process', () async {
+    neverUp = true;
+    clientRenderHooks.deadline = const Duration(milliseconds: 300);
+    await expectLater(
+        runClientRender(api, pid, job, CraftRunner(api), dir, 'fc-bin'),
+        throwsStateError);
+    expect(proc.killed, isTrue);
+    expect(envs, isNotEmpty);
+  });
+
+  test('launchClientRender resolves the bundled binary and dirs', () async {
+    craftDirForTesting = dir.path;
+    appSupportForTesting = dir;
+    addTearDown(() {
+      craftDirForTesting = null;
+      appSupportForTesting = null;
+    });
+    await launchClientRender(api, pid, job);
+    expect((envs.single['exe'] as String), contains('wfm-filmcraft'));
+    expect((envs.single['env'] as Map)['FILMCRAFT_DATA_DIR'], isNotEmpty);
+  });
+  test('mismatched job id falls back to the last running job', () async {
+    api.chunkSize = 2;
+    jobsReply = () => [
+          {'id': 9, 'progress': 1.0}
+        ];
+    await runClientRender(api, pid, job, CraftRunner(api), dir, 'fc-bin');
+    expect(uploads, isEmpty);
+    expect(chunked, 1);
+    expect(finishError, '');
+  });
+
+  test('default spawn wraps a real process', () async {
+    final p = await ClientRenderHooks().spawn('/bin/cat', const []);
+    expect(p.pid, greaterThan(0));
+    unawaited(p.stdout.drain());
+    unawaited(p.stderr.drain());
+    p.kill();
+    expect(await p.exit, isNotNull);
+  });
+
+  test('ControlClient close errors pending calls', () async {
+    final dead = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final sock = await Socket.connect('127.0.0.1', dead.port);
+    final ctl = ControlClient(sock, 't');
+    var err = '';
+    ctl
+        .call('never.answered')
+        .then((_) => err = 'ok', onError: (Object e) => err = '$e');
+    await Future.delayed(const Duration(milliseconds: 50));
+    ctl.close();
+    await Future.delayed(Duration.zero);
+    expect(err, contains('control channel closed'));
+    await dead.close();
+  });
+}

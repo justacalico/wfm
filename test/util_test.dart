@@ -146,4 +146,10 @@ void main() {
 
     installDropHandler((_) {});
   });
+
+  test('fmtDur', () {
+    expect(fmtDur(5), '5s');
+    expect(fmtDur(90), '1m');
+    expect(fmtDur(3700), '1h1m');
+  });
 }

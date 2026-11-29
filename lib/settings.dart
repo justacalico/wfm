@@ -193,13 +193,13 @@ class _SettingsPageState extends State<SettingsPage> {
     final tight = MediaQuery.sizeOf(context).width < 720;
     Widget section(String title, [String? hint]) => Padding(
           padding: const EdgeInsets.only(top: 24, bottom: 8),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(title, style: Theme.of(context).textTheme.titleSmall),
             if (hint != null)
               Padding(
                 padding: const EdgeInsets.only(top: 2),
-                child:
-                    Text(hint, style: Theme.of(context).textTheme.bodySmall),
+                child: Text(hint, style: Theme.of(context).textTheme.bodySmall),
               ),
           ]),
         );
@@ -254,6 +254,66 @@ class _SettingsPageState extends State<SettingsPage> {
         trailing: const Icon(Icons.chevron_right, size: 18),
         onTap: () => Navigator.of(context)
             .push(MaterialPageRoute(builder: (_) => const SessionsPage())),
+      ),
+      section(l10n.preferencesSection),
+      AnimatedBuilder(
+        animation: Listenable.merge([app.themeCtl, app.localeCtl]),
+        builder: (context, _) => Column(children: [
+          DropdownButtonFormField<Locale?>(
+            isExpanded: true,
+            initialValue: app.appLocale,
+            decoration: dec(l10n.language),
+            items: [
+              for (final e in langNames.entries)
+                DropdownMenuItem(
+                    value: e.key,
+                    child: Text(e.key == null ? l10n.langSystem : e.value)),
+            ],
+            onChanged: (v) {
+              app.setLocale(v);
+              FocusManager.instance.primaryFocus?.unfocus();
+            },
+          ),
+          const SizedBox(height: 16),
+          if (tight)
+            Align(alignment: Alignment.centerLeft, child: themeMenu(app, l10n))
+          else
+            DropdownButtonFormField<AppTheme>(
+              isExpanded: true,
+              initialValue: app.appTheme,
+              decoration: dec(l10n.theme),
+              items: [
+                for (final (t, label) in [
+                  (AppTheme.system, l10n.themeSystem),
+                  (AppTheme.light, l10n.themeLight),
+                  (AppTheme.dark, l10n.themeDark),
+                  (AppTheme.oled, l10n.themeOled),
+                ])
+                  DropdownMenuItem(value: t, child: Text(label)),
+              ],
+              onChanged: (v) {
+                if (v != null) app.setTheme(v);
+                FocusManager.instance.primaryFocus?.unfocus();
+              },
+            ),
+          const SizedBox(height: 16),
+          DropdownButtonFormField<int>(
+            isExpanded: true,
+            initialValue: Api.i.chunkSize ~/ 1048576,
+            decoration: dec(l10n.chunkSize),
+            items: [
+              for (final m in [8, 16, 32, 64, 80, 128, 256, 512])
+                DropdownMenuItem(value: m, child: Text('$m MB')),
+            ],
+            onChanged: (v) {
+              if (v == null) return;
+              Api.i.chunkSize = v * 1048576;
+              SharedPreferences.getInstance()
+                  .then((p) => p.setInt('chunkMb', v));
+              FocusManager.instance.primaryFocus?.unfocus();
+            },
+          ),
+        ]),
       ),
       section(l10n.editors),
       ListTile(
@@ -323,66 +383,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 icon: const Icon(Icons.add, size: 18),
                 label: Text(l10n.autoShareAdd))),
       ],
-      section(l10n.preferencesSection),
-      AnimatedBuilder(
-        animation: Listenable.merge([app.themeCtl, app.localeCtl]),
-        builder: (context, _) => Column(children: [
-          DropdownButtonFormField<Locale?>(
-            isExpanded: true,
-            initialValue: app.appLocale,
-            decoration: dec(l10n.language),
-            items: [
-              for (final e in langNames.entries)
-                DropdownMenuItem(
-                    value: e.key,
-                    child: Text(e.key == null ? l10n.langSystem : e.value)),
-            ],
-            onChanged: (v) {
-              app.setLocale(v);
-              FocusManager.instance.primaryFocus?.unfocus();
-            },
-          ),
-          const SizedBox(height: 16),
-          if (tight)
-            Align(alignment: Alignment.centerLeft, child: themeMenu(app, l10n))
-          else
-            DropdownButtonFormField<AppTheme>(
-              isExpanded: true,
-              initialValue: app.appTheme,
-              decoration: dec(l10n.theme),
-              items: [
-                for (final (t, label) in [
-                  (AppTheme.system, l10n.themeSystem),
-                  (AppTheme.light, l10n.themeLight),
-                  (AppTheme.dark, l10n.themeDark),
-                  (AppTheme.oled, l10n.themeOled),
-                ])
-                  DropdownMenuItem(value: t, child: Text(label)),
-              ],
-              onChanged: (v) {
-                if (v != null) app.setTheme(v);
-                FocusManager.instance.primaryFocus?.unfocus();
-              },
-            ),
-          const SizedBox(height: 16),
-          DropdownButtonFormField<int>(
-            isExpanded: true,
-            initialValue: Api.i.chunkSize ~/ 1048576,
-            decoration: dec(l10n.chunkSize),
-            items: [
-              for (final m in [8, 16, 32, 64, 80, 128, 256, 512])
-                DropdownMenuItem(value: m, child: Text('$m MB')),
-            ],
-            onChanged: (v) {
-              if (v == null) return;
-              Api.i.chunkSize = v * 1048576;
-              SharedPreferences.getInstance()
-                  .then((p) => p.setInt('chunkMb', v));
-              FocusManager.instance.primaryFocus?.unfocus();
-            },
-          ),
-        ]),
-      ),
       if (u.isOwner && _server != null) ...[
         section(l10n.serverSection),
         TextField(
@@ -424,8 +424,7 @@ class _SettingsPageState extends State<SettingsPage> {
           },
         ),
         const SizedBox(height: 12),
-        Text(l10n.storageGate,
-            style: Theme.of(context).textTheme.titleSmall),
+        Text(l10n.storageGate, style: Theme.of(context).textTheme.titleSmall),
         const SizedBox(height: 4),
         Text(l10n.storageGateHint,
             style: Theme.of(context).textTheme.bodySmall),
@@ -440,10 +439,8 @@ class _SettingsPageState extends State<SettingsPage> {
                 DropdownMenuItem(
                     value: 'off', child: Text(l10n.storageGateOff)),
                 DropdownMenuItem(
-                    value: 'percent',
-                    child: Text(l10n.storageGatePercent)),
-                DropdownMenuItem(
-                    value: 'gb', child: Text(l10n.storageGateGb)),
+                    value: 'percent', child: Text(l10n.storageGatePercent)),
+                DropdownMenuItem(value: 'gb', child: Text(l10n.storageGateGb)),
               ],
               onChanged: (v) {
                 if (v == null) return;
@@ -471,8 +468,7 @@ class _SettingsPageState extends State<SettingsPage> {
           TextField(
             controller: _gateQuotaCtl,
             keyboardType: TextInputType.number,
-            decoration:
-                dec(l10n.storageGateQuota, l10n.storageGateQuotaHint),
+            decoration: dec(l10n.storageGateQuota, l10n.storageGateQuotaHint),
             onSubmitted: (_) => _saveGate(),
           ),
         ],

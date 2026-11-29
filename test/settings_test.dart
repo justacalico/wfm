@@ -31,6 +31,14 @@ void main() {
     await settle(t);
   }
 
+  Future<void> scrollTo(WidgetTester t, Finder f) =>
+      t.scrollUntilVisible(f, 300,
+          scrollable: find
+              .descendant(
+                  of: find.byType(SettingsPage),
+                  matching: find.byType(Scrollable))
+              .first);
+
   testWidgets('avatar upload picks a file and refreshes the user', (t) async {
     final withAvatar = {...userJson, 'avatar': 'avatars/u1/x.png'};
     installApi(extra: {
@@ -236,13 +244,14 @@ void main() {
     t.view.devicePixelRatio = 1.0;
     addTearDown(t.view.reset);
     await goSettings(t);
+    await scrollTo(t, find.text('Trusted proxies'));
     expect(find.text('Trusted proxies'), findsOneWidget);
     await t.enterText(find.byType(TextField).last, '192.168.1.1, 10.0.0.0/8');
     await t.tap(find.text('Save'));
     await settle(t);
     expect(saved, contains('192.168.1.1'));
     expect(find.byType(Notice), findsOneWidget);
-    final field = find.byType(DropdownButtonFormField<String>);
+    final field = find.byType(DropdownButtonFormField<String>).first;
     await t.ensureVisible(field);
     await t.tap(field);
     await settle(t);
@@ -280,6 +289,7 @@ void main() {
     t.view.devicePixelRatio = 1.0;
     addTearDown(t.view.reset);
     await goSettings(t);
+    await scrollTo(t, find.text('Trusted proxies'));
     await t.enterText(find.byType(TextField).last, 'bad');
     await t.testTextInput.receiveAction(TextInputAction.done);
     await settle(t);
@@ -315,6 +325,62 @@ void main() {
     await settle(t);
     expect(find.byType(Notice), findsWidgets);
     expect(t.widget<SwitchListTile>(tile).value, isTrue);
+  });
+
+  testWidgets('storage gate mode and thresholds save', (t) async {
+    String? body;
+    var failOnce = true;
+    installApi(extra: {
+      'GET /api/settings': (_) => {
+            'trustedProxies': '',
+            'backupCount': 3,
+            'storageGateMode': 'gb',
+            'storageGateValue': 5,
+            'storageQuotaGb': 20,
+          },
+      'PUT /api/settings': (req) {
+        if (failOnce) {
+          failOnce = false;
+          return http.Response('{"error":"nope"}', 500);
+        }
+        body = req.body;
+        return {'ok': true};
+      },
+      'GET *': (_) => [],
+    });
+    t.view.physicalSize = const Size(800, 1600);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.reset);
+    await goSettings(t);
+    await scrollTo(t, find.text('Storage gate'));
+    expect(find.text('Storage gate'), findsOneWidget);
+    final gate = find.byType(DropdownButtonFormField<String>).last;
+    await t.tap(gate);
+    await settle(t);
+    await t.tap(find.text('Percentage free').last);
+    await settle(t);
+    expect(find.byType(Notice), findsOneWidget);
+    expect(find.text('Block under % free'), findsOneWidget);
+    expect(find.text('Object pool quota (GB)'), findsOneWidget);
+    final fields = find.byType(TextField);
+    await t.enterText(fields.at(fields.evaluate().length - 2), '7');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await settle(t);
+    expect(jsonDecode(body!)['storageGateMode'], 'percent');
+    expect(jsonDecode(body!)['storageGateValue'], 7);
+    expect(jsonDecode(body!)['storageQuotaGb'], 20);
+    await t.enterText(fields.last, '30');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await settle(t);
+    expect(jsonDecode(body!)['storageQuotaGb'], 30);
+    await t.tap(find.descendant(
+        of: find.byType(DropdownButtonFormField<String>).last,
+        matching: find.byType(DropdownButton<String>)));
+    await settle(t);
+    await t.tap(find.text('Off').last);
+    await settle(t);
+    expect(jsonDecode(body!)['storageGateMode'], 'off');
+    expect(find.text('Block under % free'), findsNothing);
   });
 
   testWidgets('enforce https locked by server config is greyed out', (t) async {
@@ -442,6 +508,7 @@ void main() {
     await t.binding.setSurfaceSize(const Size(1000, 1400));
     addTearDown(() => t.binding.setSurfaceSize(null));
     await goSettings(t);
+    await scrollTo(t, find.text('View on GitLab'));
     await t.tap(find.text('View on GitLab'));
     await settle(t);
     expect(opened, 'https://gitlab.com/HttpAnimations/wfm');
@@ -597,9 +664,12 @@ void main() {
     await t.binding.setSurfaceSize(const Size(1000, 1000));
     addTearDown(() => t.binding.setSurfaceSize(null));
     await goSettings(t);
+    await scrollTo(t, find.text('Auto-share'));
     expect(find.text('Auto-share'), findsOneWidget);
     expect(find.text('bob'), findsOneWidget);
     expect(find.textContaining('Can edit'), findsWidgets);
+    await t.pump();
+    await scrollTo(t, find.textContaining('Pending'));
     expect(find.textContaining('Accepted'), findsOneWidget);
     expect(find.textContaining('Declined'), findsOneWidget);
     expect(find.textContaining('Pending'), findsOneWidget);

@@ -304,6 +304,8 @@ void main() {
 
     Future<void> openDialog(WidgetTester t,
         {Map<String, dynamic> extra = const {}}) async {
+      isNativeAppForTesting = false;
+      addTearDown(() => isNativeAppForTesting = null);
       installApi(extra: {
         'GET /api/projects/p1/render-info': (_) => infoJson,
         ...extra,
@@ -377,7 +379,7 @@ void main() {
         'POST /api/projects/p1/renders': (_) =>
             {'id': 'r9', 'status': 'running'},
       });
-      await choose(t, 'Render on', 'This device');
+      await choose(t, 'Render on', 'Web render (unstable)');
       await t.tap(find.text('Render'));
       await settle(t);
       expect(posted()['mode'], 'device');

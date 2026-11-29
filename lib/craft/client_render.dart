@@ -19,6 +19,7 @@ typedef ClientRenderConnect = Future<Socket> Function(String host, int port);
 class ClientRenderHooks {
   ClientRenderSpawn spawn = _spawnProcess;
   ClientRenderConnect connect = Socket.connect;
+  Duration deadline = const Duration(seconds: 60);
 }
 
 ClientRenderHooks clientRenderHooks = ClientRenderHooks();
@@ -163,8 +164,7 @@ Future<void> runClientRender(
       '${params['format'] ?? (params['settings'] is Map ? params['settings']['format'] : '') ?? ''}';
   final outDir = p.join(checkoutDir.path, 'out');
   await Directory(outDir).create(recursive: true);
-  final outBase =
-      p.join(outDir, '${job.outputName}${_fmtExt[fmt] ?? '.mp4'}');
+  final outBase = p.join(outDir, '${job.outputName}${_fmtExt[fmt] ?? '.mp4'}');
 
   final ls = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
   final port = ls.port;
@@ -184,7 +184,7 @@ Future<void> runClientRender(
   log.add('spawned $exe --control $port pid=${proc.pid}');
 
   Socket? sock;
-  final deadline = DateTime.now().add(const Duration(seconds: 60));
+  final deadline = DateTime.now().add(clientRenderHooks.deadline);
   while (sock == null) {
     try {
       sock = await clientRenderHooks
@@ -206,14 +206,14 @@ Future<void> runClientRender(
     params['wait'] = false;
     if ((spec['sequence'] ?? 0) != 0) params['sequence'] = spec['sequence'];
     onStatus?.call('rendering');
-    final started =
-        await ctl.call('engine.execute', {'command': 'file.exportMedia', 'params': params});
-    var exportJob = (started is Map ? (started['job'] as num?)?.toInt() : null) ?? 0;
+    final started = await ctl.call(
+        'engine.execute', {'command': 'file.exportMedia', 'params': params});
+    var exportJob =
+        (started is Map ? (started['job'] as num?)?.toInt() : null) ?? 0;
     var canceled = false;
     for (;;) {
       await Future.delayed(const Duration(seconds: 1));
-      final list =
-          await ctl.call('engine.execute', {'command': 'jobs.list'});
+      final list = await ctl.call('engine.execute', {'command': 'jobs.list'});
       final jobs = list is List ? list : (list is Map ? list['jobs'] : null);
       final running = <Map<String, dynamic>>[
         for (final j in (jobs is List ? jobs : const []))
@@ -234,8 +234,10 @@ Future<void> runClientRender(
       if (await api.renderProgress(job.id, progress, status)) {
         canceled = true;
         try {
-          await ctl.call('engine.execute',
-              {'command': 'jobs.cancel', 'params': {'job': exportJob}});
+          await ctl.call('engine.execute', {
+            'command': 'jobs.cancel',
+            'params': {'job': exportJob}
+          });
         } catch (_) {}
         error = 'canceled';
         break;
@@ -258,11 +260,12 @@ Future<void> runClientRender(
           try {
             final len = await raf.length();
             if (len <= Api.i.chunkSize) {
-              await api.upload(
-                  projectId, 'Exports/${p.basename(f.path)}', await raf.read(len));
+              await api.upload(projectId, 'Exports/${p.basename(f.path)}',
+                  await raf.read(len));
             } else {
-              await api.uploadChunked(projectId,
-                  'Exports/${p.basename(f.path)}', len, (a, b) async {
+              await api.uploadChunked(
+                  projectId, 'Exports/${p.basename(f.path)}', len,
+                  (a, b) async {
                 await raf.setPosition(a);
                 return raf.read(b - a);
               }, null, 'render:${job.id}', '');

@@ -976,4 +976,97 @@ void main() {
       expect(p.copyWith(status: 'draft').locked, isFalse);
     });
   });
+
+  group('logs, downloads and render lifecycle', () {
+    test('models', () {
+      final e = LogEntry.fromJson({});
+      expect(e.seq, 0);
+      expect(e.level, 'info');
+      expect(e.msg, '');
+      final e2 =
+          LogEntry.fromJson({'seq': 5, 'ts': 9, 'level': 'warn', 'msg': 'm'});
+      expect(e2.seq, 5);
+      expect(e2.ts, 9);
+      final r = ReleaseAssets.fromJson({});
+      expect(r.tag, '');
+      expect(r.assets, isEmpty);
+      final r2 = ReleaseAssets.fromJson({
+        'tag': 'v1',
+        'url': 'u',
+        'assets': [
+          {'name': 'a', 'url': 'b'}
+        ]
+      });
+      expect(r2.assets.single, ('a', 'b'));
+      final g = StorageGate.fromJson({});
+      expect(g.mode, 'off');
+      expect(g.value, 0);
+      expect(g.tripped, isFalse);
+      final g2 = StorageGate.fromJson(
+          {'mode': 'gb', 'value': 2.5, 'quotaGb': 10, 'tripped': true});
+      expect(g2.value, 2.5);
+      expect(g2.quotaGb, 10);
+      expect(g2.tripped, isTrue);
+      final st = StorageStats.fromJson({});
+      expect(st.gate.mode, 'off');
+      final st2 = StorageStats.fromJson({
+        'gate': {'mode': 'percent'},
+        'pools': [
+          {'id': 'media'}
+        ]
+      });
+      expect(st2.gate.mode, 'percent');
+      expect(st2.pools.single.id, 'media');
+    });
+
+    test('endpoints', () async {
+      String? putBody;
+      final api = Api(FakeClient({
+        ...apiRoutes({
+          'GET /api/downloads': {
+            'tag': 'v2',
+            'url': 'https://x',
+            'assets': [
+              {'name': 'wfm-desktop-linux', 'url': 'u1'}
+            ]
+          },
+          'GET /api/settings': {'trustedProxies': 'p', 'backupCount': 2},
+          'GET /api/logs': {
+            'entries': [
+              {'seq': 1, 'ts': 2, 'level': 'error', 'msg': 'boom'}
+            ]
+          },
+          'POST /api/renders/r1/progress': {'canceled': true},
+          'POST /api/renders/r1/finish': {'ok': true},
+          'POST /api/renders/r1/retry': {'id': 'r2', 'status': 'queued'},
+        }),
+        'PUT /api/settings': (req) {
+          putBody = req.body;
+          return {'ok': true};
+        },
+      }));
+      final rel = await api.downloads();
+      expect(rel.tag, 'v2');
+      expect(rel.assets.single.$1, 'wfm-desktop-linux');
+      await api.saveStorageGate(mode: 'gb', value: 4, quotaGb: 10);
+      expect(jsonDecode(putBody!), {
+        'trustedProxies': 'p',
+        'storageGateMode': 'gb',
+        'storageGateValue': 4,
+        'storageQuotaGb': 10,
+      });
+      final logs = await api.logs(level: 'error', after: 3);
+      expect(logs.single.msg, 'boom');
+      expect(lastRequest!.url.query, contains('level=error'));
+      expect(lastRequest!.url.query, contains('after=3'));
+      expect(await api.renderProgress('r1', 0.5, 'encoding'), isTrue);
+      expect(jsonDecode(lastRequest!.body),
+          {'progress': 0.5, 'status': 'encoding'});
+      await api.renderFinish('r1', '');
+      expect(jsonDecode(lastRequest!.body), {'error': ''});
+      final r2 = await api.retryRender('r1');
+      expect(r2.id, 'r2');
+      expect(lastRequest!.url.path, '/api/renders/r1/retry');
+    });
+  });
 }
