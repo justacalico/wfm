@@ -2,7 +2,6 @@
   "appTitle": "WFM",
   "tagline": "整个班级的影片项目，集中在一处。",
   "heroBody": "WFM 是一个自托管的媒体管理器，面向学校影视课程。学生上传素材、写剧本、画分镜，在浏览器编辑器中剪辑，并排队渲染。教师则掌控账户、作业和活动记录。",
-  "openApp": "打开应用",
   "featureEditTitle": "编剧、分镜、剪辑",
   "featureEditBody": "ScriptCraft 剧本、DeckCraft 分镜和 FilmCraft 时间线，全部在浏览器中完成。",
   "featureMediaTitle": "媒体井井有条",
