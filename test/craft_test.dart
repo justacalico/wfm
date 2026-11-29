@@ -352,6 +352,112 @@ void main() {
     expect(File('${dir.path}/c.txt').readAsStringSync(), 'remote');
   });
 
+  test('prefetch stages remote media and records it clean', () async {
+    store.files['project.fcproj'] = utf8.encode('{}');
+    store.revs['project.fcproj'] = 1;
+    store.files['Raw/a.mp4'] = utf8.encode('aaaa');
+    store.revs['Raw/a.mp4'] = 2;
+    store.files['Raw/b.mp4'] = utf8.encode('bbbb');
+    store.revs['Raw/b.mp4'] = 1;
+    final co = Checkout(dir);
+    final eng = SyncEngine(api, pid, 'c1', co)
+      ..prefetchGap = Duration.zero
+      ..prefetchRate = 1 << 62;
+    await eng.pull(docOnly: true);
+    expect(await eng.prefetchMedia(), 2);
+    expect(File('${dir.path}/Raw/a.mp4').readAsStringSync(), 'aaaa');
+    expect(File('${dir.path}/Raw/b.mp4').readAsStringSync(), 'bbbb');
+    expect(co.manifest['Raw/a.mp4']?.rev, 'r2');
+    expect(File('${dir.path}/.wfm/prefetch.part').existsSync(), isFalse);
+    // Staged files count as synced, not dirty.
+    expect(await co.scan(), isEmpty);
+  });
+
+  test('prefetch leaves tracked and locally present files alone', () async {
+    store.files['project.fcproj'] = utf8.encode('{}');
+    store.revs['project.fcproj'] = 1;
+    store.files['Raw/keep.mp4'] = utf8.encode('keep');
+    store.revs['Raw/keep.mp4'] = 1;
+    store.files['Raw/staged.mp4'] = utf8.encode('staged-remote');
+    store.revs['Raw/staged.mp4'] = 1;
+    final co = Checkout(dir);
+    final eng = SyncEngine(api, pid, 'c1', co)
+      ..prefetchGap = Duration.zero
+      ..prefetchRate = 1 << 62;
+    await eng.pull();
+    // A tracked file the user deleted is not resurrected.
+    File('${dir.path}/Raw/keep.mp4').deleteSync();
+    // An untracked local copy belongs to the push flow.
+    co.manifest.remove('Raw/staged.mp4');
+    w('Raw/staged.mp4', 'staged-local');
+    // Media that arrived on the server after the pull is what gets staged.
+    store.files['Raw/gone.mp4'] = utf8.encode('new');
+    store.revs['Raw/gone.mp4'] = 3;
+    expect(await eng.prefetchMedia(), 1);
+    expect(File('${dir.path}/Raw/keep.mp4').existsSync(), isFalse);
+    expect(
+        File('${dir.path}/Raw/staged.mp4').readAsStringSync(), 'staged-local');
+    expect(File('${dir.path}/Raw/gone.mp4').readAsStringSync(), 'new');
+    expect(co.manifest['Raw/gone.mp4']?.rev, 'r3');
+  });
+
+  test('prefetch keeps a file the user staged mid-download', () async {
+    store.files['Raw/a.mp4'] = utf8.encode('remote');
+    store.revs['Raw/a.mp4'] = 1;
+    final api2 = Api(FakeClient({
+      'GET /api/projects/$pid/manifest': (_) => [
+            {
+              'name': 'a.mp4',
+              'path': 'Raw/a.mp4',
+              'type': 'file',
+              'rev': 'r1',
+              'size': 6,
+              'modified': 0
+            }
+          ],
+      'GET /api/projects/$pid/download': (req) {
+        // The editor drops its own copy while the download is in flight.
+        w('Raw/a.mp4', 'local-staged');
+        return http.Response.bytes(utf8.encode('remote'), 200);
+      },
+    }))
+      ..baseUrl = 'http://test';
+    final eng = SyncEngine(api2, pid, 'c1', Checkout(dir))
+      ..prefetchGap = Duration.zero
+      ..prefetchRate = 1 << 62;
+    expect(await eng.prefetchMedia(), 0);
+    expect(File('${dir.path}/Raw/a.mp4').readAsStringSync(), 'local-staged');
+    expect(File('${dir.path}/.wfm/prefetch.part').existsSync(), isFalse);
+  });
+
+  test('prefetch drops a torn partial and reports the failure', () async {
+    store.files['Raw/a.mp4'] = utf8.encode('remote');
+    store.revs['Raw/a.mp4'] = 1;
+    store.failDownloads.add('Raw/a.mp4');
+    final co = Checkout(dir);
+    final eng = SyncEngine(api, pid, 'c1', co)
+      ..prefetchGap = Duration.zero
+      ..prefetchRate = 1 << 62;
+    await expectLater(eng.prefetchMedia(), throwsA(isA<ApiException>()));
+    expect(File('${dir.path}/.wfm/prefetch.part').existsSync(), isFalse);
+    expect(File('${dir.path}/Raw/a.mp4').existsSync(), isFalse);
+    expect(co.manifest.containsKey('Raw/a.mp4'), isFalse);
+  });
+
+  test('prefetch stops on close and never runs twice', () async {
+    store.files['Raw/a.mp4'] = utf8.encode('remote');
+    store.revs['Raw/a.mp4'] = 1;
+    final eng = SyncEngine(api, pid, 'c1', Checkout(dir))
+      ..prefetchGap = Duration.zero
+      ..prefetchRate = 1 << 62;
+    eng.closed = true;
+    expect(await eng.prefetchMedia(), 0);
+    eng.closed = false;
+    final first = eng.prefetchMedia();
+    expect(await eng.prefetchMedia(), 0);
+    expect(await first, 1);
+  });
+
   test('conflictPath nests inside the parent folder', () {
     final co = Checkout(dir);
     expect(co.conflictPath('Raw/a.mp4', 5), 'Raw/a (conflict 5).mp4');
@@ -507,6 +613,34 @@ void main() {
       await until(
           () => run.log.lines.any((l) => l.contains('heartbeat failed')));
       expect(run.lockLost, isFalse);
+      proc.done.complete(0);
+      await run.done.future;
+    });
+
+    test('a lazy open prefetches remote media into the checkout', () async {
+      store.files['project.fcproj'] = utf8.encode('{}');
+      store.revs['project.fcproj'] = 1;
+      store.files['Raw/clip.mp4'] = utf8.encode('media');
+      store.revs['Raw/clip.mp4'] = 1;
+      final run = await runner.open('filmcraft', pid, dir, exe.path,
+          takeOver: (_) async => false, lockLost: (_) {}, pullMedia: false);
+      await until(() => File('${dir.path}/Raw/clip.mp4').existsSync());
+      expect(File('${dir.path}/Raw/clip.mp4').readAsStringSync(), 'media');
+      expect(run.checkout.manifest['Raw/clip.mp4']?.rev, 'r1');
+      proc.done.complete(0);
+      await run.done.future;
+    });
+
+    test('a failed prefetch logs on the run and never kills it', () async {
+      store.files['project.fcproj'] = utf8.encode('{}');
+      store.revs['project.fcproj'] = 1;
+      store.files['Raw/clip.mp4'] = utf8.encode('media');
+      store.revs['Raw/clip.mp4'] = 1;
+      store.failDownloads.add('Raw/clip.mp4');
+      final run = await runner.open('filmcraft', pid, dir, exe.path,
+          takeOver: (_) async => false, lockLost: (_) {}, pullMedia: false);
+      await until(
+          () => run.log.lines.any((l) => l.contains('prefetch stopped')));
       proc.done.complete(0);
       await run.done.future;
     });

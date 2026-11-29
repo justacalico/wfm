@@ -380,6 +380,13 @@ class CraftRunner {
         throw StateError(why);
       }
       log.add('editor window up');
+      if (!pullMedia) {
+        // Media still lives on the server after a lazy pull; stage it into
+        // the checkout in the background so reads resolve locally.
+        unawaited(engine.prefetchMedia().then((n) {
+          if (n > 0) log.add('prefetch: staged $n file(s)');
+        }, onError: (Object e) => log.add('prefetch stopped: $e')));
+      }
     } catch (e) {
       log.add('open failed: $e');
       try {
