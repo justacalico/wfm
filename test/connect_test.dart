@@ -364,8 +364,9 @@ void main() {
     craftRunnerForTesting =
         CraftRunner(api, spawn: (e, a, {workingDirectory, env}) async {
       spawned = [e, ...a];
+      File(env!['WFM_READY_FILE']!).createSync(recursive: true);
       return proc;
-    });
+    }, readyTimeout: const Duration(milliseconds: 20));
     await t.pumpWidget(launcher((ctx) =>
         openEditor(ctx, api, '${api.baseUrl}/filmcraft/wfm.html?project=p1')));
     await tapGo(t);
@@ -402,7 +403,10 @@ void main() {
     File('${tmp.path}/wfm-filmcraft').createSync();
     craftDirForTesting = tmp.path;
     craftRunnerForTesting =
-        CraftRunner(api, spawn: (e, a, {workingDirectory, env}) async => proc);
+        CraftRunner(api, spawn: (e, a, {workingDirectory, env}) async {
+      File(env!['WFM_READY_FILE']!).createSync(recursive: true);
+      return proc;
+    }, readyTimeout: const Duration(milliseconds: 20));
     await t.pumpWidget(launcher((ctx) =>
         openEditor(ctx, api, '${api.baseUrl}/filmcraft/wfm.html?project=p1')));
     await t.tap(find.text('go'));
@@ -434,7 +438,10 @@ void main() {
     File('${tmp.path}/wfm-filmcraft').createSync();
     craftDirForTesting = tmp.path;
     craftRunnerForTesting =
-        CraftRunner(api, spawn: (e, a, {workingDirectory, env}) async => proc);
+        CraftRunner(api, spawn: (e, a, {workingDirectory, env}) async {
+      File(env!['WFM_READY_FILE']!).createSync(recursive: true);
+      return proc;
+    }, readyTimeout: const Duration(milliseconds: 20));
     await t.pumpWidget(launcher((ctx) =>
         openEditor(ctx, api, '${api.baseUrl}/filmcraft/wfm.html?project=p1')));
     await tapGo(t);
@@ -464,8 +471,11 @@ void main() {
     });
     File('${tmp.path}/wfm-filmcraft').createSync();
     craftDirForTesting = tmp.path;
-    craftRunnerForTesting = CraftRunner(api,
-        spawn: (e, a, {workingDirectory, env}) async => _Proc());
+    craftRunnerForTesting =
+        CraftRunner(api, spawn: (e, a, {workingDirectory, env}) async {
+      File(env!['WFM_READY_FILE']!).createSync(recursive: true);
+      return _Proc();
+    }, readyTimeout: const Duration(milliseconds: 20));
     await t.pumpWidget(launcher((ctx) =>
         openEditor(ctx, api, '${api.baseUrl}/filmcraft/wfm.html?project=p1')));
     await t.tap(find.text('go'));
@@ -493,7 +503,8 @@ void main() {
     craftDirForTesting = tmp.path;
     craftRunnerForTesting = CraftRunner(api,
         spawn: (e, a, {workingDirectory, env}) async =>
-            throw StateError('dead binary'));
+            throw StateError('dead binary'),
+        readyTimeout: const Duration(milliseconds: 20));
     await t.pumpWidget(launcher((ctx) =>
         openEditor(ctx, api, '${api.baseUrl}/filmcraft/wfm.html?project=p1')));
     await tapGo(t);
@@ -600,8 +611,12 @@ void main() {
     File('${tmp.path}/wfm-filmcraft').createSync();
     craftDirForTesting = tmp.path;
     craftRunnerForTesting = CraftRunner(api,
-        spawn: (e, a, {workingDirectory, env}) async => proc,
-        beatInterval: const Duration(milliseconds: 15));
+        spawn: (e, a, {workingDirectory, env}) async {
+      File(env!['WFM_READY_FILE']!).createSync(recursive: true);
+      return proc;
+    },
+        beatInterval: const Duration(milliseconds: 15),
+        readyTimeout: const Duration(milliseconds: 20));
     await t.pumpWidget(launcher((ctx) =>
         openEditor(ctx, api, '${api.baseUrl}/filmcraft/wfm.html?project=p1')));
     await tapGo(t);
@@ -631,8 +646,12 @@ void main() {
     File('${tmp.path}/wfm-filmcraft').createSync();
     craftDirForTesting = tmp.path;
     craftRunnerForTesting = CraftRunner(api,
-        spawn: (e, a, {workingDirectory, env}) async => proc,
-        beatInterval: const Duration(milliseconds: 15));
+        spawn: (e, a, {workingDirectory, env}) async {
+      File(env!['WFM_READY_FILE']!).createSync(recursive: true);
+      return proc;
+    },
+        beatInterval: const Duration(milliseconds: 15),
+        readyTimeout: const Duration(milliseconds: 20));
     await t.pumpWidget(launcher((ctx) =>
         openEditor(ctx, api, '${api.baseUrl}/filmcraft/wfm.html?project=p1')));
     await tapGo(t);
@@ -655,7 +674,8 @@ void main() {
     craftDirForTesting = tmp.path;
     craftRunnerForTesting = CraftRunner(api,
         spawn: (e, a, {workingDirectory, env}) async =>
-            throw CraftOpenException('gone'));
+            throw CraftOpenException('gone'),
+        readyTimeout: const Duration(milliseconds: 20));
     await t.pumpWidget(launcher((ctx) =>
         openEditor(ctx, api, '${api.baseUrl}/filmcraft/wfm.html?project=p1')));
     await tapGo(t);

@@ -346,10 +346,12 @@ void main() {
       runner = CraftRunner(api,
           spawn: (e, args, {workingDirectory, env}) async {
         spawned.add([e, ...args]);
+        File(env!['WFM_READY_FILE']!).createSync(recursive: true);
         return proc;
       },
           pushInterval: const Duration(milliseconds: 20),
-          beatInterval: const Duration(milliseconds: 15));
+          beatInterval: const Duration(milliseconds: 15),
+          readyTimeout: const Duration(milliseconds: 20));
     });
 
     test('open locks, pulls, spawns and releases on exit', () async {
@@ -372,9 +374,12 @@ void main() {
         () async {
       store.files['project.fcproj'] = utf8.encode('{}');
       store.revs['project.fcproj'] = 1;
-      final r2 = CraftRunner(api,
-          spawn: (e, a, {workingDirectory, env}) async => proc,
-          pushInterval: const Duration(hours: 1));
+      final r2 = CraftRunner(api, spawn: (e, a, {workingDirectory, env}) async {
+        File(env!['WFM_READY_FILE']!).createSync(recursive: true);
+        return proc;
+      },
+          pushInterval: const Duration(hours: 1),
+          readyTimeout: const Duration(milliseconds: 20));
       final run = await r2.open('filmcraft', pid, dir, exe.path,
           takeOver: (_) async => false, lockLost: (_) {});
       w('project.fcproj', '{"saved":true}');
@@ -395,9 +400,12 @@ void main() {
     test('a failing push-requested push lands on the run', () async {
       store.files['project.fcproj'] = utf8.encode('{}');
       store.revs['project.fcproj'] = 1;
-      final r2 = CraftRunner(api,
-          spawn: (e, a, {workingDirectory, env}) async => proc,
-          pushInterval: const Duration(hours: 1));
+      final r2 = CraftRunner(api, spawn: (e, a, {workingDirectory, env}) async {
+        File(env!['WFM_READY_FILE']!).createSync(recursive: true);
+        return proc;
+      },
+          pushInterval: const Duration(hours: 1),
+          readyTimeout: const Duration(milliseconds: 20));
       final run = await r2.open('filmcraft', pid, dir, exe.path,
           takeOver: (_) async => false, lockLost: (_) {});
       store.failUploads = true;
@@ -445,8 +453,7 @@ void main() {
       expect(run.log.lines.any((l) => l.contains('out| world')), isTrue);
       expect(run.log.lines.any((l) => l.contains('pid 4242')), isTrue);
       await run.log.close();
-      final txt =
-          await File('${dir.path}/.wfm/run.log').readAsString();
+      final txt = await File('${dir.path}/.wfm/run.log').readAsString();
       expect(txt, contains('[filmcraft:p1]'));
       expect(txt, contains('out| hello'));
       proc.done.complete(0);
@@ -517,8 +524,9 @@ void main() {
       final r2 =
           CraftRunner(api2, spawn: (e, a, {workingDirectory, env}) async {
         spawnEnv = env;
+        File(env!['WFM_READY_FILE']!).createSync(recursive: true);
         return proc;
-      });
+      }, readyTimeout: const Duration(milliseconds: 20));
       final run = await r2.open('filmcraft', pid, dir, exe.path,
           takeOver: (holder) async {
         expect(holder, 'ada');
@@ -592,8 +600,11 @@ void main() {
       await File('${dir.path}/Raw/Staged/draft.fcproj').writeAsBytes([0]);
       await Directory('${dir.path}/Exports').create(recursive: true);
       await File('${dir.path}/Exports/out.mp4').writeAsBytes([0]);
-      final r2 = CraftRunner(api2,
-          spawn: (e, a, {workingDirectory, env}) async => proc);
+      final r2 =
+          CraftRunner(api2, spawn: (e, a, {workingDirectory, env}) async {
+        File(env!['WFM_READY_FILE']!).createSync(recursive: true);
+        return proc;
+      }, readyTimeout: const Duration(milliseconds: 20));
       final run = await r2.open('filmcraft', pid, dir, exe.path,
           takeOver: (_) async => false, lockLost: (_) {}, pullMedia: false);
       final ix =
@@ -627,12 +638,81 @@ void main() {
         ..baseUrl = 'http://test';
       final r2 = CraftRunner(api2,
           spawn: (e, a, {workingDirectory, env}) async =>
-              throw StateError('no spawn'));
+              throw StateError('no spawn'),
+          readyTimeout: const Duration(milliseconds: 20));
       await expectLater(
           r2.open('filmcraft', pid, dir, exe.path,
               takeOver: (_) async => false, lockLost: (_) {}),
           throwsStateError);
       expect(releases, 1);
+    });
+
+    test('an editor that dies during startup releases the lock', () async {
+      var releases = 0;
+      final api2 = Api(FakeClient({
+        'POST /api/projects/p1/locks': (_) => {'acquired': true},
+        'DELETE /api/projects/p1/locks': (_) {
+          releases++;
+          return {'ok': true};
+        },
+        'GET /api/projects/p1/manifest': (_) => [],
+      }))
+        ..baseUrl = 'http://test';
+      final dead = _Proc()..done.complete(1);
+      final r2 = CraftRunner(api2,
+          spawn: (e, a, {workingDirectory, env}) async => dead,
+          readyTimeout: const Duration(milliseconds: 50));
+      await expectLater(
+          r2.open('filmcraft', pid, dir, exe.path,
+              takeOver: (_) async => false, lockLost: (_) {}),
+          throwsStateError);
+      expect(releases, 1);
+      expect(r2.runs, isEmpty);
+    });
+
+    test('an editor that never opens is killed at the ready timeout',
+        () async {
+      var releases = 0;
+      final api2 = Api(FakeClient({
+        'POST /api/projects/p1/locks': (_) => {'acquired': true},
+        'DELETE /api/projects/p1/locks': (_) {
+          releases++;
+          return {'ok': true};
+        },
+        'GET /api/projects/p1/manifest': (_) => [],
+      }))
+        ..baseUrl = 'http://test';
+      final stuck = _Proc();
+      final r2 = CraftRunner(api2,
+          spawn: (e, a, {workingDirectory, env}) async => stuck,
+          readyTimeout: const Duration(milliseconds: 50));
+      await expectLater(
+          r2.open('filmcraft', pid, dir, exe.path,
+              takeOver: (_) async => false, lockLost: (_) {}),
+          throwsStateError);
+      await stuck.done.future.timeout(const Duration(seconds: 5));
+      expect(stuck.killed, isTrue);
+      expect(releases, 1);
+      expect(r2.runs, isEmpty);
+    });
+
+    test('a project with no doc on the server gets a named one', () async {
+      final run = await runner.open('filmcraft', pid, dir, exe.path,
+          takeOver: (_) async => false,
+          lockLost: (_) {},
+          projectName: 'The Pico Neo 3 Pro');
+      final doc = File('${dir.path}/project.fcproj');
+      expect(doc.existsSync(), isTrue);
+      final j = jsonDecode(await doc.readAsString());
+      expect(j['project']['name'], 'The Pico Neo 3 Pro');
+      expect(j['format'], 'filmcraft.project');
+      expect(spawned.single.last, doc.path);
+      expect(run.log.lines.any((l) => l.contains('no project doc')), isTrue);
+      proc.done.complete(0);
+      await run.done.future;
+      // The synthesized doc is a real local file: the closing push puts it
+      // on the server.
+      expect(store.files.containsKey('project.fcproj'), isTrue);
     });
 
     test('heartbeat loss marks the run', () async {
@@ -713,8 +793,13 @@ void main() {
     });
 
     test('default spawn runs a real binary and shutdown kills it', () async {
-      final r = CraftRunner(api);
-      final run = await r.open('filmcraft', pid, dir, '/usr/bin/yes',
+      final sh = File('${dir.path}/spawn.sh')
+        ..writeAsStringSync(
+            '#!/bin/sh\ntouch "\$WFM_READY_FILE"\nsleep 60\n');
+      Process.runSync('chmod', ['+x', sh.path]);
+      final r =
+          CraftRunner(api, readyTimeout: const Duration(seconds: 2));
+      final run = await r.open('filmcraft', pid, dir, sh.path,
           takeOver: (_) async => false, lockLost: (_) {}, pullMedia: false);
       await r.shutdown();
       await run.done.future;
@@ -750,8 +835,7 @@ void main() {
       expect(txt, contains('[t] '));
       expect(txt, contains('after attach'));
       await CraftLog.closeGlobal();
-      expect(
-          (await g.readAsString()).contains('after global'), isTrue);
+      expect((await g.readAsString()).contains('after global'), isTrue);
     });
 
     test('attach failure leaves the log usable', () async {

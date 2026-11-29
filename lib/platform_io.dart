@@ -260,7 +260,7 @@ Future<void> openEditor(BuildContext context, Api api, String url,
   if (seg == 'filmcraft' &&
       pid.isNotEmpty &&
       !uri.queryParameters.containsKey('render')) {
-    return _openFilmcraft(context, api, pid, log);
+    return _openFilmcraft(context, api, pid, projectName, log);
   }
   var to = url;
   if (to.startsWith(api.baseUrl)) to = to.substring(api.baseUrl.length);
@@ -295,8 +295,8 @@ Future<void> _openHosted(
       .onError((_, __) => false));
 }
 
-Future<void> _openFilmcraft(
-    BuildContext context, Api api, String pid, CraftLog log) async {
+Future<void> _openFilmcraft(BuildContext context, Api api, String pid,
+    String? projectName, CraftLog log) async {
   final l10n = context.l10n;
   final exe = await craftBinary('wfm-filmcraft');
   log.add('editor binary: ${exe.isEmpty ? 'none' : exe}');
@@ -332,11 +332,9 @@ Future<void> _openFilmcraft(
                           ? const SizedBox(
                               width: 22,
                               height: 22,
-                              child:
-                                  CircularProgressIndicator(strokeWidth: 2))
+                              child: CircularProgressIndicator(strokeWidth: 2))
                           : Icon(Icons.error_outline,
-                              size: 22,
-                              color: Theme.of(ctx).colorScheme.error),
+                              size: 22, color: Theme.of(ctx).colorScheme.error),
                       const SizedBox(width: 14),
                       Expanded(
                           child: ValueListenableBuilder<String>(
@@ -346,46 +344,39 @@ Future<void> _openFilmcraft(
                     const SizedBox(height: 12),
                     ValueListenableBuilder<int>(
                         valueListenable: log.changed,
-                        builder: (ctx, _, __) => Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Container(
-                                    height: 150,
-                                    width: double.infinity,
-                                    padding: const EdgeInsets.all(8),
-                                    decoration: BoxDecoration(
-                                        color: Theme.of(ctx)
-                                            .colorScheme
-                                            .surfaceContainerHighest
-                                            .withValues(alpha: 0.5),
-                                        borderRadius:
-                                            BorderRadius.circular(8)),
-                                    child: ListView(
-                                        reverse: true,
-                                        children: [
-                                          for (final l
-                                              in log.lines.reversed)
-                                            Text(l,
-                                                style: const TextStyle(
-                                                    fontSize: 11,
-                                                    fontFamily:
-                                                        'monospace')),
-                                        ]),
-                                  ),
-                                  if (log.path != null) ...[
-                                    const SizedBox(height: 6),
-                                    Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: Text(log.path!,
-                                            style: TextStyle(
-                                                fontSize: 11,
-                                                color: Theme.of(ctx)
-                                                    .colorScheme
-                                                    .onSurface
-                                                    .withValues(
-                                                        alpha: 0.5)))),
-                                  ],
-                                ])),
+                        builder: (ctx, _, __) =>
+                            Column(mainAxisSize: MainAxisSize.min, children: [
+                              Container(
+                                height: 150,
+                                width: double.infinity,
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                    color: Theme.of(ctx)
+                                        .colorScheme
+                                        .surfaceContainerHighest
+                                        .withValues(alpha: 0.5),
+                                    borderRadius: BorderRadius.circular(8)),
+                                child: ListView(reverse: true, children: [
+                                  for (final l in log.lines.reversed)
+                                    Text(l,
+                                        style: const TextStyle(
+                                            fontSize: 11,
+                                            fontFamily: 'monospace')),
+                                ]),
+                              ),
+                              if (log.path != null) ...[
+                                const SizedBox(height: 6),
+                                Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(log.path!,
+                                        style: TextStyle(
+                                            fontSize: 11,
+                                            color: Theme.of(ctx)
+                                                .colorScheme
+                                                .onSurface
+                                                .withValues(alpha: 0.5)))),
+                              ],
+                            ])),
                   ]),
                 ),
                 actions: f == null
@@ -395,9 +386,7 @@ Future<void> _openFilmcraft(
                             onPressed: () => unawaited(Clipboard.setData(
                                 ClipboardData(text: log.lines.join('\n')))),
                             child: Text(l10n.copy)),
-                        FilledButton(
-                            onPressed: pop,
-                            child: Text(l10n.close)),
+                        FilledButton(onPressed: pop, child: Text(l10n.close)),
                       ],
               ))));
 
@@ -407,6 +396,7 @@ Future<void> _openFilmcraft(
   try {
     await runnerFor(api).open('filmcraft', pid, dir, exe,
         dataDir: (await craftDataDirFor(api, pid)).path,
+        projectName: projectName,
         pullMedia: false,
         log: log,
         takeOver: (detail) async =>

@@ -135,6 +135,45 @@ final _mediaName = RegExp(
     r'\.(mp4|mov|mkv|webm|avi|mts|m2ts|mxf|mp3|wav|aac|flac|ogg|oga|m4a|opus|png|jpe?g|webp|gif|tiff?|bmp|srt|vtt|dng|exr|hdr)$',
     caseSensitive: false);
 
+/// The smallest doc FilmCraft 0.20.x accepts; older schema numbers are fine
+/// too since the editor migrates on open. Settings mirror what the editor
+/// writes for a new project.
+String _blankProject(String name) => jsonEncode({
+      'format': 'filmcraft.project',
+      'schema_version': 17,
+      'generator': 'wfm',
+      'project': {
+        'name': name,
+        'settings': {
+          'renderer': 'FilmCraft GPU Acceleration (wgpu)',
+          'video_display': 'Timecode',
+          'audio_display_samples': true,
+          'default_still_duration': 1270080000000,
+          'default_transition_duration_frames': 24,
+          'default_audio_transition_duration': 254016000000,
+          'ingest': {
+            'enabled': false,
+            'action': 'createProxies',
+            'destination': null,
+            'preset': ''
+          },
+          'title_safe': [20.0, 20.0],
+          'action_safe': [10.0, 10.0],
+          'capture_format': 'DV',
+          'scratch': {
+            'captured': null,
+            'videoPreviews': null,
+            'audioPreviews': null,
+            'autoSave': null
+          }
+        },
+        'root': {'id': 0, 'name': name, 'children': []},
+        'items': <String, Object?>{},
+        'next_id': 1
+      },
+      'view': {'open_sequences': [], 'active_sequence': null, 'sequences': {}}
+    });
+
 /// Owns all live native craft sessions. One run per (craft, project); a
 /// second open of the same pair is refused, everything else runs side by
 /// side.
@@ -142,12 +181,13 @@ class CraftRunner {
   CraftRunner(this.api,
       {CraftSpawn? spawn,
       this.pushInterval = const Duration(seconds: 5),
-      this.beatInterval = const Duration(seconds: 20)})
+      this.beatInterval = const Duration(seconds: 20),
+      this.readyTimeout = const Duration(seconds: 120)})
       : _spawn = spawn ?? _start;
 
   final Api api;
   final CraftSpawn _spawn;
-  final Duration pushInterval, beatInterval;
+  final Duration pushInterval, beatInterval, readyTimeout;
   final runs = <String, CraftRun>{};
 
   static String lockKindOf(String craft) =>
@@ -174,6 +214,7 @@ class CraftRunner {
     required LockLost lockLost,
     SyncStatus? status,
     String? dataDir,
+    String? projectName,
     bool pullMedia = true,
     CraftLog? log,
   }) async {
@@ -193,6 +234,7 @@ class CraftRunner {
           lockLost: lockLost,
           status: status,
           dataDir: dataDir,
+          projectName: projectName,
           pullMedia: pullMedia);
     } finally {
       _pending.remove(key);
@@ -210,6 +252,7 @@ class CraftRunner {
     required LockLost lockLost,
     SyncStatus? status,
     String? dataDir,
+    String? projectName,
     bool pullMedia = true,
   }) async {
     if (!File(exe).existsSync()) {
@@ -266,7 +309,8 @@ class CraftRunner {
     try {
       var sw = Stopwatch()..start();
       final pulled = await engine.pull(docOnly: !pullMedia);
-      log.add('pull done in ${sw.elapsedMilliseconds}ms: ${pulled.pulled} file(s)'
+      log.add(
+          'pull done in ${sw.elapsedMilliseconds}ms: ${pulled.pulled} file(s)'
           '${pulled.conflicts.isEmpty ? '' : ', conflicts: ${pulled.conflicts.join(', ')}'}');
       if (!pullMedia) {
         status?.call('index', 0, 0);
@@ -277,14 +321,25 @@ class CraftRunner {
       }
       syncInfo['state'] = 'idle';
       await flushSync();
-      final doc = '${checkoutDir.path}/project.fcproj';
+      final doc = File(p.join(checkoutDir.path, 'project.fcproj'));
+      if (!doc.existsSync()) {
+        // The server has no doc for this project: without one the editor
+        // opens a detached "Untitled" and the run can never push a usable
+        // project back, so start a named doc it saves over.
+        log.add('no project doc on the server; starting ${doc.path}');
+        await doc.writeAsString(_blankProject(projectName ?? 'Untitled'));
+      }
       status?.call('spawn', 0, 0);
-      log.add('spawn $exe "$doc"${dataDir == null ? '' : ' dataDir=$dataDir'}');
-      proc = await _spawn(exe, [doc],
+      log.add(
+          'spawn $exe "${doc.path}"${dataDir == null ? '' : ' dataDir=$dataDir'}');
+      final readyFile = File(p.join(checkoutDir.path, '.wfm', 'editor-ready'));
+      if (readyFile.existsSync()) await readyFile.delete();
+      proc = await _spawn(exe, [doc.path],
           workingDirectory: checkoutDir.path,
           env: {
             if (dataDir != null) 'FILMCRAFT_DATA_DIR': dataDir,
             'WFM_SYNC_STATUS': syncFile.path,
+            'WFM_READY_FILE': readyFile.path,
             if (!pullMedia) ...{
               'FILMCRAFT_REMOTE_URL': api.baseUrl,
               'FILMCRAFT_REMOTE_TOKEN': api.sessionToken,
@@ -293,6 +348,38 @@ class CraftRunner {
             },
           });
       log.add('editor running as pid ${proc.pid}');
+      // Attach before the ready wait so output from an editor that dies at
+      // startup still lands in the log.
+      log.attachOutput(proc.stdout, 'out');
+      log.attachOutput(proc.stderr, 'err');
+      // The editor writes editor-ready once its first frames are up; until
+      // then the open is not done and the lock must not be held. The wait is
+      // wall-clock: a fake-async zone must not freeze it.
+      var up = 'ready';
+      if (!readyFile.existsSync()) {
+        final gate = Completer<String>();
+        final poll = Zone.root
+            .createPeriodicTimer(const Duration(milliseconds: 250), (_) {
+          if (!gate.isCompleted && readyFile.existsSync()) {
+            gate.complete('ready');
+          }
+        });
+        final timer = Zone.root.createTimer(readyTimeout, () {
+          if (!gate.isCompleted) gate.complete('timeout');
+        });
+        up = await Future.any<String>(
+            [proc.exit.then<String>((c) => 'code $c'), gate.future]);
+        poll.cancel();
+        timer.cancel();
+      }
+      if (up != 'ready') {
+        final why = up == 'timeout'
+            ? 'editor did not open in ${readyTimeout.inSeconds}s'
+            : 'editor exited during startup ($up)';
+        if (up == 'timeout') proc.kill();
+        throw StateError(why);
+      }
+      log.add('editor window up');
     } catch (e) {
       log.add('open failed: $e');
       try {
@@ -303,8 +390,6 @@ class CraftRunner {
     }
     run = CraftRun(craft, projectId, runId, proc, engine, checkout, log)
       ..syncInfo = syncInfo;
-    log.attachOutput(proc.stdout, 'out');
-    log.attachOutput(proc.stderr, 'err');
     run.heartbeat = Timer.periodic(beatInterval, (_) async {
       try {
         if (!await api.lockHeartbeat(projectId, kind, clientId)) {
@@ -341,26 +426,31 @@ class CraftRunner {
       run.heartbeat?.cancel();
       run.scanner?.cancel();
       run.pushWatcher?.cancel();
-      // The last push links into the ops chain before `closed` stops new work,
-      // so awaiting it drains every sync the run still owes the server.
-      final last = run.pushTracked();
-      engine.closed = true;
       try {
-        await last;
-      } catch (e) {
-        run.lastError = e;
+        // The last push links into the ops chain before `closed` stops new
+        // work, so awaiting it drains every sync the run still owes the
+        // server.
+        final last = run.pushTracked();
+        engine.closed = true;
+        try {
+          await last;
+        } catch (e) {
+          run.lastError = e;
+        }
+        try {
+          await api.lockRelease(projectId, kind, clientId);
+          run.released = true;
+          log.add('lock released');
+        } catch (e) {
+          log.add('lock release failed: $e');
+        }
+      } finally {
+        // A throw above must not strand the run in `runs` or hang shutdown.
+        runs.remove(key);
+        log.add('run closed');
+        if (!run.done.isCompleted) run.done.complete();
+        unawaited(log.close());
       }
-      try {
-        await api.lockRelease(projectId, kind, clientId);
-        run.released = true;
-        log.add('lock released');
-      } catch (e) {
-        log.add('lock release failed: $e');
-      }
-      runs.remove(key);
-      log.add('run closed');
-      run.done.complete();
-      unawaited(log.close());
     }));
     return run;
   }
