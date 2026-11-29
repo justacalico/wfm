@@ -88,6 +88,7 @@ class Checkout {
           .relative(f.path, from: dir.path)
           .replaceAll(Platform.pathSeparator, '/');
       if (rel == '.wfm' || rel.startsWith('.wfm/')) continue;
+      if (rel == 'Auto-Save' || rel.startsWith('Auto-Save/')) continue;
       seen.add(rel);
       final st = await f.stat();
       if (dirty(rel, st)) out.add(rel);

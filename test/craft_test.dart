@@ -316,6 +316,13 @@ void main() {
     expect(store.files.containsKey('a (conflict 5).txt'), isFalse);
   });
 
+  test('auto-save snapshots never upload', () async {
+    w('Auto-Save/project-2026-01-01_00-00-00.fcproj', 'snapshot');
+    final res = await SyncEngine(api, pid, 'c1', Checkout(dir)).push();
+    expect(res.pushed, 0);
+    expect(store.uploads, 0);
+  });
+
   test('push recreates a file deleted server-side', () async {
     store.files['b.txt'] = utf8.encode('remote');
     store.revs['b.txt'] = 1;
