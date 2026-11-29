@@ -319,5 +319,17 @@
     }
   },
   "preferencesSection": "Preferences",
-  "aboutSection": "About"
+  "aboutSection": "About",
+  "navDownloads": "Downloads",
+  "downloadsIntro": "Get the WFM desktop app ({tag}). The craft editors and helper tools are bundled inside.",
+  "@downloadsIntro": {
+    "placeholders": {
+      "tag": {}
+    }
+  },
+  "downloadsLinux": "Linux",
+  "downloadsMacos": "macOS",
+  "downloadsWindows": "Windows",
+  "downloadsOther": "Server and other files",
+  "viewAllReleases": "View all releases"
 }

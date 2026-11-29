@@ -314,6 +314,7 @@ mod tests {
             chunk_uploads: Mutex::new(HashMap::new()),
             handoffs: Mutex::new(HashMap::new()),
             update_check: Mutex::new(None),
+            downloads: Mutex::new(None),
             trusted: RwLock::new(vec![]),
             enforce_https: std::sync::atomic::AtomicBool::new(false),
         })

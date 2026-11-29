@@ -725,5 +725,17 @@
     }
   },
   "preferencesSection": "Предпочтения",
-  "aboutSection": "О программе"
+  "aboutSection": "О программе",
+  "navDownloads": "Загрузки",
+  "downloadsIntro": "Скачайте настольное приложение WFM ({tag}). Редакторы и вспомогательные утилиты уже в комплекте.",
+  "@downloadsIntro": {
+    "placeholders": {
+      "tag": {}
+    }
+  },
+  "downloadsLinux": "Linux",
+  "downloadsMacos": "macOS",
+  "downloadsWindows": "Windows",
+  "downloadsOther": "Сервер и прочие файлы",
+  "viewAllReleases": "Все релизы"
 }

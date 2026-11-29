@@ -95,6 +95,8 @@ pub struct AppState {
     pub handoffs: Mutex<HashMap<String, (String, i64)>>,
     /// Cached /api/update-check payload so taps don't live-proxy GitLab.
     pub update_check: Mutex<Option<(Instant, serde_json::Value)>>,
+    /// Cached /api/downloads payload; same upstream as update_check.
+    pub downloads: Mutex<Option<(Instant, serde_json::Value)>>,
     pub trusted: RwLock<Vec<ipnet::IpNet>>,
     /// Effective HTTPS enforcement, checked per request. Mirrors the
     /// deployment override when set, else the stored owner setting.

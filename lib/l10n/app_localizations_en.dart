@@ -1568,6 +1568,29 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aboutSection => 'About';
+
+  @override
+  String get navDownloads => 'Downloads';
+
+  @override
+  String downloadsIntro(Object tag) {
+    return 'Get the WFM desktop app ($tag). The craft editors and helper tools are bundled inside.';
+  }
+
+  @override
+  String get downloadsLinux => 'Linux';
+
+  @override
+  String get downloadsMacos => 'macOS';
+
+  @override
+  String get downloadsWindows => 'Windows';
+
+  @override
+  String get downloadsOther => 'Server and other files';
+
+  @override
+  String get viewAllReleases => 'View all releases';
 }
 
 /// The translations for English, as used in the United Kingdom (`en_GB`).
@@ -2306,4 +2329,27 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get aboutSection => 'About';
+
+  @override
+  String get navDownloads => 'Downloads';
+
+  @override
+  String downloadsIntro(Object tag) {
+    return 'Get the WFM desktop app ($tag). The craft editors and helper tools are bundled inside.';
+  }
+
+  @override
+  String get downloadsLinux => 'Linux';
+
+  @override
+  String get downloadsMacos => 'macOS';
+
+  @override
+  String get downloadsWindows => 'Windows';
+
+  @override
+  String get downloadsOther => 'Server and other files';
+
+  @override
+  String get viewAllReleases => 'View all releases';
 }

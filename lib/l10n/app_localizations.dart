@@ -2863,6 +2863,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'About'**
   String get aboutSection;
+
+  /// No description provided for @navDownloads.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloads'**
+  String get navDownloads;
+
+  /// No description provided for @downloadsIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Get the WFM desktop app ({tag}). The craft editors and helper tools are bundled inside.'**
+  String downloadsIntro(Object tag);
+
+  /// No description provided for @downloadsLinux.
+  ///
+  /// In en, this message translates to:
+  /// **'Linux'**
+  String get downloadsLinux;
+
+  /// No description provided for @downloadsMacos.
+  ///
+  /// In en, this message translates to:
+  /// **'macOS'**
+  String get downloadsMacos;
+
+  /// No description provided for @downloadsWindows.
+  ///
+  /// In en, this message translates to:
+  /// **'Windows'**
+  String get downloadsWindows;
+
+  /// No description provided for @downloadsOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Server and other files'**
+  String get downloadsOther;
+
+  /// No description provided for @viewAllReleases.
+  ///
+  /// In en, this message translates to:
+  /// **'View all releases'**
+  String get viewAllReleases;
 }
 
 class _AppLocalizationsDelegate

@@ -42,6 +42,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/health", get(health))
         .route("/version", get(version))
         .route("/update-check", get(update_check))
+        .route("/downloads", get(downloads))
         .route("/setup", get(setup_status).post(setup_owner))
         .route("/login", post(login))
         .route("/logout", post(logout))
@@ -286,6 +287,68 @@ async fn update_check(State(s): State<Arc<AppState>>, _session: Session) -> Resp
     match fetch_update_check().await {
         Ok(v) => {
             *s.update_check.lock().unwrap() = Some((std::time::Instant::now(), v.clone()));
+            Json(v).into_response()
+        }
+        Err(e) => err(StatusCode::BAD_GATEWAY, &e),
+    }
+}
+
+async fn fetch_downloads() -> Result<Value, String> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let r = client
+        .get("https://gitlab.com/api/v4/projects/HttpAnimations%2Fwfm/releases?per_page=20&order_by=released_at&sort=desc")
+        .header(reqwest::header::USER_AGENT, "wfm")
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !r.status().is_success() {
+        return Err(format!("releases: {}", r.status()));
+    }
+    let items: Vec<Value> = r.json().await.map_err(|e| e.to_string())?;
+    let mut best: Option<((u64, u64, u64), &Value)> = None;
+    for e in &items {
+        if let Some(v) = parse_semver(e["tag_name"].as_str().unwrap_or("")) {
+            if best.as_ref().is_none_or(|(b, _)| v > *b) {
+                best = Some((v, e));
+            }
+        }
+    }
+    let Some((_, e)) = best else {
+        return Err("no releases".to_string());
+    };
+    let tag = e["tag_name"].as_str().unwrap_or("").to_string();
+    let assets: Vec<Value> = e["assets"]["links"]
+        .as_array()
+        .map(|l| {
+            l.iter()
+                .map(|a| {
+                    json!({
+                        "name": a["name"].as_str().unwrap_or(""),
+                        "url": a["direct_asset_url"].as_str().or_else(|| a["url"].as_str()).unwrap_or(""),
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok(json!({
+        "tag": tag,
+        "url": format!("https://gitlab.com/HttpAnimations/wfm/-/releases/{tag}"),
+        "assets": assets,
+    }))
+}
+
+async fn downloads(State(s): State<Arc<AppState>>, _session: Session) -> Response {
+    if let Some((at, v)) = s.downloads.lock().unwrap().clone() {
+        if at.elapsed() < std::time::Duration::from_secs(300) {
+            return Json(v).into_response();
+        }
+    }
+    match fetch_downloads().await {
+        Ok(v) => {
+            *s.downloads.lock().unwrap() = Some((std::time::Instant::now(), v.clone()));
             Json(v).into_response()
         }
         Err(e) => err(StatusCode::BAD_GATEWAY, &e),
@@ -5369,6 +5432,7 @@ mod tests {
             chunk_uploads: Mutex::new(HashMap::new()),
             handoffs: Mutex::new(HashMap::new()),
             update_check: Mutex::new(None),
+            downloads: Mutex::new(None),
             trusted: RwLock::new(vec![]),
             enforce_https: std::sync::atomic::AtomicBool::new(false),
         })

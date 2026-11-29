@@ -1548,4 +1548,27 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aboutSection => '关于';
+
+  @override
+  String get navDownloads => '下载';
+
+  @override
+  String downloadsIntro(Object tag) {
+    return '下载 WFM 桌面应用($tag),编辑器和辅助工具已打包在内。';
+  }
+
+  @override
+  String get downloadsLinux => 'Linux';
+
+  @override
+  String get downloadsMacos => 'macOS';
+
+  @override
+  String get downloadsWindows => 'Windows';
+
+  @override
+  String get downloadsOther => '服务器及其他文件';
+
+  @override
+  String get viewAllReleases => '查看所有版本';
 }

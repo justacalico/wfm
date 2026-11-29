@@ -725,5 +725,17 @@
     }
   },
   "preferencesSection": "Sainroghanna",
-  "aboutSection": "Faoi"
+  "aboutSection": "Faoi",
+  "navDownloads": "Íoslódálacha",
+  "downloadsIntro": "Íoslódáil aip deisce WFM ({tag}). Tá na heagarthóirí agus na huirlisí cúnta cuimshithe ann.",
+  "@downloadsIntro": {
+    "placeholders": {
+      "tag": {}
+    }
+  },
+  "downloadsLinux": "Linux",
+  "downloadsMacos": "macOS",
+  "downloadsWindows": "Windows",
+  "downloadsOther": "Freastalaí agus comhaid eile",
+  "viewAllReleases": "Na heisiuintí go léir"
 }

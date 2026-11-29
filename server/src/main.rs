@@ -68,6 +68,7 @@ async fn main() {
         chunk_uploads: Mutex::new(HashMap::new()),
         handoffs: Mutex::new(HashMap::new()),
         update_check: Mutex::new(None),
+            downloads: Mutex::new(None),
         trusted: RwLock::new(cfg.trusted_proxies.clone()),
         enforce_https: AtomicBool::new(cfg.enforce_https.unwrap_or(false)),
     });

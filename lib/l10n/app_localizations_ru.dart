@@ -1572,4 +1572,27 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get aboutSection => 'О программе';
+
+  @override
+  String get navDownloads => 'Загрузки';
+
+  @override
+  String downloadsIntro(Object tag) {
+    return 'Скачайте настольное приложение WFM ($tag). Редакторы и вспомогательные утилиты уже в комплекте.';
+  }
+
+  @override
+  String get downloadsLinux => 'Linux';
+
+  @override
+  String get downloadsMacos => 'macOS';
+
+  @override
+  String get downloadsWindows => 'Windows';
+
+  @override
+  String get downloadsOther => 'Сервер и прочие файлы';
+
+  @override
+  String get viewAllReleases => 'Все релизы';
 }

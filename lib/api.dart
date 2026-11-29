@@ -490,6 +490,18 @@ class StoragePool {
         total = j['total'] ?? 0;
 }
 
+class ReleaseAssets {
+  final String tag, url;
+  final List<(String, String)> assets;
+  ReleaseAssets.fromJson(Map<String, dynamic> j)
+      : tag = j['tag'] ?? '',
+        url = j['url'] ?? '',
+        assets = [
+          for (final a in (j['assets'] as List? ?? []))
+            ('${a['name'] ?? ''}', '${a['url'] ?? ''}')
+        ];
+}
+
 class StorageUser {
   final String id, username, name;
   final int bytes;
@@ -708,6 +720,9 @@ class Api {
 
   Future<String> serverVersion() async =>
       '${(await get('/version'))['version'] ?? ''}';
+
+  Future<ReleaseAssets> downloads() async =>
+      ReleaseAssets.fromJson(await get('/downloads'));
 
   Future<ServerSettings> serverSettings() async =>
       ServerSettings.fromJson(await get('/settings'));

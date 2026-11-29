@@ -1579,4 +1579,27 @@ class AppLocalizationsGa extends AppLocalizations {
 
   @override
   String get aboutSection => 'Faoi';
+
+  @override
+  String get navDownloads => 'Íoslódálacha';
+
+  @override
+  String downloadsIntro(Object tag) {
+    return 'Íoslódáil aip deisce WFM ($tag). Tá na heagarthóirí agus na huirlisí cúnta cuimshithe ann.';
+  }
+
+  @override
+  String get downloadsLinux => 'Linux';
+
+  @override
+  String get downloadsMacos => 'macOS';
+
+  @override
+  String get downloadsWindows => 'Windows';
+
+  @override
+  String get downloadsOther => 'Freastalaí agus comhaid eile';
+
+  @override
+  String get viewAllReleases => 'Na heisiuintí go léir';
 }
