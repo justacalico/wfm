@@ -2,6 +2,13 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.51.1 - 2026-11-29
+#### Bug Fixes
+- (**craft**) avoid duplicate native recovery patch - (c49647a) - calico
+- (**craft**) 去除 0007 补丁里与 0005 重复的 main.rs 和 menus.rs hunk - (8b33ab9) - calico
+
+- - -
+
 ## v0.51.0 - 2026-11-28
 #### Features
 - (**craft**) 保存或导入后通知 shell 立即推送并在各入口打开同步弹窗 - (0b1512e) - HttpAnimations
