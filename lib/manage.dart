@@ -16,7 +16,7 @@ class ManagePage extends StatelessWidget {
     final tight = MediaQuery.sizeOf(context).width < 720;
     final tabs = <(String, Widget)>[
       if (Api.i.caps.manage) (l10n.accounts, const AccountsTab()),
-      if (Api.i.user?.isStaff ?? false) (l10n.classes, const ClassesTab()),
+      if (Api.i.user?.role == 'teacher') (l10n.classes, const ClassesTab()),
       if (Api.i.caps.audit) (l10n.activity, const AuditTab()),
       if (Api.i.user?.isAdmin ?? false) (l10n.storage, const StorageTab()),
       if (Api.i.user?.isAdmin ?? false) (l10n.renderNodes, const NodesTab()),
