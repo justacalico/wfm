@@ -26,7 +26,7 @@ class _ServerLogsPageState extends State<ServerLogsPage> {
     super.initState();
     _load();
     _timer =
-            Timer.periodic(const Duration(seconds: 4), (_) => _load(tail: true));
+        Timer.periodic(const Duration(seconds: 4), (_) => _load(tail: true));
   }
 
   @override
@@ -39,8 +39,8 @@ class _ServerLogsPageState extends State<ServerLogsPage> {
 
   Future<void> _load({bool tail = false}) async {
     try {
-      final got = await Api.i
-          .logs(level: _level, after: tail ? (_entries.lastOrNull?.seq ?? 0) : 0);
+      final got = await Api.i.logs(
+          level: _level, after: tail ? (_entries.lastOrNull?.seq ?? 0) : 0);
       if (!mounted) return;
       setState(() {
         _err = null;
@@ -148,13 +148,11 @@ class _ServerLogsPageState extends State<ServerLogsPage> {
                                           style: TextStyle(
                                               fontSize: 11,
                                               fontWeight: FontWeight.w600,
-                                              color:
-                                                  _levelColor(c, e.level)))),
+                                              color: _levelColor(c, e.level)))),
                                   Expanded(
                                       child: Text(e.msg,
-                                          style: Theme.of(c)
-                                              .textTheme
-                                              .bodySmall)),
+                                          style:
+                                              Theme.of(c).textTheme.bodySmall)),
                                 ]),
                           );
                         },

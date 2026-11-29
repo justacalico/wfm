@@ -122,8 +122,8 @@ class _ProjectsPageState extends State<ProjectsPage> {
         context, context.l10n.renameFolder, context.l10n.folderName, f.name);
     if (name == null || name.isEmpty || !mounted) return;
     try {
-      await Api.i.ops.run('renfolder-${f.id}', context.l10n.opRenamingFolder,
-          0, (_) => Api.i.renameFolder(f.id, name));
+      await Api.i.ops.run('renfolder-${f.id}', context.l10n.opRenamingFolder, 0,
+          (_) => Api.i.renameFolder(f.id, name));
       _load();
     } catch (e) {
       if (mounted) snack(context, e);
@@ -136,8 +136,8 @@ class _ProjectsPageState extends State<ProjectsPage> {
       return;
     }
     try {
-      await Api.i.ops.run('delfolder-${f.id}', context.l10n.opDeletingFolder,
-          0, (_) => Api.i.deleteFolder(f.id));
+      await Api.i.ops.run('delfolder-${f.id}', context.l10n.opDeletingFolder, 0,
+          (_) => Api.i.deleteFolder(f.id));
       _load();
     } catch (e) {
       if (mounted) snack(context, e);
@@ -741,33 +741,33 @@ class _ProjectPageState extends State<ProjectPage> {
     final l10n = context.l10n;
     try {
       await Api.i.ops.run('backup-${_p.id}', l10n.opBackup, 0, (_) async {
-      final docs = <(String, String)>[];
-      for (final e in await Api.i.manifest(_p.id)) {
-        final app = backupApp(e.path);
-        if (app != null) docs.add((app, e.path));
-      }
-      if (docs.isEmpty) {
-        if (mounted) snack(context, l10n.backupNothingToSave);
-        return;
-      }
-      var replace = false;
-      for (final (app, path) in docs) {
-        try {
-          await Api.i.createBackup(_p.id, app, path, replaceOldest: replace);
-        } on ApiException catch (e) {
-          if (e.status != 409) rethrow;
-          if (!mounted) return;
-          final limit = (await Api.i.backups(_p.id)).limit;
-          if (!mounted) return;
-          if (!await confirm(
-              context, l10n.createBackup, l10n.backupLimitReached(limit))) {
-            return;
-          }
-          replace = true;
-          await Api.i.createBackup(_p.id, app, path, replaceOldest: true);
+        final docs = <(String, String)>[];
+        for (final e in await Api.i.manifest(_p.id)) {
+          final app = backupApp(e.path);
+          if (app != null) docs.add((app, e.path));
         }
-      }
-      if (mounted) snack(context, l10n.backupCreated, good: true);
+        if (docs.isEmpty) {
+          if (mounted) snack(context, l10n.backupNothingToSave);
+          return;
+        }
+        var replace = false;
+        for (final (app, path) in docs) {
+          try {
+            await Api.i.createBackup(_p.id, app, path, replaceOldest: replace);
+          } on ApiException catch (e) {
+            if (e.status != 409) rethrow;
+            if (!mounted) return;
+            final limit = (await Api.i.backups(_p.id)).limit;
+            if (!mounted) return;
+            if (!await confirm(
+                context, l10n.createBackup, l10n.backupLimitReached(limit))) {
+              return;
+            }
+            replace = true;
+            await Api.i.createBackup(_p.id, app, path, replaceOldest: true);
+          }
+        }
+        if (mounted) snack(context, l10n.backupCreated, good: true);
       });
     } catch (e) {
       if (mounted) snack(context, e);
@@ -1129,8 +1129,9 @@ class _FilesTabState extends State<FilesTab> {
     }
     final paths = _selPaths.toList();
     try {
-      await Api.i.ops.run('bulkdel-${widget.project.id}',
-          l10n.opDeletingFiles, paths.length, (op) async {
+      await Api.i.ops.run(
+          'bulkdel-${widget.project.id}', l10n.opDeletingFiles, paths.length,
+          (op) async {
         for (final p in paths) {
           await Api.i.deleteFile(widget.project.id, p);
           op.bump();
@@ -1307,8 +1308,10 @@ class _FilesTabState extends State<FilesTab> {
       }
     }
     try {
-      await Api.i.ops.run('ren-${widget.project.id}-${e.path}',
-          context.l10n.opRenamingFile, 0,
+      await Api.i.ops.run(
+          'ren-${widget.project.id}-${e.path}',
+          context.l10n.opRenamingFile,
+          0,
           (_) => Api.i.move(widget.project.id, e.path, dst));
       _load();
     } catch (err) {
@@ -1328,8 +1331,10 @@ class _FilesTabState extends State<FilesTab> {
         context, context.l10n.delete, context.l10n.deleteFileBody(e.path)))
       return;
     try {
-      await Api.i.ops.run('delf-${widget.project.id}-${e.path}',
-          context.l10n.opDeletingFile, 0,
+      await Api.i.ops.run(
+          'delf-${widget.project.id}-${e.path}',
+          context.l10n.opDeletingFile,
+          0,
           (_) => Api.i.deleteFile(widget.project.id, e.path));
       _load();
     } catch (err) {
@@ -1637,8 +1642,7 @@ class _RendersTabState extends State<RendersTab> {
               job.progress > prev.$1 &&
               now > prev.$2 &&
               job.progress > 0) {
-            final rate =
-                (job.progress - prev.$1) / ((now - prev.$2) / 1000);
+            final rate = (job.progress - prev.$1) / ((now - prev.$2) / 1000);
             if (rate > 0) {
               _eta[job.id] = ((1 - job.progress) / rate).round();
             }
@@ -1669,8 +1673,8 @@ class _RendersTabState extends State<RendersTab> {
 
   Future<void> _cancel(RenderJob j) async {
     try {
-      await Api.i.ops.run('cancelrender-${j.id}', context.l10n.opCancelingRender,
-          0, (_) => Api.i.cancelRender(j.id));
+      await Api.i.ops.run('cancelrender-${j.id}',
+          context.l10n.opCancelingRender, 0, (_) => Api.i.cancelRender(j.id));
       _load();
     } catch (e) {
       if (mounted) snack(context, e);
@@ -1698,8 +1702,8 @@ class _RendersTabState extends State<RendersTab> {
       return;
     }
     try {
-      await Api.i.ops.run('delrender-${j.id}', context.l10n.opDeletingRender,
-          0, (_) => Api.i.deleteRender(j.id));
+      await Api.i.ops.run('delrender-${j.id}', context.l10n.opDeletingRender, 0,
+          (_) => Api.i.deleteRender(j.id));
       _load();
     } catch (e) {
       if (mounted) snack(context, e);
@@ -2070,9 +2074,7 @@ class _RenderDialogState extends State<RenderDialog> {
         items: [
           for (final (v, label) in items)
             DropdownMenuItem<T>(
-                value: v,
-                enabled: !disabled.contains(v),
-                child: Text(label)),
+                value: v, enabled: !disabled.contains(v), child: Text(label)),
         ],
         onChanged: set,
       );
@@ -2119,8 +2121,10 @@ class _RenderDialogState extends State<RenderDialog> {
                                   l10n.renderMode,
                                   _mode,
                                   [
-                                    ('device',
-                                        '${l10n.renderWeb} (${l10n.unstable})'),
+                                    (
+                                      'device',
+                                      '${l10n.renderWeb} (${l10n.unstable})'
+                                    ),
                                     ('server', l10n.renderOnServer),
                                     ('client', l10n.renderClient),
                                   ],
@@ -2157,8 +2161,7 @@ class _RenderDialogState extends State<RenderDialog> {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        Icon(Icons
-                                            .desktop_windows_outlined,
+                                        Icon(Icons.desktop_windows_outlined,
                                             size: 16,
                                             color: Theme.of(context)
                                                 .colorScheme

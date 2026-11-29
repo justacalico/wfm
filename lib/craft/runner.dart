@@ -152,7 +152,6 @@ final _mediaName = RegExp(
     r'\.(mp4|mov|mkv|webm|avi|mts|m2ts|mxf|mp3|wav|aac|flac|ogg|oga|m4a|opus|png|jpe?g|webp|gif|tiff?|bmp|srt|vtt|dng|exr|hdr)$',
     caseSensitive: false);
 
-
 /// Owns all live native craft sessions. One run per (craft, project); a
 /// second open of the same pair is refused, everything else runs side by
 /// side.

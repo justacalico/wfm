@@ -1339,8 +1339,8 @@ class _StorageTabState extends State<StorageTab> {
 
   Future<void> _resync() async {
     try {
-      final r = await Api.i.ops.run('storage-resync', context.l10n.opResync,
-          0, (_) => Api.i.storageResync());
+      final r = await Api.i.ops.run('storage-resync', context.l10n.opResync, 0,
+          (_) => Api.i.storageResync());
       if (!mounted) return;
       final l10n = context.l10n;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -1438,8 +1438,8 @@ class _StorageTabState extends State<StorageTab> {
                               LinearProgressIndicator(
                                   value: (p.used / p.total).clamp(0, 1)),
                               const SizedBox(height: 4),
-                              Text(l10n.storageFree(
-                                  fmtBytes(p.total - p.used))),
+                              Text(
+                                  l10n.storageFree(fmtBytes(p.total - p.used))),
                             ],
                           )
                         : null,

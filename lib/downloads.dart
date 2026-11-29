@@ -61,17 +61,31 @@ class _DownloadsPageState extends State<DownloadsPage> {
           a
     ];
     final groups = <(String, List<(String, String)>)>[
-      (l10n.downloadsLinux,
-          [for (final a in desktop) if (a.$1.contains('linux')) a]),
-      (l10n.downloadsMacos,
-          [for (final a in desktop) if (a.$1.contains('macos')) a]),
-      (l10n.downloadsWindows,
-          [for (final a in desktop) if (a.$1.contains('windows')) a]),
+      (
+        l10n.downloadsLinux,
+        [
+          for (final a in desktop)
+            if (a.$1.contains('linux')) a
+        ]
+      ),
+      (
+        l10n.downloadsMacos,
+        [
+          for (final a in desktop)
+            if (a.$1.contains('macos')) a
+        ]
+      ),
+      (
+        l10n.downloadsWindows,
+        [
+          for (final a in desktop)
+            if (a.$1.contains('windows')) a
+        ]
+      ),
       (l10n.downloadsOther, other),
     ];
     return ListView(padding: const EdgeInsets.all(24), children: [
-      Text(l10n.navDownloads,
-          style: Theme.of(context).textTheme.headlineSmall),
+      Text(l10n.navDownloads, style: Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height: 8),
       Text(l10n.downloadsIntro(rel.tag),
           style: Theme.of(context).textTheme.bodyMedium),

@@ -1078,16 +1078,18 @@ class Api {
 
   Future<List<LogEntry>> logs({String? level, int after = 0}) async => [
         for (final e in (await get(
-            '/logs?after=$after${level == null ? '' : '&level=$level'}'))['entries'])
+                '/logs?after=$after${level == null ? '' : '&level=$level'}'))[
+            'entries'])
           LogEntry.fromJson(e)
       ];
 
   Future<void> cancelRender(String id) => post('/renders/$id/cancel', {});
 
-  Future<bool> renderProgress(String id, double progress, String status) async =>
+  Future<bool> renderProgress(
+          String id, double progress, String status) async =>
       (await post('/renders/$id/progress',
-              {'progress': progress, 'status': status}))['canceled'] ==
-          true;
+          {'progress': progress, 'status': status}))['canceled'] ==
+      true;
 
   Future<void> renderFinish(String id, String error) =>
       post('/renders/$id/finish', {'error': error});

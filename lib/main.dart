@@ -739,7 +739,8 @@ class ShellState extends State<Shell> {
     } else {
       page = pages[_page];
     }
-    return Column(children: [Expanded(child: page), opsBar(context, Api.i.ops)]);
+    return Column(
+        children: [Expanded(child: page), opsBar(context, Api.i.ops)]);
   }
 
   List<(IconData, String)> _items(AppLocalizations l10n, bool showManage) => [
@@ -749,8 +750,7 @@ class ShellState extends State<Shell> {
         (Icons.notifications_outlined, l10n.navNotifications),
         (Icons.campaign_outlined, l10n.navAnnouncements),
         if (showManage) (Icons.manage_accounts_outlined, l10n.navManage),
-        if (Api.i.user?.role == 'owner')
-          (Icons.article_outlined, l10n.navLogs),
+        if (Api.i.user?.role == 'owner') (Icons.article_outlined, l10n.navLogs),
         (Icons.download_outlined, l10n.navDownloads),
         (Icons.settings_outlined, l10n.navSettings),
       ];
@@ -783,16 +783,13 @@ class ShellState extends State<Shell> {
           dense: true,
           leading: Icon(items[i].$1, size: 20),
           title: Row(children: [
-            Flexible(
-                child:
-                    Text(items[i].$2, overflow: TextOverflow.ellipsis)),
+            Flexible(child: Text(items[i].$2, overflow: TextOverflow.ellipsis)),
             if (items[i].$1 == Icons.folder_shared_outlined &&
                 _pending > 0) ...[
               const SizedBox(width: 6),
               Badge(label: Text('$_pending')),
             ],
-            if (items[i].$1 == Icons.notifications_outlined &&
-                _unread > 0) ...[
+            if (items[i].$1 == Icons.notifications_outlined && _unread > 0) ...[
               const SizedBox(width: 6),
               Badge(label: Text('$_unread')),
             ],

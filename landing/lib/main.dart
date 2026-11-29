@@ -150,9 +150,7 @@ class _LandingPageState extends State<LandingPage> {
         errorBuilder: (_, __, ___) => const SizedBox.shrink());
     if (locale == 'en') return plain();
     return Image.asset('assets/screenshots/$theme/${name}_$locale.png',
-        width: 280,
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => plain());
+        width: 280, fit: BoxFit.cover, errorBuilder: (_, __, ___) => plain());
   }
 
   @override
