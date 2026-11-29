@@ -283,6 +283,39 @@ void main() {
         isNotEmpty);
   });
 
+  test('push adopts an untracked copy the server already has', () async {
+    store.files['a.txt'] = utf8.encode('same bytes');
+    store.revs['a.txt'] = 3;
+    w('a.txt', 'same bytes');
+    final eng = SyncEngine(api, pid, 'c1', Checkout(dir));
+    final res = await eng.push();
+    expect(res.pushed, 0);
+    expect(store.uploads, 0);
+    // Adopted into the manifest: a later server delete removes it locally.
+    expect(eng.checkout.manifest['a.txt']?.rev, 'r3');
+  });
+
+  test('push updates an untracked local file over the server rev', () async {
+    store.files['a.txt'] = utf8.encode('remote-old');
+    store.revs['a.txt'] = 2;
+    w('a.txt', 'local-newer-content');
+    final res = await SyncEngine(api, pid, 'c1', Checkout(dir)).push();
+    expect(res.pushed, 1);
+    expect(res.conflicts, isEmpty);
+    expect(utf8.decode(store.files['a.txt']!), 'local-newer-content');
+    expect(store.files.keys.where((n) => n.contains('conflict')), isEmpty);
+  });
+
+  test('conflict copies never upload back', () async {
+    store.files['a.txt'] = utf8.encode('remote');
+    store.revs['a.txt'] = 1;
+    w('a (conflict 5).txt', 'server bytes kept aside');
+    final res = await SyncEngine(api, pid, 'c1', Checkout(dir)).push();
+    expect(res.pushed, 0);
+    expect(store.uploads, 0);
+    expect(store.files.containsKey('a (conflict 5).txt'), isFalse);
+  });
+
   test('push recreates a file deleted server-side', () async {
     store.files['b.txt'] = utf8.encode('remote');
     store.revs['b.txt'] = 1;
@@ -670,8 +703,7 @@ void main() {
       expect(r2.runs, isEmpty);
     });
 
-    test('an editor that never opens is killed at the ready timeout',
-        () async {
+    test('an editor that never opens is killed at the ready timeout', () async {
       var releases = 0;
       final api2 = Api(FakeClient({
         'POST /api/projects/p1/locks': (_) => {'acquired': true},
@@ -694,6 +726,23 @@ void main() {
       expect(stuck.killed, isTrue);
       expect(releases, 1);
       expect(r2.runs, isEmpty);
+    });
+
+    test('an editor that readies after spawn still opens', () async {
+      final late = _Proc();
+      final r2 = CraftRunner(api, spawn: (e, a, {workingDirectory, env}) async {
+        Timer(const Duration(milliseconds: 80), () {
+          File(env!['WFM_READY_FILE']!).createSync(recursive: true);
+        });
+        return late;
+      }, readyTimeout: const Duration(seconds: 2));
+      final run = await r2.open('filmcraft', pid, dir, exe.path,
+          takeOver: (_) async => false,
+          lockLost: (_) {},
+          dataDir: '${dir.path}/craftdata');
+      expect(r2.runs, isNotEmpty);
+      late.done.complete(0);
+      await run.done.future;
     });
 
     test('a project with no doc on the server gets a named one', () async {
@@ -794,11 +843,9 @@ void main() {
 
     test('default spawn runs a real binary and shutdown kills it', () async {
       final sh = File('${dir.path}/spawn.sh')
-        ..writeAsStringSync(
-            '#!/bin/sh\ntouch "\$WFM_READY_FILE"\nsleep 60\n');
+        ..writeAsStringSync('#!/bin/sh\ntouch "\$WFM_READY_FILE"\nsleep 60\n');
       Process.runSync('chmod', ['+x', sh.path]);
-      final r =
-          CraftRunner(api, readyTimeout: const Duration(seconds: 2));
+      final r = CraftRunner(api, readyTimeout: const Duration(seconds: 2));
       final run = await r.open('filmcraft', pid, dir, sh.path,
           takeOver: (_) async => false, lockLost: (_) {}, pullMedia: false);
       await r.shutdown();
