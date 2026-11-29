@@ -1,8 +1,8 @@
 diff --git a/apps/filmcraft/src/main.rs b/apps/filmcraft/src/main.rs
-index f6e64ea..b26d109 100644
+index f6e64ea..102ddb0 100644
 --- a/apps/filmcraft/src/main.rs
 +++ b/apps/filmcraft/src/main.rs
-@@ -342,8 +342,12 @@ fn app_creator(launch: Launch, graphics: graphics::GraphicsStart, created: Arc<A
+@@ -342,8 +342,18 @@ fn app_creator(launch: Launch, graphics: graphics::GraphicsStart, created: Arc<A
          session.voiceover.input = Some(Box::new(audio_in::CpalIn::new(&session.prefs.audio_hardware.device_class)));
          let (project, media) = args::project_and_media(&files);
          if let Some(p) = project {
@@ -14,6 +14,12 @@ index f6e64ea..b26d109 100644
 +                }
 +            } else {
 +                session.path = Some(p);
++                if let Ok(name) = std::env::var("WFM_PROJECT_NAME") {
++                    if !name.trim().is_empty() {
++                        session.project =
++                            std::sync::Arc::new(filmcraft_project::Project::new(name.trim()));
++                    }
++                }
              }
          } else if !startup_flag && session.prefs.general.at_startup == "openMostRecent" {
              // Settings ▸ General ▸ At Startup ▸ Open Most Recent

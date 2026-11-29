@@ -135,44 +135,6 @@ final _mediaName = RegExp(
     r'\.(mp4|mov|mkv|webm|avi|mts|m2ts|mxf|mp3|wav|aac|flac|ogg|oga|m4a|opus|png|jpe?g|webp|gif|tiff?|bmp|srt|vtt|dng|exr|hdr)$',
     caseSensitive: false);
 
-/// The smallest doc FilmCraft 0.20.x accepts; older schema numbers are fine
-/// too since the editor migrates on open. Settings mirror what the editor
-/// writes for a new project.
-String _blankProject(String name) => jsonEncode({
-      'format': 'filmcraft.project',
-      'schema_version': 17,
-      'generator': 'wfm',
-      'project': {
-        'name': name,
-        'settings': {
-          'renderer': 'FilmCraft GPU Acceleration (wgpu)',
-          'video_display': 'Timecode',
-          'audio_display_samples': true,
-          'default_still_duration': 1270080000000,
-          'default_transition_duration_frames': 24,
-          'default_audio_transition_duration': 254016000000,
-          'ingest': {
-            'enabled': false,
-            'action': 'createProxies',
-            'destination': null,
-            'preset': ''
-          },
-          'title_safe': [20.0, 20.0],
-          'action_safe': [10.0, 10.0],
-          'capture_format': 'DV',
-          'scratch': {
-            'captured': null,
-            'videoPreviews': null,
-            'audioPreviews': null,
-            'autoSave': null
-          }
-        },
-        'root': {'id': 0, 'name': name, 'children': []},
-        'items': <String, Object?>{},
-        'next_id': 1
-      },
-      'view': {'open_sequences': [], 'active_sequence': null, 'sequences': {}}
-    });
 
 /// Owns all live native craft sessions. One run per (craft, project); a
 /// second open of the same pair is refused, everything else runs side by
@@ -323,11 +285,10 @@ class CraftRunner {
       await flushSync();
       final doc = File(p.join(checkoutDir.path, 'project.fcproj'));
       if (!doc.existsSync()) {
-        // The server has no doc for this project: without one the editor
-        // opens a detached "Untitled" and the run can never push a usable
-        // project back, so start a named doc it saves over.
+        // The server has no doc for this project: the patched editor opens
+        // the missing path as a new project named by WFM_PROJECT_NAME and
+        // saves over it, so the run can push a usable project back.
         log.add('no project doc on the server; starting ${doc.path}');
-        await doc.writeAsString(_blankProject(projectName ?? 'Untitled'));
       }
       status?.call('spawn', 0, 0);
       log.add(
@@ -340,6 +301,7 @@ class CraftRunner {
             if (dataDir != null) 'FILMCRAFT_DATA_DIR': dataDir,
             'WFM_SYNC_STATUS': syncFile.path,
             'WFM_READY_FILE': readyFile.path,
+            'WFM_PROJECT_NAME': projectName ?? 'Untitled',
             if (!pullMedia) ...{
               'FILMCRAFT_REMOTE_URL': api.baseUrl,
               'FILMCRAFT_REMOTE_TOKEN': api.sessionToken,
