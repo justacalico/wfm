@@ -1,0 +1,10 @@
+diff --git a/apps/filmcraft/src/main.rs b/apps/filmcraft/src/main.rs
+--- a/apps/filmcraft/src/main.rs
++++ b/apps/filmcraft/src/main.rs
+@@ -402,5 +402,5 @@ fn app_creator(launch: Launch, graphics: graphics::GraphicsStart, created: Arc<A
+         let mut app = FilmcraftApp::new(session);
+-        app.set_startup_update_check(true);
++        app.set_startup_update_check(false);
+         app.graphics_notice = notice;
+         // No recovery prompt either: a leftover journal from an older build
+         // must not gate the project open the shell just did.
