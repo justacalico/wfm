@@ -1406,6 +1406,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get editPreparing => 'Preparing project…';
 
   @override
+  String get editLaunching => 'Starting the editor…';
+
+  @override
   String editPulling(Object done, Object total) {
     return 'Downloading project files ($done of $total)';
   }
@@ -2133,6 +2136,9 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get editPreparing => 'Preparing project…';
+
+  @override
+  String get editLaunching => 'Starting the editor…';
 
   @override
   String editPulling(Object done, Object total) {

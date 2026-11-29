@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wfm/api.dart';
 import 'package:wfm/connect.dart';
+import 'package:wfm/craft/log.dart';
 import 'package:wfm/craft/runner.dart';
 import 'package:wfm/l10n/app_localizations_en.dart';
 import 'package:wfm/main.dart';
@@ -19,7 +20,13 @@ class _Proc implements CraftProcess {
   final done = Completer<int>();
   bool killed = false;
   @override
+  int get pid => 4242;
+  @override
   Future<int> get exit => done.future;
+  @override
+  Stream<List<int>> get stdout => const Stream.empty();
+  @override
+  Stream<List<int>> get stderr => const Stream.empty();
   @override
   void kill() {
     killed = true;
@@ -31,8 +38,9 @@ void main() {
   final l10n = AppLocalizationsEn();
   late Directory tmp;
 
-  setUp(() {
+  setUp(() async {
     tmp = Directory.systemTemp.createTempSync('connect_test');
+    await CraftLog.closeGlobal();
     SharedPreferences.setMockInitialValues({'server': 'http://test'});
     appVersionForTesting = '1.2.3';
     openExternalForTesting = null;
@@ -416,7 +424,8 @@ void main() {
     }
   });
 
-  testWidgets('filmcraft open failures snack the reason', (t) async {
+  testWidgets('filmcraft open failures show the reason in the log dialog',
+      (t) async {
     final proc = _Proc();
     final api = installApi(extra: {
       'POST /api/projects/p1/locks': (_) => {'acquired': true},
@@ -432,6 +441,13 @@ void main() {
     await t.tap(find.text('go'));
     await drainIo(t);
     expect(find.text(l10n.editAlreadyOpen), findsOneWidget);
+    expect(find.byIcon(Icons.error_outline), findsOneWidget);
+    expect(find.textContaining('refused: filmcraft:p1 is already open'),
+        findsOneWidget);
+    await t.tap(find.widgetWithText(TextButton, l10n.copy));
+    await t.tap(find.widgetWithText(FilledButton, l10n.close));
+    await drainIo(t);
+    expect(find.byType(AlertDialog), findsNothing);
     proc.done.complete(0);
     for (var i = 0;
         i < 50 && (craftRunnerForTesting?.runs.isNotEmpty ?? false);
@@ -463,9 +479,12 @@ void main() {
     await t.tap(find.widgetWithText(TextButton, l10n.cancel));
     await drainIo(t);
     expect(find.text(l10n.editDeclined), findsOneWidget);
+    await t.tap(find.widgetWithText(FilledButton, l10n.close));
+    await drainIo(t);
+    expect(find.byType(AlertDialog), findsNothing);
   });
 
-  testWidgets('filmcraft spawn failure snacks the error', (t) async {
+  testWidgets('filmcraft spawn failure keeps the log dialog open', (t) async {
     final api = installApi(extra: {
       'POST /api/projects/p1/locks': (_) => {'acquired': true},
       'GET /api/projects/p1/manifest': (_) => [],
@@ -478,7 +497,15 @@ void main() {
     await t.pumpWidget(launcher((ctx) =>
         openEditor(ctx, api, '${api.baseUrl}/filmcraft/wfm.html?project=p1')));
     await tapGo(t);
-    expect(find.byType(Notice), findsOneWidget);
+    expect(find.text('Bad state: dead binary'), findsOneWidget);
+    expect(find.byIcon(Icons.error_outline), findsOneWidget);
+    expect(find.textContaining('open failed: Bad state'), findsWidgets);
+    expect(find.textContaining('run.log'), findsWidgets);
+    expect(find.byType(Notice), findsNothing);
+    await t.tap(find.widgetWithText(FilledButton, l10n.close));
+    await drainIo(t);
+    await settle(t);
+    expect(find.byType(AlertDialog), findsNothing);
   });
 
   test('spawnHelper starts a detached process', () async {
@@ -619,7 +646,7 @@ void main() {
     }
   });
 
-  testWidgets('filmcraft unknown open failure snacks missing', (t) async {
+  testWidgets('filmcraft unknown open failure reports missing', (t) async {
     final api = installApi(extra: {
       'POST /api/projects/p1/locks': (_) => {'acquired': true},
       'GET /api/projects/p1/manifest': (_) => [],

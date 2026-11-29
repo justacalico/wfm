@@ -2588,6 +2588,12 @@ abstract class AppLocalizations {
   /// **'Preparing project…'**
   String get editPreparing;
 
+  /// No description provided for @editLaunching.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting the editor…'**
+  String get editLaunching;
+
   /// No description provided for @editPulling.
   ///
   /// In en, this message translates to:

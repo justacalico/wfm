@@ -4,7 +4,8 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart' as fp;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show MissingPluginException;
+import 'package:flutter/services.dart'
+    show Clipboard, ClipboardData, MissingPluginException;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,6 +13,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'api.dart';
+import 'craft/log.dart';
 import 'craft/runner.dart';
 import 'main.dart';
 
@@ -252,64 +254,62 @@ Future<void> openEditor(BuildContext context, Api api, String url,
   final uri = Uri.parse(url);
   final seg = uri.pathSegments.isEmpty ? '' : uri.pathSegments.first;
   final pid = uri.queryParameters['project'] ?? '';
+  unawaited(appSupport().then(CraftLog.initGlobal));
+  final log = CraftLog('$seg:$pid');
+  log.add('openEditor url=$url');
   if (seg == 'filmcraft' &&
       pid.isNotEmpty &&
       !uri.queryParameters.containsKey('render')) {
-    return _openFilmcraft(context, api, pid);
+    return _openFilmcraft(context, api, pid, log);
   }
   var to = url;
   if (to.startsWith(api.baseUrl)) to = to.substring(api.baseUrl.length);
-  return _openHosted(api, to, projectName);
+  return _openHosted(api, to, projectName, log);
 }
 
 /// The hosted craft page, in the embedded webview helper or the system
 /// browser per the user's setting.
-Future<void> _openHosted(Api api, String to, String? projectName) async {
+Future<void> _openHosted(
+    Api api, String to, String? projectName, CraftLog log) async {
   if (await editorsInBrowser()) {
+    log.add('editorsInBrowser set, opening $to in the browser');
     unawaited(launchUrl(Uri.parse(await api.handoffUrl(to)),
             mode: LaunchMode.externalApplication)
         .onError((_, __) => false));
     return;
   }
   final exe = await craftBinary('wfm-webview');
+  log.add('webview helper: ${exe.isEmpty ? 'none' : exe}');
   if (exe.isNotEmpty && await File(exe).exists()) {
     final spawn = spawnHelperForTesting ?? spawnHelper;
+    log.add('spawning helper for $to');
     await spawn(exe, [
       await api.handoffUrl(to),
       if (projectName != null) ...['--title', projectName],
     ], {});
     return;
   }
+  log.add('helper missing, opening $to in the browser');
   unawaited(launchUrl(Uri.parse(await api.handoffUrl(to)),
           mode: LaunchMode.externalApplication)
       .onError((_, __) => false));
 }
 
-Future<void> _openFilmcraft(BuildContext context, Api api, String pid) async {
+Future<void> _openFilmcraft(
+    BuildContext context, Api api, String pid, CraftLog log) async {
   final l10n = context.l10n;
   final exe = await craftBinary('wfm-filmcraft');
+  log.add('editor binary: ${exe.isEmpty ? 'none' : exe}');
   if (exe.isEmpty || !await File(exe).exists()) {
     // No bundled editor: fall back to the hosted one.
+    log.add('no bundled editor, hosted fallback');
     var to = api.projectUrl(pid);
     if (to.startsWith(api.baseUrl)) to = to.substring(api.baseUrl.length);
-    return _openHosted(api, to, null);
+    return _openHosted(api, to, null, log);
   }
-  if (!context.mounted) return;
+  if (!context.mounted) return log.add('context unmounted, aborting');
   final status = ValueNotifier<String>(l10n.editPreparing);
-  unawaited(showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-              content: Row(children: [
-            const SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(strokeWidth: 2)),
-            const SizedBox(width: 14),
-            Expanded(
-                child: ValueListenableBuilder<String>(
-                    valueListenable: status, builder: (_, v, __) => Text(v))),
-          ]))));
+  final failed = ValueNotifier<String?>(null);
   var popped = false;
   void pop() {
     if (!popped && context.mounted) {
@@ -318,35 +318,119 @@ Future<void> _openFilmcraft(BuildContext context, Api api, String pid) async {
     }
   }
 
+  unawaited(showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => ValueListenableBuilder<String?>(
+          valueListenable: failed,
+          builder: (ctx, f, _) => AlertDialog(
+                content: SizedBox(
+                  width: 520,
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Row(children: [
+                      f == null
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child:
+                                  CircularProgressIndicator(strokeWidth: 2))
+                          : Icon(Icons.error_outline,
+                              size: 22,
+                              color: Theme.of(ctx).colorScheme.error),
+                      const SizedBox(width: 14),
+                      Expanded(
+                          child: ValueListenableBuilder<String>(
+                              valueListenable: status,
+                              builder: (_, v, __) => Text(v))),
+                    ]),
+                    const SizedBox(height: 12),
+                    ValueListenableBuilder<int>(
+                        valueListenable: log.changed,
+                        builder: (ctx, _, __) => Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    height: 150,
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.all(8),
+                                    decoration: BoxDecoration(
+                                        color: Theme.of(ctx)
+                                            .colorScheme
+                                            .surfaceContainerHighest
+                                            .withValues(alpha: 0.5),
+                                        borderRadius:
+                                            BorderRadius.circular(8)),
+                                    child: ListView(
+                                        reverse: true,
+                                        children: [
+                                          for (final l
+                                              in log.lines.reversed)
+                                            Text(l,
+                                                style: const TextStyle(
+                                                    fontSize: 11,
+                                                    fontFamily:
+                                                        'monospace')),
+                                        ]),
+                                  ),
+                                  if (log.path != null) ...[
+                                    const SizedBox(height: 6),
+                                    Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(log.path!,
+                                            style: TextStyle(
+                                                fontSize: 11,
+                                                color: Theme.of(ctx)
+                                                    .colorScheme
+                                                    .onSurface
+                                                    .withValues(
+                                                        alpha: 0.5)))),
+                                  ],
+                                ])),
+                  ]),
+                ),
+                actions: f == null
+                    ? null
+                    : [
+                        TextButton(
+                            onPressed: () => unawaited(Clipboard.setData(
+                                ClipboardData(text: log.lines.join('\n')))),
+                            child: Text(l10n.copy)),
+                        FilledButton(
+                            onPressed: pop,
+                            child: Text(l10n.close)),
+                      ],
+              ))));
+
   final navCtx = Navigator.of(context, rootNavigator: true).context;
+  final dir = await checkoutDirFor(api, pid);
+  log.add('checkout: ${dir.path}');
   try {
-    await runnerFor(api).open(
-        'filmcraft', pid, await checkoutDirFor(api, pid), exe,
+    await runnerFor(api).open('filmcraft', pid, dir, exe,
         dataDir: (await craftDataDirFor(api, pid)).path,
         pullMedia: false,
+        log: log,
         takeOver: (detail) async =>
             context.mounted &&
             await confirm(
                 context, l10n.editLockTitle, l10n.editLockHeld(detail)),
         lockLost: (run) =>
             snack(context.mounted ? context : navCtx, l10n.editLockLost),
-        status: (phase, done, total) =>
-            status.value = l10n.editPulling(done, total));
+        status: (phase, done, total) => status.value = switch (phase) {
+              'pull' => l10n.editPulling(done, total),
+              'index' || 'spawn' => l10n.editLaunching,
+              _ => l10n.editPreparing,
+            });
   } on CraftOpenException catch (e) {
-    pop();
-    if (context.mounted) {
-      snack(
-          context,
-          switch (e.kind) {
-            'alreadyOpen' => l10n.editAlreadyOpen,
-            'declined' || 'locked' => l10n.editDeclined,
-            _ => l10n.editMissing,
-          });
-    }
+    log.add('failed: ${e.kind}');
+    failed.value = status.value = switch (e.kind) {
+      'alreadyOpen' => l10n.editAlreadyOpen,
+      'declined' || 'locked' => l10n.editDeclined,
+      _ => l10n.editMissing,
+    };
     return;
   } catch (e) {
-    pop();
-    if (context.mounted) snack(context, e);
+    log.add('failed: $e');
+    failed.value = status.value = '$e';
     return;
   }
   pop();

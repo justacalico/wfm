@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:wfm/api.dart';
+import 'package:wfm/craft/log.dart';
 import 'package:wfm/craft/runner.dart';
 import 'package:wfm/craft/sync.dart';
 
@@ -17,6 +18,7 @@ class _Store {
   var staleOnce = <String>{};
   var deleteStale = false;
   var locked = false;
+  var failHeartbeat = false;
   var failManifest = false;
   var failUploads = false;
   var failDownloads = <String>{};
@@ -34,8 +36,11 @@ class _Store {
                 }),
                 409)
             : {'acquired': true, 'lock': {}},
-        'POST /api/projects/$pid/locks/heartbeat': (_) =>
-            locked ? http.Response('{"error":"lock lost"}', 409) : {'ok': true},
+        'POST /api/projects/$pid/locks/heartbeat': (_) => locked
+            ? http.Response('{"error":"lock lost"}', 409)
+            : failHeartbeat
+                ? http.Response('{"error":"down"}', 500)
+                : {'ok': true},
         'DELETE /api/projects/$pid/locks': (_) => {'ok': true},
         'GET /api/projects/$pid/manifest': (_) => failManifest
             ? http.Response('{"error":"down"}', 500)
@@ -104,9 +109,17 @@ class _Store {
 
 class _Proc implements CraftProcess {
   final done = Completer<int>();
+  final out = StreamController<List<int>>();
+  final err = StreamController<List<int>>();
   bool killed = false;
   @override
+  int get pid => 4242;
+  @override
   Future<int> get exit => done.future;
+  @override
+  Stream<List<int>> get stdout => out.stream;
+  @override
+  Stream<List<int>> get stderr => err.stream;
   @override
   void kill() {
     killed = true;
@@ -409,6 +422,62 @@ void main() {
       await runner.runs.values.first.done.future;
     });
 
+    test('a second open mid-flight is refused too', () async {
+      final first = runner.open('filmcraft', pid, dir, exe.path,
+          takeOver: (_) async => false, lockLost: (_) {});
+      await expectLater(
+          runner.open('filmcraft', pid, dir, exe.path,
+              takeOver: (_) async => false, lockLost: (_) {}),
+          throwsA(predicate(
+              (e) => e is CraftOpenException && e.kind == 'alreadyOpen')));
+      final run = await first;
+      proc.done.complete(0);
+      await run.done.future;
+    });
+
+    test('editor stdout lands in the run log', () async {
+      final run = await runner.open('filmcraft', pid, dir, exe.path,
+          takeOver: (_) async => false, lockLost: (_) {});
+      proc.out.add(utf8.encode('hello\nworld\n'));
+      proc.err.add(utf8.encode('oops\n'));
+      await until(() => run.log.lines.any((l) => l.contains('err| oops')));
+      expect(run.log.lines.any((l) => l.contains('out| hello')), isTrue);
+      expect(run.log.lines.any((l) => l.contains('out| world')), isTrue);
+      expect(run.log.lines.any((l) => l.contains('pid 4242')), isTrue);
+      await run.log.close();
+      final txt =
+          await File('${dir.path}/.wfm/run.log').readAsString();
+      expect(txt, contains('[filmcraft:p1]'));
+      expect(txt, contains('out| hello'));
+      proc.done.complete(0);
+      await run.done.future;
+    });
+
+    test('heartbeat errors are logged, not swallowed', () async {
+      final run = await runner.open('filmcraft', pid, dir, exe.path,
+          takeOver: (_) async => false, lockLost: (_) {});
+      store.failHeartbeat = true;
+      await until(
+          () => run.log.lines.any((l) => l.contains('heartbeat failed')));
+      expect(run.lockLost, isFalse);
+      proc.done.complete(0);
+      await run.done.future;
+    });
+
+    test('status reports the open phases', () async {
+      store.files['project.fcproj'] = utf8.encode('{}');
+      store.revs['project.fcproj'] = 1;
+      final phases = <String>[];
+      final run = await runner.open('filmcraft', pid, dir, exe.path,
+          takeOver: (_) async => false,
+          lockLost: (_) {},
+          pullMedia: false,
+          status: (phase, done, total) => phases.add(phase));
+      expect(phases, containsAllInOrder(['lock', 'pull', 'index', 'spawn']));
+      proc.done.complete(0);
+      await run.done.future;
+    });
+
     test('missing binary refuses before locking', () {
       expect(
           runner.open('filmcraft', pid, dir, '${dir.path}/nope',
@@ -657,6 +726,51 @@ void main() {
       expect(CraftRunner.lockKindOf('deckcraft'), 'deck');
       expect(CraftRunner.lockKindOf('filmcraft'), 'edit');
       expect(newRunId().length, 32);
+    });
+  });
+
+  group('craft log', () {
+    tearDown(() => CraftLog.closeGlobal());
+
+    test('lines are stamped, capped and mirrored to files', () async {
+      final log = CraftLog('t');
+      for (var i = 0; i < CraftLog.maxLines + 50; i++) {
+        log.add('line $i');
+      }
+      expect(log.lines.length, CraftLog.maxLines);
+      expect(log.lines.last, contains('line ${CraftLog.maxLines + 49}'));
+      final g = await CraftLog.initGlobal(dir);
+      expect((await CraftLog.initGlobal(dir)).path, g.path);
+      log.add('after global');
+      await log.attach(File('${dir.path}/.wfm/run.log'));
+      log.add('after attach');
+      expect(log.path, endsWith('run.log'));
+      await log.close();
+      final txt = await File('${dir.path}/.wfm/run.log').readAsString();
+      expect(txt, contains('[t] '));
+      expect(txt, contains('after attach'));
+      await CraftLog.closeGlobal();
+      expect(
+          (await g.readAsString()).contains('after global'), isTrue);
+    });
+
+    test('attach failure leaves the log usable', () async {
+      w('block', 'x');
+      final log = CraftLog('t');
+      await log.attach(File('${dir.path}/block/run.log'));
+      log.add('still works');
+      expect(log.lines.last, contains('still works'));
+      await log.close();
+    });
+
+    test('attachOutput folds process output into the log', () async {
+      final log = CraftLog('x');
+      final c = StreamController<List<int>>();
+      log.attachOutput(c.stream, 'out');
+      c.add(utf8.encode('hello\nworld\n'));
+      await until(() => log.lines.any((l) => l.contains('out| world')));
+      expect(log.lines.any((l) => l.contains('out| hello')), isTrue);
+      await c.close();
     });
   });
 }

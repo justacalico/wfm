@@ -613,6 +613,7 @@
   "editorsInBrowser": "Открывать редакторы в браузере",
   "editorsInBrowserHint": "Открывать ScriptCraft и DeckCraft в браузере по умолчанию вместо окна приложения.",
   "editPreparing": "Подготовка проекта…",
+  "editLaunching": "Запуск редактора…",
   "editPulling": "Загрузка файлов проекта ({done} из {total})",
   "editLockTitle": "Проект редактируется",
   "editLockHeld": "{holder} сейчас редактирует этот проект. Перехватить редактирование?",

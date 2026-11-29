@@ -207,6 +207,7 @@
   "editorsInBrowser": "Open editors in the browser",
   "editorsInBrowserHint": "Open ScriptCraft and DeckCraft in your default browser instead of an app window.",
   "editPreparing": "Preparing project…",
+  "editLaunching": "Starting the editor…",
   "editPulling": "Downloading project files ({done} of {total})",
   "editLockTitle": "Project is being edited",
   "editLockHeld": "{holder} is editing this project right now. Take over editing?",

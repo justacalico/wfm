@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:path/path.dart' as p;
 
 import '../api.dart';
+import 'log.dart';
 import 'sync.dart';
 
 class CraftOpenException implements Exception {
@@ -20,7 +21,10 @@ String newRunId() => List.generate(16,
 /// The part of a spawned craft process the runner needs; real builds hand
 /// back a [Process], tests a fake.
 abstract class CraftProcess {
+  int get pid;
   Future<int> get exit;
+  Stream<List<int>> get stdout;
+  Stream<List<int>> get stderr;
   void kill();
 }
 
@@ -28,7 +32,13 @@ class _SpawnedProcess implements CraftProcess {
   _SpawnedProcess(this.p);
   final Process p;
   @override
+  int get pid => p.pid;
+  @override
   Future<int> get exit => p.exitCode;
+  @override
+  Stream<List<int>> get stdout => p.stdout;
+  @override
+  Stream<List<int>> get stderr => p.stderr;
   @override
   void kill() => p.kill();
 }
@@ -49,12 +59,13 @@ Future<CraftProcess> _start(String exe, List<String> args,
 /// back to the server. The process never talks to the server itself.
 class CraftRun {
   CraftRun(this.craft, this.projectId, this.runId, this.proc, this.engine,
-      this.checkout);
+      this.checkout, this.log);
 
   final String craft, projectId, runId;
   final CraftProcess proc;
   final SyncEngine engine;
   final Checkout checkout;
+  final CraftLog log;
   final done = Completer<void>();
   Timer? heartbeat, scanner;
   StreamSubscription<FileSystemEvent>? pushWatcher;
@@ -79,10 +90,15 @@ class CraftRun {
       final r = await engine.push();
       syncInfo['state'] = 'idle';
       syncInfo.remove('error');
+      if (r.pushed > 0 || r.conflicts.isNotEmpty) {
+        log.add('push: ${r.pushed} file(s) up'
+            '${r.conflicts.isEmpty ? '' : ', conflicts: ${r.conflicts.join(', ')}'}');
+      }
       return r;
     } catch (e) {
       syncInfo['state'] = 'error';
       syncInfo['error'] = '$e';
+      log.add('push failed: $e');
       rethrow;
     } finally {
       unawaited(_flushSync());
@@ -141,9 +157,14 @@ class CraftRunner {
       }[craft] ??
       'edit';
 
+  /// Keys mid-open: a second click during the pull/spawn wait must not start
+  /// a parallel open that would trip over the first one's lock.
+  final _pending = <String>{};
+
   /// Acquiring the lock, pulling the doc eagerly, spawning the binary and
   /// arming sync. [takeOver] decides whether a held lock is forced; it gets
-  /// the conflict detail from the server.
+  /// the conflict detail from the server. Every step lands in [log] (and
+  /// `<checkout>/.wfm/run.log`) so a stuck or refused open can be diagnosed.
   Future<CraftRun> open(
     String craft,
     String projectId,
@@ -154,22 +175,67 @@ class CraftRunner {
     SyncStatus? status,
     String? dataDir,
     bool pullMedia = true,
+    CraftLog? log,
   }) async {
     final key = '$craft:$projectId';
-    if (runs.containsKey(key)) throw CraftOpenException('alreadyOpen');
-    if (!File(exe).existsSync()) throw CraftOpenException('missing');
+    final log0 = log ?? CraftLog(key);
+    if (runs.containsKey(key)) {
+      log0.add('refused: $key is already open');
+      throw CraftOpenException('alreadyOpen');
+    }
+    if (!_pending.add(key)) {
+      log0.add('refused: $key is mid-open');
+      throw CraftOpenException('alreadyOpen');
+    }
+    try {
+      return await _open(craft, projectId, checkoutDir, exe, key, log0,
+          takeOver: takeOver,
+          lockLost: lockLost,
+          status: status,
+          dataDir: dataDir,
+          pullMedia: pullMedia);
+    } finally {
+      _pending.remove(key);
+    }
+  }
+
+  Future<CraftRun> _open(
+    String craft,
+    String projectId,
+    Directory checkoutDir,
+    String exe,
+    String key,
+    CraftLog log, {
+    required Future<bool> Function(String detail) takeOver,
+    required LockLost lockLost,
+    SyncStatus? status,
+    String? dataDir,
+    bool pullMedia = true,
+  }) async {
+    if (!File(exe).existsSync()) {
+      log.add('editor binary missing: $exe');
+      throw CraftOpenException('missing');
+    }
     final runId = newRunId();
     final clientId = '$craft:$runId';
     final kind = lockKindOf(craft);
+    log.add('open $key run=$runId kind=$kind');
+    status?.call('lock', 0, 0);
     var (ok, detail) = await api.lockAcquire(projectId, kind, clientId);
+    log.add(ok ? 'lock acquired' : 'lock held by "$detail"');
     if (!ok) {
-      if (!await takeOver(detail)) throw CraftOpenException('declined');
+      if (!await takeOver(detail)) {
+        log.add('take-over declined');
+        throw CraftOpenException('declined');
+      }
       (ok, detail) =
           await api.lockAcquire(projectId, kind, clientId, force: true);
+      log.add(ok ? 'lock force-acquired' : 'force acquire refused');
       if (!ok) throw CraftOpenException('locked');
     }
     final checkout = Checkout(checkoutDir);
     await checkoutDir.create(recursive: true);
+    await log.attach(File(p.join(checkoutDir.path, '.wfm', 'run.log')));
     final syncFile = File(p.join(checkoutDir.path, '.wfm', 'sync.json'));
     final syncInfo = <String, Object?>{'state': 'idle'};
     Future<void> flushSync() => _writeSyncJson(syncFile, syncInfo);
@@ -198,11 +264,22 @@ class CraftRunner {
     CraftProcess proc;
     late CraftRun run;
     try {
-      await engine.pull(docOnly: !pullMedia);
-      if (!pullMedia) await _writeRemoteIndex(projectId, checkout);
+      var sw = Stopwatch()..start();
+      final pulled = await engine.pull(docOnly: !pullMedia);
+      log.add('pull done in ${sw.elapsedMilliseconds}ms: ${pulled.pulled} file(s)'
+          '${pulled.conflicts.isEmpty ? '' : ', conflicts: ${pulled.conflicts.join(', ')}'}');
+      if (!pullMedia) {
+        status?.call('index', 0, 0);
+        sw = Stopwatch()..start();
+        final idx = await _writeRemoteIndex(projectId, checkout);
+        log.add('remote index in ${sw.elapsedMilliseconds}ms: '
+            '${idx.folders} folder(s), ${idx.media} media');
+      }
       syncInfo['state'] = 'idle';
       await flushSync();
       final doc = '${checkoutDir.path}/project.fcproj';
+      status?.call('spawn', 0, 0);
+      log.add('spawn $exe "$doc"${dataDir == null ? '' : ' dataDir=$dataDir'}');
       proc = await _spawn(exe, [doc],
           workingDirectory: checkoutDir.path,
           env: {
@@ -215,21 +292,29 @@ class CraftRunner {
               'FILMCRAFT_REMOTE_ROOT': checkoutDir.path,
             },
           });
-    } catch (_) {
+      log.add('editor running as pid ${proc.pid}');
+    } catch (e) {
+      log.add('open failed: $e');
       try {
         await api.lockRelease(projectId, kind, clientId);
+        log.add('lock released after failed open');
       } catch (_) {}
       rethrow;
     }
-    run = CraftRun(craft, projectId, runId, proc, engine, checkout)
+    run = CraftRun(craft, projectId, runId, proc, engine, checkout, log)
       ..syncInfo = syncInfo;
+    log.attachOutput(proc.stdout, 'out');
+    log.attachOutput(proc.stderr, 'err');
     run.heartbeat = Timer.periodic(beatInterval, (_) async {
       try {
         if (!await api.lockHeartbeat(projectId, kind, clientId)) {
           run.lockLost = true;
+          log.add('heartbeat: lock lost');
           lockLost(run);
         }
-      } catch (_) {}
+      } catch (e) {
+        log.add('heartbeat failed: $e');
+      }
     });
     run.scanner = Timer.periodic(pushInterval, (_) {
       if (engine.busy) return;
@@ -251,7 +336,8 @@ class CraftRunner {
       }));
     });
     runs[key] = run;
-    unawaited(proc.exit.then((_) async {
+    unawaited(proc.exit.then((code) async {
+      log.add('editor exited code=$code');
       run.heartbeat?.cancel();
       run.scanner?.cancel();
       run.pushWatcher?.cancel();
@@ -267,9 +353,14 @@ class CraftRunner {
       try {
         await api.lockRelease(projectId, kind, clientId);
         run.released = true;
-      } catch (_) {}
+        log.add('lock released');
+      } catch (e) {
+        log.add('lock release failed: $e');
+      }
       runs.remove(key);
+      log.add('run closed');
       run.done.complete();
+      unawaited(log.close());
     }));
     return run;
   }
@@ -280,8 +371,10 @@ class CraftRunner {
   /// never downloaded. Mirrors the folder/media-ref messages the web host
   /// sends — same folder set, same media filter. Media staged in the checkout
   /// that the shell has not pushed yet is listed too: an index holding only
-  /// the server's files would mark it missing on the next open.
-  Future<void> _writeRemoteIndex(String projectId, Checkout checkout) async {
+  /// the server's files would mark it missing on the next open. Returns the
+  /// counts written for the run log.
+  Future<({int folders, int media})> _writeRemoteIndex(
+      String projectId, Checkout checkout) async {
     final folders = <String>{};
     final media = <String>{};
     for (final e in await api.manifest(projectId)) {
@@ -318,18 +411,21 @@ class CraftRunner {
         d = p.dirname(d);
       }
     }
+    final counts = (folders: folders.length, media: media.length);
     final f = File(p.join(checkout.dir.path, '.wfm', 'remote.json'));
-    if (!checkout.dir.existsSync()) return;
+    if (!checkout.dir.existsSync()) return counts;
     await f.parent.create(recursive: true);
     await f.writeAsString(jsonEncode({
       'folders': folders.toList()..sort(),
       'media': media.toList()..sort(),
     }));
+    return counts;
   }
 
   /// Best-effort shutdown for app exit: kill children, push, release.
   Future<void> shutdown() async {
     for (final run in runs.values.toList()) {
+      run.log.add('shutdown: killing editor pid ${run.proc.pid}');
       run.heartbeat?.cancel();
       run.scanner?.cancel();
       run.pushWatcher?.cancel();

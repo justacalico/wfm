@@ -636,6 +636,7 @@
   "editorsInBrowser": "Open editors in the browser",
   "editorsInBrowserHint": "Open ScriptCraft and DeckCraft in your default browser instead of an app window.",
   "editPreparing": "Preparing project…",
+  "editLaunching": "Starting the editor…",
   "editPulling": "Downloading project files ({done} of {total})",
   "@editPulling": {
     "placeholders": {
