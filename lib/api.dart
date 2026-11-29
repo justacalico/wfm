@@ -193,6 +193,16 @@ class RenderJob {
   bool get active => status == 'queued' || status == 'running';
 }
 
+class LogEntry {
+  final int seq, ts;
+  final String level, msg;
+  LogEntry.fromJson(Map<String, dynamic> j)
+      : seq = j['seq'] ?? 0,
+        ts = j['ts'] ?? 0,
+        level = j['level'] ?? 'info',
+        msg = j['msg'] ?? '';
+}
+
 class RenderSeq {
   final int id;
   final String name;
@@ -1065,6 +1075,12 @@ class Api {
 
   Future<RenderJob> createRender(String pid, Map<String, dynamic> spec) async =>
       RenderJob.fromJson(await post('/projects/$pid/renders', spec));
+
+  Future<List<LogEntry>> logs({String? level, int after = 0}) async => [
+        for (final e in (await get(
+            '/logs?after=$after${level == null ? '' : '&level=$level'}'))['entries'])
+          LogEntry.fromJson(e)
+      ];
 
   Future<void> cancelRender(String id) => post('/renders/$id/cancel', {});
 

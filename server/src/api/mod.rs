@@ -179,6 +179,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/renders/{id}/cancel", post(cancel_render))
         .route("/renders/{id}/retry", post(retry_render))
         .route("/renders/{id}", delete(delete_render))
+        .route("/logs", get(get_logs))
         .route("/renders/{id}/progress", post(render_progress))
         .route("/renders/{id}/finish", post(render_finish))
         .route("/settings", get(get_settings).put(put_settings))
@@ -4939,6 +4940,7 @@ async fn upload_complete(
         "",
     )
     .await;
+    tracing::info!("upload complete project={} path={} bytes={}", u.project, u.key, u.received);
     Json(json!({"ok": true, "size": u.received})).into_response()
 }
 
@@ -7802,6 +7804,7 @@ async fn create_render(
             s.db.job_progress(&job.id, &job.worker, 0.0, AppState::now() + 90, "")
                 .await;
     }
+    tracing::info!("render {} mode={} project={} user={}", job.id, job.mode, id, session.user.username);
     let _ =
         s.db.lock_acquire(
             &id,
@@ -7986,6 +7989,11 @@ async fn render_finish(
     let _ =
         s.db.job_finish(&id, &job.worker, status, &e, AppState::now())
             .await;
+    if e.is_empty() {
+        tracing::info!("render {id} done output={}", job.output_name);
+    } else {
+        tracing::warn!("render {id} failed: {e}");
+    }
     let _ = s.db.lock_release(&job.project_id, "render", &job.id).await;
     if let Ok(p) = s.db.project_by_id(&job.project_id).await {
         if e.is_empty() {
@@ -8254,6 +8262,31 @@ struct SettingsReq {
     storage_gate_mode: Option<String>,
     storage_gate_value: Option<f64>,
     storage_quota_gb: Option<f64>,
+}
+
+#[derive(Deserialize)]
+struct LogsQuery {
+    level: Option<String>,
+    after: Option<u64>,
+}
+
+async fn get_logs(
+    State(s): State<Arc<AppState>>,
+    session: Session,
+    Query(q): Query<LogsQuery>,
+) -> Response {
+    let _ = &s;
+    if session.user.role != Role::Owner {
+        return err(StatusCode::FORBIDDEN, "owner only");
+    }
+    let entries = crate::logbuf::tail(q.level.as_deref(), q.after.unwrap_or(0));
+    Json(json!({
+        "entries": entries
+            .iter()
+            .map(|e| json!({"seq": e.seq, "ts": e.ts, "level": e.level, "msg": e.msg}))
+            .collect::<Vec<_>>()
+    }))
+    .into_response()
 }
 
 async fn put_settings(
@@ -8741,6 +8774,7 @@ async fn worker_complete(
         let _ =
             s.db.job_finish(&id, &job.worker, "done", "", AppState::now())
                 .await;
+        tracing::info!("render {id} done by {} output={}", job.worker, name);
         let _ = s.db.lock_release(&job.project_id, "render", &job.id).await;
         s.cancels.lock().unwrap().remove(&id);
         if let Ok(u) = s.db.user_by_id(&job.user_id).await {
@@ -8784,6 +8818,7 @@ async fn worker_fail(
         Err(r) => return r,
     };
     let msg: String = req.error.chars().take(500).collect();
+    tracing::warn!("render {id} failed by {}: {msg}", job.worker);
     let _ =
         s.db.job_finish(&id, &job.worker, "failed", &msg, AppState::now())
             .await;

@@ -274,6 +274,7 @@ pub fn login_failed(state: &AppState, ip: IpAddr) {
     if e.0 >= LOGIN_MAX_TRIES {
         e.1 = now;
     }
+    tracing::warn!("login failed ip={ip} tries={}", e.0);
 }
 
 pub fn login_ok(state: &AppState, ip: IpAddr) {

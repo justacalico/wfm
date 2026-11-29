@@ -14,6 +14,7 @@ import 'projects.dart';
 import 'shared.dart';
 import 'invite.dart';
 import 'link.dart';
+import 'logs.dart';
 import 'manage.dart';
 import 'settings.dart';
 import 'util.dart';
@@ -748,6 +749,8 @@ class ShellState extends State<Shell> {
         (Icons.notifications_outlined, l10n.navNotifications),
         (Icons.campaign_outlined, l10n.navAnnouncements),
         if (showManage) (Icons.manage_accounts_outlined, l10n.navManage),
+        if (Api.i.user?.role == 'owner')
+          (Icons.article_outlined, l10n.navLogs),
         (Icons.download_outlined, l10n.navDownloads),
         (Icons.settings_outlined, l10n.navSettings),
       ];
@@ -761,6 +764,7 @@ class ShellState extends State<Shell> {
         const NotificationsPage(),
         const AnnouncementsPage(),
         if (showManage) const ManagePage(),
+        if (Api.i.user?.role == 'owner') const ServerLogsPage(),
         const DownloadsPage(),
         const SettingsPage(),
       ];

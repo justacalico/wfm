@@ -1667,4 +1667,31 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get opClientRender => '   ';
+
+  @override
+  String get navLogs => ' ';
+
+  @override
+  String get logLevel => '';
+
+  @override
+  String get logAll => '';
+
+  @override
+  String get logError => '';
+
+  @override
+  String get logWarn => ' ';
+
+  @override
+  String get logInfo => '';
+
+  @override
+  String get logDebug => '';
+
+  @override
+  String get noLogs => '   ';
+
+  @override
+  String get search => '';
 }

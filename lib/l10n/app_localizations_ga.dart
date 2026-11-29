@@ -1676,4 +1676,31 @@ class AppLocalizationsGa extends AppLocalizations {
 
   @override
   String get opClientRender => 'Rindreáil ar an gléas seo';
+
+  @override
+  String get navLogs => 'Logaí freastalaí';
+
+  @override
+  String get logLevel => 'Leibhéal';
+
+  @override
+  String get logAll => 'Uile';
+
+  @override
+  String get logError => 'Earráidí';
+
+  @override
+  String get logWarn => 'Rabhaidh';
+
+  @override
+  String get logInfo => 'Eolas';
+
+  @override
+  String get logDebug => 'Dífhabhtú';
+
+  @override
+  String get noLogs => 'Níl iontrálacha loga fós';
+
+  @override
+  String get search => 'Cuardaigh';
 }

@@ -783,5 +783,14 @@
   "opResync": "  ",
   "renderClient": "",
   "renderClientNote": " -   .",
-  "opClientRender": "   "
+  "opClientRender": "   ",
+  "navLogs": " ",
+  "logLevel": "",
+  "logAll": "",
+  "logError": "",
+  "logWarn": " ",
+  "logInfo": "",
+  "logDebug": "",
+  "noLogs": "   ",
+  "search": ""
 }

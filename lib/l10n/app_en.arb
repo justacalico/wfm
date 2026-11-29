@@ -800,5 +800,14 @@
   "opResync": "Resyncing storage",
   "renderClient": "Client",
   "renderClientNote": "Client render is only available in the desktop app.",
-  "opClientRender": "Rendering on this device"
+  "opClientRender": "Rendering on this device",
+  "navLogs": "Server logs",
+  "logLevel": "Level",
+  "logAll": "All",
+  "logError": "Errors",
+  "logWarn": "Warnings",
+  "logInfo": "Info",
+  "logDebug": "Debug",
+  "noLogs": "No log entries yet",
+  "search": "Search"
 }

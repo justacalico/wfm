@@ -3031,6 +3031,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Rendering on this device'**
   String get opClientRender;
+
+  /// No description provided for @navLogs.
+  ///
+  /// In en, this message translates to:
+  /// **'Server logs'**
+  String get navLogs;
+
+  /// No description provided for @logLevel.
+  ///
+  /// In en, this message translates to:
+  /// **'Level'**
+  String get logLevel;
+
+  /// No description provided for @logAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get logAll;
+
+  /// No description provided for @logError.
+  ///
+  /// In en, this message translates to:
+  /// **'Errors'**
+  String get logError;
+
+  /// No description provided for @logWarn.
+  ///
+  /// In en, this message translates to:
+  /// **'Warnings'**
+  String get logWarn;
+
+  /// No description provided for @logInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Info'**
+  String get logInfo;
+
+  /// No description provided for @logDebug.
+  ///
+  /// In en, this message translates to:
+  /// **'Debug'**
+  String get logDebug;
+
+  /// No description provided for @noLogs.
+  ///
+  /// In en, this message translates to:
+  /// **'No log entries yet'**
+  String get noLogs;
+
+  /// No description provided for @search.
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get search;
 }
 
 class _AppLocalizationsDelegate

@@ -783,5 +783,14 @@
   "opResync": "Stóras á athshioncronú",
   "renderClient": "Cliant",
   "renderClientNote": "Níl rindriú cliant ar fáil ach san aip dheisce.",
-  "opClientRender": "Rindreáil ar an gléas seo"
+  "opClientRender": "Rindreáil ar an gléas seo",
+  "navLogs": "Logaí freastalaí",
+  "logLevel": "Leibhéal",
+  "logAll": "Uile",
+  "logError": "Earráidí",
+  "logWarn": "Rabhaidh",
+  "logInfo": "Eolas",
+  "logDebug": "Dífhabhtú",
+  "noLogs": "Níl iontrálacha loga fós",
+  "search": "Cuardaigh"
 }

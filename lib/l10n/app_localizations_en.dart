@@ -1666,6 +1666,33 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get opClientRender => 'Rendering on this device';
+
+  @override
+  String get navLogs => 'Server logs';
+
+  @override
+  String get logLevel => 'Level';
+
+  @override
+  String get logAll => 'All';
+
+  @override
+  String get logError => 'Errors';
+
+  @override
+  String get logWarn => 'Warnings';
+
+  @override
+  String get logInfo => 'Info';
+
+  @override
+  String get logDebug => 'Debug';
+
+  @override
+  String get noLogs => 'No log entries yet';
+
+  @override
+  String get search => 'Search';
 }
 
 /// The translations for English, as used in the United Kingdom (`en_GB`).
@@ -2505,4 +2532,31 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get opClientRender => 'Rendering on this device';
+
+  @override
+  String get navLogs => 'Server logs';
+
+  @override
+  String get logLevel => 'Level';
+
+  @override
+  String get logAll => 'All';
+
+  @override
+  String get logError => 'Errors';
+
+  @override
+  String get logWarn => 'Warnings';
+
+  @override
+  String get logInfo => 'Info';
+
+  @override
+  String get logDebug => 'Debug';
+
+  @override
+  String get noLogs => 'No log entries yet';
+
+  @override
+  String get search => 'Search';
 }

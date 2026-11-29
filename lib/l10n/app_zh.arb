@@ -783,5 +783,14 @@
   "opResync": "正在重新同步存储",
   "renderClient": "客户端",
   "renderClientNote": "客户端渲染只能在桌面应用中使用。",
-  "opClientRender": "正在此设备上渲染"
+  "opClientRender": "正在此设备上渲染",
+  "navLogs": "服务器日志",
+  "logLevel": "级别",
+  "logAll": "全部",
+  "logError": "错误",
+  "logWarn": "警告",
+  "logInfo": "信息",
+  "logDebug": "调试",
+  "noLogs": "暂无日志",
+  "search": "搜索"
 }

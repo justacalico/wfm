@@ -1643,4 +1643,31 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get opClientRender => '正在此设备上渲染';
+
+  @override
+  String get navLogs => '服务器日志';
+
+  @override
+  String get logLevel => '级别';
+
+  @override
+  String get logAll => '全部';
+
+  @override
+  String get logError => '错误';
+
+  @override
+  String get logWarn => '警告';
+
+  @override
+  String get logInfo => '信息';
+
+  @override
+  String get logDebug => '调试';
+
+  @override
+  String get noLogs => '暂无日志';
+
+  @override
+  String get search => '搜索';
 }
