@@ -103,6 +103,7 @@ class ControlClient {
     final id = ++_next;
     final c = Completer<Map<String, dynamic>>();
     _pending[id] = c;
+    final response = c.future.timeout(const Duration(seconds: 60));
     socket.add(utf8.encode(jsonEncode({
       'id': id,
       'token': token,
@@ -111,7 +112,7 @@ class ControlClient {
     })));
     socket.add(utf8.encode('\n'));
     await socket.flush();
-    final r = await c.future.timeout(const Duration(seconds: 60));
+    final r = await response;
     if (r['ok'] != true) throw StateError('${r['error'] ?? method}');
     return r['result'];
   }
@@ -119,7 +120,7 @@ class ControlClient {
   void close() {
     for (final c in _pending.values) {
       if (!c.isCompleted) {
-        c.completeError(StateError('control channel closed'));
+        c.complete({'ok': false, 'error': 'control channel closed'});
       }
     }
     socket.destroy();
@@ -191,29 +192,58 @@ Future<void> runClientRender(
           .connect(InternetAddress.loopbackIPv4.address, port)
           .timeout(const Duration(seconds: 3));
     } catch (_) {
+      final died = await Future.any<Object?>([
+        proc.exit.then<Object?>((c) => 'exit $c'),
+        Future<Object?>.delayed(const Duration(milliseconds: 250)),
+      ]);
+      if (died is String) {
+        throw StateError('FilmCraft exited during startup ($died)');
+      }
       if (DateTime.now().isAfter(deadline)) {
         proc.kill();
         throw StateError('control channel never came up');
       }
-      await Future.delayed(const Duration(milliseconds: 250));
     }
   }
   final ctl = ControlClient(sock, token);
+  // Until the app can drain its control queue it answers every request with
+  // "still starting"; retry those replies up to a fresh deadline, bailing
+  // early if the process dies first.
+  final readyDeadline = DateTime.now().add(clientRenderHooks.deadline);
+  Future<dynamic> call(String method, [Map<String, dynamic>? params]) async {
+    for (;;) {
+      final req = ctl.call(method, params);
+      unawaited(req.catchError((_) => null));
+      try {
+        return await Future.any<dynamic>([
+          req,
+          proc.exit.then<dynamic>((c) => throw StateError('FilmCraft exited')),
+        ]);
+      } on StateError catch (e) {
+        if (!'$e'.contains('still starting') ||
+            DateTime.now().isAfter(readyDeadline)) {
+          rethrow;
+        }
+        await Future.delayed(const Duration(milliseconds: 250));
+      }
+    }
+  }
+
   var error = '';
   try {
-    await ctl.call('ui.set', {'mode': 'export'});
+    await call('ui.set', {'mode': 'export'});
     params['path'] = outBase;
     params['wait'] = false;
     if ((spec['sequence'] ?? 0) != 0) params['sequence'] = spec['sequence'];
     onStatus?.call('rendering');
-    final started = await ctl.call(
+    final started = await call(
         'engine.execute', {'command': 'file.exportMedia', 'params': params});
     var exportJob =
         (started is Map ? (started['job'] as num?)?.toInt() : null) ?? 0;
     var canceled = false;
     for (;;) {
       await Future.delayed(const Duration(seconds: 1));
-      final list = await ctl.call('engine.execute', {'command': 'jobs.list'});
+      final list = await call('engine.execute', {'command': 'jobs.list'});
       final jobs = list is List ? list : (list is Map ? list['jobs'] : null);
       final running = <Map<String, dynamic>>[
         for (final j in (jobs is List ? jobs : const []))
@@ -234,7 +264,7 @@ Future<void> runClientRender(
       if (await api.renderProgress(job.id, progress, status)) {
         canceled = true;
         try {
-          await ctl.call('engine.execute', {
+          await call('engine.execute', {
             'command': 'jobs.cancel',
             'params': {'job': exportJob}
           });
@@ -279,10 +309,10 @@ Future<void> runClientRender(
       error = 'canceled';
     }
   } catch (e) {
-    error = '$e';
+    error = e is StateError ? e.message : '$e';
   } finally {
     try {
-      await ctl.call('app.quit');
+      await call('app.quit');
     } catch (_) {}
     ctl.close();
     proc.kill();

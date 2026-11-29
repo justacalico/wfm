@@ -66,6 +66,7 @@ void main() {
           handle) async {
     final s = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     s.listen((sock) {
+      unawaited(sock.done.catchError((_) {}));
       sock
           .cast<List<int>>()
           .transform(utf8.decoder)
@@ -85,7 +86,7 @@ void main() {
           sock.write(jsonEncode({'id': j['id'], 'ok': true, 'result': r}));
         }
         sock.write('\n');
-      });
+      }, onError: (_) {});
     });
     return s;
   }
@@ -205,6 +206,73 @@ void main() {
         runClientRender(api, pid, job, CraftRunner(api), dir, 'fc-bin'),
         throwsStateError);
     expect(finishError, contains('dead'));
+  });
+
+  test('still starting replies are retried until FilmCraft is ready', () async {
+    var starting = 3;
+    server = await fakeControl((m, p, t) => starting-- > 0
+        ? _CtlError('FilmCraft is still starting; send the request again')
+        : handler(m, p, t));
+    await runClientRender(api, pid, job, CraftRunner(api), dir, 'fc-bin');
+    expect(uploads.single, 'Exports/scene.mp4');
+    expect(finishError, '');
+  });
+
+  test('FilmCraft that never becomes ready fails the job', () async {
+    server = await fakeControl((m, p, t) =>
+        _CtlError('FilmCraft is still starting; send the request again'));
+    clientRenderHooks.deadline = const Duration(milliseconds: 300);
+    await expectLater(
+        runClientRender(api, pid, job, CraftRunner(api), dir, 'fc-bin'),
+        throwsStateError);
+    expect(finishError, contains('still starting'));
+  });
+
+  test('FilmCraft exiting while starting fails the render', () async {
+    server = await fakeControl((m, p, t) =>
+        _CtlError('FilmCraft is still starting; send the request again'));
+    Future.delayed(const Duration(milliseconds: 100), proc.kill);
+    await expectLater(
+        runClientRender(api, pid, job, CraftRunner(api), dir, 'fc-bin'),
+        throwsStateError);
+    expect(finishError, 'FilmCraft exited');
+  });
+
+  test('FilmCraft exiting before the control channel comes up', () async {
+    neverUp = true;
+    Future.delayed(const Duration(milliseconds: 50), proc.kill);
+    await expectLater(
+        runClientRender(api, pid, job, CraftRunner(api), dir, 'fc-bin'),
+        throwsA(predicate((e) => '$e'.contains('exited during startup'))));
+  });
+
+  test('a failed upload finishes the job with the api error', () async {
+    api = Api(FakeClient({
+      ...apiRoutes({
+        'GET /api/projects/$pid/manifest': [
+          {
+            'name': 'project.fcproj',
+            'path': 'project.fcproj',
+            'type': 'file',
+            'rev': 'r1',
+            'size': 5,
+            'modified': 0
+          }
+        ],
+        'POST /api/renders/r1/progress': {'canceled': false},
+        'PUT /api/projects/$pid/files': 500,
+      }),
+      'POST /api/renders/r1/finish': (req) {
+        finishError = jsonDecode(req.body)['error'];
+        return {'ok': true};
+      },
+      'GET /api/projects/$pid/download': (req) =>
+          http.Response.bytes(utf8.encode('{}'), 200),
+    }));
+    await expectLater(
+        runClientRender(api, pid, job, CraftRunner(api), dir, 'fc-bin'),
+        throwsStateError);
+    expect(finishError, 'forced');
   });
 
   test('missing project doc fails before spawning', () async {
