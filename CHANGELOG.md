@@ -2,6 +2,20 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.51.2 - 2026-11-29
+#### Bug Fixes
+- (**craft**) 编辑器自动保存快照不再上传 - (2b130b6) - calico
+- (**craft**) 未跟踪文件按服务器版本认领,冲突副本不再回传 - (7fe1c7b) - calico
+- (**craft**) 缺失工程文档时自动补齐并等待编辑器窗口就绪 - (ea56cac) - calico
+- (**craft**) 打开编辑器时显示实时日志对话框 - (45e85b7) - calico
+- (**filmcraft**) 打开工程时清除已在服务器删除的媒体条目 - (7634eec) - calico
+- (**filmcraft**) 同步完成弹窗不再每次推送时自动弹出 - (6d79e6a) - calico
+- (**filmcraft**) 首帧渲染后写入编辑器就绪标记 - (9dc5b95) - calico
+- (**filmcraft**) 远程媒体读取加分块缓存与请求超时 - (a2bb466) - calico
+- (**filmcraft**) 关闭启动时更新检查 - (a17f25b) - calico
+
+- - -
+
 ## v0.51.1 - 2026-11-29
 #### Bug Fixes
 - (**craft**) avoid duplicate native recovery patch - (c49647a) - calico
