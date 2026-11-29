@@ -202,15 +202,15 @@
   "listView": "List view",
   "noAccounts": "No accounts",
   "nothingRecorded": "Nothing recorded yet.",
-  "newNode": "New node",
-  "nodeName": "Node name",
-  "nodeCreatedTitle": "Node \"{name}\" created",
+  "newNode": "New render API key",
+  "nodeName": "API key name",
+  "nodeCreatedTitle": "Render API key \"{name}\" created",
   "@nodeCreatedTitle": {
     "placeholders": {
       "name": {}
     }
   },
-  "nodeTokenNote": "Save this token, it is shown once. Start the node with:",
+  "nodeTokenNote": "Save this API key, it is shown once. Start the node with:",
   "noNodes": "No render nodes. Local workers on the server still run.",
   "lastSeen": "last seen {when}",
   "@lastSeen": {
@@ -576,7 +576,7 @@
   },
   "wipeAudit": "Wipe logs",
   "wipeAuditBody": "Delete every entry in this activity log? This cannot be undone.",
-  "nodeSetupHint": "Install WFM on another machine, create a node here, then run the command it shows. The node polls this server for render jobs.",
+  "nodeSetupHint": "Install WFM on another machine, create a render API key here, then run the command it shows. The node polls this server for render jobs.",
   "nodeGuide": "Setup guide",
   "storage": "Storage",
   "storageMedia": "Media storage",
