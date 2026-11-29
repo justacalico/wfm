@@ -1,0 +1,15 @@
+diff --git a/apps/scriptcraft-web/src/main.rs b/apps/scriptcraft-web/src/main.rs
+--- a/apps/scriptcraft-web/src/main.rs
++++ b/apps/scriptcraft-web/src/main.rs
+@@ -313,6 +313,11 @@
+         fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
+             self.0.raw_input_hook(raw);
+         }
++        // Every eframe app on the origin shares the `egui_memory_ron`
++        // localStorage key; the WFM build keeps its memory out of it.
++        fn persist_egui_memory(&self) -> bool {
++            false
++        }
+         fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+             self.0.ui(ui);
+         }

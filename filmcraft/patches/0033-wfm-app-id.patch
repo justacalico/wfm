@@ -1,0 +1,17 @@
+diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
+--- a/crates/ui-egui/src/app.rs
++++ b/crates/ui-egui/src/app.rs
+@@ -493,6 +493,13 @@
+ }
+ 
+ impl eframe::App for FilmcraftApp {
++    /// On the web every app on the origin shares eframe's single
++    /// `egui_memory_ron` localStorage key; the WFM build keeps its memory out
++    /// of it. Native storage is already per data dir.
++    fn persist_egui_memory(&self) -> bool {
++        !cfg!(target_arch = "wasm32")
++    }
++
+     /// Snapshot this callback's fresh surface geometry, optionally synthesize macOS ctrl-click
+     /// and agent input, and offer at most one queued synthetic step. A step already preserved by
+     /// hidden logic callbacks is not appended twice; a real UI pass clears it.
