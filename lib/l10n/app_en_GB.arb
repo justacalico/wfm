@@ -361,5 +361,19 @@
       "time": {}
     }
   },
-  "renderNoNode": "No render node connected. Check one in under Render nodes to enable server renders."
+  "renderNoNode": "No render node connected. Check one in under Render nodes to enable server renders.",
+  "opDeletingFiles": "Deleting files",
+  "opMovingFiles": "Moving files",
+  "opDuplicating": "Duplicating project",
+  "opTakingOver": "Taking over project",
+  "opDeletingProject": "Deleting project",
+  "opRenamingFile": "Renaming file",
+  "opDeletingFile": "Deleting file",
+  "opRenamingFolder": "Renaming folder",
+  "opDeletingFolder": "Deleting folder",
+  "opBackup": "Creating backup",
+  "opDeletingRender": "Deleting render",
+  "opRetryingRender": "Retrying render",
+  "opCancelingRender": "Canceling render",
+  "opResync": "Resyncing storage"
 }

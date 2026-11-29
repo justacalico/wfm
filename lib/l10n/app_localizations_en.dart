@@ -1614,6 +1614,48 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get renderNoNode =>
       'No render node connected. Check one in under Render nodes to enable server renders.';
+
+  @override
+  String get opDeletingFiles => 'Deleting files';
+
+  @override
+  String get opMovingFiles => 'Moving files';
+
+  @override
+  String get opDuplicating => 'Duplicating project';
+
+  @override
+  String get opTakingOver => 'Taking over project';
+
+  @override
+  String get opDeletingProject => 'Deleting project';
+
+  @override
+  String get opRenamingFile => 'Renaming file';
+
+  @override
+  String get opDeletingFile => 'Deleting file';
+
+  @override
+  String get opRenamingFolder => 'Renaming folder';
+
+  @override
+  String get opDeletingFolder => 'Deleting folder';
+
+  @override
+  String get opBackup => 'Creating backup';
+
+  @override
+  String get opDeletingRender => 'Deleting render';
+
+  @override
+  String get opRetryingRender => 'Retrying render';
+
+  @override
+  String get opCancelingRender => 'Canceling render';
+
+  @override
+  String get opResync => 'Resyncing storage';
 }
 
 /// The translations for English, as used in the United Kingdom (`en_GB`).
@@ -2401,4 +2443,46 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
   @override
   String get renderNoNode =>
       'No render node connected. Check one in under Render nodes to enable server renders.';
+
+  @override
+  String get opDeletingFiles => 'Deleting files';
+
+  @override
+  String get opMovingFiles => 'Moving files';
+
+  @override
+  String get opDuplicating => 'Duplicating project';
+
+  @override
+  String get opTakingOver => 'Taking over project';
+
+  @override
+  String get opDeletingProject => 'Deleting project';
+
+  @override
+  String get opRenamingFile => 'Renaming file';
+
+  @override
+  String get opDeletingFile => 'Deleting file';
+
+  @override
+  String get opRenamingFolder => 'Renaming folder';
+
+  @override
+  String get opDeletingFolder => 'Deleting folder';
+
+  @override
+  String get opBackup => 'Creating backup';
+
+  @override
+  String get opDeletingRender => 'Deleting render';
+
+  @override
+  String get opRetryingRender => 'Retrying render';
+
+  @override
+  String get opCancelingRender => 'Canceling render';
+
+  @override
+  String get opResync => 'Resyncing storage';
 }

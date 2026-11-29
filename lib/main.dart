@@ -8,6 +8,7 @@ import 'connect.dart';
 import 'downloads.dart';
 import 'l10n/app_localizations.dart';
 import 'notifications.dart';
+import 'ops.dart';
 import 'platform.dart';
 import 'projects.dart';
 import 'shared.dart';
@@ -728,14 +729,16 @@ class ShellState extends State<Shell> {
   void closeUser() => setState(() => _openUser = null);
 
   Widget _body(List<Widget> pages) {
+    final Widget page;
     if (_open != null) {
-      return ProjectPage(
+      page = ProjectPage(
           project: _open!, onBack: closeProject, initialTab: _openTab);
+    } else if (_openUser != null) {
+      page = UserProjectsPage(user: _openUser!, onBack: closeUser);
+    } else {
+      page = pages[_page];
     }
-    if (_openUser != null) {
-      return UserProjectsPage(user: _openUser!, onBack: closeUser);
-    }
-    return pages[_page];
+    return Column(children: [Expanded(child: page), opsBar(context, Api.i.ops)]);
   }
 
   List<(IconData, String)> _items(AppLocalizations l10n, bool showManage) => [

@@ -766,5 +766,19 @@
       "time": {}
     }
   },
-  "renderNoNode": "Níl aon nód rindrithe nasctha. Cláraigh nód faoi Nóid rindrithe chun rindriú freastalaí a chumasú."
+  "renderNoNode": "Níl aon nód rindrithe nasctha. Cláraigh nód faoi Nóid rindrithe chun rindriú freastalaí a chumasú.",
+  "opDeletingFiles": "Comhaid á scriosadh",
+  "opMovingFiles": "Comhaid á mbogadh",
+  "opDuplicating": "Tionscadal á dhúbailt",
+  "opTakingOver": "Tionscadal á ghlacadh thar",
+  "opDeletingProject": "Tionscadal á scriosadh",
+  "opRenamingFile": "Comhad á athainmniú",
+  "opDeletingFile": "Comhad á scriosadh",
+  "opRenamingFolder": "Fillteán á athainmniú",
+  "opDeletingFolder": "Fillteán á scriosadh",
+  "opBackup": "Cúltaca á chruthú",
+  "opDeletingRender": "Rindreáil á scriosadh",
+  "opRetryingRender": "Rindreáil á atriail",
+  "opCancelingRender": "Rindreáil á cealú",
+  "opResync": "Stóras á athshioncronú"
 }

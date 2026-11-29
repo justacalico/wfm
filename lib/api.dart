@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
+import 'ops.dart';
 import 'uploads.dart';
 
 class ApiException implements Exception {
@@ -578,6 +579,7 @@ class ShortcutBinding {
 
 class Api {
   final uploads = UploadQueue();
+  final ops = OpsQueue();
   int chunkSize = 80 * 1048576;
   static Api i = Api();
   final http.Client _c;

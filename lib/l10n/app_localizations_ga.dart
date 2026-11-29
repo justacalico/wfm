@@ -1624,4 +1624,46 @@ class AppLocalizationsGa extends AppLocalizations {
   @override
   String get renderNoNode =>
       'Níl aon nód rindrithe nasctha. Cláraigh nód faoi Nóid rindrithe chun rindriú freastalaí a chumasú.';
+
+  @override
+  String get opDeletingFiles => 'Comhaid á scriosadh';
+
+  @override
+  String get opMovingFiles => 'Comhaid á mbogadh';
+
+  @override
+  String get opDuplicating => 'Tionscadal á dhúbailt';
+
+  @override
+  String get opTakingOver => 'Tionscadal á ghlacadh thar';
+
+  @override
+  String get opDeletingProject => 'Tionscadal á scriosadh';
+
+  @override
+  String get opRenamingFile => 'Comhad á athainmniú';
+
+  @override
+  String get opDeletingFile => 'Comhad á scriosadh';
+
+  @override
+  String get opRenamingFolder => 'Fillteán á athainmniú';
+
+  @override
+  String get opDeletingFolder => 'Fillteán á scriosadh';
+
+  @override
+  String get opBackup => 'Cúltaca á chruthú';
+
+  @override
+  String get opDeletingRender => 'Rindreáil á scriosadh';
+
+  @override
+  String get opRetryingRender => 'Rindreáil á atriail';
+
+  @override
+  String get opCancelingRender => 'Rindreáil á cealú';
+
+  @override
+  String get opResync => 'Stóras á athshioncronú';
 }

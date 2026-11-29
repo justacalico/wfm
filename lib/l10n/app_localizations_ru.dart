@@ -1616,4 +1616,46 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get renderNoNode => '   .     « »,     .';
+
+  @override
+  String get opDeletingFiles => ' ';
+
+  @override
+  String get opMovingFiles => ' ';
+
+  @override
+  String get opDuplicating => ' ';
+
+  @override
+  String get opTakingOver => ' ';
+
+  @override
+  String get opDeletingProject => ' ';
+
+  @override
+  String get opRenamingFile => ' ';
+
+  @override
+  String get opDeletingFile => ' ';
+
+  @override
+  String get opRenamingFolder => ' ';
+
+  @override
+  String get opDeletingFolder => ' ';
+
+  @override
+  String get opBackup => '  ';
+
+  @override
+  String get opDeletingRender => ' ';
+
+  @override
+  String get opRetryingRender => ' ';
+
+  @override
+  String get opCancelingRender => ' ';
+
+  @override
+  String get opResync => '  ';
 }

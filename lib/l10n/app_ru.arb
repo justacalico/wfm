@@ -766,5 +766,19 @@
       "time": {}
     }
   },
-  "renderNoNode": "   .     « »,     ."
+  "renderNoNode": "   .     « »,     .",
+  "opDeletingFiles": " ",
+  "opMovingFiles": " ",
+  "opDuplicating": " ",
+  "opTakingOver": " ",
+  "opDeletingProject": " ",
+  "opRenamingFile": " ",
+  "opDeletingFile": " ",
+  "opRenamingFolder": " ",
+  "opDeletingFolder": " ",
+  "opBackup": "  ",
+  "opDeletingRender": " ",
+  "opRetryingRender": " ",
+  "opCancelingRender": " ",
+  "opResync": "  "
 }

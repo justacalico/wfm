@@ -1592,4 +1592,46 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get renderNoNode => '没有已签到的渲染节点。在“渲染节点”里登记一个节点后才能用服务端渲染。';
+
+  @override
+  String get opDeletingFiles => '正在删除文件';
+
+  @override
+  String get opMovingFiles => '正在移动文件';
+
+  @override
+  String get opDuplicating => '正在复制项目';
+
+  @override
+  String get opTakingOver => '正在接管项目';
+
+  @override
+  String get opDeletingProject => '正在删除项目';
+
+  @override
+  String get opRenamingFile => '正在重命名文件';
+
+  @override
+  String get opDeletingFile => '正在删除文件';
+
+  @override
+  String get opRenamingFolder => '正在重命名文件夹';
+
+  @override
+  String get opDeletingFolder => '正在删除文件夹';
+
+  @override
+  String get opBackup => '正在创建备份';
+
+  @override
+  String get opDeletingRender => '正在删除渲染';
+
+  @override
+  String get opRetryingRender => '正在重试渲染';
+
+  @override
+  String get opCancelingRender => '正在取消渲染';
+
+  @override
+  String get opResync => '正在重新同步存储';
 }
