@@ -575,9 +575,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get renderMode => 'Render on';
 
   @override
-  String get renderOnDevice => 'This device';
-
-  @override
   String get renderOnServer => 'Server';
 
   @override
@@ -1591,6 +1588,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get viewAllReleases => 'View all releases';
+
+  @override
+  String get renderWeb => 'Web render';
+
+  @override
+  String get unstable => 'unstable';
+
+  @override
+  String get renderWebUnstable =>
+      'Web render runs in this browser tab. It is unstable on large projects and the tab must stay open until the render finishes.';
 }
 
 /// The translations for English, as used in the United Kingdom (`en_GB`).
@@ -2352,4 +2359,14 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get viewAllReleases => 'View all releases';
+
+  @override
+  String get renderWeb => 'Web render';
+
+  @override
+  String get unstable => 'unstable';
+
+  @override
+  String get renderWebUnstable =>
+      'Web render runs in this browser tab. It is unstable on large projects and the tab must stay open until the render finishes.';
 }

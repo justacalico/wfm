@@ -577,9 +577,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get renderMode => 'Где рендерить';
 
   @override
-  String get renderOnDevice => 'Это устройство';
-
-  @override
   String get renderOnServer => 'Сервер';
 
   @override
@@ -1595,4 +1592,14 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get viewAllReleases => 'Все релизы';
+
+  @override
+  String get renderWeb => 'Веб-рендер';
+
+  @override
+  String get unstable => 'нестабильно';
+
+  @override
+  String get renderWebUnstable =>
+      'Веб-рендер выполняется в этой вкладке браузера. На больших проектах он нестабилен; не закрывайте вкладку до окончания рендера.';
 }

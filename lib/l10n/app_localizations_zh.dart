@@ -570,9 +570,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get renderMode => '渲染位置';
 
   @override
-  String get renderOnDevice => '本机渲染';
-
-  @override
   String get renderOnServer => '服务器渲染';
 
   @override
@@ -1571,4 +1568,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get viewAllReleases => '查看所有版本';
+
+  @override
+  String get renderWeb => '网页渲染';
+
+  @override
+  String get unstable => '不稳定';
+
+  @override
+  String get renderWebUnstable => '网页渲染在当前浏览器标签页中运行。在大型项目上不稳定,渲染完成前请勿关闭标签页。';
 }

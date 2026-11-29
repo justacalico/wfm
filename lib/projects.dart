@@ -2056,11 +2056,33 @@ class _RenderDialogState extends State<RenderDialog> {
                                   l10n.renderMode,
                                   _mode,
                                   [
-                                    ('device', l10n.renderOnDevice),
+                                    ('device',
+                                        '${l10n.renderWeb} (${l10n.unstable})'),
                                     if (info.serverRender)
                                       ('server', l10n.renderOnServer),
                                   ],
                                   (v) => setState(() => _mode = v ?? 'device')),
+                              if (_mode == 'device')
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Icon(Icons.warning_amber_outlined,
+                                            size: 16,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .error),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(l10n.renderWebUnstable,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .bodySmall),
+                                        ),
+                                      ]),
+                                ),
                               const SizedBox(height: 8),
                               _field(l10n.outputName, _out),
                               const SizedBox(height: 8),

@@ -579,9 +579,6 @@ class AppLocalizationsGa extends AppLocalizations {
   String get renderMode => 'Rindreáil ar';
 
   @override
-  String get renderOnDevice => 'An gléas seo';
-
-  @override
   String get renderOnServer => 'Freastalaí';
 
   @override
@@ -1602,4 +1599,14 @@ class AppLocalizationsGa extends AppLocalizations {
 
   @override
   String get viewAllReleases => 'Na heisiuintí go léir';
+
+  @override
+  String get renderWeb => 'Rindreáil gréasáin';
+
+  @override
+  String get unstable => 'éagobhsaí';
+
+  @override
+  String get renderWebUnstable =>
+      'Ritheann rindreáil gréasáin sa chluaisín brabhsálaí seo. Tá sé éagobhsaí ar thionscadail mhóra agus ní mór an chluaisín a fhágáil oscailte go dtí go mbeidh sé críochnaithe.';
 }

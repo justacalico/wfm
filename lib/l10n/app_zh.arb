@@ -313,7 +313,6 @@
     }
   },
   "renderMode": "渲染位置",
-  "renderOnDevice": "本机渲染",
   "renderOnServer": "服务器渲染",
   "renderNameTaken": "名称已被使用",
   "renderNameTakenBody": "已存在名为“{name}”的渲染，覆盖将清除旧渲染。",
@@ -737,5 +736,8 @@
   "downloadsMacos": "macOS",
   "downloadsWindows": "Windows",
   "downloadsOther": "服务器及其他文件",
-  "viewAllReleases": "查看所有版本"
+  "viewAllReleases": "查看所有版本",
+  "renderWeb": "网页渲染",
+  "unstable": "不稳定",
+  "renderWebUnstable": "网页渲染在当前浏览器标签页中运行。在大型项目上不稳定,渲染完成前请勿关闭标签页。"
 }

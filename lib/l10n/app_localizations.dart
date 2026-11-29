@@ -1100,12 +1100,6 @@ abstract class AppLocalizations {
   /// **'Render on'**
   String get renderMode;
 
-  /// No description provided for @renderOnDevice.
-  ///
-  /// In en, this message translates to:
-  /// **'This device'**
-  String get renderOnDevice;
-
   /// No description provided for @renderOnServer.
   ///
   /// In en, this message translates to:
@@ -2905,6 +2899,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'View all releases'**
   String get viewAllReleases;
+
+  /// No description provided for @renderWeb.
+  ///
+  /// In en, this message translates to:
+  /// **'Web render'**
+  String get renderWeb;
+
+  /// No description provided for @unstable.
+  ///
+  /// In en, this message translates to:
+  /// **'unstable'**
+  String get unstable;
+
+  /// No description provided for @renderWebUnstable.
+  ///
+  /// In en, this message translates to:
+  /// **'Web render runs in this browser tab. It is unstable on large projects and the tab must stay open until the render finishes.'**
+  String get renderWebUnstable;
 }
 
 class _AppLocalizationsDelegate
