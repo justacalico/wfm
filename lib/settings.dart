@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'main.dart';
-import 'mcp.dart';
 import 'platform.dart';
 import 'sessions.dart';
 import 'shortcuts.dart';
@@ -276,16 +275,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 .then((p) => p.setBool('editorsExternal', v));
           },
         ),
-      ListTile(
-        dense: true,
-        contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.smart_toy_outlined, size: 18),
-        title: Text(l10n.mcp),
-        subtitle: Text(l10n.mcpSubtitle),
-        trailing: const Icon(Icons.chevron_right, size: 18),
-        onTap: () => Navigator.of(context)
-            .push(MaterialPageRoute(builder: (_) => const McpPage())),
-      ),
       if (Api.i.caps.creatable.isNotEmpty) ...[
         section(l10n.autoShares, l10n.autoSharesHint),
         for (final a in _autoShares ?? [])

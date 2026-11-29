@@ -128,19 +128,8 @@ pub struct Mcp {
 impl Mcp {
     /// Spawn `filmcraft-cli --project <fcproj> mcp` and do the MCP handshake.
     pub async fn spawn(cli: &str, project: &Path) -> Result<Mcp, String> {
-        Self::spawn_inner(cli, Some(project)).await
-    }
-
-    /// Spawn `filmcraft-cli mcp` on an empty session (no project on disk).
-    pub async fn spawn_blank(cli: &str) -> Result<Mcp, String> {
-        Self::spawn_inner(cli, None).await
-    }
-
-    async fn spawn_inner(cli: &str, project: Option<&Path>) -> Result<Mcp, String> {
         let mut cmd = Command::new(cli);
-        if let Some(p) = project {
-            cmd.arg("--project").arg(p);
-        }
+        cmd.arg("--project").arg(project);
         let mut child = cmd
             .arg("mcp")
             .stdin(std::process::Stdio::piped())
