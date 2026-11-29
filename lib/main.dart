@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'announcements.dart';
 import 'api.dart';
 import 'connect.dart';
+import 'downloads.dart';
 import 'l10n/app_localizations.dart';
 import 'notifications.dart';
 import 'platform.dart';
@@ -744,6 +745,7 @@ class ShellState extends State<Shell> {
         (Icons.notifications_outlined, l10n.navNotifications),
         (Icons.campaign_outlined, l10n.navAnnouncements),
         if (showManage) (Icons.manage_accounts_outlined, l10n.navManage),
+        (Icons.download_outlined, l10n.navDownloads),
         (Icons.settings_outlined, l10n.navSettings),
       ];
 
@@ -756,8 +758,47 @@ class ShellState extends State<Shell> {
         const NotificationsPage(),
         const AnnouncementsPage(),
         if (showManage) const ManagePage(),
+        const DownloadsPage(),
         const SettingsPage(),
       ];
+
+  Widget _navItem(List<(IconData, String)> items, int i,
+      {VoidCallback? onTap}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1),
+      child: Material(
+        color: i == _page
+            ? Theme.of(context).colorScheme.secondaryContainer
+            : Colors.transparent,
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          dense: true,
+          leading: Icon(items[i].$1, size: 20),
+          title: Row(children: [
+            Flexible(
+                child:
+                    Text(items[i].$2, overflow: TextOverflow.ellipsis)),
+            if (items[i].$1 == Icons.folder_shared_outlined &&
+                _pending > 0) ...[
+              const SizedBox(width: 6),
+              Badge(label: Text('$_pending')),
+            ],
+            if (items[i].$1 == Icons.notifications_outlined &&
+                _unread > 0) ...[
+              const SizedBox(width: 6),
+              Badge(label: Text('$_unread')),
+            ],
+          ]),
+          shape: const StadiumBorder(),
+          onTap: () {
+            go(i);
+            onTap?.call();
+          },
+        ),
+      ),
+    );
+  }
 
   Widget _navColumn(AppLocalizations l10n, {VoidCallback? onTap}) {
     final u = Api.i.user;
@@ -785,42 +826,16 @@ class ShellState extends State<Shell> {
         child: ListView(
             padding: const EdgeInsets.symmetric(horizontal: 8),
             children: [
-              for (var i = 0; i < items.length; i++)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 1),
-                  child: Material(
-                    color: i == _page
-                        ? Theme.of(context).colorScheme.secondaryContainer
-                        : Colors.transparent,
-                    shape: const StadiumBorder(),
-                    clipBehavior: Clip.antiAlias,
-                    child: ListTile(
-                      dense: true,
-                      leading: Icon(items[i].$1, size: 20),
-                      title: Row(children: [
-                        Flexible(
-                            child: Text(items[i].$2,
-                                overflow: TextOverflow.ellipsis)),
-                        if (items[i].$1 == Icons.folder_shared_outlined &&
-                            _pending > 0) ...[
-                          const SizedBox(width: 6),
-                          Badge(label: Text('$_pending')),
-                        ],
-                        if (items[i].$1 == Icons.notifications_outlined &&
-                            _unread > 0) ...[
-                          const SizedBox(width: 6),
-                          Badge(label: Text('$_unread')),
-                        ],
-                      ]),
-                      shape: const StadiumBorder(),
-                      onTap: () {
-                        go(i);
-                        onTap?.call();
-                      },
-                    ),
-                  ),
-                ),
+              for (var i = 0; i < items.length - 2; i++)
+                _navItem(items, i, onTap: onTap),
             ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Column(children: [
+          _navItem(items, items.length - 2, onTap: onTap),
+          _navItem(items, items.length - 1, onTap: onTap),
+        ]),
       ),
       const Divider(height: 1),
       ListTile(
