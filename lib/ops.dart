@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 class Op {
@@ -32,10 +30,6 @@ class OpsQueue extends ChangeNotifier {
       final r = await work(op);
       op.state = 1;
       notifyListeners();
-      unawaited(Future.delayed(const Duration(seconds: 4), () {
-        ops.remove(op);
-        notifyListeners();
-      }));
       return r;
     } catch (e) {
       op.state = 2;
@@ -76,18 +70,20 @@ Widget opsBar(BuildContext context, OpsQueue queue) => AnimatedBuilder(
                       },
                       const SizedBox(width: 8),
                       Expanded(
-                          child: Text(o.label, overflow: TextOverflow.ellipsis)),
+                          child:
+                              Text(o.label, overflow: TextOverflow.ellipsis)),
                       const SizedBox(width: 8),
                       if (o.state == 0 && o.total > 0)
                         Text('${o.done} / ${o.total}',
                             style: Theme.of(c).textTheme.labelSmall),
-                      if (o.state == 2) ...[
+                      if (o.state == 2)
                         Expanded(
                             child: Text(o.error?.toString() ?? '',
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                     fontSize: 11,
                                     color: Theme.of(c).colorScheme.error))),
+                      if (o.state != 0) ...[
                         const SizedBox(width: 4),
                         InkWell(
                             onTap: () => queue.dismiss(o),
