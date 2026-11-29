@@ -2,6 +2,28 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.53.0 - 2026-11-29
+#### Features
+- (**craft**) 缺文档改由编辑器自建,删除合成的空项目 - (da96825) - calico
+- (**logs**) 服务端请求与事件日志,新增仅所有者的日志页 - (ffca234) - calico
+- (**manage**) Classes 标签仅教师可见 - (c90849c) - calico
+- (**render**) 新增客户端渲染模式,桌面端由受控 FilmCraft 执行 - (f43af4e) - calico
+- (**render**) 移除本地渲染,服务端渲染改由渲染节点执行 - (78bc96c) - calico
+- (**render**) 渲染任务带状态文本与阶段,UI 显示 ETA - (4343b0d) - calico
+- (**render**) 设备渲染改名网页渲染并标注不稳定 - (e3ff412) - calico
+- (**security**) 移除 HTTP MCP 服务与令牌管理 - (2303a3b) - calico
+- (**server**) 新增存储闸,低剩余空间时拒绝上传与渲染 - (382c1a2) - calico
+- (**settings**) 设置页分节归类 - (41c4064) - calico
+- (**ui**) 通用操作队列,批量与长任务显示进度 - (eb1959d) - calico
+- 下载与设置移至侧栏底部 - (df64b7c) - calico
+- 新增下载页与 /downloads 接口 - (45cba47) - calico
+#### Bug Fixes
+- (**landing**) 移除 Pages 上的 /app,替换 favicon 与 PWA 图标,截图跟随主题 - (7546ae3) - calico
+- (**server**) 空代理时禁止开启强制 HTTPS - (042b664) - calico
+- (**ui**) 完成与失败的操作改为手动关闭 - (2a8bdbb) - calico
+
+- - -
+
 ## v0.52.0 - 2026-11-29
 #### Features
 - (**craft**) 打开工程后后台预取媒体到检出 - (62a3358) - calico
