@@ -64,19 +64,29 @@ void main() {
     expect(find.text('Renders only'), findsOneWidget);
   });
 
-  testWidgets('gone link shows error and retries', (t) async {
+  testWidgets('link load error shows error and retries', (t) async {
     var fail = true;
     installApi(extra: {
       'GET /api/link/tok': (_) =>
-          fail ? http.Response('{"error":"no such link"}', 404) : resolve(),
+          fail ? http.Response('{"error":"boom"}', 500) : resolve(),
     });
     await t.pumpWidget(testApp(const LinkPage(token: 'tok')));
     await settle(t);
-    expect(find.text('no such link'), findsWidgets);
+    expect(find.text('boom'), findsWidgets);
     fail = false;
     await t.tap(find.text('Retry'));
     await settle(t);
     expect(find.text('Grad Film'), findsOneWidget);
+  });
+
+  testWidgets('dead link sends you home', (t) async {
+    installApi(extra: {
+      'GET /api/link/tok': (_) =>
+          http.Response('{"error":"no such link"}', 404),
+    });
+    await t.pumpWidget(WfmApp(uri: Uri.parse('https://x/app/link/tok')));
+    await settle(t);
+    expect(find.byType(Shell), findsOneWidget);
   });
 
   testWidgets('gate follows the link deep link', (t) async {

@@ -38,6 +38,10 @@ class _InvitePageState extends State<InvitePage> {
       final v = await Api.i.inviteGet(widget.code);
       setState(() => _inv = v);
     } catch (e) {
+      if (!mounted) return;
+      if (e is ApiException && (e.status == 404 || e.status == 410)) {
+        return toGate(context);
+      }
       setState(() => _err = '$e');
     }
   }
@@ -59,6 +63,10 @@ class _InvitePageState extends State<InvitePage> {
       Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(builder: (_) => const Shell()), (_) => false);
     } catch (e) {
+      if (!mounted) return;
+      if (e is ApiException && (e.status == 404 || e.status == 410)) {
+        return toGate(context);
+      }
       setState(() {
         _busy = false;
         _err = '$e';

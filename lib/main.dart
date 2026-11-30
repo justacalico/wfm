@@ -428,6 +428,32 @@ Future<bool> confirm(BuildContext context, String title, String body) async =>
     ) ==
     true;
 
+/// The gate minus the deep-link parse: shell when signed in, setup or login
+/// otherwise. Dead public links (expired invite, revoked share link) bounce
+/// the user back through this instead of leaving them on an error page.
+Future<Widget> homeGate() async {
+  try {
+    if (isNativeApp) {
+      final gate = await nativeGate(Api.i);
+      if (gate != null) return gate;
+    }
+    if (await Api.i.needsSetup()) return const SetupPage();
+    final u = await Api.i.me();
+    if (u == null) return const LoginPage();
+    await Api.i.roles().catchError((_) => Api.i.caps);
+    return const Shell();
+  } catch (e) {
+    return GateError(e);
+  }
+}
+
+Future<void> toGate(BuildContext context) async {
+  final page = await homeGate();
+  if (!context.mounted) return;
+  Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => page), (_) => false);
+}
+
 class Gate extends StatefulWidget {
   final Uri? uri;
   const Gate({super.key, this.uri});
@@ -445,30 +471,18 @@ class _GateState extends State<Gate> {
   }
 
   Future<Widget> _decide() async {
-    try {
-      const m = '/invite/';
-      final p = widget.uri?.path ?? Uri.base.path;
-      var i = p.indexOf(m);
-      if (i >= 0 && i + m.length < p.length) {
-        return InvitePage(code: p.substring(i + m.length));
-      }
-      const l = '/link/';
-      i = p.indexOf(l);
-      if (i >= 0 && i + l.length < p.length) {
-        return LinkPage(token: p.substring(i + l.length));
-      }
-      if (isNativeApp) {
-        final gate = await nativeGate(Api.i);
-        if (gate != null) return gate;
-      }
-      if (await Api.i.needsSetup()) return const SetupPage();
-      final u = await Api.i.me();
-      if (u == null) return const LoginPage();
-      await Api.i.roles().catchError((_) => Api.i.caps);
-      return const Shell();
-    } catch (e) {
-      return GateError(e);
+    const m = '/invite/';
+    final p = widget.uri?.path ?? Uri.base.path;
+    var i = p.indexOf(m);
+    if (i >= 0 && i + m.length < p.length) {
+      return InvitePage(code: p.substring(i + m.length));
     }
+    const l = '/link/';
+    i = p.indexOf(l);
+    if (i >= 0 && i + l.length < p.length) {
+      return LinkPage(token: p.substring(i + l.length));
+    }
+    return homeGate();
   }
 
   @override

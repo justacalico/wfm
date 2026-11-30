@@ -30,6 +30,10 @@ class _LinkPageState extends State<LinkPage> {
         _err = '';
       });
     } catch (e) {
+      if (!mounted) return;
+      if (e is ApiException && (e.status == 404 || e.status == 410)) {
+        return toGate(context);
+      }
       setState(() => _err = '$e');
     }
   }
