@@ -2,6 +2,7 @@
 
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1339,6 +1340,16 @@ class AppLocalizationsZh extends AppLocalizations {
       '在默认浏览器中打开 ScriptCraft 和 DeckCraft，而不是应用窗口。';
 
   @override
+  String get webEditorNoticeTitle => '在浏览器中使用 FilmCraft';
+
+  @override
+  String get webEditorNoticeBody =>
+      '网页版编辑器在大型项目上可能较慢。要获得最佳性能，请从“下载”页面安装免费的 WFM 桌面应用。';
+
+  @override
+  String get webEditorNoticeOpen => '在浏览器中打开';
+
+  @override
   String get editPreparing => '正在准备项目…';
 
   @override
@@ -1519,7 +1530,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get downloadsWindows => 'Windows';
 
   @override
-  String get downloadsOther => '服务器及其他文件';
+  String get downloadsChooseBuild => '选择构建版本';
 
   @override
   String get viewAllReleases => '查看所有版本';

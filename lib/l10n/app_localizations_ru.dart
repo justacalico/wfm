@@ -2,6 +2,7 @@
 
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1353,6 +1354,16 @@ class AppLocalizationsRu extends AppLocalizations {
       'Открывать ScriptCraft и DeckCraft в браузере по умолчанию вместо окна приложения.';
 
   @override
+  String get webEditorNoticeTitle => 'FilmCraft в браузере';
+
+  @override
+  String get webEditorNoticeBody =>
+      'Веб-версия редактора может работать медленно на больших проектах. Для полной производительности установите бесплатное настольное приложение WFM со страницы «Загрузки».';
+
+  @override
+  String get webEditorNoticeOpen => 'Открыть в браузере';
+
+  @override
   String get editPreparing => 'Подготовка проекта…';
 
   @override
@@ -1538,7 +1549,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get downloadsWindows => 'Windows';
 
   @override
-  String get downloadsOther => 'Сервер и прочие файлы';
+  String get downloadsChooseBuild => 'Выбрать сборку';
 
   @override
   String get viewAllReleases => 'Все релизы';

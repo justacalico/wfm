@@ -66,7 +66,7 @@ import 'app_localizations_zh.dart';
 /// property.
 abstract class AppLocalizations {
   AppLocalizations(String locale)
-      : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
 
   final String localeName;
 
@@ -89,11 +89,11 @@ abstract class AppLocalizations {
   /// of delegates is preferred or required.
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
-    delegate,
-    GlobalMaterialLocalizations.delegate,
-    GlobalCupertinoLocalizations.delegate,
-    GlobalWidgetsLocalizations.delegate,
-  ];
+        delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ];
 
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
@@ -101,7 +101,7 @@ abstract class AppLocalizations {
     Locale('en', 'GB'),
     Locale('ga'),
     Locale('ru'),
-    Locale('zh')
+    Locale('zh'),
   ];
 
   /// No description provided for @appTitle.
@@ -2486,6 +2486,24 @@ abstract class AppLocalizations {
   /// **'Open ScriptCraft and DeckCraft in your default browser instead of an app window.'**
   String get editorsInBrowserHint;
 
+  /// No description provided for @webEditorNoticeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'FilmCraft in the browser'**
+  String get webEditorNoticeTitle;
+
+  /// No description provided for @webEditorNoticeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The web editor can be slow on bigger projects. For full performance, install the free WFM desktop app from the Downloads page.'**
+  String get webEditorNoticeBody;
+
+  /// No description provided for @webEditorNoticeOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in browser'**
+  String get webEditorNoticeOpen;
+
   /// No description provided for @editPreparing.
   ///
   /// In en, this message translates to:
@@ -2798,11 +2816,11 @@ abstract class AppLocalizations {
   /// **'Windows'**
   String get downloadsWindows;
 
-  /// No description provided for @downloadsOther.
+  /// No description provided for @downloadsChooseBuild.
   ///
   /// In en, this message translates to:
-  /// **'Server and other files'**
-  String get downloadsOther;
+  /// **'Choose a build'**
+  String get downloadsChooseBuild;
 
   /// No description provided for @viewAllReleases.
   ///
@@ -3130,8 +3148,9 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
   }
 
   throw FlutterError(
-      'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
-      'an issue with the localizations generation tool. Please file an issue '
-      'on GitHub with a reproducible sample app and the gen-l10n configuration '
-      'that was used.');
+    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+    'an issue with the localizations generation tool. Please file an issue '
+    'on GitHub with a reproducible sample app and the gen-l10n configuration '
+    'that was used.',
+  );
 }

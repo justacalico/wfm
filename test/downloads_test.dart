@@ -11,7 +11,8 @@ void main() {
     await settle(t);
   }
 
-  testWidgets('downloads page groups assets and opens links', (t) async {
+  testWidgets('downloads page shows platform cards and opens builds',
+      (t) async {
     final opened = <String>[];
     openExternalForTesting = opened.add;
     addTearDown(() => openExternalForTesting = null);
@@ -20,30 +21,65 @@ void main() {
             'tag': 'v9',
             'url': 'https://rel',
             'assets': [
-              {'name': 'wfm-desktop-linux-x86_64.AppImage', 'url': 'u1'},
-              {'name': 'wfm-desktop-macos.dmg', 'url': 'u2'},
-              {'name': 'wfm-desktop-windows.msi', 'url': 'u3'},
-              {'name': 'wfm-worker-linux', 'url': 'u4'},
-              {'name': 'source.tar.gz', 'url': 'u5'},
-              {'name': 'SHA256SUMS.txt', 'url': 'u6'},
+              {'name': 'wfm-desktop-9.0-linux-aarch64.tar.gz', 'url': 'u1'},
+              {'name': 'wfm-desktop-9.0-linux-x86_64.tar.gz', 'url': 'u2'},
+              {'name': 'wfm-desktop-9.0-linux-amd64.deb', 'url': 'u3'},
+              {'name': 'wfm-desktop-9.0-linux-arm32.rpm', 'url': 'u4'},
+              {'name': 'wfm-desktop-9.0-linux-riscv64.zip', 'url': 'u5'},
+              {'name': 'wfm-desktop-9.0-linux-x86_64', 'url': 'u6'},
+              {'name': 'wfm-desktop-9.0-linuxbeta', 'url': 'u7'},
+              {'name': 'wfm-desktop-9.0-macos-arm64.tar.gz', 'url': 'u8'},
+              {'name': 'wfm-desktop-9.0-windows-x64.zip', 'url': 'u9'},
+              {'name': 'wfm-9.0-linux-x86_64.zip', 'url': 'u10'},
+              {'name': 'source.tar.gz', 'url': 'u11'},
+              {'name': 'SHA256SUMS.txt', 'url': 'u12'},
             ]
           },
     });
     await pump(t);
     expect(find.text('Downloads'), findsWidgets);
     expect(find.textContaining('v9'), findsOneWidget);
-    expect(find.text('Linux'), findsOneWidget);
-    expect(find.text('macOS'), findsOneWidget);
     expect(find.text('Windows'), findsOneWidget);
-    expect(find.text('Server and other files'), findsOneWidget);
-    expect(find.text('wfm-desktop-linux-x86_64.AppImage'), findsOneWidget);
-    expect(find.text('wfm-worker-linux'), findsOneWidget);
+    expect(find.text('macOS'), findsOneWidget);
+    expect(find.text('Linux'), findsOneWidget);
+    expect(find.text('Server and other files'), findsNothing);
+    expect(find.text('wfm-9.0-linux-x86_64.zip'), findsNothing);
+    expect(find.text('wfm-desktop-9.0-linux-x86_64.tar.gz'), findsNothing);
     expect(find.text('SHA256SUMS.txt'), findsNothing);
     expect(find.text('source.tar.gz'), findsNothing);
-    await t.tap(find.text('wfm-desktop-windows.msi'));
-    expect(opened, ['u3']);
+    expect(find.text('x64 · .zip'), findsOneWidget);
+    expect(find.text('Arm64 · .tar.gz'), findsOneWidget);
+    expect(find.text('x64 · .tar.gz'), findsOneWidget);
+
+    // The recommended (x64) build is what the Download button grabs.
+    final buttons = find.widgetWithText(FilledButton, 'Download');
+    await t.tap(buttons.at(0));
+    expect(opened, ['u9']);
+    await t.tap(buttons.at(1));
+    expect(opened, ['u9', 'u8']);
+    await t.tap(buttons.at(2));
+    expect(opened, ['u9', 'u8', 'u2']);
+
+    // The Linux dropdown lists every build with friendly labels.
+    await t.tap(find.byType(PopupMenuButton<String>));
+    await settle(t);
+    for (final label in [
+      'Arm64 · .tar.gz',
+      'x64 · .tar.gz',
+      'x64 · .deb',
+      'Arm32 · .rpm',
+      'riscv64 · .zip',
+      'x64',
+      'wfm-desktop-9.0-linuxbeta',
+    ]) {
+      expect(find.text(label), findsWidgets);
+    }
+    await t.tap(find.text('Arm64 · .tar.gz').last);
+    await settle(t);
+    expect(opened.last, 'u1');
+
     await t.tap(find.text('View all releases'));
-    expect(opened, ['u3', 'https://rel']);
+    expect(opened.last, 'https://rel');
   });
 
   testWidgets('downloads page error and retry', (t) async {
@@ -58,7 +94,16 @@ void main() {
     await t.tap(find.text('Retry'));
     await settle(t);
     expect(find.textContaining('v1'), findsOneWidget);
+    // With no assets the cards render with disabled buttons.
+    expect(
+        t
+            .widget<FilledButton>(find
+                .widgetWithText(FilledButton, 'Download')
+                .first)
+            .enabled,
+        isFalse);
   });
+
   testWidgets('downloads open failure shows a notice', (t) async {
     openExternalForTesting = (_) => throw StateError('no browser');
     addTearDown(() => openExternalForTesting = null);
@@ -67,12 +112,12 @@ void main() {
             'tag': 'v1',
             'url': 'u',
             'assets': [
-              {'name': 'wfm-desktop-linux.bin', 'url': 'u1'}
+              {'name': 'wfm-desktop-1-linux-x86_64.bin', 'url': 'u1'}
             ]
           },
     });
     await pump(t);
-    await t.tap(find.text('wfm-desktop-linux.bin'));
+    await t.tap(find.widgetWithText(FilledButton, 'Download').at(2));
     await settle(t);
     expect(find.textContaining('no browser'), findsWidgets);
   });
