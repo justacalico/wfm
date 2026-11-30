@@ -1377,7 +1377,7 @@ impl Db for PgDb {
 
     async fn job_requeue_stale(&self, now: i64) -> DbResult<u64> {
         sqlx::query(
-            "UPDATE render_jobs SET status='queued', worker='' WHERE status='running' AND lease_until<$1 AND attempts<3",
+            "UPDATE render_jobs SET status='queued', worker='' WHERE status='running' AND lease_until>0 AND lease_until<$1 AND attempts<3",
         )
         .bind(now)
         .execute(&self.pool)
@@ -1388,7 +1388,7 @@ impl Db for PgDb {
 
     async fn job_fail_stale(&self, now: i64) -> DbResult<u64> {
         sqlx::query(
-            "UPDATE render_jobs SET status='failed', error='worker lost', finished_at=$1 WHERE status='running' AND lease_until<$1 AND attempts>=3",
+            "UPDATE render_jobs SET status='failed', error='worker lost', finished_at=$1 WHERE status='running' AND lease_until>0 AND lease_until<$1 AND attempts>=3",
         )
         .bind(now)
         .execute(&self.pool)

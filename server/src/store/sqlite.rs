@@ -1503,7 +1503,9 @@ impl Db for SqliteDb {
     async fn job_requeue_stale(&self, now: i64) -> DbResult<u64> {
         self.q(move |c| {
                 c.execute(
-                    "UPDATE render_jobs SET status='queued', worker='' WHERE status='running' AND lease_until<? AND attempts<3",
+                    // lease_until=0 means the owner never checked in (e.g. a client
+                    // render still checking out and starting FilmCraft), not stale.
+                    "UPDATE render_jobs SET status='queued', worker='' WHERE status='running' AND lease_until>0 AND lease_until<? AND attempts<3",
                     [now],
                 )
             })
@@ -1515,7 +1517,7 @@ impl Db for SqliteDb {
     async fn job_fail_stale(&self, now: i64) -> DbResult<u64> {
         self.q(move |c| {
                 c.execute(
-                    "UPDATE render_jobs SET status='failed', error='worker lost', finished_at=? WHERE status='running' AND lease_until<? AND attempts>=3",
+                    "UPDATE render_jobs SET status='failed', error='worker lost', finished_at=? WHERE status='running' AND lease_until>0 AND lease_until<? AND attempts>=3",
                     params![now, now],
                 )
             })
@@ -2818,6 +2820,26 @@ mod tests {
         let mut other = job("j4");
         other.project_id = "p2".into();
         db.job_create(&other).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn stale_sweep_ignores_a_render_that_never_checked_in() {
+        let db = connect(":memory:").await.unwrap();
+        let mut j = job("j");
+        j.status = "running".into();
+        db.job_create(&j).await.unwrap();
+
+        assert_eq!(db.job_requeue_stale(100).await.unwrap(), 0);
+        assert_eq!(db.job_fail_stale(100).await.unwrap(), 0);
+        assert_eq!(db.job_by_id("j").await.unwrap().status, "running");
+
+        assert!(
+            db.job_progress("j", "", 0.1, 50, "rendering")
+                .await
+                .unwrap()
+        );
+        assert_eq!(db.job_requeue_stale(100).await.unwrap(), 1);
+        assert_eq!(db.job_by_id("j").await.unwrap().status, "queued");
     }
 
     #[tokio::test]
