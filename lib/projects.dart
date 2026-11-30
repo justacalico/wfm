@@ -336,6 +336,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
                   child: Text(p.displayName,
                       style: const TextStyle(
                           fontWeight: FontWeight.bold, fontSize: 16),
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis),
                 ),
                 _menu(c, l10n, p),
@@ -387,6 +388,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
                     Text(p.displayName,
                         style: const TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 16),
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis),
                     Text(l10n.editedAgo(fmtAgo(l10n, p.lastActivity)),
                         style: Theme.of(c).textTheme.bodySmall),
@@ -423,11 +425,16 @@ class _ProjectsPageState extends State<ProjectsPage> {
             padding: const EdgeInsets.all(16),
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Icon(Icons.folder_outlined, size: 28),
+              Row(children: [
+                const Icon(Icons.folder_outlined, size: 28),
+                const Spacer(),
+                _folderMenu(f),
+              ]),
               const SizedBox(height: 8),
               Text(f.name,
                   style: const TextStyle(
                       fontWeight: FontWeight.bold, fontSize: 16),
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis),
             ]),
           ),
@@ -599,21 +606,26 @@ class _ProjectsPageState extends State<ProjectsPage> {
         const SizedBox(width: 8),
         Expanded(
             child: Text(f.name, style: Theme.of(context).textTheme.titleSmall)),
-        SizedBox(
-          width: 28,
-          height: 28,
-          child: PopupMenuButton<String>(
-            iconSize: 18,
-            padding: EdgeInsets.zero,
-            onSelected: (v) =>
-                v == 'rename' ? _renameFolder(f) : _deleteFolder(f),
-            itemBuilder: (_) => [
-              PopupMenuItem(value: 'rename', child: Text(l10n.rename)),
-              PopupMenuItem(value: 'delete', child: Text(l10n.delete)),
-            ],
-          ),
-        ),
+        _folderMenu(f),
       ]),
+    );
+  }
+
+  Widget _folderMenu(Folder f) {
+    final l10n = context.l10n;
+    return SizedBox(
+      width: 28,
+      height: 28,
+      child: PopupMenuButton<String>(
+        iconSize: 18,
+        padding: EdgeInsets.zero,
+        tooltip: l10n.renameFolder,
+        onSelected: (v) => v == 'rename' ? _renameFolder(f) : _deleteFolder(f),
+        itemBuilder: (_) => [
+          PopupMenuItem(value: 'rename', child: Text(l10n.rename)),
+          PopupMenuItem(value: 'delete', child: Text(l10n.delete)),
+        ],
+      ),
     );
   }
 }
@@ -2944,6 +2956,7 @@ class _AssignDialogState extends State<_AssignDialog> {
                       for (final u in _students!)
                         CheckboxListTile(
                             dense: true,
+                            contentPadding: EdgeInsets.zero,
                             value: _picked.contains(u.id),
                             title: Text(u.name.isEmpty
                                 ? u.username
@@ -2975,6 +2988,7 @@ class _AssignDialogState extends State<_AssignDialog> {
                     for (final s in _info!.submissions)
                       ListTile(
                         dense: true,
+                        contentPadding: EdgeInsets.zero,
                         title: Text(s.studentName.isEmpty
                             ? s.studentUsername
                             : '${s.studentName} (${s.studentUsername})'),
@@ -3011,16 +3025,19 @@ class _AssignDialogState extends State<_AssignDialog> {
       Column(mainAxisSize: MainAxisSize.min, children: [
         SwitchListTile(
             dense: true,
+            contentPadding: EdgeInsets.zero,
             title: Text(l10n.allowWithdraw),
             value: _withdraw,
             onChanged: (v) => _opt('allowWithdraw', v)),
         SwitchListTile(
             dense: true,
+            contentPadding: EdgeInsets.zero,
             title: Text(l10n.hiddenFromStudents),
             value: _hidden,
             onChanged: (v) => _opt('hidden', v)),
         SwitchListTile(
             dense: true,
+            contentPadding: EdgeInsets.zero,
             title: Text(l10n.lockedForStudents),
             value: _lock,
             onChanged: (v) => _opt('locked', v)),
@@ -3052,6 +3069,7 @@ class _AssignDialogState extends State<_AssignDialog> {
           if (_dueAt > 0)
             IconButton(
                 icon: const Icon(Icons.clear, size: 18),
+                tooltip: l10n.remove,
                 onPressed: () => _info == null
                     ? setState(() => _dueAt = 0)
                     : _patch({'dueAt': 0})),

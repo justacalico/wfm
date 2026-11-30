@@ -152,10 +152,10 @@ class _AnnouncementsPageState extends State<AnnouncementsPage> {
     return Scaffold(
       appBar: tight ? null : AppBar(title: Text(l10n.navAnnouncements)),
       floatingActionButton: canPost
-          ? FloatingActionButton(
+          ? FloatingActionButton.extended(
               onPressed: _compose,
-              tooltip: l10n.newAnnouncement,
-              child: const Icon(Icons.add))
+              icon: const Icon(Icons.add),
+              label: Text(l10n.newAnnouncement))
           : null,
       body: items == null
           ? const Center(child: CircularProgressIndicator())
@@ -440,7 +440,9 @@ class _ComposeDialogState extends State<_ComposeDialog> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(
               controller: _title,
-              decoration: InputDecoration(labelText: l10n.announcementTitle)),
+              decoration: InputDecoration(
+                  labelText: l10n.announcementTitle,
+                  border: const OutlineInputBorder())),
           const SizedBox(height: 12),
           TextField(
               controller: _body,
@@ -448,14 +450,17 @@ class _ComposeDialogState extends State<_ComposeDialog> {
               maxLines: 10,
               decoration: InputDecoration(
                   labelText: l10n.announcementBody,
-                  helperText: l10n.markdownHint)),
+                  helperText: l10n.markdownHint,
+                  border: const OutlineInputBorder())),
           SwitchListTile(
               dense: true,
+              contentPadding: EdgeInsets.zero,
               title: Text(l10n.allowComments),
               value: _comments,
               onChanged: (v) => setState(() => _comments = v)),
           SwitchListTile(
               dense: true,
+              contentPadding: EdgeInsets.zero,
               title: Text(l10n.allowReactions),
               value: _reactions,
               onChanged: (v) => setState(() => _reactions = v)),

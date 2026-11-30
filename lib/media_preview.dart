@@ -32,12 +32,17 @@ class MediaPreview extends StatelessWidget {
       final player =
           mediaPlayer(url, audio: audio, openLabel: l10n.playInBrowser);
       body = audio
-          ? SizedBox(height: 56, width: 480, child: player)
+          ? SizedBox(height: 56, width: double.infinity, child: player)
           : AspectRatio(aspectRatio: 16 / 9, child: player);
     } else {
       body = Image.network(url,
           headers: Api.i.imageHeaders,
           fit: BoxFit.contain,
+          loadingBuilder: (_, child, progress) => progress == null
+              ? child
+              : const Padding(
+                  padding: EdgeInsets.all(48),
+                  child: CircularProgressIndicator()),
           errorBuilder: (_, __, ___) => const Padding(
               padding: EdgeInsets.all(24),
               child: Icon(Icons.broken_image_outlined)));

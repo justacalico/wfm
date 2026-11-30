@@ -87,6 +87,7 @@
     }
   },
   "noMatchingProjects": "No projects match your search.",
+  "noMatchingShortcuts": "No shortcuts match your search.",
   "files": "Files",
   "renders": "Renders",
   "emptyFolder": "Empty folder",
@@ -460,6 +461,7 @@
   },
   "navNotifications": "Notifications",
   "noNotifications": "No notifications yet",
+  "noSessions": "No sessions yet.",
   "markAllRead": "Mark all read",
   "notifShareInvite": "{from} invited you to {project}",
   "notifShareAuto": "{from} shared {project} with you",

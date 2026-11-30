@@ -81,6 +81,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
         'node_offline' => Icons.dns_outlined,
         'co_teacher' => Icons.co_present_outlined,
         'comment' => Icons.comment_outlined,
+        'reply' => Icons.reply_outlined,
         'submit' => Icons.send_outlined,
         'review' => Icons.fact_check_outlined,
         _ => Icons.notifications_outlined,
@@ -178,11 +179,13 @@ class _NotificationsPageState extends State<NotificationsPage> {
                     Card(
                       child: ListTile(
                         leading: Icon(_icon(n)),
-                        title: Text(_text(l10n, n)),
+                        title: Text(_text(l10n, n),
+                            maxLines: 2, overflow: TextOverflow.ellipsis),
                         subtitle: Text(fmtAgo(l10n, n.createdAt)),
                         trailing: n.readAt == 0
-                            ? const Icon(Icons.circle,
-                                size: 10, color: Colors.redAccent)
+                            ? Icon(Icons.circle,
+                                size: 10,
+                                color: Theme.of(context).colorScheme.error)
                             : null,
                         onTap: () => _tap(n),
                       ),

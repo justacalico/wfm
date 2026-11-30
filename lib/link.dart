@@ -49,7 +49,9 @@ class _LinkPageState extends State<LinkPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    if (_err.isNotEmpty) return errorView(context, _err, _load);
+    if (_err.isNotEmpty) {
+      return Scaffold(body: errorView(context, _err, _load));
+    }
     final data = _data;
     if (data == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
@@ -72,8 +74,10 @@ class _LinkPageState extends State<LinkPage> {
                     leading: Icon(playableMedia('${f['path'] ?? ''}')
                         ? Icons.play_circle_outline
                         : Icons.insert_drive_file_outlined),
-                    title: Text('${f['path'] ?? ''}'),
+                    title: Text('${f['path'] ?? ''}',
+                        maxLines: 2, overflow: TextOverflow.ellipsis),
                     subtitle: Text(fmtBytes((f['size'] as num?)?.toInt() ?? 0)),
+                    trailing: const Icon(Icons.open_in_new_outlined, size: 18),
                     onTap: () => _open('${f['path'] ?? ''}'),
                   ),
                 ),

@@ -119,7 +119,7 @@ class _CommentsTabState extends State<CommentsTab> {
               : null,
         ),
         Padding(
-          padding: const EdgeInsets.only(left: 12, bottom: 4),
+          padding: const EdgeInsets.only(left: 60, bottom: 4),
           child: TextButton(
             onPressed: () => setState(() => _replyTo = c),
             child: Text(l10n.reply),
@@ -165,9 +165,10 @@ class _CommentsTabState extends State<CommentsTab> {
           child: Row(children: [
             Expanded(
                 child: Text(l10n.replyingTo(replyTo.author),
-                    overflow: TextOverflow.ellipsis)),
+                    maxLines: 1, overflow: TextOverflow.ellipsis)),
             IconButton(
               icon: const Icon(Icons.close, size: 18),
+              tooltip: l10n.cancel,
               onPressed: () => setState(() => _replyTo = null),
             ),
           ]),
@@ -186,8 +187,9 @@ class _CommentsTabState extends State<CommentsTab> {
                 onSubmitted: (_) => _post(),
               ),
             ),
-            IconButton(
-              icon: const Icon(Icons.send),
+            IconButton.filled(
+              icon: const Icon(Icons.send, size: 18),
+              tooltip: l10n.send,
               onPressed: _sending ? null : _post,
             ),
           ]),

@@ -219,6 +219,7 @@ class _SettingsPageState extends State<SettingsPage> {
       ],
       section(l10n.account),
       ListTile(
+        contentPadding: EdgeInsets.zero,
         leading: Tooltip(
           message: l10n.changePhoto,
           child: InkWell(
@@ -383,6 +384,7 @@ class _SettingsPageState extends State<SettingsPage> {
             }}'),
             trailing: IconButton(
                 icon: const Icon(Icons.close, size: 18),
+                tooltip: l10n.remove,
                 onPressed: () => _removeAutoShare(a)),
           ),
         Align(
@@ -441,12 +443,7 @@ class _SettingsPageState extends State<SettingsPage> {
             }
           },
         ),
-        const SizedBox(height: 12),
-        Text(l10n.storageGate, style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: 4),
-        Text(l10n.storageGateHint,
-            style: Theme.of(context).textTheme.bodySmall),
-        const SizedBox(height: 8),
+        section(l10n.storageGate, l10n.storageGateHint),
         Row(children: [
           Expanded(
             child: DropdownButtonFormField<String>(
@@ -501,17 +498,19 @@ class _SettingsPageState extends State<SettingsPage> {
       ],
       section(l10n.aboutSection),
       ListTile(
+        contentPadding: EdgeInsets.zero,
         leading: const Icon(Icons.system_update_outlined),
         title: Text(l10n.checkUpdates),
-        subtitle: Text(switch (_update) {
-          UpdateResult.idle =>
-            _version.isEmpty ? '' : l10n.versionLabel(_version),
-          UpdateResult.checking => l10n.checking,
-          UpdateResult.upToDate => l10n.upToDate(_version),
-          UpdateResult.available =>
-            l10n.updateAvailable(_latest?.version ?? ''),
-          UpdateResult.failed => l10n.checkFailed,
-        }),
+        subtitle: _update == UpdateResult.idle && _version.isEmpty
+            ? null
+            : Text(switch (_update) {
+                UpdateResult.idle => l10n.versionLabel(_version),
+                UpdateResult.checking => l10n.checking,
+                UpdateResult.upToDate => l10n.upToDate(_version),
+                UpdateResult.available =>
+                  l10n.updateAvailable(_latest?.version ?? ''),
+                UpdateResult.failed => l10n.checkFailed,
+              }),
         trailing: _update == UpdateResult.available && _latest != null
             ? TextButton(
                 onPressed: () async {
@@ -531,6 +530,7 @@ class _SettingsPageState extends State<SettingsPage> {
         onTap: _update == UpdateResult.checking ? null : _checkUpdates,
       ),
       ListTile(
+        contentPadding: EdgeInsets.zero,
         leading: const Icon(Icons.balance_outlined),
         title: Text(l10n.licenseAgpl),
         trailing: TextButton(

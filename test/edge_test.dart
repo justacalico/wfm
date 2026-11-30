@@ -651,7 +651,7 @@ void main() {
         'DELETE *': (_) => http.Response('{"error":"del fail"}', 500),
       });
       await pump(t, const NodesTab());
-      await t.tap(find.byIcon(Icons.pause_circle_outline));
+      await t.tap(find.byIcon(Icons.pause_circle_outline).first);
       await settle(t);
       expect(find.byType(Notice), findsOneWidget);
       await t.tap(find.byIcon(Icons.delete_outline).first);

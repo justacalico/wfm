@@ -2,7 +2,6 @@
 
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -197,6 +196,10 @@ class AppLocalizationsGa extends AppLocalizations {
   @override
   String get noMatchingProjects =>
       'Níl aon tionscadal a mheaitseálann an cuardach.';
+
+  @override
+  String get noMatchingShortcuts =>
+      'Níl aon aicearra a mheaitseálann an cuardach.';
 
   @override
   String get files => 'Comhaid';
@@ -971,6 +974,9 @@ class AppLocalizationsGa extends AppLocalizations {
 
   @override
   String get noNotifications => 'Níl aon fhógra go fóil';
+
+  @override
+  String get noSessions => 'Gan seisiúin.';
 
   @override
   String get markAllRead => 'Marcáil gach ceann mar léite';

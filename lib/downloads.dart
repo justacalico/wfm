@@ -62,48 +62,48 @@ class _DownloadsPageState extends State<DownloadsPage> {
         ? null
         : builds.firstWhere((b) => b.$1.startsWith('x64'),
             orElse: () => builds.first);
-    return SizedBox(
-      width: 300,
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Icon(icon, size: 32),
-              const SizedBox(width: 12),
-              Text(title, style: Theme.of(context).textTheme.titleMedium),
-            ]),
-            const SizedBox(height: 16),
-            Row(children: [
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: rec == null ? null : () => _open(rec.$2),
-                  icon: const Icon(Icons.download_outlined, size: 18),
-                  label: Text(l10n.download),
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 300),
+      child: SizedBox(
+        width: double.infinity,
+        child: Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Icon(icon, size: 32),
+                const SizedBox(width: 12),
+                Text(title, style: Theme.of(context).textTheme.titleMedium),
+              ]),
+              const SizedBox(height: 16),
+              Row(children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: rec == null ? null : () => _open(rec.$2),
+                    icon: const Icon(Icons.download_outlined, size: 18),
+                    label: Text(l10n.download),
+                  ),
                 ),
-              ),
-              if (builds.length > 1)
-                PopupMenuButton<String>(
-                  icon: const Icon(Icons.arrow_drop_down),
-                  tooltip: l10n.downloadsChooseBuild,
-                  onSelected: _open,
-                  itemBuilder: (_) => [
-                    for (final b in builds)
-                      PopupMenuItem(value: b.$2, child: Text(b.$1)),
-                  ],
-                ),
+                if (builds.length > 1)
+                  PopupMenuButton<String>(
+                    icon: const Icon(Icons.arrow_drop_down),
+                    tooltip: l10n.downloadsChooseBuild,
+                    onSelected: _open,
+                    itemBuilder: (_) => [
+                      for (final b in builds)
+                        PopupMenuItem(value: b.$2, child: Text(b.$1)),
+                    ],
+                  ),
+              ]),
+              if (rec != null) ...[
+                const SizedBox(height: 8),
+                Text(rec.$1,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant)),
+              ],
             ]),
-            if (rec != null) ...[
-              const SizedBox(height: 8),
-              Text(rec.$1,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .onSurface
-                          .withValues(alpha: 0.6))),
-            ],
-          ]),
+          ),
         ),
       ),
     );
