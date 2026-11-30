@@ -2373,6 +2373,18 @@ impl Db for PgDb {
             .map_err(map_err)
     }
 
+    async fn notifications_purge(&self, read_before: i64, drop_before: i64) -> DbResult<()> {
+        sqlx::query(
+            "DELETE FROM notifications WHERE (read_at>0 AND read_at<$1) OR created_at<$2",
+        )
+        .bind(read_before)
+        .bind(drop_before)
+        .execute(&self.pool)
+        .await
+        .map(|_| ())
+        .map_err(map_err)
+    }
+
     async fn staff_ids(&self) -> DbResult<Vec<String>> {
         sqlx::query_scalar("SELECT id FROM users WHERE role>=3 AND disabled=0")
             .fetch_all(&self.pool)

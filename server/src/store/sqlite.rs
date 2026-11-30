@@ -2606,6 +2606,18 @@ impl Db for SqliteDb {
         .map_err(dberr)
     }
 
+    async fn notifications_purge(&self, read_before: i64, drop_before: i64) -> DbResult<()> {
+        self.q(move |c| {
+            c.execute(
+                "DELETE FROM notifications WHERE (read_at>0 AND read_at<?) OR created_at<?",
+                params![read_before, drop_before],
+            )
+        })
+        .await
+        .map(|_| ())
+        .map_err(dberr)
+    }
+
     async fn staff_ids(&self) -> DbResult<Vec<String>> {
         self.q(move |c| {
             let mut st = c.prepare("SELECT id FROM users WHERE role>=3 AND disabled=0")?;
@@ -3531,6 +3543,27 @@ mod tests {
 
         assert_eq!(db.share_by_id("nope").await.is_err(), true);
         assert!(db.staff_ids().await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn notifications_purge_drops_old() {
+        let db = connect(":memory:").await.unwrap();
+        db.notify("u1", "a", "{}", 150).await.unwrap();
+        db.notify("u1", "b", "{}", 200).await.unwrap();
+        db.notify("u1", "c", "{}", 50).await.unwrap();
+        db.notify("u1", "d", "{}", 900).await.unwrap();
+
+        let v = db.notifications_for("u1", 0, 50).await.unwrap();
+        assert!(db.notification_read("u1", &v[2].id, 40).await.unwrap());
+        assert!(db.notification_read("u1", &v[1].id, 60).await.unwrap());
+
+        // read_before=50 drops "a" (read long ago); drop_before=100 drops
+        // "c" (unread but ancient). "b" was just read and "d" is fresh.
+        db.notifications_purge(50, 100).await.unwrap();
+        let v = db.notifications_for("u1", 0, 50).await.unwrap();
+        assert_eq!(v.len(), 2);
+        assert_eq!(v[0].kind, "d");
+        assert_eq!(v[1].kind, "b");
     }
 
     #[tokio::test]
