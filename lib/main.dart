@@ -751,7 +751,7 @@ class ShellState extends State<Shell> {
         (Icons.campaign_outlined, l10n.navAnnouncements),
         if (showManage) (Icons.manage_accounts_outlined, l10n.navManage),
         if (Api.i.user?.role == 'owner') (Icons.article_outlined, l10n.navLogs),
-        (Icons.download_outlined, l10n.navDownloads),
+        if (!isNativeApp) (Icons.download_outlined, l10n.navDownloads),
         (Icons.settings_outlined, l10n.navSettings),
       ];
 
@@ -765,7 +765,7 @@ class ShellState extends State<Shell> {
         const AnnouncementsPage(),
         if (showManage) const ManagePage(),
         if (Api.i.user?.role == 'owner') const ServerLogsPage(),
-        const DownloadsPage(),
+        if (!isNativeApp) const DownloadsPage(),
         const SettingsPage(),
       ];
 
@@ -808,6 +808,7 @@ class ShellState extends State<Shell> {
     final u = Api.i.user;
     if (u == null) return const SizedBox.shrink();
     final items = _items(l10n, Api.i.caps.manage || Api.i.caps.audit);
+    final pinned = isNativeApp ? 1 : 2;
     final initials = u.name.trim().isEmpty
         ? u.username.substring(0, 1).toUpperCase()
         : (u.name
@@ -830,15 +831,15 @@ class ShellState extends State<Shell> {
         child: ListView(
             padding: const EdgeInsets.symmetric(horizontal: 8),
             children: [
-              for (var i = 0; i < items.length - 2; i++)
+              for (var i = 0; i < items.length - pinned; i++)
                 _navItem(items, i, onTap: onTap),
             ]),
       ),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8),
         child: Column(children: [
-          _navItem(items, items.length - 2, onTap: onTap),
-          _navItem(items, items.length - 1, onTap: onTap),
+          for (var i = items.length - pinned; i < items.length; i++)
+            _navItem(items, i, onTap: onTap),
         ]),
       ),
       const Divider(height: 1),
