@@ -1,0 +1,198 @@
+diff --git a/apps/scriptcraft-web/Cargo.toml b/apps/scriptcraft-web/Cargo.toml
+index 1e56e2a..2f3b5df 100644
+--- a/apps/scriptcraft-web/Cargo.toml
++++ b/apps/scriptcraft-web/Cargo.toml
+@@ -19,4 +19,4 @@ log = { workspace = true }
+ wasm-bindgen = "0.2"
+ wasm-bindgen-futures = "0.4"
+ js-sys = "0.3"
+-web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "HtmlIFrameElement", "Blob", "BlobPropertyBag", "Url", "UrlSearchParams", "Navigator", "Location", "MessageEvent", "SpeechSynthesis", "SpeechSynthesisUtterance", "SpeechSynthesisVoice"] }
++web-sys = { version = "0.3", features = ["Window", "Document", "Element", "HtmlElement", "HtmlCanvasElement", "HtmlAnchorElement", "HtmlIFrameElement", "HtmlInputElement", "EventTarget", "Blob", "BlobPropertyBag", "Url", "UrlSearchParams", "Navigator", "Location", "MessageEvent", "Touch", "TouchList", "TouchEvent", "DomRect", "FocusOptions", "SpeechSynthesis", "SpeechSynthesisUtterance", "SpeechSynthesisVoice"] }
+diff --git a/apps/scriptcraft-web/src/main.rs b/apps/scriptcraft-web/src/main.rs
+index 55cfae9..99d6216 100644
+--- a/apps/scriptcraft-web/src/main.rs
++++ b/apps/scriptcraft-web/src/main.rs
+@@ -75,6 +75,41 @@ mod web {
+ 
+     thread_local! {
+         static LAST_DIRTY: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
++        /// The page view's screen rect in CSS px and whether the frame wants text input; the
++        /// touch handler below reads it to decide whether a tap should open the keyboard.
++        static KEY_ZONE: Cell<(f64, f64, f64, f64, bool)> = const { Cell::new((0.0, 0.0, -1.0, -1.0, false)) };
++    }
++
++    /// Phones only open the on-screen keyboard when an input is focused during the touch event:
++    /// a tap in the page view re-focuses eframe's hidden text agent while the gesture is live,
++    /// and the frame's `ime` output keeps it focused afterwards.
++    fn install_touch_keyboard(canvas: &web_sys::HtmlCanvasElement) {
++        let target = canvas.clone();
++        let cb = Closure::<dyn FnMut(web_sys::TouchEvent)>::new(move |ev: web_sys::TouchEvent| {
++            let (zx, zy, zw, zh, wants) = KEY_ZONE.with(Cell::get);
++            if !wants || zw <= 0.0 {
++                return;
++            }
++            let Some(touch) = ev.changed_touches().get(0) else { return };
++            let b = target.get_bounding_client_rect();
++            let (px, py) = (f64::from(touch.client_x()) - b.left(), f64::from(touch.client_y()) - b.top());
++            if px < zx || px > zx + zw || py < zy || py > zy + zh {
++                return;
++            }
++            let agent = target.next_element_sibling().and_then(|e| e.dyn_into::<web_sys::HtmlInputElement>().ok()).or_else(|| {
++                web_sys::window()
++                    .and_then(|w| w.document())
++                    .and_then(|d| d.query_selector("input").ok().flatten())
++                    .and_then(|e| e.dyn_into::<web_sys::HtmlInputElement>().ok())
++            });
++            let Some(agent) = agent else { return };
++            let _ = agent.blur();
++            let opts = web_sys::FocusOptions::new();
++            opts.set_prevent_scroll(true);
++            let _ = agent.focus_with_options(&opts);
++        });
++        let _ = canvas.add_event_listener_with_callback("touchend", cb.as_ref().unchecked_ref());
++        cb.forget();
+     }
+ 
+     fn wfm_dirty(dirty: bool) {
+@@ -320,6 +355,12 @@ mod web {
+         }
+         fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+             self.0.ui(ui);
++            let zf = f64::from(ui.ctx().zoom_factor());
++            let wants = ui.ctx().output_mut(|o| o.ime.is_some());
++            let zone = self.0.canvas.canvas_rect.map_or((0.0, 0.0, -1.0, -1.0), |r| {
++                (f64::from(r.min.x) * zf, f64::from(r.min.y) * zf, f64::from(r.width()) * zf, f64::from(r.height()) * zf)
++            });
++            KEY_ZONE.with(|z| z.set((zone.0, zone.1, zone.2, zone.3, wants)));
+         }
+     }
+ 
+@@ -336,6 +377,7 @@ mod web {
+                 log::error!("no <canvas id=\"scriptcraft\"> on the page");
+                 return;
+             };
++            install_touch_keyboard(&canvas);
+             let r = eframe::WebRunner::new()
+                 .start(
+                     canvas,
+@@ -346,6 +388,15 @@ mod web {
+                             return Err("ScriptCraft opens inside WFM".into());
+                         }
+                         let mut app = ScriptApp::new(Session::new(scriptcraft_engine::doc::Script::new()));
++                        // On phone-width windows the navigator starts closed; its toolbar button
++                        // still opens it as a bottom drawer.
++                        if web_sys::window()
++                            .and_then(|w| w.inner_width().ok())
++                            .and_then(|v| v.as_f64())
++                            .is_some_and(|w| w < f64::from(scriptcraft_ui_egui::NARROW_W))
++                        {
++                            app.navigator = false;
++                        }
+                         // The host page owns the theme: `&theme=` (light/dark/oled/system) picks
+                         // it; no host word means the OS choice, as before.
+                         let theme = web_sys::window()
+diff --git a/crates/ui-egui/src/canvas.rs b/crates/ui-egui/src/canvas.rs
+index 9614b8a..1a65467 100644
+--- a/crates/ui-egui/src/canvas.rs
++++ b/crates/ui-egui/src/canvas.rs
+@@ -15,6 +15,10 @@ const GAP: f32 = 28.0;
+ pub struct CanvasState {
+     /// Screen points per page point.
+     pub zoom: f32,
++    /// Narrow windows fit the page width to the screen until the user picks a zoom.
++    pub fit_width: bool,
++    /// The user's zoom while the narrow-screen fit borrows [`Self::zoom`].
++    pub fit_saved: Option<f32>,
+     pub page_rects: Vec<Rect>,
+     pub canvas_rect: Option<Rect>,
+     pub scroll_to_caret: bool,
+@@ -41,6 +45,8 @@ impl Default for CanvasState {
+     fn default() -> Self {
+         CanvasState {
+             zoom: 1.0,
++            fit_width: true,
++            fit_saved: None,
+             page_rects: Vec::new(),
+             canvas_rect: None,
+             scroll_to_caret: false,
+@@ -435,6 +441,15 @@ pub fn show(app: &mut ScriptApp, ui: &mut Ui) {
+     ui.memory_mut(|m| m.set_focus_lock_filter(id, egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true }));
+     if ui.memory(|m| m.has_focus(id)) {
+         handle_keys(app, ui);
++        // Text input goes through the IME: phones only show their on-screen keyboard while it runs.
++        ui.ctx().output_mut(|o| {
++            o.ime = Some(egui::output::IMEOutput {
++                purpose: egui::IMEPurpose::Normal,
++                rect: ui.clip_rect(),
++                cursor_rect: app.canvas.caret_screen.unwrap_or_else(|| ui.clip_rect()),
++                should_interrupt_composition: false,
++            });
++        });
+     }
+     let now = ui.input(|i| i.time);
+     if ui.input(|i| {
+@@ -447,9 +462,21 @@ pub fn show(app: &mut ScriptApp, ui: &mut Ui) {
+     // Ctrl/Cmd + wheel or a pinch zooms the pages.
+     let zd = ui.input(|i| i.zoom_delta());
+     if (zd - 1.0).abs() > 1e-4 && ui.rect_contains_pointer(ui.max_rect()) {
++        app.canvas.fit_width = false;
++        app.canvas.fit_saved = None;
+         app.canvas.zoom = (app.canvas.zoom * zd).clamp(0.4, 3.0);
+     }
+     let layout = app.session.view_layout();
++    // Phone-width windows show the whole page width until the user picks a zoom.
++    let w = ui.available_width();
++    if ui.ctx().content_rect().width() < crate::NARROW_W && app.canvas.fit_width {
++        if app.canvas.fit_saved.is_none() {
++            app.canvas.fit_saved = Some(app.canvas.zoom);
++        }
++        app.canvas.zoom = ((w - 2.0 * GAP - 16.0) / layout.page_width()).clamp(0.4, 3.0);
++    } else if let Some(saved) = app.canvas.fit_saved.take() {
++        app.canvas.zoom = saved;
++    }
+     let z = app.canvas.zoom;
+     let pw = layout.page_width() * z;
+     let n = layout.pages.len();
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+index 1495926..2161e8f 100644
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -80,6 +80,10 @@ impl View {
+     }
+ }
+ 
++/// Below this window width (points) the layout treats the screen as a phone: the navigator hides
++/// by default and the page view fits the paper width.
++pub const NARROW_W: f32 = 640.0;
++
+ /// UI-only commands (`ui.*`): id, label, menu location, shortcut.
+ pub const UI_COMMANDS: &[(&str, &str, &str, &str)] = &[
+     ("ui.language", "Language", "View", ""),
+@@ -692,10 +696,24 @@ impl ScriptApp {
+                 self.dark = false;
+                 self.prefs.appearance.theme = persist::Theme::Light;
+             }
+-            "ui.zoomIn" => self.canvas.zoom = (self.canvas.zoom * 1.1).min(3.0),
+-            "ui.zoomOut" => self.canvas.zoom = (self.canvas.zoom / 1.1).max(0.4),
+-            "ui.zoomReset" => self.canvas.zoom = 1.0,
++            "ui.zoomIn" => {
++                self.canvas.fit_width = false;
++                self.canvas.fit_saved = None;
++                self.canvas.zoom = (self.canvas.zoom * 1.1).min(3.0);
++            }
++            "ui.zoomOut" => {
++                self.canvas.fit_width = false;
++                self.canvas.fit_saved = None;
++                self.canvas.zoom = (self.canvas.zoom / 1.1).max(0.4);
++            }
++            "ui.zoomReset" => {
++                self.canvas.fit_width = false;
++                self.canvas.fit_saved = None;
++                self.canvas.zoom = 1.0;
++            }
+             "ui.zoomFit" => {
++                self.canvas.fit_width = true;
++                self.canvas.fit_saved = None;
+                 let w = self.canvas.canvas_rect.map_or(900.0, |r| r.width());
+                 let pw = self.session.layout().page_width();
+                 self.canvas.zoom = ((w - 2.0 * 28.0 - 16.0) / pw).clamp(0.4, 3.0);
