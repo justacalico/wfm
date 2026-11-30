@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.57.1 - 2026-11-30
+#### Bug Fixes
+- 阻止渲染输出残留被当作本地文件回传 - (580c3fd) - calico
+
+- - -
+
 ## v0.57.0 - 2026-11-30
 #### Features
 - 新增免管理员权限的 Windows 安装程序 - (e14a854) - calico
