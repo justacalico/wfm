@@ -383,6 +383,8 @@ void main() {
       await t.tap(find.text('Render'));
       await settle(t);
       expect(posted()['mode'], 'device');
+      await t.tap(find.text('Open in browser'));
+      await settle(t);
       expect(url, '/filmcraft/wfm.html?project=p1&render=r9');
       await t.pumpWidget(const SizedBox());
     });
@@ -402,6 +404,8 @@ void main() {
       await t.tap(find.text('Render'));
       await settle(t);
       expect(posted()['mode'], 'device');
+      await t.tap(find.text('Open in browser'));
+      await settle(t);
       await t.pumpWidget(const SizedBox());
     });
 

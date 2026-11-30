@@ -2486,6 +2486,24 @@ abstract class AppLocalizations {
   /// **'Open ScriptCraft and DeckCraft in your default browser instead of an app window.'**
   String get editorsInBrowserHint;
 
+  /// No description provided for @webEditorNoticeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'FilmCraft in the browser'**
+  String get webEditorNoticeTitle;
+
+  /// No description provided for @webEditorNoticeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The web editor can be slow on bigger projects. For full performance, install the free WFM desktop app from the Downloads page.'**
+  String get webEditorNoticeBody;
+
+  /// No description provided for @webEditorNoticeOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in browser'**
+  String get webEditorNoticeOpen;
+
   /// No description provided for @editPreparing.
   ///
   /// In en, this message translates to:
@@ -2798,17 +2816,11 @@ abstract class AppLocalizations {
   /// **'Windows'**
   String get downloadsWindows;
 
-  /// No description provided for @downloadsOther.
+  /// No description provided for @downloadsChooseBuild.
   ///
   /// In en, this message translates to:
-  /// **'Server and other files'**
-  String get downloadsOther;
-
-  /// No description provided for @viewAllReleases.
-  ///
-  /// In en, this message translates to:
-  /// **'View all releases'**
-  String get viewAllReleases;
+  /// **'Choose a build'**
+  String get downloadsChooseBuild;
 
   /// No description provided for @renderWeb.
   ///

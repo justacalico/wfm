@@ -1351,6 +1351,16 @@ class AppLocalizationsEn extends AppLocalizations {
       'Open ScriptCraft and DeckCraft in your default browser instead of an app window.';
 
   @override
+  String get webEditorNoticeTitle => 'FilmCraft in the browser';
+
+  @override
+  String get webEditorNoticeBody =>
+      'The web editor can be slow on bigger projects. For full performance, install the free WFM desktop app from the Downloads page.';
+
+  @override
+  String get webEditorNoticeOpen => 'Open in browser';
+
+  @override
   String get editPreparing => 'Preparing project…';
 
   @override
@@ -1535,10 +1545,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get downloadsWindows => 'Windows';
 
   @override
-  String get downloadsOther => 'Server and other files';
-
-  @override
-  String get viewAllReleases => 'View all releases';
+  String get downloadsChooseBuild => 'Choose a build';
 
   @override
   String get renderWeb => 'Web render';
@@ -2217,6 +2224,16 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
       'Open ScriptCraft and DeckCraft in your default browser instead of an app window.';
 
   @override
+  String get webEditorNoticeTitle => 'FilmCraft in the browser';
+
+  @override
+  String get webEditorNoticeBody =>
+      'The web editor can be slow on bigger projects. For full performance, install the free WFM desktop app from the Downloads page.';
+
+  @override
+  String get webEditorNoticeOpen => 'Open in browser';
+
+  @override
   String get editPreparing => 'Preparing project…';
 
   @override
@@ -2401,10 +2418,7 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
   String get downloadsWindows => 'Windows';
 
   @override
-  String get downloadsOther => 'Server and other files';
-
-  @override
-  String get viewAllReleases => 'View all releases';
+  String get downloadsChooseBuild => 'Choose a build';
 
   @override
   String get renderWeb => 'Web render';

@@ -1359,6 +1359,16 @@ class AppLocalizationsGa extends AppLocalizations {
       'Oscail ScriptCraft agus DeckCraft i do bhrabhsálaí réamhshocraithe in ionad fuinneog na haipe.';
 
   @override
+  String get webEditorNoticeTitle => 'FilmCraft sa bhrabhsálaí';
+
+  @override
+  String get webEditorNoticeBody =>
+      'Is féidir leis an eagarthóir gréasáin a bheith mall ar thionscadail mhóra. Chun an fheidhmíocht iomlán a fháil, suiteáil aip deisce WFM saor in aisce ón leathanach Íoslódálacha.';
+
+  @override
+  String get webEditorNoticeOpen => 'Oscail sa bhrabhsálaí';
+
+  @override
   String get editPreparing => 'Tionscadal á ullmhú…';
 
   @override
@@ -1545,10 +1555,7 @@ class AppLocalizationsGa extends AppLocalizations {
   String get downloadsWindows => 'Windows';
 
   @override
-  String get downloadsOther => 'Freastalaí agus comhaid eile';
-
-  @override
-  String get viewAllReleases => 'Na heisiuintí go léir';
+  String get downloadsChooseBuild => 'Roghnaigh leagan';
 
   @override
   String get renderWeb => 'Rindreáil gréasáin';

@@ -305,6 +305,51 @@ void main() {
     });
   }
 
+  testWidgets('web downloads page and editor notice', (t) async {
+    isNativeAppForTesting = false;
+    addTearDown(() => isNativeAppForTesting = null);
+    openEditorForTesting = (_) {};
+    for (final (dir, theme) in [
+      ('light', AppTheme.light),
+      ('dark', AppTheme.dark),
+      ('oled', AppTheme.oled),
+    ]) {
+      SharedPreferences.setMockInitialValues(
+          {'server': 'http://test', 'theme': theme.index});
+      installApi(extra: {
+        ...shellData,
+        'GET /api/downloads': (_) => {
+              'tag': 'v0.54.1',
+              'url': 'https://rel',
+              'assets': [
+                {'name': 'wfm-desktop-0.54.1-linux-x86_64.tar.gz', 'url': 'u1'},
+                {'name': 'wfm-desktop-0.54.1-linux-x86_64.rpm', 'url': 'u2'},
+                {'name': 'wfm-desktop-0.54.1-linux-x86_64.deb', 'url': 'u3'},
+                {
+                  'name': 'wfm-desktop-0.54.1-linux-aarch64.tar.gz',
+                  'url': 'u4'
+                },
+                {'name': 'wfm-desktop-0.54.1-linux-aarch64.rpm', 'url': 'u5'},
+                {'name': 'wfm-desktop-0.54.1-linux-aarch64.deb', 'url': 'u6'},
+                {'name': 'wfm-desktop-0.54.1-macos-arm64.tar.gz', 'url': 'u7'},
+                {'name': 'wfm-desktop-0.54.1-windows-x64.zip', 'url': 'u8'},
+                {'name': 'wfm-0.54.1-web.zip', 'url': 'u9'},
+              ]
+            },
+      });
+      await pumpWfm(t);
+      await tapNav(t, 'Downloads');
+      await snap(t, '$dir/downloads');
+      await tapNav(t, 'Projects');
+      await t.tap(find.text('Edit'));
+      await settle(t);
+      await snap(t, '$dir/web_editor_notice');
+      await t.tap(find.text('Open in browser'));
+      await settle(t);
+      await t.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('locale and narrow variants', (t) async {
     installApi(extra: shellData);
     SharedPreferences.setMockInitialValues(

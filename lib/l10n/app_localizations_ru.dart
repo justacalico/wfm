@@ -1353,6 +1353,16 @@ class AppLocalizationsRu extends AppLocalizations {
       'Открывать ScriptCraft и DeckCraft в браузере по умолчанию вместо окна приложения.';
 
   @override
+  String get webEditorNoticeTitle => 'FilmCraft в браузере';
+
+  @override
+  String get webEditorNoticeBody =>
+      'Веб-версия редактора может работать медленно на больших проектах. Для полной производительности установите бесплатное настольное приложение WFM со страницы «Загрузки».';
+
+  @override
+  String get webEditorNoticeOpen => 'Открыть в браузере';
+
+  @override
   String get editPreparing => 'Подготовка проекта…';
 
   @override
@@ -1538,10 +1548,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get downloadsWindows => 'Windows';
 
   @override
-  String get downloadsOther => 'Сервер и прочие файлы';
-
-  @override
-  String get viewAllReleases => 'Все релизы';
+  String get downloadsChooseBuild => 'Выбрать сборку';
 
   @override
   String get renderWeb => 'Веб-рендер';
