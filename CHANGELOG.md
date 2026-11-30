@@ -2,6 +2,16 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.57.3 - 2026-11-30
+#### Bug Fixes
+- (**docker**) 构建阶段缺少 filmcraft/VERSION 导致编译失败 - (e819e53) - calico
+- (**scriptcraft**) 手机端完全隐藏导航面板 - (a464ebe) - calico
+- (**ui**) 全站界面细节打磨 - (a90abad) - calico
+- filmcraft-cli 只在服务器二进制旁解析，禁止 PATH 命中官方安装 - (b438dc9) - HttpAnimations
+- 隔离 WFM FilmCraft 的数据目录与应用 ID，避免与官方安装冲突 - (cbdac96) - HttpAnimations
+
+- - -
+
 ## v0.57.2 - 2026-11-30
 #### Bug Fixes
 - (**scriptcraft**) 手机端隐藏侧栏、纸张自适应宽度并修复屏幕键盘 - (34a7c3c) - calico
