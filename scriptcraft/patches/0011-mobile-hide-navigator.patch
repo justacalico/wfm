@@ -1,0 +1,62 @@
+diff --git a/crates/ui-egui/src/chrome.rs b/crates/ui-egui/src/chrome.rs
+index 9a98626..7aa4e38 100644
+--- a/crates/ui-egui/src/chrome.rs
++++ b/crates/ui-egui/src/chrome.rs
+@@ -245,7 +245,9 @@ pub fn menu_bar(app: &mut ScriptApp, ui: &mut Ui) {
+                     }
+                 });
+                 ui.separator();
+-                check(app, ui, "Navigator", app.navigator, "ui.toggleNavigator", json!({}));
++                if ui.ctx().content_rect().width() >= crate::NARROW_W {
++                    check(app, ui, "Navigator", app.navigator, "ui.toggleNavigator", json!({}));
++                }
+                 check(app, ui, "Scene Numbers", app.session.script.settings.show_scene_numbers, "view.toggleSceneNumbers", json!({}));
+                 ui.separator();
+                 item(app, ui, "Zoom In", "ui.zoomIn", "Mod+=");
+@@ -375,7 +377,9 @@ pub fn toolbar(app: &mut ScriptApp, ui: &mut Ui) {
+             // stay reachable.
+             ui.horizontal_wrapped(|ui| {
+                 ui.spacing_mut().item_spacing.x = 2.0;
+-                if icons::button(ui, Icon::Navigator, lang.text("Navigator"), app.navigator).clicked() {
++                if ui.ctx().content_rect().width() >= crate::NARROW_W
++                    && icons::button(ui, Icon::Navigator, lang.text("Navigator"), app.navigator).clicked()
++                {
+                     app.run("ui.toggleNavigator", json!({}));
+                 }
+                 sep(ui);
+@@ -589,21 +593,22 @@ pub fn status_bar(app: &mut ScriptApp, ui: &mut Ui, status: Option<String>) {
+ }
+ 
+ pub fn navigator(app: &mut ScriptApp, ui: &mut Ui) {
++    // Phones have no room for the navigator at all; it stays hidden whatever the toggle says.
++    if ui.ctx().content_rect().width() < crate::NARROW_W {
++        return;
++    }
+     let lang = app.prefs.appearance.language;
+     let t = app.tokens();
+-    let frame = egui::Frame::NONE
+-        .fill(t.panel)
+-        .inner_margin(egui::Margin { left: 10, right: 8, top: 10, bottom: 8 })
+-        .stroke(egui::Stroke::new(1.0, t.chrome_line));
+-    // Narrow windows (phones): a left panel would leave the page unusably thin, so the navigator
+-    // docks as a bottom drawer instead.
+-    let panel = if ui.max_rect().width() < 640.0 {
+-        egui::Panel::bottom("navigator").resizable(true).default_size(260.0).min_size(140.0)
+-    } else {
+-        egui::Panel::left("navigator").resizable(true).default_size(280.0).min_size(200.0)
+-    };
+-    panel
+-        .frame(frame)
++    egui::Panel::left("navigator")
++        .resizable(true)
++        .default_size(280.0)
++        .min_size(200.0)
++        .frame(
++            egui::Frame::NONE
++                .fill(t.panel)
++                .inner_margin(egui::Margin { left: 10, right: 8, top: 10, bottom: 8 })
++                .stroke(egui::Stroke::new(1.0, t.chrome_line)),
++        )
+         .show(ui, |ui| {
+             ui.horizontal(|ui| {
+                 ui.label(RichText::new(lang.text("NAVIGATOR")).size(11.0).strong().color(t.text_soft));
