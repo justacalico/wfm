@@ -28,8 +28,8 @@
 +            // window hidden. Hidden logic ticks still drive jobs and drain the control queue.
 +            .with_visible(!hidden)
              .with_icon(app_icon())
-             // Wayland matches the window to the `gitlab.httpanimations.wfm.filmcraft.desktop`
-             // entry dev_icon installs.
+             // Wayland matches the window to `packaging/linux/ai.storyteller.filmcraft.desktop`.
+             .with_app_id(APP_ID),
 --- a/crates/ui-egui/src/app.rs
 +++ b/crates/ui-egui/src/app.rs
 @@ -318,5 +318,10 @@
