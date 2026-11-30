@@ -2,6 +2,14 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.55.1 - 2026-11-30
+#### Bug Fixes
+- (**files**) 修复S3存储下重命名误报文件已存在 - (98d62f1) - calico
+- (**filmcraft**) Windows 上 /files/ 媒体显示为缺失 - (ff2c86a) - calico
+- (**nav**) 失效链接自动跳回首页或登录页 - (d7730bb) - calico
+
+- - -
+
 ## v0.55.0 - 2026-11-30
 #### Features
 - (**notifications**) 已读通知30天后删除,未读90天后删除 - (ca85f62) - calico
