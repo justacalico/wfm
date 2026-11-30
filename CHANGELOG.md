@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.54.0 - 2026-11-30
+#### Features
+- (**render**) 输出上传阶段上报字节进度 - (155ac6a) - calico
+
+- - -
+
 ## v0.53.1 - 2026-11-30
 #### Bug Fixes
 - (**render**) 清理器不再回收未上报进度的客户端渲染任务 - (90866cd) - calico
