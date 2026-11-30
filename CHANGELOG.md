@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.57.0 - 2026-11-30
+#### Features
+- 新增免管理员权限的 Windows 安装程序 - (e14a854) - calico
+
+- - -
+
 ## v0.56.0 - 2026-11-30
 #### Features
 - (**downloads**) 移除查看所有版本链接 - (614e726) - calico
