@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wfm/api.dart';
+import 'package:wfm/downloads.dart';
 import 'package:wfm/l10n/app_localizations.dart';
 import 'package:wfm/main.dart';
 import 'package:wfm/manage.dart';
@@ -231,6 +232,28 @@ void main() {
     await settle(t);
     expect(Api.i.user, isNull);
     expect(find.byType(LoginPage), findsOneWidget);
+  });
+
+  testWidgets('native shell hides downloads nav', (t) async {
+    installApi(extra: {'GET *': (_) => []});
+    await pumpWfm(t);
+    expect(find.byType(Shell), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Downloads'), findsNothing);
+    await tapNav(t, 'Settings');
+    expect(find.byType(SettingsPage), findsOneWidget);
+  });
+
+  testWidgets('web shell shows downloads nav', (t) async {
+    isNativeAppForTesting = false;
+    addTearDown(() => isNativeAppForTesting = null);
+    installApi(extra: {
+      'GET /api/downloads': (_) => {'tag': 'v9', 'url': 'u', 'assets': []},
+      'GET *': (_) => [],
+    });
+    await pumpWfm(t);
+    expect(find.byType(Shell), findsOneWidget);
+    await tapNav(t, 'Downloads');
+    expect(find.byType(DownloadsPage), findsOneWidget);
   });
 
   Map<String, dynamic> assignment(String id, String name,
