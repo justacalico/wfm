@@ -480,7 +480,9 @@ class CraftRunner {
       if (rel == '.wfm' ||
           rel.startsWith('.wfm/') ||
           rel == 'Exports' ||
-          rel.startsWith('Exports/')) {
+          rel.startsWith('Exports/') ||
+          rel == 'out' ||
+          rel.startsWith('out/')) {
         continue;
       }
       if (e is Directory) {

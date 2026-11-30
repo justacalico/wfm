@@ -172,7 +172,14 @@ Future<void> runClientRender(
   final params = Map<String, dynamic>.from(spec['params'] ?? {});
   final fmt =
       '${params['format'] ?? (params['settings'] is Map ? params['settings']['format'] : '') ?? ''}';
-  final outDir = p.join(checkoutDir.path, 'out');
+  // Under `.wfm/` the output stays invisible to Checkout.scan and the remote
+  // index: a leftover render must never look like a file to push back.
+  final outDir = p.join(checkoutDir.path, '.wfm', 'render');
+  // A killed render can leave its output behind; a later job's produced-file
+  // scan must not pick the strays up and upload them a second time.
+  try {
+    await Directory(outDir).delete(recursive: true);
+  } catch (_) {}
   await Directory(outDir).create(recursive: true);
   final outBase = p.join(outDir, '${job.outputName}${_fmtExt[fmt] ?? '.mp4'}');
 
@@ -367,6 +374,9 @@ Future<void> runClientRender(
     } catch (_) {}
     ctl.close();
     proc.kill();
+    try {
+      await Directory(outDir).delete(recursive: true);
+    } catch (_) {}
   }
   await api.renderFinish(job.id, error);
   if (error.isNotEmpty) throw StateError(error);
