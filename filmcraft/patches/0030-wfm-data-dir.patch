@@ -1,0 +1,33 @@
+diff --git a/crates/engine/src/autosave.rs b/crates/engine/src/autosave.rs
+index 2013b28..345d139 100644
+--- a/crates/engine/src/autosave.rs
++++ b/crates/engine/src/autosave.rs
+@@ -502,8 +502,10 @@ pub fn portable_data_dir(exe_dir: &Path) -> Option<PathBuf> {
+ 
+ /// The data directory. `FILMCRAFT_DATA_DIR` overrides; a portable install ([`PORTABLE_MARKER`] next
+ /// to the executable) uses `<exe dir>/data`; otherwise the per-user directory:
+-/// macOS `~/Library/Application Support/FilmCraft`, Windows `%APPDATA%\FilmCraft`,
+-/// elsewhere `$XDG_DATA_HOME/filmcraft` or `~/.local/share/filmcraft`.
++/// macOS `~/Library/Application Support/WFM FilmCraft`, Windows `%APPDATA%\WFM FilmCraft`,
++/// elsewhere `$XDG_DATA_HOME/wfm-filmcraft` or `~/.local/share/wfm-filmcraft`. The WFM-bundled
++/// build keeps its own dirs so an official FilmCraft install's settings, caches and workspaces
++/// never land here (and ours never land there).
+ pub fn default_data_dir() -> Option<PathBuf> {
+     let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+     if let Some(d) = env("FILMCRAFT_DATA_DIR") {
+@@ -513,12 +515,12 @@ pub fn default_data_dir() -> Option<PathBuf> {
+         return Some(d);
+     }
+     if cfg!(target_os = "macos") {
+-        return env("HOME").map(|h| h.join("Library/Application Support/FilmCraft"));
++        return env("HOME").map(|h| h.join("Library/Application Support/WFM FilmCraft"));
+     }
+     if cfg!(windows) {
+-        return env("APPDATA").map(|h| h.join("FilmCraft"));
++        return env("APPDATA").map(|h| h.join("WFM FilmCraft"));
+     }
+-    env("XDG_DATA_HOME").map(|d| d.join("filmcraft")).or_else(|| env("HOME").map(|h| h.join(".local/share/filmcraft")))
++    env("XDG_DATA_HOME").map(|d| d.join("wfm-filmcraft")).or_else(|| env("HOME").map(|h| h.join(".local/share/wfm-filmcraft")))
+ }
+ 
+ pub fn unix_now() -> i64 {
