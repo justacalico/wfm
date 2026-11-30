@@ -2,6 +2,7 @@
 
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -490,6 +491,13 @@ class AppLocalizationsGa extends AppLocalizations {
   @override
   String get enforceHttpsLocked =>
       'Faoi ghlas ag cumraíocht an fhreastalaí (WFM_ENFORCE_HTTPS).';
+
+  @override
+  String get allowOutdatedClients => 'Ceadaigh cliaint as dáta';
+
+  @override
+  String get allowOutdatedClientsHint =>
+      'Lig d\'aipeanna ar seaneisiúint nascadh mar sin féin. Múch é nuair atá gach duine nuashonraithe.';
 
   @override
   String get backupLimit =>

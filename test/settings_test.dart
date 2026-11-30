@@ -327,6 +327,34 @@ void main() {
     expect(t.widget<SwitchListTile>(tile).value, isTrue);
   });
 
+  testWidgets('owner toggles outdated clients and errors revert it', (t) async {
+    String? body;
+    var fail = false;
+    installApi(extra: {
+      'PUT /api/settings': (req) {
+        if (fail) return http.Response('{"error":"nope"}', 500);
+        body = req.body;
+        return {'ok': true};
+      },
+      'GET *': (_) => [],
+    });
+    t.view.physicalSize = const Size(800, 1400);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.reset);
+    await goSettings(t);
+    final tile = find.widgetWithText(SwitchListTile, 'Allow outdated clients');
+    await t.ensureVisible(tile);
+    await t.tap(tile);
+    await settle(t);
+    expect(jsonDecode(body!)['allowOutdatedClients'], true);
+    expect(t.widget<SwitchListTile>(tile).value, isTrue);
+    fail = true;
+    await t.tap(tile);
+    await settle(t);
+    expect(find.byType(Notice), findsWidgets);
+    expect(t.widget<SwitchListTile>(tile).value, isTrue);
+  });
+
   testWidgets('storage gate mode and thresholds save', (t) async {
     String? body;
     var failOnce = true;
@@ -704,6 +732,8 @@ void main() {
         matching: find.byIcon(Icons.close)));
     await settle(t);
     expect(find.byType(Notice), findsWidgets);
+    await t.ensureVisible(find.widgetWithIcon(ListTile, Icons.close).first);
+    await settle(t);
     await t.tap(find.descendant(
         of: find.widgetWithIcon(ListTile, Icons.close).first,
         matching: find.byIcon(Icons.close)));

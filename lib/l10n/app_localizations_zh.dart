@@ -2,6 +2,7 @@
 
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -482,6 +483,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get enforceHttpsLocked => '由服务器配置锁定（WFM_ENFORCE_HTTPS）。';
+
+  @override
+  String get allowOutdatedClients => '允许旧版本客户端';
+
+  @override
+  String get allowOutdatedClientsHint => '允许运行旧版本的应用连接。所有人更新完成后请关闭此选项。';
 
   @override
   String get backupLimit => '每个项目的备份上限（默认 5）';

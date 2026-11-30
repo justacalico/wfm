@@ -139,6 +139,15 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
+  Future<void> _saveAllowOutdated(bool v) async {
+    try {
+      await Api.i.saveAllowOutdatedClients(v);
+      if (mounted) setState(() => _server!.allowOutdatedClients = v);
+    } catch (e) {
+      if (mounted) snack(context, e);
+    }
+  }
+
   Future<void> _checkUpdates() async {
     if (_update == UpdateResult.checking) return;
     setState(() => _update = UpdateResult.checking);
@@ -403,6 +412,15 @@ class _SettingsPageState extends State<SettingsPage> {
               : l10n.enforceHttpsHint),
           value: _server!.enforceHttps,
           onChanged: _server!.enforceHttpsLocked ? null : _saveEnforceHttps,
+        ),
+        SwitchListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          secondary: const Icon(Icons.system_update_alt, size: 18),
+          title: Text(l10n.allowOutdatedClients),
+          subtitle: Text(l10n.allowOutdatedClientsHint),
+          value: _server!.allowOutdatedClients,
+          onChanged: _saveAllowOutdated,
         ),
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(

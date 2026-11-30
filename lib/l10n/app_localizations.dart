@@ -101,7 +101,7 @@ abstract class AppLocalizations {
     Locale('en', 'GB'),
     Locale('ga'),
     Locale('ru'),
-    Locale('zh')
+    Locale('zh'),
   ];
 
   /// No description provided for @appTitle.
@@ -967,6 +967,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Locked by the server configuration (WFM_ENFORCE_HTTPS).'**
   String get enforceHttpsLocked;
+
+  /// No description provided for @allowOutdatedClients.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow outdated clients'**
+  String get allowOutdatedClients;
+
+  /// No description provided for @allowOutdatedClientsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Let apps running an older release connect anyway. Turn this off once everyone has updated.'**
+  String get allowOutdatedClientsHint;
 
   /// No description provided for @backupLimit.
   ///
@@ -3142,8 +3154,9 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
   }
 
   throw FlutterError(
-      'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
-      'an issue with the localizations generation tool. Please file an issue '
-      'on GitHub with a reproducible sample app and the gen-l10n configuration '
-      'that was used.');
+    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+    'an issue with the localizations generation tool. Please file an issue '
+    'on GitHub with a reproducible sample app and the gen-l10n configuration '
+    'that was used.',
+  );
 }

@@ -2,6 +2,7 @@
 
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -488,6 +489,13 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get enforceHttpsLocked =>
       'Заблокировано конфигурацией сервера (WFM_ENFORCE_HTTPS).';
+
+  @override
+  String get allowOutdatedClients => 'Разрешить устаревшие клиенты';
+
+  @override
+  String get allowOutdatedClientsHint =>
+      'Разрешить подключение приложений со старой версией. Выключите, когда все обновятся.';
 
   @override
   String get backupLimit =>
