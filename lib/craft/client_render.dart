@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:path/path.dart' as p;
 
 import '../api.dart';
+import '../util.dart';
 import 'log.dart';
 import 'runner.dart';
 import 'sync.dart';
@@ -294,7 +295,6 @@ Future<void> runClientRender(
     }
     if (error.isEmpty) {
       onStatus?.call('uploading');
-      await api.renderProgress(job.id, 1, 'uploading output');
       final produced = <File>[
         for (final e in Directory(outDir).listSync())
           if (e is File) e
@@ -302,6 +302,36 @@ Future<void> runClientRender(
       if (produced.isEmpty) {
         error = 'export produced no output';
       } else {
+        var upTotal = 0;
+        for (final f in produced) {
+          upTotal += await f.length();
+        }
+        var upSent = 0;
+        var lastUp = DateTime.fromMillisecondsSinceEpoch(0);
+        final upStart = DateTime.now();
+        var upPosts = Future<void>.value();
+        void upReport(int n) {
+          final now = DateTime.now();
+          var status =
+              'uploading output · ${fmtBytes(n)} / ${fmtBytes(upTotal)}';
+          if (n > 0 && n < upTotal) {
+            final left = Duration(
+                milliseconds: now.difference(upStart).inMilliseconds *
+                    (upTotal - n) ~/
+                    n);
+            status += ' · ~${fmtDur(left.inSeconds)} left';
+          }
+          if (n < upTotal &&
+              now.difference(lastUp) < const Duration(seconds: 1)) {
+            return;
+          }
+          lastUp = now;
+          upPosts = upPosts.then((_) => api
+              .renderProgress(job.id, upTotal == 0 ? 1 : n / upTotal, status)
+              .catchError((_) => false));
+        }
+
+        upReport(0);
         await api.mkdir(projectId, 'Exports').catchError((_) {});
         for (final f in produced) {
           final raf = await f.open();
@@ -310,18 +340,21 @@ Future<void> runClientRender(
             if (len <= Api.i.chunkSize) {
               await api.upload(projectId, 'Exports/${p.basename(f.path)}',
                   await raf.read(len));
+              upReport(upSent += len);
             } else {
               await api.uploadChunked(
                   projectId, 'Exports/${p.basename(f.path)}', len,
                   (a, b) async {
                 await raf.setPosition(a);
                 return raf.read(b - a);
-              }, null, 'render:${job.id}', '');
+              }, (s, t) => upReport(upSent + s), 'render:${job.id}', '');
+              upSent += len;
             }
           } finally {
             await raf.close();
           }
         }
+        await upPosts;
       }
     } else if (canceled) {
       error = 'canceled';

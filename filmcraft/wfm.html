@@ -305,11 +305,11 @@ function uplRemove(path, delay) {
     if (!uplRows.size) $("upl").hidden = true;
   }, delay);
 }
-async function uploadMedia(path, bytes) {
-  let x = await uploadOnce(path, bytes).catch(() => null);
+async function uploadMedia(path, bytes, onUp) {
+  let x = await uploadOnce(path, bytes, onUp).catch(() => null);
   if (!x || x.status >= 400) {
     await new Promise(r => setTimeout(r, 2000));
-    x = await uploadOnce(path, bytes);
+    x = await uploadOnce(path, bytes, onUp);
   }
   return x;
 }
@@ -328,12 +328,16 @@ function xhrPut(url, body, onUp) {
   });
 }
 
-async function uploadOnce(path, bytes) {
+async function uploadOnce(path, bytes, onUp) {
   const mb = parseInt(localStorage.getItem("flutter.chunkMb") || "80", 10);
   let size = mb * 1048576;
   if (bytes.length <= size) {
     return xhrPut(API + "/projects/" + projectId + "/files?path=" + encodeURIComponent(path), bytes,
-      (e) => { if (e.lengthComputable) uplSet(path, e.loaded / e.total); });
+      (e) => {
+        if (!e.lengthComputable) return;
+        uplSet(path, e.loaded / e.total);
+        if (onUp) onUp(e.loaded, e.total);
+      });
   }
   const st = await api("/projects/" + projectId + "/files/upload", {
     method: "POST",
@@ -348,7 +352,11 @@ async function uploadOnce(path, bytes) {
       const end = Math.min(off + size, bytes.length);
       const x = await xhrPut(API + "/uploads/" + uid + "/chunk?offset=" + off,
         bytes.subarray(off, end),
-        (e) => { if (e.lengthComputable) uplSet(path, (off + e.loaded) / bytes.length); });
+        (e) => {
+          if (!e.lengthComputable) return;
+          uplSet(path, (off + e.loaded) / bytes.length);
+          if (onUp) onUp(off + e.loaded, bytes.length);
+        });
       if (x.status === 413 && size > 1048576) { size = Math.floor(size / 2); continue; }
       if (x.status >= 400) return x;
       off = end;
@@ -375,9 +383,12 @@ async function handleSave(d) {
   if (path === "project.fcproj" && (renderId || lockLost)) return;
   pending++;
   try {
-    if (media) {
+    if (media || renderId) {
       uplSet(path, 0);
-      const x = await uploadMedia(path, d.bytes);
+      const bytes = d.bytes instanceof Uint8Array ? d.bytes
+        : ArrayBuffer.isView(d.bytes) ? new Uint8Array(d.bytes.buffer, d.bytes.byteOffset, d.bytes.byteLength)
+        : new Uint8Array(d.bytes || []);
+      const x = await uploadMedia(path, bytes, reportUpload);
       if (x.status >= 400) {
         uplSet(path, 1, "err", "Failed");
         uplRemove(path, 4000);
@@ -385,6 +396,7 @@ async function handleSave(d) {
       } else {
         uplSet(path, 1, "done", "Done");
         uplRemove(path, 800);
+        if (renderId) upBase += bytes.length;
       }
     } else {
       const r = await api("/projects/" + projectId + "/files?path=" + encodeURIComponent(path) + "&clientId=" + encodeURIComponent(clientId), {
@@ -410,6 +422,26 @@ async function reportProgress(p, status) {
     body: JSON.stringify({ progress: p, status: status || "" })
   });
   return r.ok ? (await r.json()).canceled === true : false;
+}
+
+let upBase = 0, upLast = 0, upStart = 0;
+const fmtB = (n) => {
+  const u = ["B", "KB", "MB", "GB", "TB"];
+  let v = n, i = 0;
+  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+  return (i ? v.toFixed(1) : Math.round(v)) + " " + u[i];
+};
+const fmtD = (s) => s < 60 ? s + "s" : s < 3600 ? Math.floor(s / 60) + "m" : Math.floor(s / 3600) + "h" + Math.floor(s % 3600 / 60) + "m";
+function reportUpload(loaded, total) {
+  if (!renderId) return;
+  if (!upStart) upStart = Date.now();
+  const now = Date.now();
+  const sent = upBase + loaded, all = upBase + total;
+  if (sent < all && now - upLast < 1000) return;
+  upLast = now;
+  let st = "uploading output · " + fmtB(sent) + " / " + fmtB(all);
+  if (sent > 0 && sent < all) st += " · ~" + fmtD(Math.round((now - upStart) * (all - sent) / sent / 1000)) + " left";
+  reportProgress(all ? sent / all : 1, st).catch(() => {});
 }
 
 async function finishRender(error) {
