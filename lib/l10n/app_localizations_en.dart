@@ -2,6 +2,7 @@
 
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -487,6 +488,13 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get enforceHttpsLocked =>
       'Locked by the server configuration (WFM_ENFORCE_HTTPS).';
+
+  @override
+  String get allowOutdatedClients => 'Allow outdated clients';
+
+  @override
+  String get allowOutdatedClientsHint =>
+      'Let apps running an older release connect anyway. Turn this off once everyone has updated.';
 
   @override
   String get backupLimit => 'Maximum project backups per project (default 5)';

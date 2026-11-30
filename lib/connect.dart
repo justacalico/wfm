@@ -31,12 +31,13 @@ String normalizeServerUrl(String raw) {
   return u;
 }
 
-/// (matches, server version). The native app may only run the same release
-/// as the server it talks to.
+/// (allowed, server version). The native app may only run the same release
+/// as the server it talks to, unless the owner opted to let outdated
+/// clients in.
 Future<(bool, String)> serverMatches(Api api) async {
-  final server = await api.serverVersion();
+  final (server, allowOutdated) = await api.serverInfo();
   final mine = await appVersion();
-  return (mine.isNotEmpty && server == mine, server);
+  return (mine.isNotEmpty && (server == mine || allowOutdated), server);
 }
 
 /// The native-only part of the gate: resolves the saved server and session,

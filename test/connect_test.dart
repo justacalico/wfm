@@ -81,6 +81,15 @@ void main() {
     expect(await serverMatches(bad), (false, '9.9'));
   });
 
+  test('serverMatches lets outdated clients in when the server does', () async {
+    final api = Api(FakeClient({
+      'GET /api/version': (_) =>
+          {'version': '9.9', 'allowOutdatedClients': true}
+    }))
+      ..baseUrl = 'http://x';
+    expect(await serverMatches(api), (true, '9.9'));
+  });
+
   test('nativeGate sends unset servers to connect', () async {
     SharedPreferences.setMockInitialValues({});
     installApi();
@@ -95,6 +104,16 @@ void main() {
     final w = await nativeGate(api);
     expect(w, isA<UpdatePage>());
     expect((w as UpdatePage).serverVersion, '9.9');
+  });
+
+  test('nativeGate passes on a mismatch when outdated clients are allowed',
+      () async {
+    final api = Api(FakeClient({
+      'GET /api/version': (_) =>
+          {'version': '9.9', 'allowOutdatedClients': true}
+    }))
+      ..baseUrl = 'http://x';
+    expect(await nativeGate(api), isNull);
   });
 
   test('nativeGate restores base url and session token', () async {
@@ -215,6 +234,18 @@ void main() {
     await t.pumpWidget(const WfmApp());
     await settle(t);
     expect(find.byType(UpdatePage), findsOneWidget);
+  });
+
+  testWidgets('the app boots past a mismatch when outdated clients are allowed',
+      (t) async {
+    installApi(extra: {
+      'GET /api/version': (_) =>
+          {'version': '9.9', 'allowOutdatedClients': true}
+    });
+    await t.pumpWidget(const WfmApp());
+    await settle(t, 20);
+    expect(find.byType(UpdatePage), findsNothing);
+    expect(find.byType(ConnectPage), findsNothing);
   });
 
   test('serverKey and checkout paths derive from the server', () async {

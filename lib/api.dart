@@ -478,6 +478,7 @@ class ServerSettings {
   final String storageGateMode;
   final double storageGateValue;
   final double storageQuotaGb;
+  bool allowOutdatedClients;
   ServerSettings.fromJson(Map<String, dynamic> j)
       : trustedProxies = j['trustedProxies'] ?? '',
         backupCount = j['backupCount'] as int? ?? 5,
@@ -485,7 +486,8 @@ class ServerSettings {
         enforceHttpsLocked = j['enforceHttpsLocked'] == true,
         storageGateMode = j['storageGateMode'] ?? 'off',
         storageGateValue = (j['storageGateValue'] as num?)?.toDouble() ?? 0,
-        storageQuotaGb = (j['storageQuotaGb'] as num?)?.toDouble() ?? 0;
+        storageQuotaGb = (j['storageQuotaGb'] as num?)?.toDouble() ?? 0,
+        allowOutdatedClients = j['allowOutdatedClients'] == true;
 }
 
 class StoragePool {
@@ -727,8 +729,13 @@ class Api {
 
   Future<void> revokeSession(String id) => del('/sessions/$id');
 
-  Future<String> serverVersion() async =>
-      '${(await get('/version'))['version'] ?? ''}';
+  /// (version, allowOutdatedClients) reported by the server.
+  Future<(String, bool)> serverInfo() async {
+    final j = await get('/version');
+    return ('${j['version'] ?? ''}', j['allowOutdatedClients'] == true);
+  }
+
+  Future<String> serverVersion() async => (await serverInfo()).$1;
 
   Future<ReleaseAssets> downloads() async =>
       ReleaseAssets.fromJson(await get('/downloads'));
@@ -744,6 +751,14 @@ class Api {
     await put('/settings', {
       'trustedProxies': s.trustedProxies,
       'enforceHttps': enforce,
+    });
+  }
+
+  Future<void> saveAllowOutdatedClients(bool allow) async {
+    final s = await serverSettings();
+    await put('/settings', {
+      'trustedProxies': s.trustedProxies,
+      'allowOutdatedClients': allow,
     });
   }
 

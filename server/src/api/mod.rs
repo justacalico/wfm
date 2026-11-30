@@ -218,10 +218,19 @@ async fn health() -> Json<Value> {
     Json(json!({"ok": true}))
 }
 
-async fn version() -> Json<Value> {
+async fn version(State(s): State<Arc<AppState>>) -> Json<Value> {
+    let allow_outdated = s
+        .db
+        .setting_get("allow_outdated_clients")
+        .await
+        .ok()
+        .flatten()
+        .as_deref()
+        == Some("true");
     Json(json!({
         "version": env!("CARGO_PKG_VERSION"),
         "name": "wfm",
+        "allowOutdatedClients": allow_outdated,
     }))
 }
 
@@ -7434,6 +7443,7 @@ mod tests {
             storage_gate_mode: None,
             storage_gate_value: None,
             storage_quota_gb: None,
+            allow_outdated_clients: None,
         })
     }
 
@@ -7454,6 +7464,7 @@ mod tests {
                 storage_gate_mode: None,
                 storage_gate_value: None,
                 storage_quota_gb: None,
+                allow_outdated_clients: None,
             }),
         )
         .await;
@@ -7471,6 +7482,7 @@ mod tests {
                 storage_gate_mode: None,
                 storage_gate_value: None,
                 storage_quota_gb: None,
+                allow_outdated_clients: None,
             }),
         )
         .await;
@@ -7533,6 +7545,46 @@ mod tests {
         let v = body_json(get_settings(State(s.clone()), session(&owner)).await).await;
         assert_eq!(v["enforceHttps"], json!(true));
         assert_eq!(v["enforceHttpsLocked"], json!(true));
+    }
+
+    #[tokio::test]
+    async fn allow_outdated_clients_roundtrip() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let owner = user(Role::Owner);
+        let teacher = user(Role::Teacher);
+
+        let v = body_json(version(State(s.clone())).await.into_response()).await;
+        assert_eq!(v["allowOutdatedClients"], json!(false));
+
+        let mut body = settings_body(None);
+        body.allow_outdated_clients = Some(true);
+        let r = put_settings(State(s.clone()), session(&teacher), body).await;
+        assert_eq!(r.status(), StatusCode::FORBIDDEN);
+
+        let mut body = settings_body(None);
+        body.allow_outdated_clients = Some(true);
+        let r = put_settings(State(s.clone()), session(&owner), body).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert_eq!(
+            s.db.setting_get("allow_outdated_clients")
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("true")
+        );
+        let v = body_json(get_settings(State(s.clone()), session(&owner)).await).await;
+        assert_eq!(v["allowOutdatedClients"], json!(true));
+        let v = body_json(version(State(s.clone())).await.into_response()).await;
+        assert_eq!(v["allowOutdatedClients"], json!(true));
+
+        let mut body = settings_body(None);
+        body.allow_outdated_clients = Some(false);
+        let r = put_settings(State(s.clone()), session(&owner), body).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let v = body_json(version(State(s.clone())).await.into_response()).await;
+        assert_eq!(v["allowOutdatedClients"], json!(false));
     }
 }
 
@@ -8249,6 +8301,7 @@ async fn get_settings(State(s): State<Arc<AppState>>, session: Session) -> Respo
         "storageGateMode": s.db.setting_get("storage_gate_mode").await.ok().flatten().unwrap_or_else(|| "off".into()),
         "storageGateValue": s.db.setting_get("storage_gate_value").await.ok().flatten().and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0),
         "storageQuotaGb": quota_gb,
+        "allowOutdatedClients": s.db.setting_get("allow_outdated_clients").await.ok().flatten().as_deref() == Some("true"),
     }))
     .into_response()
 }
@@ -8262,6 +8315,7 @@ struct SettingsReq {
     storage_gate_mode: Option<String>,
     storage_gate_value: Option<f64>,
     storage_quota_gb: Option<f64>,
+    allow_outdated_clients: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -8400,6 +8454,15 @@ async fn put_settings(
         if let Err(e) = s
             .db
             .setting_set("storage_quota_gb", &v.to_string())
+            .await
+        {
+            return db_resp(e);
+        }
+    }
+    if let Some(v) = req.allow_outdated_clients {
+        if let Err(e) = s
+            .db
+            .setting_set("allow_outdated_clients", if v { "true" } else { "false" })
             .await
         {
             return db_resp(e);

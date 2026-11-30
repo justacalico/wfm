@@ -240,6 +240,8 @@
   "enforceHttps": "Éiligh HTTPS",
   "enforceHttpsHint": "Atreoraítear gach trácht HTTP chuig HTTPS. Má tá sé taobh thiar de sheachfhreastalaí, cuir leis na seachfhreastalaithe iontaofa ar dtús.",
   "enforceHttpsLocked": "Faoi ghlas ag cumraíocht an fhreastalaí (WFM_ENFORCE_HTTPS).",
+  "allowOutdatedClients": "Ceadaigh cliaint as dáta",
+  "allowOutdatedClientsHint": "Lig d'aipeanna ar seaneisiúint nascadh mar sin féin. Múch é nuair atá gach duine nuashonraithe.",
   "backupLimit": "Uaslíon cúltacaí do gach tionscadal (5 de réir réamhshocraithe)",
   "createBackup": "Cruthaigh cúltaca",
   "backupCreated": "Cúltaca cruthaithe",
