@@ -485,6 +485,7 @@ jobs:
               ;;
             windows)
               (cd build/windows/x64/runner/Release && 7z a -tzip -r "../../../../../artifacts/wfm-desktop-${VERSION}-${NAME}.zip" . > /dev/null)
+              bash scripts/package-windows-setup.sh "$VERSION" artifacts
               ;;
           esac
           ls -la artifacts/
