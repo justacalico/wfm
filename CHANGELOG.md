@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.55.0 - 2026-11-30
+#### Features
+- (**notifications**) 已读通知30天后删除,未读90天后删除 - (ca85f62) - calico
+
+- - -
+
 ## v0.54.1 - 2026-11-30
 #### Bug Fixes
 - (**nav**) 原生应用隐藏下载页面 - (1fa3053) - calico
