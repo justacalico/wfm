@@ -505,7 +505,7 @@ impl Blobs for S3Blobs {
     }
 
     async fn delete(&self, key: &str) -> Result<(), String> {
-        if self.bucket.head_object(self.key(key)).await.is_ok() {
+        if self.head(key).await.is_ok() {
             self.bucket
                 .delete_object(self.key(key))
                 .await
@@ -527,8 +527,8 @@ impl Blobs for S3Blobs {
     }
 
     async fn rename(&self, from: &str, to: &str) -> Result<(), String> {
-        if self.bucket.head_object(self.key(from)).await.is_ok() {
-            if self.bucket.head_object(self.key(to)).await.is_ok() {
+        if self.head(from).await.is_ok() {
+            if self.head(to).await.is_ok() {
                 return Err("exists".into());
             }
             self.bucket
