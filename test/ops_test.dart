@@ -50,4 +50,15 @@ void main() {
     expect(q.ops, isEmpty);
     expect(find.byType(LinearProgressIndicator), findsNothing);
   });
+
+  testWidgets('ops bar clears finished ops on its own', (t) async {
+    final q = OpsQueue();
+    await pumpBar(t, q);
+    await q.run('a', 'Working', 0, (_) async => 1);
+    await t.pump();
+    expect(find.text('Working'), findsOneWidget);
+    await t.pump(const Duration(seconds: 4));
+    expect(q.ops, isEmpty);
+    expect(find.text('Working'), findsNothing);
+  });
 }
