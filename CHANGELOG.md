@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.54.1 - 2026-11-30
+#### Bug Fixes
+- (**nav**) 原生应用隐藏下载页面 - (1fa3053) - calico
+
+- - -
+
 ## v0.54.0 - 2026-11-30
 #### Features
 - (**render**) 输出上传阶段上报字节进度 - (155ac6a) - calico
