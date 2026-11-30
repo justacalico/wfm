@@ -1,0 +1,325 @@
+diff --git a/apps/filmcraft/src/lazy_remote.rs b/apps/filmcraft/src/lazy_remote.rs
+index 50054dd..a96ce80 100644
+--- a/apps/filmcraft/src/lazy_remote.rs
++++ b/apps/filmcraft/src/lazy_remote.rs
+@@ -5,11 +5,11 @@
+ //! `FILMCRAFT_REMOTE_PROJECT` and `FILMCRAFT_REMOTE_ROOT`; unset, the app
+ //! keeps plain filesystem services.
+ 
+-use std::collections::HashMap;
++use std::collections::{HashMap, VecDeque};
+ use std::ffi::OsStr;
+ use std::io;
+ use std::path::{Path, PathBuf};
+-use std::sync::Arc;
++use std::sync::{Arc, Condvar};
+ 
+ use filmcraft_engine::{FsServices, Services};
+ use filmcraft_media::reader::ByteReader;
+@@ -56,12 +56,6 @@ fn pct_encode(s: &str) -> String {
+ }
+ 
+ impl Remote {
+-    fn url(&self, path: &str) -> Option<String> {
+-        let rel = Path::new(path).strip_prefix(&self.root).ok()?;
+-        let rel = rel.to_string_lossy().replace('\\', "/");
+-        Some(self.url_for(&rel))
+-    }
+-
+     /// The download URL of a project-relative path (`Raw/A-Roll/clip.wav`).
+     fn url_for(&self, rel: &str) -> String {
+         format!("{}?path={}", self.url, pct_encode(rel))
+@@ -163,26 +157,34 @@ enum Resolved {
+     Local(PathBuf),
+ }
+ 
+-fn resolve(remote: &Remote, files: &HashMap<String, String>, path: &str) -> Resolved {
++fn resolve(remote: &Remote, files: &HashMap<String, String>, staged: &HashMap<String, PathBuf>, path: &str) -> Resolved {
+     if Path::new(path).exists() {
+         return Resolved::Local(PathBuf::from(path));
+     }
+     if let Some(name) = files_ref(&remote.root, path) {
+         return match files.get(name) {
+-            Some(rel) => {
+-                let local = remote.root.join(rel);
+-                if local.exists() {
+-                    Resolved::Local(local)
+-                } else {
+-                    Resolved::Remote(remote.url_for(rel))
+-                }
+-            }
++            Some(rel) => resolved_rel(remote, staged, rel),
+             None => Resolved::Local(PathBuf::from(path)),
+         };
+     }
+-    match remote.url(path) {
+-        Some(url) => Resolved::Remote(url),
+-        None => Resolved::Local(PathBuf::from(path)),
++    match Path::new(path).strip_prefix(&remote.root) {
++        Ok(rel) => resolved_rel(remote, staged, &rel.to_string_lossy().replace('\\', "/")),
++        Err(_) => Resolved::Local(PathBuf::from(path)),
++    }
++}
++
++/// The bytes for a project path: the source a stage copy still owes the
++/// checkout while the source survives, the file in the checkout once it
++/// landed, else an HTTP range read on the server.
++fn resolved_rel(remote: &Remote, staged: &HashMap<String, PathBuf>, rel: &str) -> Resolved {
++    if let Some(src) = staged.get(rel).filter(|s| s.exists()) {
++        return Resolved::Local(src.clone());
++    }
++    let local = remote.root.join(rel);
++    if local.exists() {
++        Resolved::Local(local)
++    } else {
++        Resolved::Remote(remote.url_for(rel))
+     }
+ }
+ 
+@@ -262,6 +264,14 @@ fn index_files(ix: &RemoteIndex) -> HashMap<String, String> {
+     files
+ }
+ 
++/// A save, import or landed stage copy: drop a marker the shell watches so
++/// the push starts now rather than on its next scan.
++fn push_marker(root: &Path) {
++    let mark = root.join(".wfm").join("push-requested");
++    let _ = std::fs::create_dir_all(mark.parent().unwrap_or(root));
++    let _ = std::fs::write(&mark, b"1");
++}
++
+ /// Every file under the checkout also answers to its `/files/` name, so media
+ /// staged by an import resolves even before the shell pushes it — the index
+ /// only lists what the server had when the project opened. Entries already in
+@@ -296,6 +306,92 @@ pub struct LazyServices {
+     inner: FsServices,
+     remote: Arc<Remote>,
+     files: Arc<std::sync::RwLock<HashMap<String, String>>>,
++    staged: Arc<std::sync::RwLock<HashMap<String, PathBuf>>>,
++    stage_queue: Arc<StageQueue>,
++}
++
++/// Copies the stage worker still owes the checkout: `rel` (`Raw/clip.mov`) is
++/// the project path a `/files/` name maps to, its value the dropped file the
++/// bytes come from until the copy lands.
++#[derive(Default)]
++struct StageQueue {
++    queue: std::sync::Mutex<VecDeque<String>>,
++    wake: Condvar,
++}
++
++impl StageQueue {
++    fn push(&self, rel: String) {
++        self.queue.lock().unwrap_or_else(|e| e.into_inner()).push_back(rel);
++        self.wake.notify_one();
++    }
++
++    fn pop(&self) -> String {
++        let mut q = self.queue.lock().unwrap_or_else(|e| e.into_inner());
++        loop {
++            if let Some(rel) = q.pop_front() {
++                return rel;
++            }
++            q = self.wake.wait(q).unwrap_or_else(|e| e.into_inner());
++        }
++    }
++}
++
++/// `<root>/.wfm/staging.json`: the staged copies not yet landed, so a restart
++/// resumes them instead of losing the dropped file.
++fn staged_path(root: &Path) -> PathBuf {
++    root.join(".wfm").join("staging.json")
++}
++
++/// `staging.json` as `rel -> (source, size)`.
++fn staging_entries(root: &Path) -> HashMap<String, (PathBuf, u64)> {
++    let mut out = HashMap::new();
++    let Ok(bytes) = std::fs::read(staged_path(root)) else { return out };
++    let Ok(v) = serde_json::from_slice::<serde_json::Value>(&bytes) else { return out };
++    let Some(list) = v.get("staged").and_then(serde_json::Value::as_array) else { return out };
++    for e in list {
++        let Some(rel) = e.get("rel").and_then(serde_json::Value::as_str) else { continue };
++        let Some(src) = e.get("source").and_then(serde_json::Value::as_str) else { continue };
++        let size = e.get("size").and_then(serde_json::Value::as_u64).unwrap_or(0);
++        out.insert(rel.to_string(), (PathBuf::from(src), size));
++    }
++    out
++}
++
++fn save_staging(root: &Path, staged: &std::sync::RwLock<HashMap<String, PathBuf>>) {
++    let staged = staged.read().unwrap_or_else(|e| e.into_inner());
++    let list: Vec<serde_json::Value> = staged
++        .iter()
++        .map(|(rel, src)| {
++            let size = std::fs::metadata(src).map(|m| m.len()).unwrap_or(0);
++            serde_json::json!({"rel": rel, "source": src, "size": size})
++        })
++        .collect();
++    let tmp = staged_path(root).with_extension("json.tmp");
++    if std::fs::write(&tmp, serde_json::json!({"staged": list}).to_string()).is_ok() {
++        let _ = std::fs::rename(&tmp, staged_path(root));
++    }
++}
++
++/// One landed copy: the checkout gains the file, the `/files/` name then
++/// resolves to it, and the shell's push can carry it to the server.
++fn stage_worker(root: PathBuf, staged: Arc<std::sync::RwLock<HashMap<String, PathBuf>>>, queue: Arc<StageQueue>) {
++    loop {
++        let rel = queue.pop();
++        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
++            let job = staged.read().unwrap_or_else(|e| e.into_inner()).get(&rel).cloned();
++            let Some(src) = job else { return };
++            let dest = root.join(&rel);
++            let copied = src.exists()
++                && dest.parent().map(|d| std::fs::create_dir_all(d).is_ok()).unwrap_or(false)
++                && std::fs::copy(&src, &dest).is_ok();
++            if !copied && !dest.metadata().is_ok_and(|m| m.len() == src.metadata().map(|s| s.len()).unwrap_or(0)) {
++                let _ = std::fs::remove_file(&dest);
++            }
++            staged.write().unwrap_or_else(|e| e.into_inner()).remove(&rel);
++            save_staging(&root, &staged);
++            push_marker(&root);
++        }));
++    }
+ }
+ 
+ /// Shell env set → lazy services; unset → `None` and the app stays offline.
+@@ -307,6 +403,23 @@ pub fn from_env() -> Option<LazyServices> {
+     let root = PathBuf::from(root);
+     let mut files = remote_index(&root).map(|ix| index_files(&ix)).unwrap_or_default();
+     checkout_files(&root, &mut files);
++    let mut staged = HashMap::new();
++    let queue = Arc::new(StageQueue::default());
++    for (rel, (src, size)) in staging_entries(&root) {
++        let dest_done = root.join(&rel).metadata().is_ok_and(|m| m.len() == size);
++        if src.exists() && !dest_done {
++            files.insert(files_name(&rel), rel.clone());
++            staged.insert(rel.clone(), src);
++            queue.push(rel);
++        } else if !dest_done && !src.exists() {
++            let _ = std::fs::remove_file(root.join(&rel));
++        }
++    }
++    let staged = Arc::new(std::sync::RwLock::new(staged));
++    {
++        let (root, staged, queue) = (root.clone(), staged.clone(), queue.clone());
++        std::thread::spawn(move || stage_worker(root, staged, queue));
++    }
+     Some(LazyServices {
+         inner: FsServices,
+         remote: Arc::new(Remote {
+@@ -316,18 +429,21 @@ pub fn from_env() -> Option<LazyServices> {
+             root,
+         }),
+         files: Arc::new(std::sync::RwLock::new(files)),
++        staged,
++        stage_queue: queue,
+     })
+ }
+ 
+-/// `dir/name`, or `dir/name (2).ext` and so on when the first is taken.
+-fn unique_name(dir: &Path, name: &str) -> PathBuf {
++/// `dir/name`, or `dir/name (2).ext` and so on when the first is taken — on
++/// disk or, `taken`, by an import whose copy has not landed yet.
++fn unique_name(dir: &Path, name: &str, taken: impl Fn(&Path) -> bool) -> PathBuf {
+     let (stem, ext) = match name.rsplit_once('.') {
+         Some((s, e)) if !s.is_empty() => (s.to_string(), format!(".{e}")),
+         _ => (name.to_string(), String::new()),
+     };
+     for n in 1..1000 {
+         let cand = if n == 1 { dir.join(name) } else { dir.join(format!("{stem} ({n}){ext}")) };
+-        if !cand.exists() {
++        if !cand.exists() && !taken(&cand) {
+             return cand;
+         }
+     }
+@@ -337,7 +453,8 @@ fn unique_name(dir: &Path, name: &str) -> PathBuf {
+ impl LazyServices {
+     fn resolved(&self, path: &str) -> Resolved {
+         let files = self.files.read().unwrap_or_else(|e| e.into_inner());
+-        resolve(&self.remote, &files, path)
++        let staged = self.staged.read().unwrap_or_else(|e| e.into_inner());
++        resolve(&self.remote, &files, &staged, path)
+     }
+ }
+ 
+@@ -395,6 +512,11 @@ impl Services for LazyServices {
+     /// document keeps the portable `/files/` name the web build would use.
+     /// `/files/` paths are already remote references (the index restore passes
+     /// them through `file.import`), nothing stages them.
++    ///
++    /// The copy runs on the stage worker, not the caller: a large file from
++    /// slow media (a card reader, a network drive) would otherwise freeze the
++    /// import for its whole copy time. The `/files/` name maps to the `Raw/`
++    /// path immediately and reads resolve to the source until the copy lands.
+     fn stage_import(&self, path: &str) -> io::Result<String> {
+         if path.starts_with("/files/") {
+             return Ok(path.to_string());
+@@ -413,10 +535,26 @@ impl Services for LazyServices {
+                     .map(|n| n.to_string_lossy().into_owned())
+                     .filter(|n| !n.is_empty())
+                     .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, path.to_string()))?;
+-                let dest = unique_name(&self.remote.root.join("Raw"), &name);
+-                std::fs::create_dir_all(self.remote.root.join("Raw"))?;
+-                std::fs::copy(src, &dest)?;
+-                format!("Raw/{}", dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or(name))
++                let raw = self.remote.root.join("Raw");
++                std::fs::create_dir_all(&raw)?;
++                let rel = {
++                    let mut files = self.files.write().unwrap_or_else(|e| e.into_inner());
++                    let dest = unique_name(&raw, &name, |cand| {
++                        cand.strip_prefix(&self.remote.root)
++                            .ok()
++                            .is_some_and(|p| files.contains_key(&files_name(&p.to_string_lossy().replace('\\', "/"))))
++                    });
++                    let rel = format!("Raw/{}", dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or(name));
++                    files.insert(files_name(&rel), rel.clone());
++                    rel
++                };
++                self.staged
++                    .write()
++                    .unwrap_or_else(|e| e.into_inner())
++                    .insert(rel.clone(), src.to_path_buf());
++                save_staging(&self.remote.root, &self.staged);
++                self.stage_queue.push(rel.clone());
++                rel
+             }
+         };
+         self.files
+@@ -429,9 +567,7 @@ impl Services for LazyServices {
+     /// A save or import just changed the checkout: drop a marker the shell
+     /// watches so the push starts now rather than on its next scan.
+     fn request_push(&self) {
+-        let mark = self.remote.root.join(".wfm").join("push-requested");
+-        let _ = std::fs::create_dir_all(mark.parent().unwrap_or(&self.remote.root));
+-        let _ = std::fs::write(&mark, b"1");
++        push_marker(&self.remote.root);
+     }
+ 
+     fn list_dir(&self, dir: &str) -> Option<io::Result<Vec<String>>> {
+@@ -441,10 +577,12 @@ impl Services for LazyServices {
+     fn file_loader(&self) -> Option<FrameLoader> {
+         let remote = self.remote.clone();
+         let files = self.files.clone();
++        let staged = self.staged.clone();
+         Some(Arc::new(move |p: &str| {
+             let resolved = {
+                 let files = files.read().unwrap_or_else(|e| e.into_inner());
+-                resolve(&remote, &files, p)
++                let staged = staged.read().unwrap_or_else(|e| e.into_inner());
++                resolve(&remote, &files, &staged, p)
+             };
+             match resolved {
+                 Resolved::Remote(url) => remote.get_all(&url),
+@@ -529,6 +667,11 @@ pub fn restore(s: &mut filmcraft_engine::Session) {
+     // rather than dropped, so the edit survives.
+     let mut files = index_files(&ix);
+     checkout_files(&root, &mut files);
++    for (rel, (src, _)) in staging_entries(&root) {
++        if src.exists() {
++            files.insert(files_name(&rel), rel.clone());
++        }
++    }
+     let dead: Vec<filmcraft_engine::project::ItemId> = s
+         .project
+         .items
