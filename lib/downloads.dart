@@ -135,14 +135,6 @@ class _DownloadsPageState extends State<DownloadsPage> {
         _card(context, l10n.downloadsLinux, Icons.terminal, builds('linux')),
       ]),
       const SizedBox(height: 16),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton.icon(
-          onPressed: () => _open(rel.url),
-          icon: const Icon(Icons.open_in_new, size: 16),
-          label: Text(l10n.viewAllReleases),
-        ),
-      ),
     ]);
   }
 }

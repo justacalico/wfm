@@ -319,7 +319,6 @@
   "downloadsMacos": "macOS",
   "downloadsWindows": "Windows",
   "downloadsChooseBuild": "Choose a build",
-  "viewAllReleases": "View all releases",
   "renderWeb": "Web render",
   "unstable": "unstable",
   "renderWebUnstable": "Web render runs in this browser tab. It is unstable on large projects and the tab must stay open until the render finishes.",

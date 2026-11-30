@@ -2,7 +2,6 @@
 
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1531,9 +1530,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get downloadsChooseBuild => '选择构建版本';
-
-  @override
-  String get viewAllReleases => '查看所有版本';
 
   @override
   String get renderWeb => '网页渲染';

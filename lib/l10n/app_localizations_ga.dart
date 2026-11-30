@@ -2,7 +2,6 @@
 
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1557,9 +1556,6 @@ class AppLocalizationsGa extends AppLocalizations {
 
   @override
   String get downloadsChooseBuild => 'Roghnaigh leagan';
-
-  @override
-  String get viewAllReleases => 'Na heisiuintí go léir';
 
   @override
   String get renderWeb => 'Rindreáil gréasáin';

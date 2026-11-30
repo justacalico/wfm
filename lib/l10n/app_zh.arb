@@ -724,7 +724,6 @@
   "downloadsMacos": "macOS",
   "downloadsWindows": "Windows",
   "downloadsChooseBuild": "选择构建版本",
-  "viewAllReleases": "查看所有版本",
   "renderWeb": "网页渲染",
   "unstable": "不稳定",
   "renderWebUnstable": "网页渲染在当前浏览器标签页中运行。在大型项目上不稳定,渲染完成前请勿关闭标签页。",

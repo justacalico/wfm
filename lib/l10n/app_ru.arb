@@ -724,7 +724,6 @@
   "downloadsMacos": "macOS",
   "downloadsWindows": "Windows",
   "downloadsChooseBuild": "Выбрать сборку",
-  "viewAllReleases": "Все релизы",
   "renderWeb": "Веб-рендер",
   "unstable": "нестабильно",
   "renderWebUnstable": "Веб-рендер выполняется в этой вкладке браузера. На больших проектах он нестабилен; не закрывайте вкладку до окончания рендера.",

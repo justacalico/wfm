@@ -2,7 +2,6 @@
 
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1549,9 +1548,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get downloadsChooseBuild => 'Choose a build';
 
   @override
-  String get viewAllReleases => 'View all releases';
-
-  @override
   String get renderWeb => 'Web render';
 
   @override
@@ -2423,9 +2419,6 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get downloadsChooseBuild => 'Choose a build';
-
-  @override
-  String get viewAllReleases => 'View all releases';
 
   @override
   String get renderWeb => 'Web render';

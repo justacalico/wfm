@@ -77,9 +77,7 @@ void main() {
     await t.tap(find.text('Arm64 · .tar.gz').last);
     await settle(t);
     expect(opened.last, 'u1');
-
-    await t.tap(find.text('View all releases'));
-    expect(opened.last, 'https://rel');
+    expect(find.text('View all releases'), findsNothing);
   });
 
   testWidgets('downloads page error and retry', (t) async {

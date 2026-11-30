@@ -724,7 +724,6 @@
   "downloadsMacos": "macOS",
   "downloadsWindows": "Windows",
   "downloadsChooseBuild": "Roghnaigh leagan",
-  "viewAllReleases": "Na heisiuintí go léir",
   "renderWeb": "Rindreáil gréasáin",
   "unstable": "éagobhsaí",
   "renderWebUnstable": "Ritheann rindreáil gréasáin sa chluaisín brabhsálaí seo. Tá sé éagobhsaí ar thionscadail mhóra agus ní mór an chluaisín a fhágáil oscailte go dtí go mbeidh sé críochnaithe.",
