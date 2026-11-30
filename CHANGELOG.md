@@ -2,6 +2,16 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.56.0 - 2026-11-30
+#### Features
+- (**downloads**) 移除查看所有版本链接 - (614e726) - calico
+- (**downloads**) 重做下载页为平台卡片 - (5017b8e) - calico
+- (**filmcraft**) 网页版首次打开提示安装桌面应用 - (488c4f3) - calico
+- (**ops**) 已完成的操作4秒后自动消失 - (d6cf333) - calico
+- 新增允许旧版本客户端连接的服务端选项 - (5eabca2) - calico
+
+- - -
+
 ## v0.55.1 - 2026-11-30
 #### Bug Fixes
 - (**files**) 修复S3存储下重命名误报文件已存在 - (98d62f1) - calico
