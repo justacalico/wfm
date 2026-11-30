@@ -761,8 +761,7 @@ class _ProjectPageState extends State<ProjectPage> {
 
   Future<void> _open(String url) async {
     try {
-      await _openCraft(context, url,
-          projectName: widget.project.displayName);
+      await _openCraft(context, url, projectName: widget.project.displayName);
     } catch (e) {
       if (mounted) snack(context, e);
     }
@@ -1718,8 +1717,8 @@ class _RendersTabState extends State<RendersTab> {
       final next = await Api.i.ops.run('retryrender-${j.id}',
           context.l10n.opRetryingRender, 0, (_) => Api.i.retryRender(j.id));
       if (next.mode == 'device' && mounted) {
-        await _openCraft(context,
-            Api.i.renderUrl(widget.project.id, next.id, theme: theme));
+        await _openCraft(
+            context, Api.i.renderUrl(widget.project.id, next.id, theme: theme));
       }
       _load();
     } catch (e) {
@@ -2071,8 +2070,8 @@ class _RenderDialogState extends State<RenderDialog> {
         'params': params,
       });
       if (_mode == 'device' && mounted) {
-        await _openCraft(context,
-            Api.i.renderUrl(widget.project.id, job.id, theme: theme));
+        await _openCraft(
+            context, Api.i.renderUrl(widget.project.id, job.id, theme: theme));
       }
       if (_mode == 'client') {
         unawaited(Api.i.ops

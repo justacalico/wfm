@@ -95,9 +95,8 @@ void main() {
     // With no assets the cards render with disabled buttons.
     expect(
         t
-            .widget<FilledButton>(find
-                .widgetWithText(FilledButton, 'Download')
-                .first)
+            .widget<FilledButton>(
+                find.widgetWithText(FilledButton, 'Download').first)
             .enabled,
         isFalse);
   });

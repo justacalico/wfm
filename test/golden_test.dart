@@ -322,10 +322,7 @@ void main() {
               'tag': 'v0.54.1',
               'url': 'https://rel',
               'assets': [
-                {
-                  'name': 'wfm-desktop-0.54.1-linux-x86_64.tar.gz',
-                  'url': 'u1'
-                },
+                {'name': 'wfm-desktop-0.54.1-linux-x86_64.tar.gz', 'url': 'u1'},
                 {'name': 'wfm-desktop-0.54.1-linux-x86_64.rpm', 'url': 'u2'},
                 {'name': 'wfm-desktop-0.54.1-linux-x86_64.deb', 'url': 'u3'},
                 {
