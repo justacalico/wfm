@@ -36,6 +36,8 @@ async fn main() {
         }
     };
 
+    render::check_cli(&cfg.filmcraft_cli).await;
+
     if let Some(w) = cfg.worker.clone() {
         if let Err(e) = worker::run(w).await {
             tracing::error!("worker failed: {e}");

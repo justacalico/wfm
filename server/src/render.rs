@@ -18,6 +18,34 @@ const JOB_LEASE: i64 = 90;
 /// hung filmcraft-cli would only hold the worker slot forever.
 const STALL: Duration = Duration::from_secs(2 * JOB_LEASE as u64);
 const MCP_PROTOCOL: &str = "2024-11-05";
+/// Upstream version the patched filmcraft-cli is built from.
+pub const FILMCRAFT_VERSION: &str = include_str!("../../filmcraft/VERSION");
+
+/// Log a warning at startup when the configured filmcraft-cli is not runnable
+/// or reports a version other than the pinned patched build: an official
+/// install's binary silently breaks renders and inspect.
+pub async fn check_cli(cli: &str) {
+    let out = Command::new(cli)
+        .arg("--version")
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .await;
+    let ver = out
+        .ok()
+        .filter(|o| o.status.success())
+        .and_then(|o| String::from_utf8_lossy(&o.stdout).split_whitespace().nth(1).map(str::to_owned));
+    match ver.as_deref() {
+        Some(v) if v == FILMCRAFT_VERSION.trim() => {}
+        Some(v) => tracing::warn!(
+            "filmcraft-cli at {cli} reports {v}, expected {} (the WFM-patched build); renders may fail",
+            FILMCRAFT_VERSION.trim()
+        ),
+        None => tracing::warn!(
+            "filmcraft-cli at {cli} did not run; renders and inspect need the WFM-patched build"
+        ),
+    }
+}
 
 /// Extensions wfm.html feeds to FilmCraft as project media; everything else
 /// (project files, renders) is not staged for a render.
@@ -137,7 +165,7 @@ impl Mcp {
             .stderr(std::process::Stdio::null())
             .kill_on_drop(true)
             .spawn()
-            .map_err(|e| format!("spawn filmcraft-cli: {e}"))?;
+            .map_err(|e| format!("spawn filmcraft-cli ({cli}): {e}"))?;
         let stdin = child.stdin.take().ok_or("no stdin")?;
         let stdout = child.stdout.take().ok_or("no stdout")?;
         let mut mcp = Mcp {

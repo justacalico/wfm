@@ -79,6 +79,10 @@ Everything is a flag or env var (`wfm --help`):
 - `WFM_MEDIA` - `s3` or `local`; S3 settings via `WFM_S3_*`. Any S3-compatible
   store works: RustFS, MinIO, AWS, Backblaze
 - `WFM_FFMPEG` / `WFM_FFPROBE` - binary paths
+- `WFM_FILMCRAFT_CLI` - the patched filmcraft-cli for renders and inspect.
+  A bare name resolves next to the wfm binary, never PATH, so an official
+  FilmCraft install's binary cannot be picked up by accident. The server
+  warns at startup when the binary is missing or reports another version.
 - `WFM_WEB_DIR` / `WFM_FILMCRAFT_DIR` / `WFM_SCRIPTCRAFT_DIR` /
   `WFM_DECKCRAFT_DIR` - serve frontends from disk instead of embedded
 - `WFM_MAX_UPLOAD_MB`, `WFM_SESSION_DAYS`, `WFM_LOCK_TTL`, `WFM_SECURE_COOKIES`
