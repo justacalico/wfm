@@ -49,7 +49,7 @@ RUN for p in /wfm/patches/*.patch; do git apply "$p"; done \
 FROM rust:1-slim-bookworm AS build
 WORKDIR /src
 COPY server/ ./server/
-COPY filmcraft/shortcuts.json ./filmcraft/shortcuts.json
+COPY filmcraft/shortcuts.json filmcraft/VERSION ./filmcraft/
 COPY scriptcraft/shortcuts.json ./scriptcraft/shortcuts.json
 COPY deckcraft/shortcuts.json ./deckcraft/shortcuts.json
 COPY --from=web /app/build/web ./server/web/app/
