@@ -22,6 +22,37 @@ String? _theme(BuildContext c) {
   return t?.name;
 }
 
+/// Web builds open FilmCraft in a browser tab; warn once that it can be
+/// slower than the desktop app before sending the user there.
+Future<void> _openCraft(BuildContext context, String url,
+    {String? projectName}) async {
+  if (!isNativeApp && url.contains('/filmcraft/')) {
+    final prefs = await SharedPreferences.getInstance();
+    if (!(prefs.getBool('filmcraftWebNotice') ?? false)) {
+      await prefs.setBool('filmcraftWebNotice', true);
+      if (!context.mounted) return;
+      final open = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(ctx.l10n.webEditorNoticeTitle),
+          content: Text(ctx.l10n.webEditorNoticeBody),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(ctx.l10n.cancel)),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(ctx.l10n.webEditorNoticeOpen)),
+          ],
+        ),
+      );
+      if (open != true) return;
+    }
+  }
+  if (!context.mounted) return;
+  await openEditor(context, Api.i, url, projectName: projectName);
+}
+
 class ProjectsPage extends StatefulWidget {
   const ProjectsPage({super.key, this.initialFolder = '', this.onFolder});
   final String initialFolder;
@@ -254,7 +285,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
       TextButton.icon(
         onPressed: () async {
           try {
-            await openEditor(c, Api.i, url, projectName: name);
+            await _openCraft(c, url, projectName: name);
           } catch (e) {
             if (c.mounted) snack(c, e);
           }
@@ -730,7 +761,7 @@ class _ProjectPageState extends State<ProjectPage> {
 
   Future<void> _open(String url) async {
     try {
-      await openEditor(context, Api.i, url,
+      await _openCraft(context, url,
           projectName: widget.project.displayName);
     } catch (e) {
       if (mounted) snack(context, e);
@@ -1687,7 +1718,7 @@ class _RendersTabState extends State<RendersTab> {
       final next = await Api.i.ops.run('retryrender-${j.id}',
           context.l10n.opRetryingRender, 0, (_) => Api.i.retryRender(j.id));
       if (next.mode == 'device' && mounted) {
-        await openEditor(context, Api.i,
+        await _openCraft(context,
             Api.i.renderUrl(widget.project.id, next.id, theme: theme));
       }
       _load();
@@ -2040,7 +2071,7 @@ class _RenderDialogState extends State<RenderDialog> {
         'params': params,
       });
       if (_mode == 'device' && mounted) {
-        await openEditor(context, Api.i,
+        await _openCraft(context,
             Api.i.renderUrl(widget.project.id, job.id, theme: theme));
       }
       if (_mode == 'client') {

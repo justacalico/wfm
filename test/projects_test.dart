@@ -67,6 +67,43 @@ void main() {
       expect(find.byType(ProjectPage), findsNothing);
     });
 
+    testWidgets('web filmcraft open warns once about performance', (t) async {
+      isNativeAppForTesting = false;
+      addTearDown(() => isNativeAppForTesting = null);
+      installApi();
+      await pump(t, const ProjectsPage());
+      var opened = '';
+      openEditorForTesting = (u) => opened = u;
+      await t.tap(find.text('Edit'));
+      await settle(t);
+      expect(find.text('FilmCraft in the browser'), findsOneWidget);
+      expect(opened, '');
+      await t.tap(find.text('Open in browser'));
+      await settle(t);
+      expect(opened, contains('/filmcraft/wfm.html?project=p1'));
+      await t.tap(find.text('Edit'));
+      await settle(t);
+      expect(find.text('FilmCraft in the browser'), findsNothing);
+      await t.tap(find.text('Write script'));
+      await settle(t);
+      expect(find.text('FilmCraft in the browser'), findsNothing);
+      expect(opened, contains('/scriptcraft/wfm.html?project=p1'));
+    });
+
+    testWidgets('web filmcraft notice can be cancelled', (t) async {
+      isNativeAppForTesting = false;
+      addTearDown(() => isNativeAppForTesting = null);
+      installApi();
+      await pump(t, const ProjectsPage());
+      var opened = '';
+      openEditorForTesting = (u) => opened = u;
+      await t.tap(find.text('Edit'));
+      await settle(t);
+      await t.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await settle(t);
+      expect(opened, '');
+    });
+
     testWidgets('system theme resolves to platform brightness for crafts',
         (t) async {
       installApi();
