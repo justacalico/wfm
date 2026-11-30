@@ -2,6 +2,14 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.53.1 - 2026-11-30
+#### Bug Fixes
+- (**render**) 清理器不再回收未上报进度的客户端渲染任务 - (90866cd) - calico
+- (**render**) 客户端渲染隐藏 FilmCraft 窗口 - (4e7721f) - calico
+- (**render**) 客户端渲染在 FilmCraft 启动期间重试控制请求 - (ffe5362) - calico
+
+- - -
+
 ## v0.53.0 - 2026-11-29
 #### Features
 - (**craft**) 缺文档改由编辑器自建,删除合成的空项目 - (da96825) - calico
