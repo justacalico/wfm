@@ -302,6 +302,12 @@ pub fn spawn_janitor(state: Arc<AppState>) {
                             .audit_purge(now - state.cfg.audit_days * 86400)
                             .await;
                     }
+                    // Read notifications live 30 days after being read;
+                    // anything older than 90 days goes regardless.
+                    let _ = state
+                        .db
+                        .notifications_purge(now - 30 * 86400, now - 90 * 86400)
+                        .await;
                     let _ = state.db.job_requeue_stale(now).await;
                     let _ = state.db.job_fail_stale(now).await;
                     if let Ok(nodes) = state.db.nodes_newly_offline(now - 120).await {
