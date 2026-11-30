@@ -172,10 +172,17 @@ void snack(BuildContext context, Object e, {bool good = false}) {
 
 Widget errorView(BuildContext context, Object err, VoidCallback onRetry) =>
     Center(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text('$err'),
-        TextButton(onPressed: onRetry, child: Text(context.l10n.retry)),
-      ]),
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.cloud_off_outlined, size: 32),
+          const SizedBox(height: 12),
+          Text('$err', textAlign: TextAlign.center),
+          const SizedBox(height: 12),
+          FilledButton.tonal(
+              onPressed: onRetry, child: Text(context.l10n.retry)),
+        ]),
+      ),
     );
 
 class Notice extends StatefulWidget {
@@ -241,14 +248,16 @@ class _NoticeState extends State<Notice> with SingleTickerProviderStateMixin {
                       size: 18,
                       color: widget.good ? cs.primary : cs.error),
                   const SizedBox(width: 8),
-                  Flexible(child: Text(widget.message)),
+                  Flexible(
+                      child: Text(widget.message,
+                          maxLines: 4, overflow: TextOverflow.ellipsis)),
                 ]),
               ),
             ),
           ),
-          Positioned(
+          PositionedDirectional(
             top: 0,
-            left: 0,
+            start: 0,
             child: IconButton(
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints.tightFor(width: 22, height: 22),
@@ -273,6 +282,7 @@ IconData themeIcon(AppTheme t) => switch (t) {
 Widget themeMenu(WfmAppState app, AppLocalizations l10n) =>
     PopupMenuButton<AppTheme>(
       icon: Icon(themeIcon(app.appTheme)),
+      tooltip: l10n.theme,
       initialValue: app.appTheme,
       onSelected: (t) {
         app.setTheme(t);
@@ -795,6 +805,8 @@ class ShellState extends State<Shell> {
         clipBehavior: Clip.antiAlias,
         child: ListTile(
           dense: true,
+          selected: i == _page,
+          selectedColor: Theme.of(context).colorScheme.onSecondaryContainer,
           leading: Icon(items[i].$1, size: 20),
           title: Row(children: [
             Flexible(child: Text(items[i].$2, overflow: TextOverflow.ellipsis)),

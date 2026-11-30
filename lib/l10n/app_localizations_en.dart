@@ -2,7 +2,6 @@
 
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -195,6 +194,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get noMatchingProjects => 'No projects match your search.';
+
+  @override
+  String get noMatchingShortcuts => 'No shortcuts match your search.';
 
   @override
   String get files => 'Files';
@@ -965,6 +967,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get noNotifications => 'No notifications yet';
+
+  @override
+  String get noSessions => 'No sessions yet.';
 
   @override
   String get markAllRead => 'Mark all read';

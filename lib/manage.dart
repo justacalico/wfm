@@ -280,24 +280,33 @@ class _AccountsTabState extends State<AccountsTab> {
                                             ? _expanded.remove(u.id)
                                             : _expanded.add(u.id))),
                           ),
-                          CircleAvatar(
-                              child: Text(
-                                  u.username.substring(0, 1).toUpperCase())),
+                          Opacity(
+                            opacity: u.disabled ? 0.5 : 1,
+                            child: CircleAvatar(
+                                child: Text(
+                                    u.username.substring(0, 1).toUpperCase())),
+                          ),
                         ]),
-                        title: Text(
-                            '${u.name.isEmpty ? u.username : u.name}  ·  ${u.role}${u.disabled ? l10n.disabledSuffix : ""}'),
-                        subtitle: tight
-                            ? Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                    Text(l10n.userLine(
-                                        '${u.username}${u.studentId.isNotEmpty ? " · ${u.studentId}" : ""}${u.note.isNotEmpty ? " · ${u.note}" : ""}',
-                                        fmtAgo(l10n, u.lastLogin))),
-                                    actions,
-                                  ])
-                            : Text(l10n.userLine(
-                                '${u.username}${u.studentId.isNotEmpty ? " · ${u.studentId}" : ""}${u.note.isNotEmpty ? " · ${u.note}" : ""}',
-                                fmtAgo(l10n, u.lastLogin))),
+                        title: Opacity(
+                          opacity: u.disabled ? 0.5 : 1,
+                          child: Text(
+                              '${u.name.isEmpty ? u.username : u.name}  ·  ${u.role}${u.disabled ? l10n.disabledSuffix : ""}'),
+                        ),
+                        subtitle: Opacity(
+                          opacity: u.disabled ? 0.5 : 1,
+                          child: tight
+                              ? Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                      Text(l10n.userLine(
+                                          '${u.username}${u.studentId.isNotEmpty ? " · ${u.studentId}" : ""}${u.note.isNotEmpty ? " · ${u.note}" : ""}',
+                                          fmtAgo(l10n, u.lastLogin))),
+                                      actions,
+                                    ])
+                              : Text(l10n.userLine(
+                                  '${u.username}${u.studentId.isNotEmpty ? " · ${u.studentId}" : ""}${u.note.isNotEmpty ? " · ${u.note}" : ""}',
+                                  fmtAgo(l10n, u.lastLogin))),
+                        ),
                         trailing: tight ? null : actions,
                         onTap: () {
                           final shell = c.findAncestorStateOfType<ShellState>();
@@ -922,7 +931,7 @@ class _AccountDialogState extends State<_AccountDialog> {
             TextField(
                 controller: _note,
                 maxLength: 20,
-                decoration: dec(l10n.noteOptional)),
+                decoration: dec(l10n.noteOptional).copyWith(counterText: '')),
           ],
           if (editing) ...[
             const SizedBox(height: 8),
@@ -1093,14 +1102,18 @@ class _AuditTabState extends State<AuditTab> {
                   child: TextField(
                       controller: _action,
                       decoration: InputDecoration(
-                          labelText: l10n.action, isDense: true),
+                          labelText: l10n.action,
+                          isDense: true,
+                          border: const OutlineInputBorder()),
                       onSubmitted: (_) => _apply())),
               SizedBox(
                   width: 140,
                   child: TextField(
                       controller: _actor,
-                      decoration:
-                          InputDecoration(labelText: l10n.actor, isDense: true),
+                      decoration: InputDecoration(
+                          labelText: l10n.actor,
+                          isDense: true,
+                          border: const OutlineInputBorder()),
                       onSubmitted: (_) => _apply())),
               ActionChip(
                   avatar: const Icon(Icons.date_range, size: 18),
@@ -1147,7 +1160,11 @@ class _AuditTabState extends State<AuditTab> {
                             dense: true,
                             title: Text(
                                 '${e.actor}  ·  ${e.action}${e.target.isNotEmpty ? '  ·  ${e.target}' : ''}'),
-                            subtitle: e.detail.isEmpty ? null : Text(e.detail),
+                            subtitle: e.detail.isEmpty
+                                ? null
+                                : Text(e.detail,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis),
                             trailing: Text(fmtTime(l10n, e.ts),
                                 style: Theme.of(c).textTheme.bodySmall),
                           );
@@ -1264,14 +1281,27 @@ class _NodesTabState extends State<NodesTab> {
                         DateTime.now().millisecondsSinceEpoch ~/ 1000 -
                                 n.lastSeen >
                             120;
+                    final dark = Theme.of(c).brightness == Brightness.dark;
                     return ListTile(
                       leading: Icon(Icons.dns_outlined,
                           color: n.disabled
-                              ? Colors.grey
-                              : (stale ? Colors.orange : Colors.green)),
-                      title: Text(
-                          '${n.name}${n.disabled ? l10n.disabledSuffix : ""}'),
-                      subtitle: Text(l10n.lastSeen(fmtAgo(l10n, n.lastSeen))),
+                              ? Theme.of(c).colorScheme.outline
+                              : stale
+                                  ? (dark
+                                      ? Colors.orange.shade300
+                                      : Colors.orange.shade800)
+                                  : (dark
+                                      ? Colors.green.shade300
+                                      : Colors.green.shade700)),
+                      title: Opacity(
+                        opacity: n.disabled ? 0.5 : 1,
+                        child: Text(
+                            '${n.name}${n.disabled ? l10n.disabledSuffix : ""}'),
+                      ),
+                      subtitle: Opacity(
+                        opacity: n.disabled ? 0.5 : 1,
+                        child: Text(l10n.lastSeen(fmtAgo(l10n, n.lastSeen))),
+                      ),
                       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                         IconButton(
                           icon: Icon(n.disabled

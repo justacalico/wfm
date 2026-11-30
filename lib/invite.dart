@@ -79,7 +79,9 @@ class _InvitePageState extends State<InvitePage> {
     final l10n = context.l10n;
     final inv = _inv;
     return Scaffold(
-      appBar: AppBar(title: const Text('WFM')),
+      appBar: AppBar(backgroundColor: Colors.transparent, actions: const [
+        Padding(padding: EdgeInsets.only(right: 8), child: AuthPickers()),
+      ]),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 380),
@@ -87,73 +89,79 @@ class _InvitePageState extends State<InvitePage> {
               ? errorView(context, _err, _load)
               : inv == null
                   ? const CircularProgressIndicator()
-                  : Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(l10n.inviteSignup,
-                                  style:
-                                      Theme.of(context).textTheme.titleLarge),
-                              const SizedBox(height: 16),
-                              if ('${inv['username']}'.isEmpty)
-                                TextField(
-                                    controller: _user,
-                                    decoration: InputDecoration(
-                                        labelText: l10n.username))
-                              else
-                                ListTile(
-                                    dense: true,
-                                    leading: const Icon(Icons.person),
-                                    title: Text('${inv['username']}')),
-                              const SizedBox(height: 8),
-                              if ('${inv['name']}'.isEmpty)
-                                TextField(
-                                    controller: _name,
-                                    decoration: InputDecoration(
-                                        labelText: l10n.displayName))
-                              else
-                                ListTile(
-                                    dense: true,
-                                    leading: const Icon(Icons.badge),
-                                    title: Text('${inv['name']}')),
-                              const SizedBox(height: 8),
-                              TextField(
-                                  controller: _pw,
-                                  obscureText: true,
-                                  decoration: InputDecoration(
-                                      labelText: l10n.password)),
-                              const SizedBox(height: 8),
-                              TextField(
-                                  controller: _pw2,
-                                  obscureText: true,
-                                  decoration: InputDecoration(
-                                      labelText: l10n.confirmPassword),
-                                  onSubmitted: (_) => _redeem()),
-                              if (_err.isNotEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 8),
-                                  child: Text(_err,
-                                      style: TextStyle(
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .error)),
-                                ),
-                              const SizedBox(height: 16),
-                              FilledButton(
-                                  onPressed: _busy ? null : _redeem,
-                                  child: _busy
-                                      ? const SizedBox(
-                                          width: 18,
-                                          height: 18,
-                                          child: CircularProgressIndicator(
-                                              strokeWidth: 2))
-                                      : Text(l10n.signUp)),
-                            ]),
-                      ),
-                    ),
+                  : ListView(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.all(24),
+                      children: [
+                          Card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Text(l10n.inviteSignup,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .titleLarge),
+                                    const SizedBox(height: 16),
+                                    if ('${inv['username']}'.isEmpty)
+                                      TextField(
+                                          controller: _user,
+                                          decoration: dec(l10n.username))
+                                    else
+                                      ListTile(
+                                          dense: true,
+                                          contentPadding: EdgeInsets.zero,
+                                          leading: const Icon(Icons.person),
+                                          title: Text('${inv['username']}')),
+                                    const SizedBox(height: 12),
+                                    if ('${inv['name']}'.isEmpty)
+                                      TextField(
+                                          controller: _name,
+                                          decoration: dec(l10n.displayName))
+                                    else
+                                      ListTile(
+                                          dense: true,
+                                          contentPadding: EdgeInsets.zero,
+                                          leading: const Icon(Icons.badge),
+                                          title: Text('${inv['name']}')),
+                                    const SizedBox(height: 12),
+                                    TextField(
+                                        controller: _pw,
+                                        obscureText: true,
+                                        decoration: dec(l10n.password)),
+                                    const SizedBox(height: 12),
+                                    TextField(
+                                        controller: _pw2,
+                                        obscureText: true,
+                                        decoration: dec(l10n.confirmPassword),
+                                        onSubmitted: (_) => _redeem()),
+                                    if (_err.isNotEmpty)
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 8),
+                                        child: Text(_err,
+                                            style: TextStyle(
+                                                color: Theme.of(context)
+                                                    .colorScheme
+                                                    .error)),
+                                      ),
+                                    const SizedBox(height: 16),
+                                    FilledButton(
+                                        onPressed: _busy ? null : _redeem,
+                                        child: _busy
+                                            ? const SizedBox(
+                                                width: 18,
+                                                height: 18,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                        strokeWidth: 2))
+                                            : Text(l10n.signUp)),
+                                  ]),
+                            ),
+                          ),
+                        ]),
         ),
       ),
     );

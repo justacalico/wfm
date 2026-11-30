@@ -69,6 +69,7 @@ void main() {
             payload: {'from': 'ada', 'name': 'Term dates'}),
         notif('n19', 'announcement_comment',
             payload: {'from': 'bob', 'name': 'Term dates'}),
+        notif('n20', 'reply', payload: {'from': 'ada', 'projectName': 'Cut'}),
         notif('n12', 'mystery', readAt: 5),
       ];
 
@@ -98,6 +99,7 @@ void main() {
       'left',
       'posted an announcement',
       'commented on Term dates',
+      'replied to you',
     ]) {
       expect(find.textContaining(s), findsWidgets);
     }

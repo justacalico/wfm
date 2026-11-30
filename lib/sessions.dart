@@ -58,27 +58,40 @@ class _SessionsPageState extends State<SessionsPage> {
           ? errorView(context, _err, _load)
           : sessions == null
               ? const Center(child: CircularProgressIndicator())
-              : ListView(padding: const EdgeInsets.all(24), children: [
-                  for (final se in sessions)
-                    ListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.devices_outlined, size: 18),
-                      title: Text(se.ua.isEmpty ? '—' : se.ua,
-                          overflow: TextOverflow.ellipsis),
-                      subtitle: Text([
-                        if (se.current) l10n.currentSession,
-                        if (se.ip.isNotEmpty) se.ip,
-                        if (se.lastSeen > 0)
-                          l10n.sessionLastSeen(fmtAgo(l10n, se.lastSeen)),
-                      ].join('  ·  ')),
-                      trailing: se.current
-                          ? null
-                          : TextButton(
-                              onPressed: () => _revoke(se),
-                              child: Text(l10n.revoke)),
-                    ),
-                ]),
+              : sessions.isEmpty
+                  ? Center(child: Text(l10n.noSessions))
+                  : ListView(padding: const EdgeInsets.all(24), children: [
+                      for (final se in sessions)
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(Icons.devices_outlined,
+                              size: 18,
+                              color: se.current
+                                  ? Theme.of(context).colorScheme.primary
+                                  : null),
+                          title: Text(se.ua.isEmpty ? '—' : se.ua,
+                              overflow: TextOverflow.ellipsis),
+                          subtitle: Text(
+                              [
+                                if (se.current) l10n.currentSession,
+                                if (se.ip.isNotEmpty) se.ip,
+                                if (se.lastSeen > 0)
+                                  l10n.sessionLastSeen(
+                                      fmtAgo(l10n, se.lastSeen)),
+                              ].join('  ·  '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis),
+                          trailing: se.current
+                              ? null
+                              : TextButton(
+                                  style: TextButton.styleFrom(
+                                      foregroundColor:
+                                          Theme.of(context).colorScheme.error),
+                                  onPressed: () => _revoke(se),
+                                  child: Text(l10n.revoke)),
+                        ),
+                    ]),
     );
   }
 }

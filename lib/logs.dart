@@ -114,7 +114,8 @@ class _ServerLogsPageState extends State<ServerLogsPage> {
           Expanded(
               child: TextField(
                   controller: _search,
-                  decoration: dec(l10n.search),
+                  decoration: dec(l10n.search)
+                      .copyWith(prefixIcon: const Icon(Icons.search)),
                   onChanged: (_) => setState(() {}))),
         ]),
       ),
@@ -122,7 +123,7 @@ class _ServerLogsPageState extends State<ServerLogsPage> {
         child: _loading
             ? const Center(child: CircularProgressIndicator())
             : _err != null && _entries.isEmpty
-                ? Center(child: Text('$_err'))
+                ? errorView(context, '$_err', _load)
                 : shown.isEmpty
                     ? Center(child: Text(l10n.noLogs))
                     : ListView.builder(

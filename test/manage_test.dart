@@ -985,7 +985,7 @@ void main() {
       await pump(t, const NodesTab());
       expect(find.text('render-box'), findsOneWidget);
       expect(find.textContaining('laptop'), findsOneWidget);
-      await t.tap(find.byIcon(Icons.pause_circle_outline));
+      await t.tap(find.byIcon(Icons.pause_circle_outline).first);
       await settle(t);
       expect(disabled, 1);
       await t.tap(find.byIcon(Icons.delete_outline).first);

@@ -2,7 +2,6 @@
 
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -196,6 +195,9 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get noMatchingProjects => 'Нет проектов, подходящих под поиск.';
+
+  @override
+  String get noMatchingShortcuts => 'Нет подходящих сочетаний клавиш.';
 
   @override
   String get files => 'Файлы';
@@ -967,6 +969,9 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get noNotifications => 'Пока нет уведомлений';
+
+  @override
+  String get noSessions => 'Нет сеансов.';
 
   @override
   String get markAllRead => 'Отметить все прочитанными';

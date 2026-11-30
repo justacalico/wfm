@@ -149,9 +149,10 @@ class _SharedPageState extends State<SharedPage> {
                               a.ownerUsername)),
                           trailing:
                               Row(mainAxisSize: MainAxisSize.min, children: [
-                            TextButton(
+                            FilledButton.tonal(
                                 onPressed: () => _respondAuto(a, true),
                                 child: Text(l10n.accept)),
+                            const SizedBox(width: 4),
                             TextButton(
                                 onPressed: () => _respondAuto(a, false),
                                 child: Text(l10n.decline)),
@@ -177,9 +178,10 @@ class _SharedPageState extends State<SharedPage> {
                               sh.inviterUsername)),
                           trailing:
                               Row(mainAxisSize: MainAxisSize.min, children: [
-                            TextButton(
+                            FilledButton.tonal(
                                 onPressed: () => _respond(sh, true),
                                 child: Text(l10n.accept)),
+                            const SizedBox(width: 4),
                             TextButton(
                                 onPressed: () => _respond(sh, false),
                                 child: Text(l10n.decline)),
@@ -202,7 +204,7 @@ class _SharedPageState extends State<SharedPage> {
                               ? sh.projectId
                               : sh.projectName),
                           subtitle: Text(
-                              '${sh.level == 'edit' && !sh.template ? l10n.canEdit : l10n.canView}${sh.template ? '  ·  ${l10n.template}' : ''}  ·  ${sh.inviterUsername}  ·  ${fmtTime(l10n, sh.createdAt)}'),
+                              '${sh.level == 'edit' && !sh.template ? l10n.canEdit : l10n.canView}${sh.template ? '  ·  ${l10n.template}' : ''}  ·  ${sh.inviterUsername}  ·  ${fmtAgo(l10n, sh.createdAt)}'),
                           trailing:
                               Row(mainAxisSize: MainAxisSize.min, children: [
                             if (sh.template)

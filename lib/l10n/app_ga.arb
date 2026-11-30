@@ -87,6 +87,7 @@
     }
   },
   "noMatchingProjects": "Níl aon tionscadal a mheaitseálann an cuardach.",
+  "noMatchingShortcuts": "Níl aon aicearra a mheaitseálann an cuardach.",
   "files": "Comhaid",
   "renders": "Rindreálacha",
   "emptyFolder": "Fillteán folamh",
@@ -450,6 +451,7 @@
   },
   "navNotifications": "Fógraí",
   "noNotifications": "Níl aon fhógra go fóil",
+  "noSessions": "Gan seisiúin.",
   "markAllRead": "Marcáil gach ceann mar léite",
   "notifShareInvite": "Thug {from} cuireadh duit chuig {project}",
   "notifShareAuto": "Roinn {from} {project} leat",

@@ -2,7 +2,6 @@
 
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -194,6 +193,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get noMatchingProjects => '没有符合搜索条件的项目。';
+
+  @override
+  String get noMatchingShortcuts => '没有匹配的快捷键。';
 
   @override
   String get files => '文件';
@@ -956,6 +958,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get noNotifications => '暂无通知';
+
+  @override
+  String get noSessions => '没有其他会话。';
 
   @override
   String get markAllRead => '全部标为已读';

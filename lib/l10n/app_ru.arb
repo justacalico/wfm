@@ -87,6 +87,7 @@
     }
   },
   "noMatchingProjects": "Нет проектов, подходящих под поиск.",
+  "noMatchingShortcuts": "Нет подходящих сочетаний клавиш.",
   "files": "Файлы",
   "renders": "Рендеры",
   "emptyFolder": "Пустая папка",
@@ -450,6 +451,7 @@
   },
   "navNotifications": "Уведомления",
   "noNotifications": "Пока нет уведомлений",
+  "noSessions": "Нет сеансов.",
   "markAllRead": "Отметить все прочитанными",
   "notifShareInvite": "{from} пригласил(а) вас в {project}",
   "notifShareAuto": "{from} поделился(ась) с вами проектом {project}",

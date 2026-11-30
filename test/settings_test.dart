@@ -226,6 +226,17 @@ void main() {
     expect(find.textContaining('Agent/1.0'), findsOneWidget);
   });
 
+  testWidgets('sessions page empty state', (t) async {
+    installApi(extra: {
+      'GET /api/sessions': (_) => [],
+      'GET *': (_) => [],
+    });
+    await goSettings(t);
+    await t.tap(find.text('Sessions'));
+    await settle(t);
+    expect(find.text('No sessions yet.'), findsOneWidget);
+  });
+
   testWidgets('owner sees and saves trusted proxies', (t) async {
     String? saved;
     var backupSaveCount = 0;

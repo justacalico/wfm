@@ -194,6 +194,13 @@ FakeClient sessionClient({Map<String, dynamic> extra = const {}}) =>
               'createdAt': 0,
               'lastSeen': 9999999999
             },
+            {
+              'id': 'n3',
+              'name': 'workstation',
+              'disabled': false,
+              'createdAt': 0,
+              'lastSeen': DateTime.now().millisecondsSinceEpoch ~/ 1000
+            },
           ],
       'POST *': (_) => {'ok': true},
       'PATCH *': (_) => {'ok': true},

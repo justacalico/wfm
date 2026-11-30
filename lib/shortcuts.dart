@@ -67,6 +67,20 @@ String? keyToken(KeyDownEvent e) {
   ].join('+');
 }
 
+Widget keyCaps(BuildContext context, String keys) {
+  final cs = Theme.of(context).colorScheme;
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    decoration: BoxDecoration(
+      color: cs.surfaceContainerHighest,
+      border: Border.all(color: cs.outlineVariant),
+      borderRadius: BorderRadius.circular(4),
+    ),
+    child:
+        Text(displayKeys(keys), style: Theme.of(context).textTheme.labelSmall),
+  );
+}
+
 String displayKeys(String keys) {
   final mac = defaultTargetPlatform == TargetPlatform.macOS;
   return keys
@@ -231,38 +245,46 @@ class _ShortcutsPageState extends State<ShortcutsPage> {
                     ),
                   ),
                   Expanded(
-                    child: ListView(children: [
-                      for (final r in _rows!.where((r) =>
-                          _q.isEmpty ||
-                          '${r.action.label} ${r.action.id} ${keysFor(r)} ${r.panel ?? ''}'
-                              .toLowerCase()
-                              .contains(_q.toLowerCase())))
-                        ListTile(
-                          dense: true,
-                          onTap: () => _edit(r),
-                          title: Text(r.action.label),
-                          subtitle: Text(r.panel ??
-                              [r.action.category, ...r.action.menu]
-                                  .where((s) => s.isNotEmpty)
-                                  .join(' / ')),
-                          trailing:
-                              Row(mainAxisSize: MainAxisSize.min, children: [
-                            Text(
-                                keysFor(r).isEmpty
-                                    ? l10n.unbound
-                                    : displayKeys(keysFor(r)),
-                                style: TextStyle(
-                                    color: keysFor(r).isEmpty
-                                        ? Theme.of(context).hintColor
-                                        : null)),
-                            if (_over.containsKey(_keyOf(r)))
-                              IconButton(
-                                  tooltip: l10n.resetToDefault,
-                                  icon: const Icon(Icons.undo, size: 18),
-                                  onPressed: () => _resetOne(r)),
-                          ]),
-                        ),
-                    ]),
+                    child: Builder(builder: (context) {
+                      final shown = _rows!
+                          .where((r) =>
+                              _q.isEmpty ||
+                              '${r.action.label} ${r.action.id} ${keysFor(r)} ${r.panel ?? ''}'
+                                  .toLowerCase()
+                                  .contains(_q.toLowerCase()))
+                          .toList();
+                      if (shown.isEmpty) {
+                        return Center(child: Text(l10n.noMatchingShortcuts));
+                      }
+                      return ListView(children: [
+                        for (final r in shown)
+                          ListTile(
+                            dense: true,
+                            onTap: () => _edit(r),
+                            title: Text(r.action.label),
+                            subtitle: Text(r.panel ??
+                                {r.action.category, ...r.action.menu}
+                                    .where((s) => s.isNotEmpty)
+                                    .join(' / ')),
+                            trailing:
+                                Row(mainAxisSize: MainAxisSize.min, children: [
+                              keysFor(r).isEmpty
+                                  ? Text(l10n.unbound,
+                                      style: TextStyle(
+                                          color: Theme.of(context).hintColor))
+                                  : ConstrainedBox(
+                                      constraints:
+                                          const BoxConstraints(maxWidth: 220),
+                                      child: keyCaps(context, keysFor(r))),
+                              if (_over.containsKey(_keyOf(r)))
+                                IconButton(
+                                    tooltip: l10n.resetToDefault,
+                                    icon: const Icon(Icons.undo, size: 18),
+                                    onPressed: () => _resetOne(r)),
+                            ]),
+                          ),
+                      ]);
+                    }),
                   ),
                 ]),
     );
