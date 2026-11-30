@@ -43,6 +43,7 @@ app.*.map.json
 .widget_preview/
 target/
 filmcraft/dist/
+filmcraft/filmcraft-cli
 scriptcraft/dist/
 deckcraft/dist/
 *.db

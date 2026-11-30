@@ -68,6 +68,25 @@ fn env(name: &str, def: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| def.to_string())
 }
 
+/// filmcraft-cli must be the WFM-patched build. A bare name resolves next to
+/// the server executable, never PATH, so an official FilmCraft install's
+/// `/usr/bin/filmcraft-cli` can never be picked up by accident.
+fn cli_path(name: &str) -> String {
+    if name.contains('/') || name.contains('\\') {
+        return name.to_string();
+    }
+    let name = if cfg!(windows) {
+        format!("{name}.exe")
+    } else {
+        name.to_string()
+    };
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|d| d.join(&name)))
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or(name)
+}
+
 fn env_int(name: &str, def: i64) -> i64 {
     std::env::var(name)
         .ok()
@@ -143,7 +162,7 @@ impl Config {
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty())
                 .collect(),
-            filmcraft_cli: env("WFM_FILMCRAFT_CLI", "filmcraft-cli"),
+            filmcraft_cli: cli_path(&env("WFM_FILMCRAFT_CLI", "filmcraft-cli")),
             ffmpeg: env("WFM_FFMPEG", "ffmpeg"),
             db_url: std::env::var("WFM_DB").ok().filter(|s| !s.is_empty()),
             session_ttl: env_int("WFM_SESSION_DAYS", 7) * 86400,
@@ -198,7 +217,7 @@ impl Config {
                         .filter(|s| !s.is_empty())
                         .collect()
                 }
-                "--filmcraft-cli" => c.filmcraft_cli = next(&mut i)?,
+                "--filmcraft-cli" => c.filmcraft_cli = cli_path(&next(&mut i)?),
                 "--ffmpeg" => c.ffmpeg = next(&mut i)?,
                 "--db" => c.db_url = Some(next(&mut i)?),
                 "--media" => c.media_kind = next(&mut i)?,
@@ -286,7 +305,8 @@ impl Config {
                          --no-enforce-https     disable HTTPS enforcement (locks the setting)\n\
                          --cors-origins LIST    extra allowed CORS origins\n\
                          --render-workers N     local render workers (default 1)\n\
-                         --filmcraft-cli PATH   filmcraft-cli binary path\n\
+                         --filmcraft-cli PATH   filmcraft-cli binary (a bare name resolves\n\
+                                                next to the wfm binary, never PATH)\n\
                          --no-local-renders     disable local render processing\n\
                          --db URL               database url: sqlite (default) or postgres://\n\
                          --trusted-proxies LIST honor X-Forwarded-For from these proxies\n\
@@ -311,5 +331,38 @@ impl Config {
             .unwrap_or_else(|_| c.data_dir.clone());
         std::fs::create_dir_all(c.projects_dir()).map_err(|e| e.to_string())?;
         Ok(c)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cli_path_resolves_bare_name_next_to_the_server_binary() {
+        let got = PathBuf::from(cli_path("filmcraft-cli"));
+        let want = std::env::current_exe()
+            .unwrap()
+            .parent()
+            .unwrap()
+            .join(if cfg!(windows) {
+                "filmcraft-cli.exe"
+            } else {
+                "filmcraft-cli"
+            });
+        assert_eq!(got, want);
+    }
+
+    #[test]
+    fn cli_path_never_goes_through_path() {
+        let got = cli_path("filmcraft-cli");
+        assert!(PathBuf::from(&got).is_absolute(), "{got}");
+        assert_ne!(got, "/usr/bin/filmcraft-cli");
+    }
+
+    #[test]
+    fn cli_path_keeps_explicit_paths() {
+        assert_eq!(cli_path("/opt/wfm/filmcraft-cli"), "/opt/wfm/filmcraft-cli");
+        assert_eq!(cli_path("bin/filmcraft-cli"), "bin/filmcraft-cli");
     }
 }
