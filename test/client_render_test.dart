@@ -186,6 +186,10 @@ void main() {
     expect((envs.single['env'] as Map)['FILMCRAFT_REMOTE_PROJECT'], pid);
     expect((envs.single['env'] as Map)['FILMCRAFT_CONTROL_TOKEN'], isNotEmpty);
     expect(statuses, containsAll(['rendering', 'uploading']));
+    expect(
+        statuses,
+        containsAll(
+            ['uploading output · 0 B / 3 B', 'uploading output · 3 B / 3 B']));
     expect(uploads.single, 'Exports/scene.mp4');
     expect(finishError, '');
     expect(proc.killed, isTrue);
@@ -316,6 +320,10 @@ void main() {
     await runClientRender(api, pid, job, CraftRunner(api), dir, 'fc-bin');
     expect(uploads, isEmpty);
     expect(chunked, 1);
+    expect(
+        statuses,
+        containsAll(
+            ['uploading output · 0 B / 3 B', 'uploading output · 3 B / 3 B']));
     expect(finishError, '');
   });
 

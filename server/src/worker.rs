@@ -3,6 +3,7 @@ use std::time::Duration;
 use futures::StreamExt;
 use serde::Deserialize;
 use tokio::io::AsyncWriteExt;
+use tokio_util::io::ReaderStream;
 
 use crate::config::WorkerCfg;
 use crate::files;
@@ -190,12 +191,25 @@ async fn run_job(client: &reqwest::Client, cfg: &WorkerCfg, job: &Job) -> Result
         }
     };
 
-    let _ = client
-        .post(format!("{}/api/worker/jobs/{}/progress", cfg.server, job.id))
-        .bearer_auth(&cfg.token)
-        .json(&serde_json::json!({"progress": 1, "status": "uploading output"}))
-        .send()
-        .await;
+    let mut up_total = 0u64;
+    for f in &produced {
+        up_total += tokio::fs::metadata(f)
+            .await
+            .map_err(|e| e.to_string())?
+            .len();
+    }
+    let up_sent = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let up_last = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let up_start = std::time::Instant::now();
+    post_upload_progress(
+        client.clone(),
+        cfg.server.clone(),
+        cfg.token.clone(),
+        job.id.clone(),
+        0,
+        up_total,
+        up_start,
+    );
     let out_name =
         files::valid_project_name_or_err(&job.output_name).unwrap_or_else(|_| "export".into());
     let multi = produced.len() > 1;
@@ -220,6 +234,37 @@ async fn run_job(client: &reqwest::Client, cfg: &WorkerCfg, job: &Job) -> Result
             .map_err(|e| e.to_string())?
             .len();
         let file = tokio::fs::File::open(f).await.map_err(|e| e.to_string())?;
+        let (c, s, t, j, sent, last) = (
+            client.clone(),
+            cfg.server.clone(),
+            cfg.token.clone(),
+            job.id.clone(),
+            up_sent.clone(),
+            up_last.clone(),
+        );
+        let body = reqwest::Body::wrap_stream(
+            ReaderStream::with_capacity(file, 1024 * 1024).inspect(move |chunk| {
+                let Ok(b) = chunk else { return };
+                let n = sent.fetch_add(b.len() as u64, std::sync::atomic::Ordering::Relaxed)
+                    + b.len() as u64;
+                let now = now_ms();
+                if n < up_total
+                    && now.saturating_sub(last.load(std::sync::atomic::Ordering::Relaxed)) < 2000
+                {
+                    return;
+                }
+                last.store(now, std::sync::atomic::Ordering::Relaxed);
+                post_upload_progress(
+                    c.clone(),
+                    s.clone(),
+                    t.clone(),
+                    j.clone(),
+                    n,
+                    up_total,
+                    up_start,
+                );
+            }),
+        );
         let resp = client
             .post(format!(
                 "{}/api/worker/jobs/{}/complete",
@@ -228,7 +273,7 @@ async fn run_job(client: &reqwest::Client, cfg: &WorkerCfg, job: &Job) -> Result
             .bearer_auth(&cfg.token)
             .query(&[("path", name), ("done", (i == last_idx).to_string())])
             .header(reqwest::header::CONTENT_LENGTH, len)
-            .body(reqwest::Body::from(file))
+            .body(body)
             .send()
             .await
             .map_err(|e| e.to_string())?;
@@ -240,4 +285,71 @@ async fn run_job(client: &reqwest::Client, cfg: &WorkerCfg, job: &Job) -> Result
     cleanup(&dir);
     tracing::info!(job = %job.id, "render finished");
     Ok(())
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
+fn fmt_bytes(n: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut v = n as f64;
+    let mut i = 0;
+    while v >= 1024.0 && i < UNITS.len() - 1 {
+        v /= 1024.0;
+        i += 1;
+    }
+    if i == 0 {
+        format!("{v} {}", UNITS[i])
+    } else {
+        format!("{v:.1} {}", UNITS[i])
+    }
+}
+
+fn fmt_dur(secs: u64) -> String {
+    if secs < 60 {
+        format!("{secs}s")
+    } else if secs < 3600 {
+        format!("{}m", secs / 60)
+    } else {
+        format!("{}h{}m", secs / 3600, secs % 3600 / 60)
+    }
+}
+
+fn upload_status(sent: u64, total: u64, start: std::time::Instant) -> String {
+    let mut s = format!(
+        "uploading output · {} / {}",
+        fmt_bytes(sent),
+        fmt_bytes(total)
+    );
+    if sent > 0 && sent < total {
+        let left = (start.elapsed().as_secs_f64() * (total - sent) as f64 / sent as f64) as u64;
+        s = format!("{s} · ~{} left", fmt_dur(left));
+    }
+    s
+}
+
+fn post_upload_progress(
+    client: reqwest::Client,
+    server: String,
+    token: String,
+    jid: String,
+    sent: u64,
+    total: u64,
+    start: std::time::Instant,
+) {
+    tokio::spawn(async move {
+        let _ = client
+            .post(format!("{server}/api/worker/jobs/{jid}/progress"))
+            .bearer_auth(&token)
+            .json(&serde_json::json!({
+                "progress": if total == 0 { 1.0 } else { sent as f64 / total as f64 },
+                "status": upload_status(sent, total, start),
+            }))
+            .send()
+            .await;
+    });
 }
