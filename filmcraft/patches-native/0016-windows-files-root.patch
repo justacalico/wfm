@@ -1,0 +1,60 @@
+--- a/apps/filmcraft/src/lazy_remote.rs
++++ b/apps/filmcraft/src/lazy_remote.rs
+@@ -6,6 +6,7 @@
+ //! keeps plain filesystem services.
+ 
+ use std::collections::HashMap;
++use std::ffi::OsStr;
+ use std::io;
+ use std::path::{Path, PathBuf};
+ use std::sync::Arc;
+@@ -166,7 +167,7 @@
+     if Path::new(path).exists() {
+         return Resolved::Local(PathBuf::from(path));
+     }
+-    if let Some(name) = path.strip_prefix("/files/") {
++    if let Some(name) = files_ref(&remote.root, path) {
+         return match files.get(name) {
+             Some(rel) => {
+                 let local = remote.root.join(rel);
+@@ -185,6 +186,40 @@
+     }
+ }
+ 
++/// The `/files/` name `path` carries. Documents store the rooted form, but on
++/// Windows `doc_path` resolves it against the document's own root before the
++/// engine asks for the bytes: `C:\files\name` (or `\\host\share\files\name`)
++/// arrives instead of `/files/name`. The document sits at `root`, so only a
++/// prefix matching the checkout's is a `/files/` name. Anything else stays a
++/// plain path.
++fn files_ref<'a>(root: &Path, path: &'a str) -> Option<&'a str> {
++    if let Some(name) = path.strip_prefix("/files/") {
++        return Some(name);
++    }
++    use std::path::Component;
++    let mut comps = Path::new(path).components();
++    let prefix = match comps.next() {
++        Some(Component::Prefix(p)) => p,
++        _ => return None,
++    };
++    let root_prefix = match root.components().next() {
++        Some(Component::Prefix(p)) => p,
++        _ => return None,
++    };
++    if !prefix.as_os_str().eq_ignore_ascii_case(root_prefix.as_os_str()) {
++        return None;
++    }
++    if comps.next() != Some(Component::RootDir)
++        || comps.next() != Some(Component::Normal(OsStr::new("files")))
++    {
++        return None;
++    }
++    match (comps.next(), comps.next()) {
++        (Some(Component::Normal(name)), None) => name.to_str(),
++        _ => None,
++    }
++}
++
+ /// The `/files/` name a saved document uses for a project path (`/` and `\`
+ /// become `_`), matching the name the web build registers for the same file.
+ fn files_name(rel: &str) -> String {
