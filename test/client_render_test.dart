@@ -8,6 +8,7 @@ import 'package:wfm/api.dart';
 import 'package:wfm/craft/client_render.dart';
 import 'package:wfm/craft/log.dart';
 import 'package:wfm/craft/runner.dart';
+import 'package:wfm/craft/sync.dart';
 import 'package:wfm/platform_io.dart';
 import 'helpers.dart';
 
@@ -193,6 +194,11 @@ void main() {
     expect(uploads.single, 'Exports/scene.mp4');
     expect(finishError, '');
     expect(proc.killed, isTrue);
+    // Nothing rendered stays behind to look like a push candidate.
+    expect(Directory('${dir.path}/.wfm/render').existsSync(), isFalse);
+    final co = Checkout(dir);
+    await co.load();
+    expect(await co.scan(), isEmpty);
   });
 
   test('server cancel aborts the export', () async {

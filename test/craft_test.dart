@@ -327,6 +327,15 @@ void main() {
     expect(store.uploads, 0);
   });
 
+  test('leftover render output never uploads back', () async {
+    // Old client renders staged their mp4 under out/ inside the checkout.
+    w('out/scene.mp4', 'render bytes');
+    final res = await SyncEngine(api, pid, 'c1', Checkout(dir)).push();
+    expect(res.pushed, 0);
+    expect(store.uploads, 0);
+    expect(store.files.containsKey('out/scene.mp4'), isFalse);
+  });
+
   test('push recreates a file deleted server-side', () async {
     store.files['b.txt'] = utf8.encode('remote');
     store.revs['b.txt'] = 1;
@@ -363,6 +372,9 @@ void main() {
     store.revs['Raw/a.mp4'] = 2;
     store.files['Raw/b.mp4'] = utf8.encode('bbbb');
     store.revs['Raw/b.mp4'] = 1;
+    // Finished renders are never staged: the editor cannot reference them.
+    store.files['Exports/done.mp4'] = utf8.encode('render');
+    store.revs['Exports/done.mp4'] = 1;
     final co = Checkout(dir);
     final eng = SyncEngine(api, pid, 'c1', co)
       ..prefetchGap = Duration.zero
@@ -371,6 +383,7 @@ void main() {
     expect(await eng.prefetchMedia(), 2);
     expect(File('${dir.path}/Raw/a.mp4').readAsStringSync(), 'aaaa');
     expect(File('${dir.path}/Raw/b.mp4').readAsStringSync(), 'bbbb');
+    expect(File('${dir.path}/Exports/done.mp4').existsSync(), isFalse);
     expect(co.manifest['Raw/a.mp4']?.rev, 'r2');
     expect(File('${dir.path}/.wfm/prefetch.part').existsSync(), isFalse);
     // Staged files count as synced, not dirty.
@@ -809,6 +822,9 @@ void main() {
       await File('${dir.path}/Raw/Staged/draft.fcproj').writeAsBytes([0]);
       await Directory('${dir.path}/Exports').create(recursive: true);
       await File('${dir.path}/Exports/out.mp4').writeAsBytes([0]);
+      // A leftover render scratch dir is scratch, not index media.
+      await Directory('${dir.path}/out').create(recursive: true);
+      await File('${dir.path}/out/scene.mp4').writeAsBytes([0]);
       final r2 =
           CraftRunner(api2, spawn: (e, a, {workingDirectory, env}) async {
         File(env!['WFM_READY_FILE']!).createSync(recursive: true);

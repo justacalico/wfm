@@ -89,6 +89,9 @@ class Checkout {
           .replaceAll(Platform.pathSeparator, '/');
       if (rel == '.wfm' || rel.startsWith('.wfm/')) continue;
       if (rel == 'Auto-Save' || rel.startsWith('Auto-Save/')) continue;
+      // Older renders staged their output under `out/`; it is scratch, not
+      // project content, and the server would refuse the push anyway.
+      if (rel == 'out' || rel.startsWith('out/')) continue;
       seen.add(rel);
       final st = await f.stat();
       if (dirty(rel, st)) out.add(rel);
@@ -218,9 +221,15 @@ class SyncEngine {
     _prefetching = true;
     var pulled = 0;
     try {
+      // Exports/ holds finished renders: the remote index never lists them,
+      // so the editor can never reference one and staging it just drags a
+      // big output back into the checkout.
       final remote = [
         for (final e in await api.manifest(projectId))
-          if (!e.isDir && !Checkout.docPath(e.path)) e
+          if (!e.isDir &&
+              !Checkout.docPath(e.path) &&
+              !e.path.startsWith('Exports/'))
+            e
       ];
       for (final e in remote) {
         if (closed || !checkout.dir.existsSync()) break;
