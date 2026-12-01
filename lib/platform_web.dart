@@ -21,7 +21,11 @@ class PickedFile {
 }
 
 bool get isNativeApp => false;
+bool get isDesktop => false;
+bool get isMobile => false;
 bool? isNativeAppForTesting;
+bool? isDesktopForTesting;
+bool? isMobileForTesting;
 
 Future<void> initNativeWindow() async {}
 Future<bool> windowIsMaximized() async => false;

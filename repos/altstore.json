@@ -1,0 +1,16 @@
+{
+  "name": "WFM",
+  "identifier": "gitlab.httpanimations.wfm",
+  "apps": [
+    {
+      "name": "WFM",
+      "bundleIdentifier": "gitlab.httpanimations.wfm",
+      "developerName": "HttpAnimations",
+      "iconURL": "https://gitlab.com/HttpAnimations/wfm/-/raw/main/assets/icon_1024.png",
+      "tintColor": "5468E8",
+      "category": "utilities",
+      "appPermissions": {},
+      "versions": []
+    }
+  ]
+}

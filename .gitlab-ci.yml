@@ -117,6 +117,74 @@ auto-release:
   script:
     - bash scripts/auto-release.sh
 
+# Signed Android builds happen here on GitLab, never on GitHub: the keystore
+# lives only in protected CI/CD variables, which are exposed solely to
+# pipelines on protected refs (main). The release-sync trigger pipeline runs
+# on main, so it is the one place a release build can sign.
+android-build:
+  stage: release
+  tags: [linux-truenas]
+  image: $BASE_IMAGE
+  timeout: 1h
+  rules:
+    - if: $RELEASE_TAG
+  variables:
+    ANDROID_HOME: "$CI_PROJECT_DIR/.android-sdk"
+    ANDROID_SDK_ROOT: "$CI_PROJECT_DIR/.android-sdk"
+    ANDROID_TOOLS_VERSION: "11076708"
+    ANDROID_BUILD_TOOLS: "36.0.0"
+    ANDROID_PLATFORM: "android-36"
+  cache:
+    key: android-build
+    paths:
+      - .flutter
+      - .android-sdk
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq git curl unzip xz-utils openjdk-21-jdk-headless ca-certificates
+    - |
+      if [ ! -x .flutter/bin/flutter ]; then
+        rm -rf .flutter
+        git clone --depth 1 -b 3.47.7 https://github.com/flutter/flutter.git .flutter
+      fi
+    - export PATH="$CI_PROJECT_DIR/.flutter/bin:$PATH"
+    - git config --global --add safe.directory "$CI_PROJECT_DIR/.flutter"
+    - git config --global --add safe.directory "$CI_PROJECT_DIR"
+    - |
+      if [ ! -x .android-sdk/cmdline-tools/latest/bin/sdkmanager ]; then
+        mkdir -p .android-sdk/cmdline-tools
+        curl -fsSL -o /tmp/cmdline-tools.zip "https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_TOOLS_VERSION}_latest.zip"
+        unzip -q /tmp/cmdline-tools.zip -d .android-sdk/cmdline-tools
+        mv .android-sdk/cmdline-tools/cmdline-tools .android-sdk/cmdline-tools/latest
+      fi
+    - yes | .android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || true
+    - .android-sdk/cmdline-tools/latest/bin/sdkmanager "platforms;${ANDROID_PLATFORM}" "build-tools;${ANDROID_BUILD_TOOLS}" "platform-tools"
+    - git fetch --tags origin
+    - git checkout "$RELEASE_TAG"
+    - flutter --version
+  script:
+    - flutter pub get
+    - |
+      mkdir -p .keystore
+      base64 -d "$WFM_KEYSTORE" > .keystore/wfm.jks
+      printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=wfm\nstoreFile=%s\n' \
+        "$WFM_KEYSTORE_PASSWORD" "$WFM_KEY_PASSWORD" \
+        "$CI_PROJECT_DIR/.keystore/wfm.jks" > android/key.properties
+      chmod 600 android/key.properties .keystore/wfm.jks
+    - flutter build apk --release
+    - flutter build appbundle --release
+    - |
+      VER="${RELEASE_TAG#v}"
+      mkdir -p mobile
+      cp build/app/outputs/flutter-apk/app-release.apk "mobile/wfm-${VER}-android.apk"
+      cp build/app/outputs/bundle/release/app-release.aab "mobile/wfm-${VER}-android.aab"
+      (cd mobile && zip -q "wfm-${VER}-android.zip" "wfm-${VER}-android.apk" "wfm-${VER}-android.aab")
+      ls -la mobile
+  after_script:
+    - rm -rf .keystore android/key.properties
+  artifacts:
+    paths:
+      - mobile/
+
 github-release-sync:
   stage: release
   tags: [linux-truenas]
@@ -125,6 +193,9 @@ github-release-sync:
   rules:
     - if: $CI_PIPELINE_SOURCE == "trigger"
     - if: $CI_PIPELINE_SOURCE == "api"
+  needs:
+    - job: android-build
+      optional: true
   variables:
     GLAB_ENABLE_CI_AUTOLOGIN: "true"
     GLAB_VERSION: "1.113.0"

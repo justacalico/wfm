@@ -20,7 +20,7 @@ import 'settings.dart';
 import 'util.dart';
 
 void main() {
-  if (isNativeApp) unawaited(initNativeWindow());
+  if (isDesktop) unawaited(initNativeWindow());
   runApp(const WfmApp());
 }
 
@@ -116,7 +116,7 @@ class WfmAppState extends State<WfmApp> {
         GlobalCupertinoLocalizations.delegate,
       ],
       home: Gate(uri: widget.uri),
-      builder: (context, child) => isNativeApp
+      builder: (context, child) => isDesktop
           ? Column(children: [
               nativeTitleBar(),
               Expanded(child: child ?? const SizedBox.shrink()),

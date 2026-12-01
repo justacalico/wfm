@@ -64,7 +64,7 @@ jobs:
             BUILD_ALL="true"
           fi
           if [ "$BUILD_ALL" = "true" ]; then
-            TARGETS='[{"target":"linux","os":"ubuntu-latest","arch":"x86_64"},{"target":"linux-arm64","os":"ubuntu-24.04-arm","arch":"aarch64"},{"target":"web","os":"ubuntu-latest"}]'
+            TARGETS='[{"target":"linux","os":"ubuntu-latest","arch":"x86_64"},{"target":"linux-arm64","os":"ubuntu-24.04-arm","arch":"aarch64"},{"target":"web","os":"ubuntu-latest"},{"target":"android","os":"ubuntu-latest","arch":"x86_64"},{"target":"ios","os":"macos-latest","arch":"arm64"}]'
           else
             TARGETS='[]'
           fi
@@ -271,7 +271,7 @@ jobs:
           /opt/flutter/bin/flutter --version
 
       - uses: Swatinem/rust-cache@v2
-        if: matrix.target != 'web'
+        if: (matrix.target == 'linux' || matrix.target == 'linux-arm64')
         with:
           workspaces: server
           key: server-${{ matrix.target }}
@@ -280,56 +280,56 @@ jobs:
         run: flutter pub get
 
       - name: Build web bundle
-        if: matrix.target != 'web'
+        if: (matrix.target == 'linux' || matrix.target == 'linux-arm64')
         run: |
           flutter build web --release --base-href /app/ --no-web-resources-cdn
           mkdir -p server/web/app
           cp -a build/web/. server/web/app/
 
       - name: Stage FilmCraft bundle
-        if: matrix.target != 'web'
+        if: (matrix.target == 'linux' || matrix.target == 'linux-arm64')
         run: |
           mkdir -p server/web/filmcraft
           cp filmcraft/wfm.html filmcraft/icon.svg filmcraft/VERSION server/web/filmcraft/
 
       - uses: actions/download-artifact@v4
-        if: matrix.target != 'web'
+        if: (matrix.target == 'linux' || matrix.target == 'linux-arm64')
         with:
           name: filmcraft-dist
           path: server/web/filmcraft/dist
 
       - name: Stage ScriptCraft bundle
-        if: matrix.target != 'web'
+        if: (matrix.target == 'linux' || matrix.target == 'linux-arm64')
         run: |
           mkdir -p server/web/scriptcraft
           cp scriptcraft/wfm.html scriptcraft/icon.svg scriptcraft/VERSION server/web/scriptcraft/
 
       - uses: actions/download-artifact@v4
-        if: matrix.target != 'web'
+        if: (matrix.target == 'linux' || matrix.target == 'linux-arm64')
         with:
           name: scriptcraft-dist
           path: server/web/scriptcraft/dist
 
       - name: Stage DeckCraft bundle
-        if: matrix.target != 'web'
+        if: (matrix.target == 'linux' || matrix.target == 'linux-arm64')
         run: |
           mkdir -p server/web/deckcraft
           cp deckcraft/wfm.html deckcraft/icon.svg deckcraft/VERSION server/web/deckcraft/
 
       - uses: actions/download-artifact@v4
-        if: matrix.target != 'web'
+        if: (matrix.target == 'linux' || matrix.target == 'linux-arm64')
         with:
           name: deckcraft-dist
           path: server/web/deckcraft/dist
 
       - name: Build server binary
-        if: matrix.target != 'web'
+        if: (matrix.target == 'linux' || matrix.target == 'linux-arm64')
         run: |
           cd server
           cargo build --release --locked --features postgres
 
       - name: Package server bundle
-        if: matrix.target != 'web'
+        if: (matrix.target == 'linux' || matrix.target == 'linux-arm64')
         run: |
           mkdir -p artifacts pkg
           cp server/target/release/wfm pkg/wfm
@@ -344,6 +344,26 @@ jobs:
           flutter build web --release --base-href /app/ --no-web-resources-cdn
           mkdir -p artifacts
           (cd build/web && zip -qr "../../artifacts/wfm-${VERSION}-web.zip" .)
+          ls -la artifacts/
+
+      - name: Build Android unsigned
+        if: matrix.target == 'android'
+        run: |
+          flutter build apk --release
+          flutter build appbundle --release
+          mkdir -p artifacts
+          cp build/app/outputs/flutter-apk/app-release.apk artifacts/android-check.apk
+          cp build/app/outputs/bundle/release/app-release.aab artifacts/android-check.aab
+          ls -la artifacts/
+
+      - name: Build iOS unsigned
+        if: matrix.target == 'ios'
+        run: |
+          flutter build ios --release --no-codesign
+          mkdir -p artifacts staging/Payload
+          cp -r build/ios/iphoneos/Runner.app staging/Payload/
+          (cd staging && zip -qr "../artifacts/wfm-${VERSION}-ios-unsigned.ipa" Payload)
+          (cd artifacts && zip -q "wfm-${VERSION}-ios.zip" "wfm-${VERSION}-ios-unsigned.ipa")
           ls -la artifacts/
 
       - name: Upload artifacts

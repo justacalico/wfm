@@ -27,10 +27,16 @@ class PickedFile {
       : size = size ?? bytes.length;
 }
 
-bool get isNativeApp =>
-    isNativeAppForTesting ??
-    Platform.isLinux || Platform.isMacOS || Platform.isWindows;
+bool get isNativeApp => isNativeAppForTesting ?? (isDesktop || isMobile);
+bool get isDesktop =>
+    isDesktopForTesting ??
+    (!isMobile &&
+        (isNativeAppForTesting ??
+            Platform.isLinux || Platform.isMacOS || Platform.isWindows));
+bool get isMobile => isMobileForTesting ?? Platform.isAndroid || Platform.isIOS;
 bool? isNativeAppForTesting;
+bool? isDesktopForTesting;
+bool? isMobileForTesting;
 
 Future<void> Function()? initNativeWindowForTesting;
 Future<bool> Function()? windowIsMaximizedForTesting;
@@ -259,6 +265,7 @@ Future<void> openEditor(BuildContext context, Api api, String url,
     t(url);
     return;
   }
+  if (isMobile) return;
   final uri = Uri.parse(url);
   final seg = uri.pathSegments.isEmpty ? '' : uri.pathSegments.first;
   final pid = uri.queryParameters['project'] ?? '';

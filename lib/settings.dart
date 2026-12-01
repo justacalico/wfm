@@ -59,7 +59,7 @@ class _SettingsPageState extends State<SettingsPage> {
     Api.i.serverVersion().then((v) {
       if (mounted) setState(() => _version = v);
     }).catchError((_) {});
-    if (isNativeApp) {
+    if (isDesktop) {
       SharedPreferences.getInstance().then((p) {
         if (mounted) {
           setState(
@@ -350,35 +350,37 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ]),
       ),
-      section(l10n.editors),
-      ListTile(
-        dense: true,
-        contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.keyboard_outlined, size: 18),
-        title: Text(l10n.filmcraftShortcuts),
-        trailing: const Icon(Icons.chevron_right, size: 18),
-        onTap: () => Navigator.of(context)
-            .push(MaterialPageRoute(builder: (_) => const ShortcutsPage())),
-      ),
-      ListTile(
-        dense: true,
-        contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.keyboard_outlined, size: 18),
-        title: Text(l10n.scriptcraftShortcuts),
-        trailing: const Icon(Icons.chevron_right, size: 18),
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => const ShortcutsPage(app: 'scriptcraft'))),
-      ),
-      ListTile(
-        dense: true,
-        contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.keyboard_outlined, size: 18),
-        title: Text(l10n.deckcraftShortcuts),
-        trailing: const Icon(Icons.chevron_right, size: 18),
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => const ShortcutsPage(app: 'deckcraft'))),
-      ),
-      if (isNativeApp)
+      if (!isMobile) ...[
+        section(l10n.editors),
+        ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.keyboard_outlined, size: 18),
+          title: Text(l10n.filmcraftShortcuts),
+          trailing: const Icon(Icons.chevron_right, size: 18),
+          onTap: () => Navigator.of(context)
+              .push(MaterialPageRoute(builder: (_) => const ShortcutsPage())),
+        ),
+        ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.keyboard_outlined, size: 18),
+          title: Text(l10n.scriptcraftShortcuts),
+          trailing: const Icon(Icons.chevron_right, size: 18),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => const ShortcutsPage(app: 'scriptcraft'))),
+        ),
+        ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.keyboard_outlined, size: 18),
+          title: Text(l10n.deckcraftShortcuts),
+          trailing: const Icon(Icons.chevron_right, size: 18),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => const ShortcutsPage(app: 'deckcraft'))),
+        ),
+      ],
+      if (isDesktop)
         SwitchListTile(
           dense: true,
           contentPadding: EdgeInsets.zero,

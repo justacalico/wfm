@@ -36,6 +36,15 @@ rm -rf release-assets SHA256SUMS.txt
 mkdir -p release-assets
 gh release download "$RELEASE_TAG" -R "$GITHUB_REPO" --dir release-assets
 
+# Signed Android artifacts come from the android-build job in this same
+# pipeline; `needs` downloads them into ./mobile automatically.
+if [ -d mobile ]; then
+  cp mobile/wfm-* release-assets/
+fi
+if [ -n "$RELEASE_TAG" ] && ! ls release-assets/wfm-*-android.apk >/dev/null 2>&1; then
+  echo "Warning: no signed Android artifacts for $RELEASE_TAG" >&2
+fi
+
 # Fetch GitHub Actions job logs if a run ID was provided.
 if [ -n "$GITHUB_RUN_ID" ]; then
   gh run view "$GITHUB_RUN_ID" -R "$GITHUB_REPO" --log > github-logs.txt 2>/dev/null || true
@@ -77,3 +86,68 @@ glab release create "$RELEASE_TAG" \
   --ref "$RELEASE_COMMIT" \
   --use-package-registry \
   "$PROJECT_DIR/release-assets"/*
+
+# Regenerate the AltStore source with the freshly released unsigned iOS IPA
+# and commit it back to main so the source URL always serves current data.
+IPA_FILE=$(ls release-assets/wfm-*-ios-unsigned.ipa 2>/dev/null | head -n1 || true)
+if [ -n "$IPA_FILE" ] && [ -n "${GITLAB_TOKEN:-}" ]; then
+  IPA_URL=$(glab api "projects/$CI_PROJECT_ID/releases/$RELEASE_TAG" \
+    | jq -r '.assets.links[] | select(.name | test("ios-unsigned\\.ipa$")) | .direct_asset_url // .url' \
+    | head -n1)
+  IPA_SIZE=$(stat -c%s "$IPA_FILE")
+  IPA_SHA=$(sha256sum "$IPA_FILE" | cut -d' ' -f1)
+  IPA_VERSION="${RELEASE_TAG#v}"
+  git remote set-url origin "https://oauth2:${GITLAB_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git"
+  git fetch origin main
+  git checkout -B main origin/main
+  mkdir -p repos
+  python3 - "$IPA_URL" "$IPA_SIZE" "$IPA_SHA" "$IPA_VERSION" <<'PY'
+import json
+import sys
+from datetime import date
+
+url, size, sha, version = sys.argv[1:5]
+path = 'repos/altstore.json'
+try:
+    with open(path) as f:
+        source = json.load(f)
+except (OSError, json.JSONDecodeError):
+    source = {'name': 'WFM', 'identifier': 'gitlab.httpanimations.wfm', 'apps': []}
+
+apps = source.setdefault('apps', [])
+app = next((a for a in apps if a.get('bundleIdentifier') == 'gitlab.httpanimations.wfm'), None)
+if app is None:
+    app = {
+        'name': 'WFM',
+        'bundleIdentifier': 'gitlab.httpanimations.wfm',
+        'developerName': 'HttpAnimations',
+        'iconURL': 'https://gitlab.com/HttpAnimations/wfm/-/raw/main/assets/icon_1024.png',
+        'tintColor': '5468E8',
+        'category': 'utilities',
+        'appPermissions': {},
+        'versions': [],
+    }
+    apps.append(app)
+
+versions = [v for v in app.setdefault('versions', []) if v.get('version') != version]
+versions.insert(0, {
+    'version': version,
+    'date': date.today().isoformat(),
+    'downloadURL': url,
+    'size': int(size),
+    'sha256': sha,
+})
+app['versions'] = versions[:20]
+
+with open(path, 'w') as f:
+    json.dump(source, f, indent=2, ensure_ascii=False)
+    f.write('\n')
+PY
+  git config user.name "GitLab CI"
+  git config user.email "ci@gitlab.com"
+  git add repos/altstore.json
+  if ! git diff --cached --quiet; then
+    git commit -m "chore(altstore): 更新 $RELEASE_TAG 应用源"
+    git push -o ci.skip origin HEAD:main
+  fi
+fi

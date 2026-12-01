@@ -26,6 +26,7 @@ String? _theme(BuildContext c) {
 /// slower than the desktop app before sending the user there.
 Future<void> _openCraft(BuildContext context, String url,
     {String? projectName}) async {
+  if (isMobile) return;
   if (!isNativeApp && url.contains('/filmcraft/')) {
     final prefs = await SharedPreferences.getInstance();
     if (!(prefs.getBool('filmcraftWebNotice') ?? false)) {
@@ -296,6 +297,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
 
   Widget _actions(BuildContext c, AppLocalizations l10n, Project p,
       {bool expand = false}) {
+    if (isMobile) return const SizedBox.shrink();
     if (!p.editable) {
       return Text(l10n.readOnly, style: Theme.of(c).textTheme.labelSmall);
     }
@@ -872,7 +874,7 @@ class _ProjectPageState extends State<ProjectPage> {
                   child: Text(l10n.readOnly,
                       style: Theme.of(context).textTheme.labelSmall)),
             ),
-          if (_p.editable) ...[
+          if (_p.editable && !isMobile) ...[
             if (tight)
               IconButton(
                 icon: const Icon(Icons.movie_edit, size: 20),
@@ -1906,7 +1908,7 @@ class _RenderDialogState extends State<RenderDialog> {
   RenderInfo? _info;
   String? _infoError;
   int _seq = 0;
-  String _mode = isNativeApp ? 'client' : 'device';
+  String _mode = isDesktop ? 'client' : (isMobile ? 'server' : 'device');
   final _out = TextEditingController(text: 'export');
   String _format = 'h264';
   (int, int)? _res;
@@ -1937,7 +1939,7 @@ class _RenderDialogState extends State<RenderDialog> {
           _info = i;
           _seq = i.activeSequence ??
               (i.sequences.isEmpty ? 0 : i.sequences.first.id);
-          if (i.serverRender && !isNativeApp) _mode = 'server';
+          if (i.serverRender && !isDesktop) _mode = 'server';
         });
       }
     }).catchError((e) {
@@ -2173,7 +2175,8 @@ class _RenderDialogState extends State<RenderDialog> {
                                   (v) => setState(() => _mode = v ?? 'device'),
                                   {
                                     if (!info.serverRender) 'server',
-                                    if (!isNativeApp) 'client',
+                                    if (!isDesktop) 'client',
+                                    if (isMobile) 'device',
                                   }),
                               if (!info.serverRender)
                                 Padding(

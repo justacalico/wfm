@@ -157,6 +157,14 @@ Three editors come built in:
 - **ScriptCraft** - Fountain screenwriting
 - **DeckCraft** - storyboards and slide decks
 
+## Mobile apps
+
+Android and iOS builds ship the WFM UI only; the craft editors stay on web
+and desktop. Android APKs are signed and attached to each release. iOS is
+distributed unsigned through an AltStore source:
+
+https://gitlab.com/HttpAnimations/wfm/-/raw/main/repos/altstore.json
+
 ## License
 
 AGPL-3.0
