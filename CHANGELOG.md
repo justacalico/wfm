@@ -2,6 +2,16 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.58.0 - 2026-12-01
+#### Features
+- (**filmcraft**) web 端时间轴同样标灰未缓存的媒体部分 - (b488c26) - calico
+- (**filmcraft**) 远程媒体分块缓存到本地,时间轴将未下载的片段部分标灰 - (5b4d6d2) - calico
+- (**filmcraft**) 导入媒体改为后台暂存拷贝 - (f130214) - calico
+#### Bug Fixes
+- (**filmcraft**) 修复无法应用的原生补丁 - (ad360c8) - calico
+
+- - -
+
 ## v0.57.3 - 2026-11-30
 #### Bug Fixes
 - (**docker**) 构建阶段缺少 filmcraft/VERSION 导致编译失败 - (e819e53) - calico
