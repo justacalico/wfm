@@ -53,6 +53,9 @@ void main() {
   }
 
   final shellData = <String, dynamic>{
+    'GET /api/folders': (_) => [
+          {'id': 'f1', 'name': 'Class work'}
+        ],
     'GET /api/assignments': (_) => [
           {
             'id': 'a1',
