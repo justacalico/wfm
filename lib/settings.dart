@@ -216,8 +216,10 @@ class _SettingsPageState extends State<SettingsPage> {
     final app = context.findAncestorStateOfType<WfmAppState>()!;
     final tight = MediaQuery.sizeOf(context).width < 720;
     final cur = Api.i.chunkSize ~/ 1048576;
-    final sizes = {...const [8, 16, 32, 64, 80, 100, 128, 256, 512], cur}
-        .toList()
+    final sizes = {
+      ...const [8, 16, 32, 64, 80, 100, 128, 256, 512],
+      cur
+    }.toList()
       ..sort();
     Widget section(String title, [String? hint]) => Padding(
           padding: const EdgeInsets.only(top: 24, bottom: 8),
@@ -335,8 +337,7 @@ class _SettingsPageState extends State<SettingsPage> {
               for (final m in sizes)
                 DropdownMenuItem(value: m, child: Text('$m MB')),
               if (u.isOwner)
-                DropdownMenuItem(
-                    value: -1, child: Text(l10n.chunkSizeCustom)),
+                DropdownMenuItem(value: -1, child: Text(l10n.chunkSizeCustom)),
             ],
             onChanged: (v) {
               if (v == null) return;

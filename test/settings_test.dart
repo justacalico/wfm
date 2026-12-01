@@ -158,8 +158,10 @@ void main() {
   testWidgets('students get presets only, no custom chunk size', (t) async {
     installApi(extra: {
       'GET *': (_) => [],
-      'GET /api/me': (_) =>
-          {'csrf': 'tok', 'user': {...userJson, 'role': 'student'}},
+      'GET /api/me': (_) => {
+            'csrf': 'tok',
+            'user': {...userJson, 'role': 'student'}
+          },
     });
     await goSettings(t);
     await t.ensureVisible(find.byType(DropdownButtonFormField<int>));
