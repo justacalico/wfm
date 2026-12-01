@@ -1300,6 +1300,8 @@ class Api {
   Future<void> notificationRead(String id) =>
       post('/notifications/$id/read', {});
 
+  Future<void> notificationDelete(String id) => del('/notifications/$id');
+
   Future<void> notificationsReadAll() => post('/notifications/read-all', {});
 
   Future<List<Invite>> invites() async =>

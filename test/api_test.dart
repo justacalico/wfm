@@ -882,6 +882,7 @@ void main() {
         },
         'POST /api/notifications/n1/read': {'ok': true},
         'POST /api/notifications/read-all': {'ok': true},
+        'DELETE /api/notifications/n1': {'ok': true},
       }));
       final (list, unread) = await api.notifications(before: 5, limit: 10);
       expect(unread, 2);
@@ -894,6 +895,8 @@ void main() {
       expect(lastRequest!.url.path, '/api/notifications/n1/read');
       await api.notificationsReadAll();
       expect(lastRequest!.url.path, '/api/notifications/read-all');
+      await api.notificationDelete('n1');
+      expect(lastRequest!.url.path, '/api/notifications/n1');
     });
 
     test('ShareLink model and endpoints', () async {

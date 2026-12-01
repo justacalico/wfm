@@ -1856,6 +1856,12 @@ abstract class AppLocalizations {
   /// **'Mark all read'**
   String get markAllRead;
 
+  /// No description provided for @dismissNotification.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get dismissNotification;
+
   /// No description provided for @notifShareInvite.
   ///
   /// In en, this message translates to:

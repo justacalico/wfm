@@ -2373,6 +2373,16 @@ impl Db for PgDb {
             .map_err(map_err)
     }
 
+    async fn notification_delete(&self, user: &str, id: &str) -> DbResult<bool> {
+        sqlx::query("DELETE FROM notifications WHERE id=$1 AND user_id=$2")
+            .bind(id)
+            .bind(user)
+            .execute(&self.pool)
+            .await
+            .map(|r| r.rows_affected() > 0)
+            .map_err(map_err)
+    }
+
     async fn notifications_purge(&self, read_before: i64, drop_before: i64) -> DbResult<()> {
         sqlx::query(
             "DELETE FROM notifications WHERE (read_at>0 AND read_at<$1) OR created_at<$2",

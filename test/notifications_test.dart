@@ -332,6 +332,53 @@ void main() {
     expect(find.textContaining('boom'), findsWidgets);
   });
 
+  testWidgets('dismiss deletes a notification', (t) async {
+    final deleted = <String>[];
+    installApi(extra: {
+      'GET /api/notifications': (_) => {
+            'list': [
+              notif('n1', 'node_offline', payload: {'name': 'one'}),
+              notif('n2', 'node_offline', payload: {'name': 'two'}, readAt: 1),
+              notif('n3', 'node_offline', payload: {'name': 'three'}),
+            ],
+            'unread': 2
+          },
+      'DELETE /api/notifications/n1': (_) {
+        deleted.add('n1');
+        return {'ok': true};
+      },
+      'DELETE /api/notifications/n2': (_) {
+        deleted.add('n2');
+        return {'ok': true};
+      },
+      'DELETE /api/notifications/n3': (_) =>
+          http.Response('{"error":"nope"}', 500),
+    });
+    Finder closeOf(String id) => find.descendant(
+        of: find.byKey(ValueKey('notif-$id')),
+        matching: find.byIcon(Icons.close));
+
+    await pumpShell(t);
+    expect(find.textContaining('one went offline'), findsOneWidget);
+    expect(find.text('Mark all read'), findsOneWidget);
+    await t.tap(closeOf('n1'));
+    await settle(t);
+    expect(deleted, ['n1']);
+    expect(find.textContaining('one went offline'), findsNothing);
+    expect(find.text('Mark all read'), findsOneWidget);
+
+    await t.tap(closeOf('n3'));
+    await settle(t);
+    expect(find.textContaining('nope'), findsWidgets);
+    expect(find.textContaining('three went offline'), findsOneWidget);
+
+    await t.fling(
+        find.textContaining('two went offline'), const Offset(-500, 0), 800);
+    await settle(t);
+    expect(deleted, contains('n2'));
+    expect(find.textContaining('two went offline'), findsNothing);
+  });
+
   testWidgets('empty state and retry', (t) async {
     var fail = true;
     installApi(extra: {

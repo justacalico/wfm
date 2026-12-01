@@ -67,6 +67,24 @@ class _NotificationsPageState extends State<NotificationsPage> {
     }
   }
 
+  Future<bool> _dismiss(AppNotification n) async {
+    try {
+      await Api.i.notificationDelete(n.id);
+      return true;
+    } catch (e) {
+      if (mounted) snack(context, e);
+      return false;
+    }
+  }
+
+  void _remove(AppNotification n) {
+    setState(() {
+      _list?.remove(n);
+      if (n.readAt == 0 && _unread > 0) _unread--;
+    });
+    context.findAncestorStateOfType<ShellState>()?.refreshNotifs();
+  }
+
   String _text(AppLocalizations l10n, AppNotification n) => notifText(l10n, n);
 
   IconData _icon(AppNotification n) => switch (n.kind) {
@@ -176,18 +194,49 @@ class _NotificationsPageState extends State<NotificationsPage> {
               ? Center(child: Text(l10n.noNotifications))
               : ListView(padding: const EdgeInsets.all(16), children: [
                   for (final n in list)
-                    Card(
-                      child: ListTile(
-                        leading: Icon(_icon(n)),
-                        title: Text(_text(l10n, n),
-                            maxLines: 2, overflow: TextOverflow.ellipsis),
-                        subtitle: Text(fmtAgo(l10n, n.createdAt)),
-                        trailing: n.readAt == 0
-                            ? Icon(Icons.circle,
-                                size: 10,
-                                color: Theme.of(context).colorScheme.error)
-                            : null,
-                        onTap: () => _tap(n),
+                    Dismissible(
+                      key: ValueKey('notif-${n.id}'),
+                      direction: DismissDirection.endToStart,
+                      confirmDismiss: (_) => _dismiss(n),
+                      onDismissed: (_) => _remove(n),
+                      background: Container(
+                        alignment: Alignment.centerRight,
+                        padding: const EdgeInsets.only(right: 16),
+                        color: Theme.of(context).colorScheme.errorContainer,
+                        child: Icon(Icons.delete_outline,
+                            color:
+                                Theme.of(context).colorScheme.onErrorContainer),
+                      ),
+                      child: Card(
+                        child: ListTile(
+                          leading: Icon(_icon(n)),
+                          title: Text(_text(l10n, n),
+                              maxLines: 2, overflow: TextOverflow.ellipsis),
+                          subtitle: Text(fmtAgo(l10n, n.createdAt)),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (n.readAt == 0)
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: Icon(Icons.circle,
+                                      size: 10,
+                                      color:
+                                          Theme.of(context).colorScheme.error),
+                                ),
+                              IconButton(
+                                tooltip: l10n.dismissNotification,
+                                icon: const Icon(Icons.close, size: 18),
+                                onPressed: () async {
+                                  if (await _dismiss(n) && mounted) {
+                                    _remove(n);
+                                  }
+                                },
+                              ),
+                            ],
+                          ),
+                          onTap: () => _tap(n),
+                        ),
                       ),
                     ),
                   if (_more)

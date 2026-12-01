@@ -988,6 +988,9 @@ class AppLocalizationsGa extends AppLocalizations {
   String get markAllRead => 'Marcáil gach ceann mar léite';
 
   @override
+  String get dismissNotification => 'Díbh';
+
+  @override
   String notifShareInvite(Object from, Object project) {
     return 'Thug $from cuireadh duit chuig $project';
   }

@@ -983,6 +983,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get markAllRead => 'Отметить все прочитанными';
 
   @override
+  String get dismissNotification => 'Скрыть';
+
+  @override
   String notifShareInvite(Object from, Object project) {
     return '$from пригласил(а) вас в $project';
   }
