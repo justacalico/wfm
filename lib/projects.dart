@@ -314,54 +314,51 @@ class _ProjectsPageState extends State<ProjectsPage> {
     return Row(children: [for (final b in buttons) Expanded(child: b)]);
   }
 
-  Widget _card(BuildContext c, AppLocalizations l10n, Project p, double w) {
-    return SizedBox(
-      width: w,
-      child: Card(
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () {
-            final shell = c.findAncestorStateOfType<ShellState>();
-            if (shell != null) {
-              shell.openProject(p);
-            } else {
-              Navigator.of(c).push(
-                  MaterialPageRoute(builder: (_) => ProjectPage(project: p)));
-            }
-          },
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Expanded(
-                  child: Text(p.displayName,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 16),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis),
-                ),
-                _menu(c, l10n, p),
-              ]),
-              Text(
-                  [
-                    l10n.editedAgo(fmtAgo(l10n, p.lastActivity)),
-                    if (p.ownerName.isNotEmpty) l10n.ownedBy(p.ownerName),
-                  ].join('  ·  '),
-                  style: Theme.of(c).textTheme.bodySmall),
-              if (p.status != 'draft')
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: tagChip(
-                      c,
-                      p.status == 'reviewed'
-                          ? l10n.statusReviewed
-                          : l10n.statusSubmitted),
-                ),
-              const SizedBox(height: 4),
-              _actions(c, l10n, p, expand: true),
+  Widget _card(BuildContext c, AppLocalizations l10n, Project p) {
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () {
+          final shell = c.findAncestorStateOfType<ShellState>();
+          if (shell != null) {
+            shell.openProject(p);
+          } else {
+            Navigator.of(c).push(
+                MaterialPageRoute(builder: (_) => ProjectPage(project: p)));
+          }
+        },
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(
+                child: Text(p.displayName,
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold, fontSize: 16),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis),
+              ),
+              _menu(c, l10n, p),
             ]),
-          ),
+            Text(
+                [
+                  l10n.editedAgo(fmtAgo(l10n, p.lastActivity)),
+                  if (p.ownerName.isNotEmpty) l10n.ownedBy(p.ownerName),
+                ].join('  ·  '),
+                style: Theme.of(c).textTheme.bodySmall),
+            if (p.status != 'draft')
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: tagChip(
+                    c,
+                    p.status == 'reviewed'
+                        ? l10n.statusReviewed
+                        : l10n.statusSubmitted),
+              ),
+            const SizedBox(height: 4),
+            _actions(c, l10n, p, expand: true),
+          ]),
         ),
       ),
     );
@@ -415,31 +412,27 @@ class _ProjectsPageState extends State<ProjectsPage> {
     );
   }
 
-  Widget _folderCard(Folder f, double w) {
-    return SizedBox(
-      width: w,
-      height: 136,
-      child: Card(
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => _setFolder(f.id),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                const Icon(Icons.folder_outlined, size: 28),
-                const Spacer(),
-                _folderMenu(f),
-              ]),
-              const SizedBox(height: 8),
-              Text(f.name,
-                  style: const TextStyle(
-                      fontWeight: FontWeight.bold, fontSize: 16),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis),
+  Widget _folderCard(Folder f) {
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _setFolder(f.id),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Icon(Icons.folder_outlined, size: 28),
+              const Spacer(),
+              _folderMenu(f),
             ]),
-          ),
+            const SizedBox(height: 8),
+            Text(f.name,
+                style:
+                    const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis),
+          ]),
         ),
       ),
     );
@@ -477,10 +470,23 @@ class _ProjectsPageState extends State<ProjectsPage> {
     }
     return LayoutBuilder(builder: (c, cons) {
       final cols = tight ? 1 : (cons.maxWidth / 300).floor();
-      final w = (cons.maxWidth - 12 * (cols - 1)) / cols;
-      return Wrap(spacing: 12, runSpacing: 12, children: [
-        for (final f in folders) _folderCard(f, w),
-        for (final p in ps) _card(c, l10n, p, w),
+      final cards = [
+        for (final f in folders) _folderCard(f),
+        for (final p in ps) _card(c, l10n, p),
+      ];
+      return Column(children: [
+        for (var i = 0; i < cards.length; i += cols) ...[
+          if (i > 0) const SizedBox(height: 12),
+          IntrinsicHeight(
+            child:
+                Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (var j = i; j < i + cols; j++) ...[
+                if (j > i) const SizedBox(width: 12),
+                Expanded(child: j < cards.length ? cards[j] : const SizedBox()),
+              ],
+            ]),
+          ),
+        ],
       ]);
     });
   }
