@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.60.0 - 2026-12-01
+#### Features
+- (**notifications**) 支持删除通知 - (8c618ad) - calico
+
+- - -
+
 ## v0.59.0 - 2026-12-01
 #### Features
 - (**settings**) 上传分块大小支持自定义并新增 100MB 档位 - (5de1e27) - calico
