@@ -1,0 +1,40 @@
+diff --git a/apps/filmcraft-web/src/fs.rs b/apps/filmcraft-web/src/fs.rs
+index 1b3afbd..a940854 100644
+--- a/apps/filmcraft-web/src/fs.rs
++++ b/apps/filmcraft-web/src/fs.rs
+@@ -501,6 +501,35 @@ impl Services for WebServices {
+         Some(Self::entry_reader(path))
+     }
+ 
++    /// The chunks a remote entry already holds in the in-memory cache: the
++    /// timeline shades the rest of the clip as still arriving.
++    fn coverage(&self, path: &str) -> Option<filmcraft_engine::Coverage> {
++        FS.with(|fs| {
++            let fs = fs.borrow();
++            let (id, size) = match fs.entries.get(path)? {
++                Entry::Remote { id, size } => (*id, *size),
++                _ => return None,
++            };
++            let mut ranges = Vec::new();
++            let n = size.div_ceil(CHUNK);
++            let mut c = 0u64;
++            while c < n {
++                if fs.chunks.contains_key(&(id, c)) {
++                    let b0 = c * CHUNK;
++                    let mut e = c;
++                    while e + 1 < n && fs.chunks.contains_key(&(id, e + 1)) {
++                        e += 1;
++                    }
++                    ranges.push((b0, ((e + 1) * CHUNK).min(size)));
++                    c = e + 1;
++                } else {
++                    c += 1;
++                }
++            }
++            Some(filmcraft_engine::Coverage { size, ranges })
++        })
++    }
++
+     fn export_in_memory(&self) -> bool {
+         true
+     }
