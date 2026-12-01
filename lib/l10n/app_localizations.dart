@@ -1574,6 +1574,18 @@ abstract class AppLocalizations {
   /// **'Upload chunk size'**
   String get chunkSize;
 
+  /// No description provided for @chunkSizeCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom…'**
+  String get chunkSizeCustom;
+
+  /// No description provided for @chunkSizeMb.
+  ///
+  /// In en, this message translates to:
+  /// **'Size in MB'**
+  String get chunkSizeMb;
+
   /// No description provided for @account.
   ///
   /// In en, this message translates to:

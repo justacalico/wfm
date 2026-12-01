@@ -36,6 +36,7 @@ class _SettingsPageState extends State<SettingsPage> {
   String _version = '';
   bool _editorsExternal = false;
   List<AutoShare>? _autoShares;
+  int _chunkMenuKey = 0;
 
   @override
   void initState() {
@@ -166,6 +167,20 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
+  void _setChunkSize(int mb) {
+    Api.i.chunkSize = mb * 1048576;
+    SharedPreferences.getInstance().then((p) => p.setInt('chunkMb', mb));
+    FocusManager.instance.primaryFocus?.unfocus();
+  }
+
+  Future<void> _customChunkSize() async {
+    final m = await showDialog<int>(
+        context: context, builder: (_) => const _ChunkSizeDialog());
+    if (!mounted) return;
+    if (m != null) _setChunkSize(m);
+    setState(() => _chunkMenuKey++);
+  }
+
   Future<void> _changeAvatar() async {
     try {
       final files =
@@ -200,6 +215,10 @@ class _SettingsPageState extends State<SettingsPage> {
     if (u == null) return const SizedBox.shrink();
     final app = context.findAncestorStateOfType<WfmAppState>()!;
     final tight = MediaQuery.sizeOf(context).width < 720;
+    final cur = Api.i.chunkSize ~/ 1048576;
+    final sizes = {...const [8, 16, 32, 64, 80, 100, 128, 256, 512], cur}
+        .toList()
+      ..sort();
     Widget section(String title, [String? hint]) => Padding(
           padding: const EdgeInsets.only(top: 24, bottom: 8),
           child:
@@ -308,19 +327,24 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           const SizedBox(height: 16),
           DropdownButtonFormField<int>(
+            key: ValueKey(_chunkMenuKey),
             isExpanded: true,
-            initialValue: Api.i.chunkSize ~/ 1048576,
+            initialValue: cur,
             decoration: dec(l10n.chunkSize),
             items: [
-              for (final m in [8, 16, 32, 64, 80, 128, 256, 512])
+              for (final m in sizes)
                 DropdownMenuItem(value: m, child: Text('$m MB')),
+              if (u.isOwner)
+                DropdownMenuItem(
+                    value: -1, child: Text(l10n.chunkSizeCustom)),
             ],
             onChanged: (v) {
               if (v == null) return;
-              Api.i.chunkSize = v * 1048576;
-              SharedPreferences.getInstance()
-                  .then((p) => p.setInt('chunkMb', v));
-              FocusManager.instance.primaryFocus?.unfocus();
+              if (v < 0) {
+                _customChunkSize();
+                return;
+              }
+              _setChunkSize(v);
             },
           ),
         ]),
@@ -678,6 +702,52 @@ class _AutoShareDialogState extends State<_AutoShareDialog> {
         FilledButton(
             onPressed: _name.text.trim().isNotEmpty ? submit : null,
             child: Text(l10n.send)),
+      ],
+    );
+  }
+}
+
+class _ChunkSizeDialog extends StatefulWidget {
+  const _ChunkSizeDialog();
+  @override
+  State<_ChunkSizeDialog> createState() => _ChunkSizeDialogState();
+}
+
+class _ChunkSizeDialogState extends State<_ChunkSizeDialog> {
+  final _mb = TextEditingController();
+
+  @override
+  void dispose() {
+    _mb.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final v = int.tryParse(_mb.text.trim());
+    void submit() {
+      final m = int.tryParse(_mb.text.trim());
+      if (m != null && m > 0) Navigator.pop(context, m);
+    }
+
+    return AlertDialog(
+      title: Text(l10n.chunkSize),
+      content: SizedBox(
+        width: 320,
+        child: TextField(
+            controller: _mb,
+            keyboardType: TextInputType.number,
+            decoration: dec(l10n.chunkSizeMb),
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => submit()),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context), child: Text(l10n.cancel)),
+        FilledButton(
+            onPressed: v != null && v > 0 ? submit : null,
+            child: Text(l10n.save)),
       ],
     );
   }

@@ -834,6 +834,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get chunkSize => 'Размер части загрузки';
 
   @override
+  String get chunkSizeCustom => 'Свой размер…';
+
+  @override
+  String get chunkSizeMb => 'Размер в МБ';
+
+  @override
   String get account => 'Аккаунт';
 
   @override

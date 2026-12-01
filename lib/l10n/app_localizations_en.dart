@@ -832,6 +832,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chunkSize => 'Upload chunk size';
 
   @override
+  String get chunkSizeCustom => 'Custom…';
+
+  @override
+  String get chunkSizeMb => 'Size in MB';
+
+  @override
   String get account => 'Account';
 
   @override
