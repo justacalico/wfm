@@ -412,6 +412,8 @@
   "applyFilters": "Apply filters",
   "clearFilters": "Clear filters",
   "chunkSize": "Upload chunk size",
+  "chunkSizeCustom": "Custom…",
+  "chunkSizeMb": "Size in MB",
   "account": "Account",
   "invite": "Invite",
   "newInvite": "New invite",

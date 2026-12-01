@@ -402,6 +402,8 @@
   "applyFilters": "Cuir scagairí i bhfeidhm",
   "clearFilters": "Glan na scagairí",
   "chunkSize": "Méid smutáin uaslódála",
+  "chunkSizeCustom": "Saincheaptha…",
+  "chunkSizeMb": "Méid i MB",
   "account": "Cuntas",
   "invite": "Cuireadh",
   "newInvite": "Cuireadh nua",

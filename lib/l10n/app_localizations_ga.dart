@@ -839,6 +839,12 @@ class AppLocalizationsGa extends AppLocalizations {
   String get chunkSize => 'Méid smutáin uaslódála';
 
   @override
+  String get chunkSizeCustom => 'Saincheaptha…';
+
+  @override
+  String get chunkSizeMb => 'Méid i MB';
+
+  @override
   String get account => 'Cuntas';
 
   @override

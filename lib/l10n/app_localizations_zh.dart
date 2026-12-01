@@ -825,6 +825,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chunkSize => '上传分块大小';
 
   @override
+  String get chunkSizeCustom => '自定义…';
+
+  @override
+  String get chunkSizeMb => '大小（MB）';
+
+  @override
   String get account => '账户';
 
   @override

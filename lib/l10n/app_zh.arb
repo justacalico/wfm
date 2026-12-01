@@ -402,6 +402,8 @@
   "applyFilters": "应用筛选",
   "clearFilters": "清除筛选",
   "chunkSize": "上传分块大小",
+  "chunkSizeCustom": "自定义…",
+  "chunkSizeMb": "大小（MB）",
   "account": "账户",
   "invite": "邀请",
   "newInvite": "新建邀请",

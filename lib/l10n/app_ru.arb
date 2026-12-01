@@ -402,6 +402,8 @@
   "applyFilters": "Применить фильтры",
   "clearFilters": "Сбросить фильтры",
   "chunkSize": "Размер части загрузки",
+  "chunkSizeCustom": "Свой размер…",
+  "chunkSizeMb": "Размер в МБ",
   "account": "Аккаунт",
   "invite": "Приглашение",
   "newInvite": "Новое приглашение",

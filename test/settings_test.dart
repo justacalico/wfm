@@ -100,6 +100,78 @@ void main() {
     expect(p.getInt('chunkMb'), 16);
   });
 
+  testWidgets('owner sets a custom chunk size and it persists', (t) async {
+    installApi(extra: {'GET *': (_) => []});
+    await goSettings(t);
+    await t.ensureVisible(find.byType(DropdownButtonFormField<int>));
+    await settle(t);
+    await t.tap(find.byType(DropdownButtonFormField<int>));
+    await settle(t);
+    await t.tap(find.text('Custom…').last);
+    await settle(t);
+    final field = find.descendant(
+        of: find.byType(AlertDialog), matching: find.byType(TextField));
+    await t.enterText(field, '96');
+    await settle(t);
+    await t.tap(find.descendant(
+        of: find.byType(AlertDialog), matching: find.text('Save')));
+    await settle(t);
+    expect(Api.i.chunkSize, 96 * 1048576);
+    final p = await SharedPreferences.getInstance();
+    expect(p.getInt('chunkMb'), 96);
+    expect(find.text('96 MB'), findsOneWidget);
+    await t.tap(find.byType(DropdownButtonFormField<int>));
+    await settle(t);
+    expect(find.text('96 MB'), findsWidgets);
+    expect(find.text('100 MB'), findsWidgets);
+  });
+
+  testWidgets('custom chunk size can submit by keyboard and cancel', (t) async {
+    installApi(extra: {'GET *': (_) => []});
+    await goSettings(t);
+    await t.ensureVisible(find.byType(DropdownButtonFormField<int>));
+    await settle(t);
+    await t.tap(find.byType(DropdownButtonFormField<int>));
+    await settle(t);
+    await t.tap(find.text('Custom…').last);
+    await settle(t);
+    final field = find.descendant(
+        of: find.byType(AlertDialog), matching: find.byType(TextField));
+    await t.enterText(field, '0');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await settle(t);
+    expect(find.byType(AlertDialog), findsOneWidget);
+    await t.enterText(field, '250');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await settle(t);
+    expect(Api.i.chunkSize, 250 * 1048576);
+    await t.tap(find.byType(DropdownButtonFormField<int>));
+    await settle(t);
+    await t.tap(find.text('Custom…').last);
+    await settle(t);
+    await t.tap(find.descendant(
+        of: find.byType(AlertDialog), matching: find.text('Cancel')));
+    await settle(t);
+    expect(find.text('250 MB'), findsOneWidget);
+  });
+
+  testWidgets('students get presets only, no custom chunk size', (t) async {
+    installApi(extra: {
+      'GET *': (_) => [],
+      'GET /api/me': (_) => {
+            'csrf': 'tok',
+            'user': {...userJson, 'role': 'student'}
+          },
+    });
+    await goSettings(t);
+    await t.ensureVisible(find.byType(DropdownButtonFormField<int>));
+    await settle(t);
+    await t.tap(find.byType(DropdownButtonFormField<int>));
+    await settle(t);
+    expect(find.text('Custom…'), findsNothing);
+    expect(find.text('100 MB'), findsWidgets);
+  });
+
   testWidgets('narrow settings uses popup theme and inline password',
       (t) async {
     installApi(extra: {'GET *': (_) => []});
