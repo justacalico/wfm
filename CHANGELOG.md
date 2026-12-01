@@ -2,6 +2,18 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.61.0 - 2026-12-01
+#### Features
+- (**mobile**) 添加 Android 与 iOS 平台配置 - (9a2311f) - calico
+- (**mobile**) 移动端隐藏编辑器入口并限制渲染模式 - (fc8f05f) - calico
+#### Bug Fixes
+- (**ci**) 镜像推送前检查远端是否已包含本地提交 - (6130f85) - calico
+- (**ci**) 流水线被取代时跟随新运行而非误报失败 - (6c3b9c6) - calico
+- (**projects**) 项目卡片与分组卡片等高 - (f2c49ef) - calico
+- (**server**) 修复上传嗅探短读与测试共享临时目录竞态 - (5ade14a) - calico
+
+- - -
+
 ## v0.60.0 - 2026-12-01
 #### Features
 - (**notifications**) 支持删除通知 - (8c618ad) - calico
