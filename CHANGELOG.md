@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.59.0 - 2026-12-01
+#### Features
+- (**settings**) 上传分块大小支持自定义并新增 100MB 档位 - (5de1e27) - calico
+
+- - -
+
 ## v0.58.0 - 2026-12-01
 #### Features
 - (**filmcraft**) web 端时间轴同样标灰未缓存的媒体部分 - (b488c26) - calico
