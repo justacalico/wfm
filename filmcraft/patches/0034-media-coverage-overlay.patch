@@ -1,0 +1,102 @@
+diff --git a/crates/engine/src/lib.rs b/crates/engine/src/lib.rs
+index 742bb74..08674d0 100644
+--- a/crates/engine/src/lib.rs
++++ b/crates/engine/src/lib.rs
+@@ -158,6 +158,15 @@ pub enum EngineError {
+ 
+ pub type Result<T> = std::result::Result<T, EngineError>;
+ 
++/// Byte ranges of a media path the host already holds locally, for hosts that
++/// fetch media piecemeal: sorted, non-overlapping `[start, end)` pairs the
++/// timeline uses to shade the parts of a clip still arriving.
++pub struct Coverage {
++    /// Total file size.
++    pub size: u64,
++    pub ranges: Vec<(u64, u64)>,
++}
++
+ /// Host services (file access, clipboard…) injected by the frontend.
+ pub trait Services: Send + Sync {
+     fn read_file(&self, path: &str) -> std::io::Result<Vec<u8>>;
+@@ -225,6 +234,12 @@ pub trait Services: Send + Sync {
+     fn home_dir(&self) -> Option<String> {
+         None
+     }
++    /// The byte ranges of `path` the host already holds (None: everything, or
++    /// not tracked). Hosts that cache media in pieces — the WFM shell's lazy
++    /// checkout — report what's here so the timeline can shade what's missing.
++    fn coverage(&self, _path: &str) -> Option<Coverage> {
++        None
++    }
+ }
+ 
+ /// Native filesystem services.
+diff --git a/crates/ui-egui/src/panels/timeline/clips.rs b/crates/ui-egui/src/panels/timeline/clips.rs
+index 54ff0c8..c436667 100644
+--- a/crates/ui-egui/src/panels/timeline/clips.rs
++++ b/crates/ui-egui/src/panels/timeline/clips.rs
+@@ -253,6 +253,8 @@ pub(super) fn draw_clip(
+     if kind == TrackKind::Audio && app.ui.timeline.show_waveforms && w > 3.0 {
+         draw_waveform(app, p, body, it, Color32::from_rgb(fill.r() / 2, fill.g() / 2, fill.b() / 2));
+     }
++    // media still fetching (the WFM shell's lazy checkout): shade what's not here yet
++    draw_coverage(app, p, body, it);
+     let clip_p = p.with_clip_rect(body.shrink2(vec2(1.0, 0.0)).intersect(p.clip_rect()));
+     // name band (View ▸ the wrench menu's Show Video Names / Show Audio Names)
+     // a hidden name keeps the multicam angle and the speed, which say something the name does not
+@@ -359,3 +361,55 @@ pub(super) fn draw_transition(p: &egui::Painter, r: Rect, trn: &filmcraft_projec
+         cp.text(pos2(tr.min.x + 3.0, tr.center().y), Align2::LEFT_CENTER, name, Tokens::ui(10.5), Color32::from_rgb(0xd9, 0xd9, 0xd9));
+     }
+ }
++
++/// The part of `body` whose media bytes the host does not have yet, shaded:
++/// a piecemeal-cached file (the WFM shell's lazy checkout) greys the region
++/// still arriving, and prints the fetched share. A byte's place in the file
++/// stands in for its place in the media's duration: approximate by nature.
++fn draw_coverage(app: &mut FilmcraftApp, p: &egui::Painter, body: Rect, it: &TrackItem) {
++    let Some((_, m, _)) = app.session.project.resolve_media(it.item) else {
++        return;
++    };
++    let filmcraft_engine::project::MediaRef::File { path } = &m.media else {
++        return;
++    };
++    let path = path.clone();
++    let Some(cov) = app.session.services.coverage(&path) else {
++        return;
++    };
++    if cov.size == 0 || body.width() < 8.0 {
++        return;
++    }
++    let total = m.info.duration.0.max(1) as f64;
++    let shown = ((it.duration.0 as f64 * it.speed.abs()).max(1.0)) / total;
++    let src0 = it.source_in.0 as f64 / total;
++    let x = |b: u64| {
++        let f = (b as f64 / cov.size as f64 - src0) / shown;
++        body.min.x + body.width() * f.clamp(0.0, 1.0) as f32
++    };
++    let shade = |a: f32, b: f32| {
++        let (a, b) = (a.max(body.min.x), b.min(body.max.x));
++        if b - a > 0.5 {
++            p.rect_filled(Rect::from_min_max(pos2(a, body.min.y), pos2(b, body.max.y)), 0.0, Color32::from_black_alpha(110));
++        }
++    };
++    let mut at = body.min.x;
++    let mut have = 0u64;
++    for &(b0, b1) in &cov.ranges {
++        have = have.saturating_add(b1.saturating_sub(b0));
++        shade(at, x(b0));
++        at = at.max(x(b1));
++    }
++    shade(at, body.max.x);
++    if have >= cov.size {
++        return;
++    }
++    let pct = have.saturating_mul(100) / cov.size;
++    p.text(
++        pos2(body.max.x - 6.0, body.max.y - 4.0),
++        egui::Align2::RIGHT_BOTTOM,
++        format!("{pct}%"),
++        egui::FontId::proportional(9.0),
++        Color32::from_white_alpha(180),
++    );
++}

@@ -1,0 +1,412 @@
+diff --git a/apps/filmcraft/src/lazy_remote.rs b/apps/filmcraft/src/lazy_remote.rs
+index a96ce80..a871710 100644
+--- a/apps/filmcraft/src/lazy_remote.rs
++++ b/apps/filmcraft/src/lazy_remote.rs
+@@ -108,14 +108,95 @@ impl Remote {
+     }
+ }
+ 
+-struct HttpReader {
++/// `.wfm/chunks/<safe>`: the piecemeal copy of a media file the server holds.
++/// The sparse `*.bin` keeps fetched bytes; `*.map` is a bitmap, one bit per
++/// [`READ_AHEAD`] chunk. Both sit under `.wfm`, invisible to the checkout scan.
++fn chunk_paths(root: &Path, rel: &str) -> (PathBuf, PathBuf) {
++    let name = files_name(rel);
++    let dir = root.join(".wfm").join("chunks");
++    (dir.join(format!("{name}.bin")), dir.join(format!("{name}.map")))
++}
++
++/// The staged copy's progress bitmap, `.wfm/stage/<safe>.map`, one bit per
++/// [`READ_AHEAD`] chunk of the destination file: restart resumes instead of
++/// starting a large copy over, and the UI shades what's still owed.
++fn stage_map_path(root: &Path, rel: &str) -> PathBuf {
++    root.join(".wfm").join("stage").join(format!("{}.map", files_name(rel)))
++}
++
++struct ChunkStore {
++    bin: std::fs::File,
++    map: Vec<u8>,
++    map_path: PathBuf,
++    size: u64,
++}
++
++impl ChunkStore {
++    fn open(root: &Path, rel: &str, size: u64) -> io::Result<Self> {
++        let (bin_path, map_path) = chunk_paths(root, rel);
++        if let Some(dir) = bin_path.parent() {
++            std::fs::create_dir_all(dir)?;
++        }
++        let map_bytes = size.div_ceil(READ_AHEAD).div_ceil(8) as usize;
++        let mut map = std::fs::read(&map_path).unwrap_or_default();
++        map.resize(map_bytes, 0);
++        map.truncate(map_bytes);
++        let bin = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(&bin_path)?;
++        bin.set_len(size)?;
++        Ok(Self { bin, map, map_path, size })
++    }
++
++    fn has(&self, i: u64) -> bool {
++        self.map.get((i / 8) as usize).is_some_and(|b| b & (1 << (i % 8)) != 0)
++    }
++
++    /// Store a full aligned chunk and mark it present.
++    fn put(&mut self, i: u64, data: &[u8]) -> io::Result<()> {
++        use io::Seek;
++        use io::Write;
++        self.bin.seek(io::SeekFrom::Start(i * READ_AHEAD))?;
++        self.bin.write_all(data)?;
++        if let Some(b) = self.map.get_mut((i / 8) as usize) {
++            *b |= 1 << (i % 8);
++        }
++        std::fs::write(&self.map_path, &self.map)
++    }
++
++}
++
++/// Contiguous byte ranges a chunk bitmap marks, clipped to `size`.
++fn ranges_from_map(map: &[u8], size: u64) -> Vec<(u64, u64)> {
++    let mut out = Vec::new();
++    let mut i = 0u64;
++    while i * READ_AHEAD < size {
++        let have = map.get((i / 8) as usize).is_some_and(|b| b & (1 << (i % 8)) != 0);
++        if have {
++            let b0 = i * READ_AHEAD;
++            let mut e = i;
++            while (e + 1) * READ_AHEAD < size
++                && map.get(((e + 1) / 8) as usize).is_some_and(|b| b & (1 << ((e + 1) % 8)) != 0)
++            {
++                e += 1;
++            }
++            out.push((b0, ((e + 1) * READ_AHEAD).min(size)));
++            i = e + 1;
++        } else {
++            i += 1;
++        }
++    }
++    out
++}
++
++/// A remote file served by ranged GETs, with each fetched [`READ_AHEAD`] chunk
++/// kept on disk so a byte is downloaded once, ever.
++struct ChunkedReader {
+     remote: Arc<Remote>,
+     url: String,
+     len: u64,
+-    chunk: std::sync::Mutex<(u64, Vec<u8>)>,
++    store: Arc<std::sync::Mutex<ChunkStore>>,
+ }
+ 
+-impl ByteReader for HttpReader {
++impl ByteReader for ChunkedReader {
+     fn len(&self) -> u64 {
+         self.len
+     }
+@@ -124,26 +205,35 @@ impl ByteReader for HttpReader {
+         if buf.is_empty() {
+             return Ok(());
+         }
+-        {
+-            let chunk = self.chunk.lock().unwrap_or_else(|e| e.into_inner());
+-            let (start, data) = &*chunk;
+-            let end = start.saturating_add(data.len() as u64);
+-            if offset >= *start && offset.saturating_add(buf.len() as u64) <= end {
+-                let at = (offset - start) as usize;
+-                buf.copy_from_slice(&data[at..at + buf.len()]);
+-                return Ok(());
++        let end = offset.saturating_add(buf.len() as u64).min(self.len);
++        let mut pos = offset;
++        while pos < end {
++            let ci = pos / READ_AHEAD;
++            let cs = ci * READ_AHEAD;
++            let ce = (cs + READ_AHEAD).min(self.len);
++            let b0 = pos;
++            let b1 = end.min(ce);
++            let piece = &mut buf[(b0 - offset) as usize..(b1 - offset) as usize];
++            let mut st = self.store.lock().unwrap_or_else(|e| e.into_inner());
++            if st.has(ci) {
++                use io::Read;
++                use io::Seek;
++                st.bin.seek(io::SeekFrom::Start(b0))?;
++                st.bin.read_exact(piece)?;
++            } else {
++                drop(st);
++                let data = self.remote.get_range(&self.url, cs, (ce - cs) as usize)?;
++                if (data.len() as u64) < ce - cs {
++                    return Err(io::Error::new(
++                        io::ErrorKind::UnexpectedEof,
++                        format!("short read: {} of {} bytes", data.len(), ce - cs),
++                    ));
++                }
++                let mut st = self.store.lock().unwrap_or_else(|e| e.into_inner());
++                st.put(ci, &data)?;
++                piece.copy_from_slice(&data[(b0 - cs) as usize..(b1 - cs) as usize]);
+             }
+-        }
+-        let want = (buf.len() as u64).max(READ_AHEAD.min(self.len.saturating_sub(offset)));
+-        let data = self.remote.get_range(&self.url, offset, want as usize)?;
+-        let got = data.len().min(buf.len());
+-        buf[..got].copy_from_slice(&data[..got]);
+-        *self.chunk.lock().unwrap_or_else(|e| e.into_inner()) = (offset, data);
+-        if got != buf.len() {
+-            return Err(io::Error::new(
+-                io::ErrorKind::UnexpectedEof,
+-                format!("short read: {got} of {} bytes", buf.len()),
+-            ));
++            pos = b1;
+         }
+         Ok(())
+     }
+@@ -153,7 +243,7 @@ impl ByteReader for HttpReader {
+ /// the local filesystem — including a `/files/` name whose project path a
+ /// staged import already wrote into the checkout.
+ enum Resolved {
+-    Remote(String),
++    Remote(String, String),
+     Local(PathBuf),
+ }
+ 
+@@ -177,14 +267,20 @@ fn resolve(remote: &Remote, files: &HashMap<String, String>, staged: &HashMap<St
+ /// checkout while the source survives, the file in the checkout once it
+ /// landed, else an HTTP range read on the server.
+ fn resolved_rel(remote: &Remote, staged: &HashMap<String, PathBuf>, rel: &str) -> Resolved {
+-    if let Some(src) = staged.get(rel).filter(|s| s.exists()) {
+-        return Resolved::Local(src.clone());
++    if let Some(src) = staged.get(rel) {
++        if src.exists() {
++            return Resolved::Local(src.clone());
++        }
++        // the source left mid-copy: the dest is a sparse partial, not a file
++        if stage_map_path(&remote.root, rel).exists() {
++            return Resolved::Remote(rel.to_string(), remote.url_for(rel));
++        }
+     }
+     let local = remote.root.join(rel);
+     if local.exists() {
+         Resolved::Local(local)
+     } else {
+-        Resolved::Remote(remote.url_for(rel))
++        Resolved::Remote(rel.to_string(), remote.url_for(rel))
+     }
+ }
+ 
+@@ -308,6 +404,7 @@ pub struct LazyServices {
+     files: Arc<std::sync::RwLock<HashMap<String, String>>>,
+     staged: Arc<std::sync::RwLock<HashMap<String, PathBuf>>>,
+     stage_queue: Arc<StageQueue>,
++    chunks: Arc<std::sync::RwLock<HashMap<String, Arc<std::sync::Mutex<ChunkStore>>>>>,
+ }
+ 
+ /// Copies the stage worker still owes the checkout: `rel` (`Raw/clip.mov`) is
+@@ -374,6 +471,45 @@ fn save_staging(root: &Path, staged: &std::sync::RwLock<HashMap<String, PathBuf>
+ 
+ /// One landed copy: the checkout gains the file, the `/files/` name then
+ /// resolves to it, and the shell's push can carry it to the server.
++/// The staged copy, done a [`READ_AHEAD`] chunk at a time: the `.wfm/stage`
++/// bitmap marks landed chunks so a restart resumes, and `coverage` reads it to
++/// show the copy's progress on the clip. `Err` on any step leaves the partial
++/// dest for the next run to finish or discard.
++fn stage_copy(src: &Path, dest: &Path, root: &Path, rel: &str) -> io::Result<()> {
++    use io::{Read, Seek, Write};
++    let size = src.metadata()?.len();
++    let map_path = stage_map_path(root, rel);
++    if let Some(d) = map_path.parent() {
++        std::fs::create_dir_all(d)?;
++    }
++    let map_bytes = size.div_ceil(READ_AHEAD).div_ceil(8) as usize;
++    let mut map = std::fs::read(&map_path).unwrap_or_default();
++    map.resize(map_bytes, 0);
++    map.truncate(map_bytes);
++    let mut from = std::fs::File::open(src)?;
++    let mut to = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(dest)?;
++    to.set_len(size)?;
++    let chunk_count = size.div_ceil(READ_AHEAD);
++    for i in 0..chunk_count {
++        if map.get((i / 8) as usize).is_some_and(|b| b & (1 << (i % 8)) != 0) {
++            continue;
++        }
++        let off = i * READ_AHEAD;
++        let n = (READ_AHEAD as usize).min((size - off) as usize);
++        let mut data = vec![0u8; n];
++        from.seek(io::SeekFrom::Start(off))?;
++        from.read_exact(&mut data)?;
++        to.seek(io::SeekFrom::Start(off))?;
++        to.write_all(&data)?;
++        if let Some(b) = map.get_mut((i / 8) as usize) {
++            *b |= 1 << (i % 8);
++        }
++        std::fs::write(&map_path, &map)?;
++    }
++    let _ = std::fs::remove_file(&map_path);
++    Ok(())
++}
++
+ fn stage_worker(root: PathBuf, staged: Arc<std::sync::RwLock<HashMap<String, PathBuf>>>, queue: Arc<StageQueue>) {
+     loop {
+         let rel = queue.pop();
+@@ -383,7 +519,7 @@ fn stage_worker(root: PathBuf, staged: Arc<std::sync::RwLock<HashMap<String, Pat
+             let dest = root.join(&rel);
+             let copied = src.exists()
+                 && dest.parent().map(|d| std::fs::create_dir_all(d).is_ok()).unwrap_or(false)
+-                && std::fs::copy(&src, &dest).is_ok();
++                && stage_copy(&src, &dest, &root, &rel).is_ok();
+             if !copied && !dest.metadata().is_ok_and(|m| m.len() == src.metadata().map(|s| s.len()).unwrap_or(0)) {
+                 let _ = std::fs::remove_file(&dest);
+             }
+@@ -431,6 +567,7 @@ pub fn from_env() -> Option<LazyServices> {
+         files: Arc::new(std::sync::RwLock::new(files)),
+         staged,
+         stage_queue: queue,
++        chunks: Arc::new(std::sync::RwLock::new(HashMap::new())),
+     })
+ }
+ 
+@@ -456,12 +593,50 @@ impl LazyServices {
+         let staged = self.staged.read().unwrap_or_else(|e| e.into_inner());
+         resolve(&self.remote, &files, &staged, path)
+     }
++
++    /// The project-relative path a media path names, `/files/` name or
++    /// checkout path.
++    fn rel_of(&self, path: &str) -> Option<String> {
++        if let Some(name) = files_ref(&self.remote.root, path) {
++            let files = self.files.read().unwrap_or_else(|e| e.into_inner());
++            return files.get(name).cloned();
++        }
++        if !path.starts_with('/') {
++            return Some(path.to_string());
++        }
++        Path::new(path)
++            .strip_prefix(&self.remote.root)
++            .ok()
++            .map(|p| p.to_string_lossy().replace('\\', "/"))
++    }
++
++    fn chunk_store(&self, rel: &str, len: u64) -> io::Result<Arc<std::sync::Mutex<ChunkStore>>> {
++        if let Some(s) = self.chunks.read().unwrap_or_else(|e| e.into_inner()).get(rel) {
++            return Ok(s.clone());
++        }
++        let mut w = self.chunks.write().unwrap_or_else(|e| e.into_inner());
++        if let Some(s) = w.get(rel) {
++            return Ok(s.clone());
++        }
++        let s = Arc::new(std::sync::Mutex::new(ChunkStore::open(&self.remote.root, rel, len)?));
++        w.insert(rel.to_string(), s.clone());
++        Ok(s)
++    }
+ }
+ 
+ impl Services for LazyServices {
+     fn read_file(&self, path: &str) -> io::Result<Vec<u8>> {
+         match self.resolved(path) {
+-            Resolved::Remote(url) => self.remote.get_all(&url),
++            Resolved::Remote(rel, url) => {
++                let data = self.remote.get_all(&url)?;
++                if let Ok(store) = self.chunk_store(&rel, data.len() as u64) {
++                    let mut st = store.lock().unwrap_or_else(|e| e.into_inner());
++                    for (i, piece) in data.chunks(READ_AHEAD as usize).enumerate() {
++                        let _ = st.put(i as u64, piece);
++                    }
++                }
++                Ok(data)
++            }
+             Resolved::Local(p) => self.inner.read_file(&p.to_string_lossy()),
+         }
+     }
+@@ -476,37 +651,78 @@ impl Services for LazyServices {
+ 
+     fn file_size(&self, path: &str) -> io::Result<u64> {
+         match self.resolved(path) {
+-            Resolved::Remote(url) => self.remote.len(&url),
++            Resolved::Remote(_, url) => self.remote.len(&url),
+             Resolved::Local(p) => self.inner.file_size(&p.to_string_lossy()),
+         }
+     }
+ 
+     fn read_range(&self, path: &str, offset: u64, len: usize) -> io::Result<Vec<u8>> {
+         match self.resolved(path) {
+-            Resolved::Remote(url) if len > 0 => self.remote.get_range(&url, offset, len),
+-            Resolved::Remote(_) => Ok(Vec::new()),
++            Resolved::Remote(rel, url) if len > 0 => {
++                let clen = self.remote.len(&url)?;
++                let reader = ChunkedReader {
++                    remote: self.remote.clone(),
++                    url,
++                    len: clen,
++                    store: self.chunk_store(&rel, clen)?,
++                };
++                let mut buf = vec![0u8; len];
++                reader.read_at(offset, &mut buf)?;
++                Ok(buf)
++            }
++            Resolved::Remote(..) => Ok(Vec::new()),
+             Resolved::Local(p) => self.inner.read_range(&p.to_string_lossy(), offset, len),
+         }
+     }
+ 
+     fn reader(&self, path: &str) -> Option<io::Result<filmcraft_media::SharedReader>> {
+         match self.resolved(path) {
+-            Resolved::Remote(url) => {
++            Resolved::Remote(rel, url) => {
+                 let len = match self.remote.len(&url) {
+                     Ok(l) => l,
+                     Err(e) => return Some(Err(e)),
+                 };
+-                Some(Ok(Arc::new(HttpReader {
+-                    remote: self.remote.clone(),
+-                    url,
+-                    len,
+-                    chunk: std::sync::Mutex::new((0, Vec::new())),
+-                })))
++                match self.chunk_store(&rel, len) {
++                    Ok(store) => Some(Ok(Arc::new(ChunkedReader {
++                        remote: self.remote.clone(),
++                        url,
++                        len,
++                        store,
++                    }))),
++                    Err(e) => Some(Err(e)),
++                }
+             }
+             Resolved::Local(p) => self.inner.reader(&p.to_string_lossy()),
+         }
+     }
+ 
++    /// What parts of the media are already on this machine. A file in the
++    /// checkout (or a dropped source still being staged: all of it is readable)
++    /// reports nothing; a remote file reports its `.wfm/chunks` map, a staged
++    /// copy in flight reports the chunks landed so far.
++    fn coverage(&self, path: &str) -> Option<filmcraft_engine::Coverage> {
++        let rel = self.rel_of(path)?;
++        if let Some(src) = self.staged.read().unwrap_or_else(|e| e.into_inner()).get(&rel) {
++            let size = src.metadata().map(|m| m.len()).ok()?;
++            let map = std::fs::read(stage_map_path(&self.remote.root, &rel)).unwrap_or_default();
++            return Some(filmcraft_engine::Coverage { size, ranges: ranges_from_map(&map, size) });
++        }
++        if self.remote.root.join(&rel).exists() {
++            let (bin, map) = chunk_paths(&self.remote.root, &rel);
++            let _ = std::fs::remove_file(bin);
++            let _ = std::fs::remove_file(map);
++            return None;
++        }
++        let (bin_path, map_path) = chunk_paths(&self.remote.root, &rel);
++        let map = std::fs::read(&map_path).ok()?;
++        let size = if let Some(s) = self.chunks.read().unwrap_or_else(|e| e.into_inner()).get(&rel) {
++            s.lock().unwrap_or_else(|e| e.into_inner()).size
++        } else {
++            std::fs::metadata(&bin_path).ok()?.len()
++        };
++        Some(filmcraft_engine::Coverage { size, ranges: ranges_from_map(&map, size) })
++    }
++
+     /// Imports must land in the synced tree: a file already in the checkout is
+     /// left where it is, anything else is copied under `Raw/`; either way the
+     /// document keeps the portable `/files/` name the web build would use.
+@@ -585,7 +801,7 @@ impl Services for LazyServices {
+                 resolve(&remote, &files, &staged, p)
+             };
+             match resolved {
+-                Resolved::Remote(url) => remote.get_all(&url),
++                Resolved::Remote(_, url) => remote.get_all(&url),
+                 Resolved::Local(f) => filmcraft_media::reader::read_regular_file(&f),
+             }
+         }))
