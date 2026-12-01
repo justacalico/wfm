@@ -44,32 +44,65 @@ find_run() {
   return 1
 }
 
-watch_run() {
-  local run_id="$1" conclusion=""
-  echo "Watching GitHub run $run_id..."
-  for attempt in 1 2 3; do
-    # --exit-status does not treat every non-success conclusion as a
-    # failure, so always verify the conclusion from the API afterwards.
-    gh run watch "$run_id" -R "$REPO" --exit-status 2>&1 || true
+# The newest run on the same branch+event created after $1, if any. When the
+# workflow's concurrency group cancels an in-flight run, the replacement is
+# the run the caller actually cares about.
+superseding_run() {
+  local run_id="$1" meta="" branch="" event="" created=""
+  meta=$(gh api "repos/$REPO/actions/runs/$run_id" -q '[.head_branch // "", .event // "", .created_at // ""] | @tsv' 2>/dev/null || true)
+  branch=$(printf '%s\n' "$meta" | cut -f1)
+  event=$(printf '%s\n' "$meta" | cut -f2)
+  created=$(printf '%s\n' "$meta" | cut -f3)
+  [ -n "$branch" ] && [ -n "$created" ] || return 0
+  local -a args=(-f "branch=$branch" -f per_page=10)
+  [ -n "$event" ] && args+=(-f "event=$event")
+  gh api --method GET "repos/$REPO/actions/workflows/$WORKFLOW/runs" "${args[@]}" \
+    -q ".workflow_runs[] | select(.id != $run_id and .created_at > \"$created\") | .id" 2>/dev/null | head -n1
+}
 
-    conclusion=$(gh api "repos/$REPO/actions/runs/$run_id" -q '.conclusion' 2>/dev/null || true)
+watch_run() {
+  local run_id="$1" conclusion="" next="" follows=0 attempt
+  echo "Watching GitHub run $run_id..."
+  while :; do
+    conclusion=""
+    for attempt in 1 2 3; do
+      # --exit-status does not treat every non-success conclusion as a
+      # failure, so always verify the conclusion from the API afterwards.
+      gh run watch "$run_id" -R "$REPO" --exit-status 2>&1 || true
+
+      conclusion=$(gh api "repos/$REPO/actions/runs/$run_id" -q '.conclusion' 2>/dev/null || true)
+      if [ -n "$conclusion" ] && [ "$conclusion" != "null" ]; then
+        break
+      fi
+      echo "gh run watch lost connection (attempt $attempt), retrying..."
+      sleep 10
+    done
+
     case "$conclusion" in
       success)
         return 0
         ;;
-      failure | cancelled | timed_out | startup_failure | action_required | stale | skipped | neutral)
+      cancelled)
+        next=$(superseding_run "$run_id" || true)
+        if [ -n "$next" ] && [ "$follows" -lt 5 ]; then
+          follows=$((follows + 1))
+          echo "GitHub run $run_id was cancelled, superseded by run $next; following it" >&2
+          run_id="$next"
+          continue
+        fi
+        echo "GitHub run $run_id concluded: cancelled" >&2
+        return 1
+        ;;
+      failure | timed_out | startup_failure | action_required | stale | skipped | neutral)
         echo "GitHub run $run_id concluded: $conclusion" >&2
         return 1
         ;;
       *)
-        echo "gh run watch lost connection (attempt $attempt), retrying..."
-        sleep 10
+        echo "Could not determine conclusion for GitHub run $run_id" >&2
+        return 1
         ;;
     esac
   done
-
-  echo "Could not determine conclusion for GitHub run $run_id" >&2
-  return 1
 }
 
 case "${1:-}" in

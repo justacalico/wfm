@@ -35,8 +35,8 @@ if [ -n "$PUSH_REF" ]; then
   PUSHED_SHA=$(git rev-parse "$PUSH_REF^{commit}")
   echo "Pushing $PUSHED_SHA to GitHub branch $REF..."
   git remote add github "git@github.com:$REPO.git" 2>/dev/null || true
-  git remote update github
-  git push -f github "$PUSHED_SHA:refs/heads/$REF"
+  sh "$_CI_DIR/retry.sh" 5 git remote update github
+  sh "$_CI_DIR/retry.sh" 5 git push -f github "$PUSHED_SHA:refs/heads/$REF"
 fi
 
 update_comment() {
@@ -57,18 +57,6 @@ if [ -n "$MERGE_REQUEST_ID" ] && [ -z "$MERGE_REQUEST_URL" ]; then
 fi
 
 echo "Triggering GitHub workflow: $WORKFLOW @ $REF (build_all=$BUILD_ALL, create_release=$CREATE_RELEASE, merge_request_id=$MERGE_REQUEST_ID, merge_request_url=$MERGE_REQUEST_URL)"
-# Record the dispatch time (minus a clock-skew margin) so the run lookup can
-# ignore older runs for the same commit.
-TRIGGER_TS=$(date -u -d "@$(( $(date +%s) - 120 ))" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)
-if ! gh workflow run "$WORKFLOW" -R "$REPO" --ref "$REF" \
-  -F build_all="$BUILD_ALL" \
-  -F create_release="$CREATE_RELEASE" \
-  -F merge_request_id="$MERGE_REQUEST_ID" \
-  -F merge_request_url="$MERGE_REQUEST_URL"; then
-  echo "Failed to trigger GitHub workflow" >&2
-  update_comment finish failure
-  exit 1
-fi
 
 # Find the run created for the commit we pushed, so each pipeline watches
 # its own run instead of whatever happens to be newest on the branch.
@@ -78,12 +66,36 @@ if [ -z "$LOOKUP_SHA" ]; then
   update_comment finish failure
   exit 1
 fi
-RUN_ID=$("$BASE_DIR/scripts/watch-github-run.sh" find --sha "$LOOKUP_SHA" --event workflow_dispatch --branch "$REF" --since "$TRIGGER_TS" || true)
 
-if [ -z "${RUN_ID:-}" ]; then
-  echo "Could not find GitHub run for $REF" >&2
-  update_comment finish failure
-  exit 1
+# A run for this exact commit may already be in flight (duplicate pipelines,
+# retried jobs). Watching it beats dispatching a second run that cancels the
+# first via the workflow's concurrency group.
+RUN_ID=$(gh api --method GET "repos/$REPO/actions/workflows/$WORKFLOW/runs" \
+  -f "head_sha=$LOOKUP_SHA" -f "event=workflow_dispatch" -f "branch=$REF" -f per_page=10 \
+  -q '.workflow_runs[] | select(.status != "completed") | .id' 2>/dev/null | head -n1 || true)
+if [ -n "${RUN_ID:-}" ]; then
+  echo "Reusing in-progress GitHub run $RUN_ID for $LOOKUP_SHA"
+else
+  # Record the dispatch time (minus a clock-skew margin) so the run lookup can
+  # ignore older runs for the same commit.
+  TRIGGER_TS=$(date -u -d "@$(( $(date +%s) - 120 ))" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)
+  if ! sh "$_CI_DIR/retry.sh" 4 gh workflow run "$WORKFLOW" -R "$REPO" --ref "$REF" \
+    -F build_all="$BUILD_ALL" \
+    -F create_release="$CREATE_RELEASE" \
+    -F merge_request_id="$MERGE_REQUEST_ID" \
+    -F merge_request_url="$MERGE_REQUEST_URL"; then
+    echo "Failed to trigger GitHub workflow" >&2
+    update_comment finish failure
+    exit 1
+  fi
+
+  RUN_ID=$("$BASE_DIR/scripts/watch-github-run.sh" find --sha "$LOOKUP_SHA" --event workflow_dispatch --branch "$REF" --since "$TRIGGER_TS" || true)
+
+  if [ -z "${RUN_ID:-}" ]; then
+    echo "Could not find GitHub run for $REF" >&2
+    update_comment finish failure
+    exit 1
+  fi
 fi
 
 export RUN_ID
