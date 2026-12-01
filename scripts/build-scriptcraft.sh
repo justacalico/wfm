@@ -8,7 +8,7 @@ DEST="$ROOT/scriptcraft/dist"
 SRC="${SCRIPTCRAFT_SRC:-}"
 if [ -z "$SRC" ]; then
   SRC="$(mktemp -d)/scriptcraft"
-  git clone --depth 1 --branch "v${VER}" https://github.com/NoJuanNobody/scriptcraft "$SRC"
+  sh "$ROOT/scripts/retry.sh" 6 sh -c 'git clone --depth 1 --branch "$1" "$2" "$3" || { rm -rf "$3"; exit 1; }' _ "v${VER}" https://github.com/NoJuanNobody/scriptcraft "$SRC"
 fi
 cd "$SRC"
 git restore .

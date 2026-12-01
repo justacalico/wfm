@@ -21,7 +21,7 @@ esac
 
 url="https://gitlab.com/gitlab-org/cli/-/releases/v${version}/downloads/glab_${version}_linux_${arch}.tar.gz"
 mkdir -p /usr/local/bin
-curl -fsSL "$url" -o /tmp/glab.tar.gz
+curl -fsSL --retry 8 --retry-all-errors --retry-delay 3 "$url" -o /tmp/glab.tar.gz
 tar -xzf /tmp/glab.tar.gz -C /tmp --strip-components=1
 cp /tmp/glab /usr/local/bin/glab
 chmod +x /usr/local/bin/glab

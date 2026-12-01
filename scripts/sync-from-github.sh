@@ -34,7 +34,7 @@ fi
 # Download assets from the GitHub release.
 rm -rf release-assets SHA256SUMS.txt
 mkdir -p release-assets
-gh release download "$RELEASE_TAG" -R "$GITHUB_REPO" --dir release-assets
+sh "$_CI_DIR/retry.sh" 5 gh release download "$RELEASE_TAG" -R "$GITHUB_REPO" --dir release-assets --clobber
 
 # Signed Android artifacts come from the android-build job in this same
 # pipeline; `needs` downloads them into ./mobile automatically.
@@ -75,7 +75,7 @@ fi
 if [ -n "${GITLAB_RELEASE_SSH_KEY:-}" ]; then
   git remote add gitlab-ssh "git@gitlab.com:${CI_PROJECT_PATH}.git" 2>/dev/null || true
   git tag -f "$RELEASE_TAG" "$RELEASE_COMMIT"
-  git push -f gitlab-ssh "$RELEASE_TAG"
+  sh "$_CI_DIR/retry.sh" 5 git push -f gitlab-ssh "$RELEASE_TAG"
 fi
 
 # Mirror to a GitLab release. The tag is kept the same as GitHub.
@@ -98,7 +98,7 @@ if [ -n "$IPA_FILE" ] && [ -n "${GITLAB_TOKEN:-}" ]; then
   IPA_SHA=$(sha256sum "$IPA_FILE" | cut -d' ' -f1)
   IPA_VERSION="${RELEASE_TAG#v}"
   git remote set-url origin "https://oauth2:${GITLAB_TOKEN}@${CI_SERVER_HOST}/${CI_PROJECT_PATH}.git"
-  git fetch origin main
+  sh "$_CI_DIR/retry.sh" 5 git fetch origin main
   git checkout -B main origin/main
   mkdir -p repos
   python3 - "$IPA_URL" "$IPA_SIZE" "$IPA_SHA" "$IPA_VERSION" <<'PY'

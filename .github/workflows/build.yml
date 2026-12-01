@@ -94,7 +94,7 @@ jobs:
 
       - name: Install cocogitto
         run: |
-          curl -fsSL --retry 3 -o /tmp/cog.tar.gz "https://github.com/cocogitto/cocogitto/releases/download/${COCOGITTO_VERSION}/cocogitto-${COCOGITTO_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+          curl -fsSL --retry 8 --retry-all-errors --retry-delay 3 -o /tmp/cog.tar.gz "https://github.com/cocogitto/cocogitto/releases/download/${COCOGITTO_VERSION}/cocogitto-${COCOGITTO_VERSION}-x86_64-unknown-linux-musl.tar.gz"
           mkdir -p /tmp/cog && tar -xzf /tmp/cog.tar.gz -C /tmp/cog
           sudo install -m 755 /tmp/cog/x86_64-unknown-linux-musl/cog /usr/local/bin/cog
 
@@ -115,8 +115,8 @@ jobs:
 
       - name: Pub get
         run: |
-          flutter pub get
-          (cd landing && flutter pub get)
+          sh scripts/retry.sh 4 flutter pub get
+          (cd landing && sh ../scripts/retry.sh 4 flutter pub get)
 
       - name: Check formatting
         run: dart format --set-exit-if-changed lib test landing/lib landing/test
@@ -176,8 +176,9 @@ jobs:
 
       - name: Setup wasm toolchain
         run: |
-          rustup target add wasm32-unknown-unknown
-          curl -fsSL https://github.com/rustwasm/wasm-bindgen/releases/download/0.2.129/wasm-bindgen-0.2.129-x86_64-unknown-linux-musl.tar.gz | tar -xz -C /opt
+          sh scripts/retry.sh 6 rustup target add wasm32-unknown-unknown
+          curl -fsSL --retry 8 --retry-all-errors --retry-delay 3 -o /tmp/wasm-bindgen.tar.gz https://github.com/rustwasm/wasm-bindgen/releases/download/0.2.129/wasm-bindgen-0.2.129-x86_64-unknown-linux-musl.tar.gz
+          tar -xzf /tmp/wasm-bindgen.tar.gz -C /opt
           echo "/opt/wasm-bindgen-0.2.129-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
 
       - name: Build patched bundle
@@ -196,8 +197,9 @@ jobs:
 
       - name: Setup wasm toolchain
         run: |
-          rustup target add wasm32-unknown-unknown
-          curl -fsSL https://github.com/rustwasm/wasm-bindgen/releases/download/0.2.129/wasm-bindgen-0.2.129-x86_64-unknown-linux-musl.tar.gz | tar -xz -C /opt
+          sh scripts/retry.sh 6 rustup target add wasm32-unknown-unknown
+          curl -fsSL --retry 8 --retry-all-errors --retry-delay 3 -o /tmp/wasm-bindgen.tar.gz https://github.com/rustwasm/wasm-bindgen/releases/download/0.2.129/wasm-bindgen-0.2.129-x86_64-unknown-linux-musl.tar.gz
+          tar -xzf /tmp/wasm-bindgen.tar.gz -C /opt
           echo "/opt/wasm-bindgen-0.2.129-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
 
       - name: Build patched bundle
@@ -216,9 +218,10 @@ jobs:
 
       - name: Setup wasm toolchain
         run: |
-          rustup target add wasm32-unknown-unknown
+          sh scripts/retry.sh 6 rustup target add wasm32-unknown-unknown
           mkdir -p /opt/trunk
-          curl -fsSL https://github.com/trunk-rs/trunk/releases/download/v0.21.14/trunk-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C /opt/trunk
+          curl -fsSL --retry 8 --retry-all-errors --retry-delay 3 -o /tmp/trunk.tar.gz https://github.com/trunk-rs/trunk/releases/download/v0.21.14/trunk-x86_64-unknown-linux-gnu.tar.gz
+          tar -xzf /tmp/trunk.tar.gz -C /opt/trunk
           echo "/opt/trunk" >> "$GITHUB_PATH"
 
       - name: Build patched bundle
@@ -264,7 +267,7 @@ jobs:
         run: |
           if [ ! -x /opt/flutter/bin/flutter ]; then
             rm -rf /opt/flutter
-            git clone --depth 1 -b ${{ env.FLUTTER_VERSION }} https://github.com/flutter/flutter.git /opt/flutter
+            sh scripts/retry.sh 6 bash -c 'git clone --depth 1 -b ${{ env.FLUTTER_VERSION }} https://github.com/flutter/flutter.git /opt/flutter || { rm -rf /opt/flutter; exit 1; }'
           fi
           echo "/opt/flutter/bin" >> "$GITHUB_PATH"
           git config --global --add safe.directory /opt/flutter
@@ -277,7 +280,7 @@ jobs:
           key: server-${{ matrix.target }}
 
       - name: Pub get
-        run: flutter pub get
+        run: sh scripts/retry.sh 4 flutter pub get
 
       - name: Build web bundle
         if: (matrix.target == 'linux' || matrix.target == 'linux-arm64')
@@ -446,7 +449,7 @@ jobs:
         run: |
           if [ ! -x /opt/flutter/bin/flutter ]; then
             rm -rf /opt/flutter
-            git clone --depth 1 -b ${{ env.FLUTTER_VERSION }} https://github.com/flutter/flutter.git /opt/flutter
+            sh scripts/retry.sh 6 bash -c 'git clone --depth 1 -b ${{ env.FLUTTER_VERSION }} https://github.com/flutter/flutter.git /opt/flutter || { rm -rf /opt/flutter; exit 1; }'
           fi
           echo "/opt/flutter/bin" >> "$GITHUB_PATH"
           git config --global --add safe.directory /opt/flutter
@@ -464,7 +467,7 @@ jobs:
           key: filmcraft-${{ matrix.name }}-${{ hashFiles('filmcraft/VERSION', 'filmcraft/patches/**', 'filmcraft/patches-native/**') }}
 
       - name: Pub get
-        run: flutter pub get
+        run: sh scripts/retry.sh 4 flutter pub get
 
       - name: Build FilmCraft native
         env:
@@ -472,7 +475,7 @@ jobs:
         run: |
           if [ ! -d .cache/filmcraft/.git ]; then
             rm -rf .cache/filmcraft
-            git clone --depth 1 --branch "v$(cat filmcraft/VERSION)" https://github.com/storytold/filmcraft .cache/filmcraft
+            sh scripts/retry.sh 6 bash -c 'git clone --depth 1 --branch "v$(cat filmcraft/VERSION)" https://github.com/storytold/filmcraft .cache/filmcraft || { rm -rf .cache/filmcraft; exit 1; }'
           fi
           bash scripts/build-filmcraft-native.sh --target ${{ matrix.triple }}
 
@@ -617,7 +620,7 @@ jobs:
         run: |
           mkdir -p merged-artifacts
           for t in $(echo '${{ needs.setup.outputs.targets }}' | jq -r '.[].target'); do
-            gh run download "$GITHUB_RUN_ID" -n "$t" -D merged-artifacts
+            sh scripts/retry.sh 5 gh run download "$GITHUB_RUN_ID" -n "$t" -D merged-artifacts
           done
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

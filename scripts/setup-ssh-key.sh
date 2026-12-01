@@ -48,4 +48,4 @@ if ! ssh-keygen -y -f ~/.ssh/id_ed25519 >/dev/null 2>&1; then
   exit 1
 fi
 
-ssh-keyscan -t ed25519 "$HOST" > ~/.ssh/known_hosts
+sh "$_CI_DIR/retry.sh" 5 ssh-keyscan -t ed25519 "$HOST" > ~/.ssh/known_hosts

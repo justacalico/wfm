@@ -8,45 +8,55 @@ COPY web/ ./web/
 RUN flutter pub get && flutter build web --release --base-href /app/ --no-web-resources-cdn
 
 FROM rust:1-slim-bookworm AS filmcraft
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl && rm -rf /var/lib/apt/lists/*
-RUN rustup target add wasm32-unknown-unknown \
- && curl -fsSL https://github.com/rustwasm/wasm-bindgen/releases/download/0.2.129/wasm-bindgen-0.2.129-x86_64-unknown-linux-musl.tar.gz | tar -xz -C /opt \
+ENV CARGO_NET_RETRY=10
+COPY scripts/retry.sh /usr/local/bin/wfm-retry
+RUN sh /usr/local/bin/wfm-retry 6 sh -c 'apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl && rm -rf /var/lib/apt/lists/*'
+RUN sh /usr/local/bin/wfm-retry 6 rustup target add wasm32-unknown-unknown \
+ && curl -fsSL --retry 8 --retry-all-errors --retry-delay 3 -o /tmp/wasm-bindgen.tar.gz https://github.com/rustwasm/wasm-bindgen/releases/download/0.2.129/wasm-bindgen-0.2.129-x86_64-unknown-linux-musl.tar.gz \
+ && tar -xzf /tmp/wasm-bindgen.tar.gz -C /opt \
  && ln -s /opt/wasm-bindgen-0.2.129-x86_64-unknown-linux-musl/wasm-bindgen /usr/local/bin/wasm-bindgen
 WORKDIR /fc
 COPY filmcraft/VERSION /wfm/VERSION
 COPY filmcraft/patches/ /wfm/patches/
-RUN git clone --depth 1 --branch "v$(cat /wfm/VERSION)" https://github.com/storytold/filmcraft /fc/src
+RUN sh /usr/local/bin/wfm-retry 6 sh -c 'git clone --depth 1 --branch "v$(cat /wfm/VERSION)" https://github.com/storytold/filmcraft /fc/src || { rm -rf /fc/src; exit 1; }'
 WORKDIR /fc/src
 RUN for p in /wfm/patches/*.patch; do git apply "$p"; done && cargo xtask web \
  && cargo build --release -p filmcraft-cli
 
 FROM rust:1-slim-bookworm AS scriptcraft
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl && rm -rf /var/lib/apt/lists/*
-RUN rustup target add wasm32-unknown-unknown \
- && curl -fsSL https://github.com/rustwasm/wasm-bindgen/releases/download/0.2.129/wasm-bindgen-0.2.129-x86_64-unknown-linux-musl.tar.gz | tar -xz -C /opt \
+ENV CARGO_NET_RETRY=10
+COPY scripts/retry.sh /usr/local/bin/wfm-retry
+RUN sh /usr/local/bin/wfm-retry 6 sh -c 'apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl && rm -rf /var/lib/apt/lists/*'
+RUN sh /usr/local/bin/wfm-retry 6 rustup target add wasm32-unknown-unknown \
+ && curl -fsSL --retry 8 --retry-all-errors --retry-delay 3 -o /tmp/wasm-bindgen.tar.gz https://github.com/rustwasm/wasm-bindgen/releases/download/0.2.129/wasm-bindgen-0.2.129-x86_64-unknown-linux-musl.tar.gz \
+ && tar -xzf /tmp/wasm-bindgen.tar.gz -C /opt \
  && ln -s /opt/wasm-bindgen-0.2.129-x86_64-unknown-linux-musl/wasm-bindgen /usr/local/bin/wasm-bindgen
 WORKDIR /sc
 COPY scriptcraft/VERSION /wfm/VERSION
 COPY scriptcraft/patches/ /wfm/patches/
-RUN git clone --depth 1 --branch "v$(cat /wfm/VERSION)" https://github.com/NoJuanNobody/scriptcraft /sc/src
+RUN sh /usr/local/bin/wfm-retry 6 sh -c 'git clone --depth 1 --branch "v$(cat /wfm/VERSION)" https://github.com/NoJuanNobody/scriptcraft /sc/src || { rm -rf /sc/src; exit 1; }'
 WORKDIR /sc/src
 RUN for p in /wfm/patches/*.patch; do git apply "$p"; done && cargo xtask web
 
 FROM rust:1-slim-bookworm AS deckcraft
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl && rm -rf /var/lib/apt/lists/*
-RUN rustup target add wasm32-unknown-unknown \
+ENV CARGO_NET_RETRY=10
+COPY scripts/retry.sh /usr/local/bin/wfm-retry
+RUN sh /usr/local/bin/wfm-retry 6 sh -c 'apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl && rm -rf /var/lib/apt/lists/*'
+RUN sh /usr/local/bin/wfm-retry 6 rustup target add wasm32-unknown-unknown \
  && mkdir -p /opt/trunk \
- && curl -fsSL https://github.com/trunk-rs/trunk/releases/download/v0.21.14/trunk-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C /opt/trunk \
+ && curl -fsSL --retry 8 --retry-all-errors --retry-delay 3 -o /tmp/trunk.tar.gz https://github.com/trunk-rs/trunk/releases/download/v0.21.14/trunk-x86_64-unknown-linux-gnu.tar.gz \
+ && tar -xzf /tmp/trunk.tar.gz -C /opt/trunk \
  && ln -s /opt/trunk/trunk /usr/local/bin/trunk
 WORKDIR /dc
 COPY deckcraft/VERSION /wfm/VERSION
 COPY deckcraft/patches/ /wfm/patches/
-RUN git clone --depth 1 --branch "v$(cat /wfm/VERSION)" https://github.com/storytold/deckcraft /dc/src
+RUN sh /usr/local/bin/wfm-retry 6 sh -c 'git clone --depth 1 --branch "v$(cat /wfm/VERSION)" https://github.com/storytold/deckcraft /dc/src || { rm -rf /dc/src; exit 1; }'
 WORKDIR /dc/src
 RUN for p in /wfm/patches/*.patch; do git apply "$p"; done \
  && (cd apps/deckcraft-web && trunk build --release)
 
 FROM rust:1-slim-bookworm AS build
+ENV CARGO_NET_RETRY=10
 WORKDIR /src
 COPY server/ ./server/
 COPY filmcraft/shortcuts.json filmcraft/VERSION ./filmcraft/

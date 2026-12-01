@@ -18,7 +18,7 @@ DEST="$ROOT/desktop/craft"
 SRC="${FILMCRAFT_SRC:-}"
 if [ -z "$SRC" ]; then
   SRC="$(mktemp -d)/filmcraft"
-  git -c core.autocrlf=false clone --depth 1 --branch "v${VER}" https://github.com/storytold/filmcraft "$SRC"
+  sh "$ROOT/scripts/retry.sh" 6 sh -c 'git -c core.autocrlf=false clone --depth 1 --branch "$1" "$2" "$3" || { rm -rf "$3"; exit 1; }' _ "v${VER}" https://github.com/storytold/filmcraft "$SRC"
 fi
 cd "$SRC"
 git clean -fd

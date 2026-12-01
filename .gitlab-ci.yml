@@ -13,8 +13,9 @@ variables:
 .github-common: &github-common
   tags: [linux-truenas]
   image: alpine:3.19
+  interruptible: true
   before_script:
-    - apk add --no-cache bash curl jq git github-cli openssh-client
+    - sh scripts/retry.sh 6 apk add --no-cache bash curl jq git github-cli openssh-client
 
 github-sync:
   tags: [linux-truenas]
@@ -25,11 +26,11 @@ github-sync:
     - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
     - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG
   before_script:
-    - apk add --no-cache bash git github-cli openssh-client
+    - sh scripts/retry.sh 6 apk add --no-cache bash git github-cli openssh-client
     - sh scripts/setup-ssh-key.sh GITHUB_SSH_PRIVATE_KEY github.com
   script:
     - git remote add github git@github.com:justacalico/wfm.git || true
-    - git remote update github
+    - sh scripts/retry.sh 5 git remote update github
     - |
       if [ -n "${CI_COMMIT_TAG:-}" ]; then
         LOCAL_SHA=$(git rev-parse "$CI_COMMIT_TAG")
@@ -39,7 +40,7 @@ github-sync:
           echo "Tag $CI_COMMIT_TAG already mirrored to GitHub at $REMOTE_SHA, skipping"
         else
           SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          git push -f github "$CI_COMMIT_TAG"
+          sh scripts/retry.sh 5 git push -f github "$CI_COMMIT_TAG"
         fi
         if echo "$CI_COMMIT_TAG" | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+'; then
           SHA=$(git rev-parse "$CI_COMMIT_TAG^{commit}")
@@ -60,7 +61,7 @@ github-sync:
         if [ "$REMOTE_MAIN" != "$SHA" ]; then
           SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
         fi
-        git push -f github HEAD:refs/heads/main
+        sh scripts/retry.sh 5 git push -f github HEAD:refs/heads/main
         RUN_ID=$(bash scripts/watch-github-run.sh find --sha "$SHA" --event push --branch main ${SINCE:+--since "$SINCE"} || true)
         if [ -z "$RUN_ID" ]; then
           echo "No GitHub run found for pushed commit $SHA" >&2
@@ -77,7 +78,7 @@ github-dispatch:
   rules:
     - if: $CI_PIPELINE_SOURCE == "web"
   before_script:
-    - apk add --no-cache bash curl jq git github-cli openssh-client
+    - sh scripts/retry.sh 6 apk add --no-cache bash curl jq git github-cli openssh-client
     - sh scripts/setup-ssh-key.sh GITHUB_SSH_PRIVATE_KEY github.com
   script:
     - bash scripts/trigger-github-build.sh main true false
@@ -90,7 +91,7 @@ github-mr-build:
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
   before_script:
-    - apk add --no-cache bash curl jq git github-cli openssh-client
+    - sh scripts/retry.sh 6 apk add --no-cache bash curl jq git github-cli openssh-client
     - sh scripts/setup-ssh-key.sh GITHUB_SSH_PRIVATE_KEY github.com
   script:
     - bash scripts/trigger-github-build.sh "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" true false "$CI_COMMIT_SHA"
@@ -107,8 +108,8 @@ auto-release:
   variables:
     COCOGITTO_VERSION: "7.0.0"
   before_script:
-    - apk add --no-cache bash curl git
-    - curl -fsSL --retry 3 -o /tmp/cog.tar.gz "https://github.com/cocogitto/cocogitto/releases/download/${COCOGITTO_VERSION}/cocogitto-${COCOGITTO_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+    - sh scripts/retry.sh 6 apk add --no-cache bash curl git
+    - curl -fsSL --retry 8 --retry-all-errors --retry-delay 3 -o /tmp/cog.tar.gz "https://github.com/cocogitto/cocogitto/releases/download/${COCOGITTO_VERSION}/cocogitto-${COCOGITTO_VERSION}-x86_64-unknown-linux-musl.tar.gz"
     - mkdir -p /tmp/cog && tar -xzf /tmp/cog.tar.gz -C /tmp/cog
     - install -m 755 /tmp/cog/x86_64-unknown-linux-musl/cog /usr/local/bin/cog
     - git config user.name "GitLab CI"
@@ -140,11 +141,11 @@ android-build:
       - .flutter
       - .android-sdk
   before_script:
-    - apt-get update -qq && apt-get install -y -qq git curl unzip xz-utils openjdk-21-jdk-headless ca-certificates
+    - sh scripts/retry.sh 6 sh -c 'apt-get update -qq && apt-get install -y -qq git curl unzip xz-utils openjdk-21-jdk-headless ca-certificates'
     - |
       if [ ! -x .flutter/bin/flutter ]; then
         rm -rf .flutter
-        git clone --depth 1 -b 3.47.7 https://github.com/flutter/flutter.git .flutter
+        sh scripts/retry.sh 6 sh -c 'git clone --depth 1 -b 3.47.7 https://github.com/flutter/flutter.git .flutter || { rm -rf .flutter; exit 1; }'
       fi
     - export PATH="$CI_PROJECT_DIR/.flutter/bin:$PATH"
     - git config --global --add safe.directory "$CI_PROJECT_DIR/.flutter"
@@ -152,17 +153,17 @@ android-build:
     - |
       if [ ! -x .android-sdk/cmdline-tools/latest/bin/sdkmanager ]; then
         mkdir -p .android-sdk/cmdline-tools
-        curl -fsSL -o /tmp/cmdline-tools.zip "https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_TOOLS_VERSION}_latest.zip"
+        curl -fsSL --retry 8 --retry-all-errors --retry-delay 3 -o /tmp/cmdline-tools.zip "https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_TOOLS_VERSION}_latest.zip"
         unzip -q /tmp/cmdline-tools.zip -d .android-sdk/cmdline-tools
         mv .android-sdk/cmdline-tools/cmdline-tools .android-sdk/cmdline-tools/latest
       fi
     - yes | .android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || true
-    - .android-sdk/cmdline-tools/latest/bin/sdkmanager "platforms;${ANDROID_PLATFORM}" "build-tools;${ANDROID_BUILD_TOOLS}" "platform-tools"
-    - git fetch --tags origin
+    - sh scripts/retry.sh 5 .android-sdk/cmdline-tools/latest/bin/sdkmanager "platforms;${ANDROID_PLATFORM}" "build-tools;${ANDROID_BUILD_TOOLS}" "platform-tools"
+    - sh scripts/retry.sh 5 git fetch --tags origin
     - git checkout "$RELEASE_TAG"
     - flutter --version
   script:
-    - flutter pub get
+    - sh scripts/retry.sh 4 flutter pub get
     - |
       mkdir -p .keystore
       base64 -d "$WFM_KEYSTORE" > .keystore/wfm.jks
@@ -170,8 +171,8 @@ android-build:
         "$WFM_KEYSTORE_PASSWORD" "$WFM_KEY_PASSWORD" \
         "$CI_PROJECT_DIR/.keystore/wfm.jks" > android/key.properties
       chmod 600 android/key.properties .keystore/wfm.jks
-    - flutter build apk --release
-    - flutter build appbundle --release
+    - sh scripts/retry.sh 3 flutter build apk --release
+    - sh scripts/retry.sh 3 flutter build appbundle --release
     - |
       VER="${RELEASE_TAG#v}"
       mkdir -p mobile
@@ -200,8 +201,7 @@ github-release-sync:
     GLAB_ENABLE_CI_AUTOLOGIN: "true"
     GLAB_VERSION: "1.113.0"
   before_script:
-    - apk add --no-cache bash curl jq git github-cli openssh-client
-    - apk add --no-cache python3
+    - sh scripts/retry.sh 6 apk add --no-cache bash curl jq git github-cli openssh-client python3
     - bash scripts/install-glab.sh
     - sh scripts/setup-ssh-key.sh GITLAB_RELEASE_SSH_KEY gitlab.com
   script:
@@ -221,11 +221,11 @@ pages:
     - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
   needs: [github-sync]
   before_script:
-    - apt-get update -qq && apt-get install -y -qq git curl unzip xz-utils python3 ca-certificates
+    - sh scripts/retry.sh 6 sh -c 'apt-get update -qq && apt-get install -y -qq git curl unzip xz-utils python3 ca-certificates'
     - |
       if [ ! -x .flutter/bin/flutter ]; then
         rm -rf .flutter
-        git clone --depth 1 -b 3.47.7 https://github.com/flutter/flutter.git .flutter
+        sh scripts/retry.sh 6 sh -c 'git clone --depth 1 -b 3.47.7 https://github.com/flutter/flutter.git .flutter || { rm -rf .flutter; exit 1; }'
       fi
     - export PATH="$CI_PROJECT_DIR/.flutter/bin:$PATH"
     - git config --global --add safe.directory "$CI_PROJECT_DIR/.flutter"
@@ -238,7 +238,7 @@ pages:
       done
     - cp test/goldens/light/home_zh.png landing/assets/screenshots/light/ 2>/dev/null || true
   script:
-    - cd landing && flutter pub get && flutter build web --release --base-href "/" --no-web-resources-cdn && cd ..
+    - cd landing && sh ../scripts/retry.sh 4 flutter pub get && flutter build web --release --base-href "/" --no-web-resources-cdn && cd ..
     - mkdir -p public
     - cp -r landing/build/web/* public/
     - ls public
