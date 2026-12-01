@@ -527,7 +527,7 @@ mod tests {
 
     #[tokio::test]
     async fn sweep_removes_stale_and_keeps_fresh() {
-        let root = std::env::temp_dir().join(format!("wfm-sweep-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("wfm-sweep-{}", crate::model::new_id()));
         let _ = std::fs::remove_dir_all(&root);
         let stale = root.join("tmp/up-old");
         std::fs::create_dir_all(stale.parent().unwrap()).unwrap();

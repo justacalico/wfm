@@ -320,7 +320,7 @@ mod tests {
 
     #[tokio::test]
     async fn filmcraft_routes_require_a_session() {
-        let dir = std::env::temp_dir().join(format!("wfm-web-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("wfm-web-{}", crate::model::new_id()));
         std::fs::create_dir_all(dir.join("filmcraft/dist")).unwrap();
         std::fs::write(dir.join("filmcraft/dist/index.html"), "fc").unwrap();
         let s = state(&dir);
@@ -441,7 +441,7 @@ mod tests {
     #[tokio::test]
     async fn enforce_https_redirects_and_exempts() {
         use tower::ServiceExt;
-        let dir = std::env::temp_dir().join(format!("wfm-web-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("wfm-web-{}", crate::model::new_id()));
         std::fs::create_dir_all(&dir).unwrap();
         let s = state(&dir);
         let app = enforce_app(&s);
@@ -509,7 +509,7 @@ mod tests {
     #[tokio::test]
     async fn enforce_https_trusted_proxy_proto() {
         use tower::ServiceExt;
-        let dir = std::env::temp_dir().join(format!("wfm-web-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("wfm-web-{}", crate::model::new_id()));
         std::fs::create_dir_all(&dir).unwrap();
         let s = state(&dir);
         s.enforce_https

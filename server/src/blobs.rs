@@ -622,7 +622,7 @@ mod tests {
 
     #[tokio::test]
     async fn local_rename_fails_when_destination_exists() {
-        let dir = std::env::temp_dir().join(format!("wfm-blobs-rename-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("wfm-blobs-rename-{}", crate::model::new_id()));
         let blobs = LocalBlobs::new(dir.clone());
         blobs
             .put("a.txt", 0, &mut tokio::io::empty())
@@ -638,8 +638,8 @@ mod tests {
     }
 
     fn pair(tag: &str, mode: NodeMode) -> (std::path::PathBuf, std::path::PathBuf, MultiBlobs) {
-        let a = std::env::temp_dir().join(format!("wfm-multi-{tag}-a-{}", std::process::id()));
-        let b = std::env::temp_dir().join(format!("wfm-multi-{tag}-b-{}", std::process::id()));
+        let a = std::env::temp_dir().join(format!("wfm-multi-{tag}-a-{}", crate::model::new_id()));
+        let b = std::env::temp_dir().join(format!("wfm-multi-{tag}-b-{}", crate::model::new_id()));
         let m = MultiBlobs::new(
             vec![
                 ("a".into(), Arc::new(LocalBlobs::new(a.clone())) as Arc<dyn Blobs>),

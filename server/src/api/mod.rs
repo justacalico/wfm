@@ -4985,13 +4985,20 @@ async fn upload_cancel(
 async fn sniff_spool(tmp: &std::path::Path, key: &str) -> Result<(), Response> {
     use tokio::io::AsyncReadExt;
     let mut head = [0u8; 512];
-    let n = match tokio::fs::File::open(tmp).await {
-        Ok(mut f) => match f.read(&mut head).await {
-            Ok(n) => n,
+    let mut n = 0;
+    {
+        let mut f = match tokio::fs::File::open(tmp).await {
+            Ok(f) => f,
             Err(e) => return Err(fs_resp(e.into())),
-        },
-        Err(e) => return Err(fs_resp(e.into())),
-    };
+        };
+        while n < head.len() {
+            match f.read(&mut head[n..]).await {
+                Ok(0) => break,
+                Ok(m) => n += m,
+                Err(e) => return Err(fs_resp(e.into())),
+            }
+        }
+    }
     if files::sniff_ok(key, &head[..n]) {
         Ok(())
     } else {
