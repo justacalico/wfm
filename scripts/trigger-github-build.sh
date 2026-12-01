@@ -33,10 +33,16 @@ if [ -n "$PUSH_REF" ]; then
     fi
   fi
   PUSHED_SHA=$(git rev-parse "$PUSH_REF^{commit}")
-  echo "Pushing $PUSHED_SHA to GitHub branch $REF..."
   git remote add github "git@github.com:$REPO.git" 2>/dev/null || true
   sh "$_CI_DIR/retry.sh" 5 git remote update github
-  sh "$_CI_DIR/retry.sh" 5 git push -f github "$PUSHED_SHA:refs/heads/$REF"
+  REMOTE_SHA=$(git rev-parse "refs/remotes/github/$REF" 2>/dev/null || true)
+  if [ -n "$REMOTE_SHA" ] && [ "$REMOTE_SHA" != "$PUSHED_SHA" ] && git merge-base --is-ancestor "$PUSHED_SHA" "$REMOTE_SHA" 2>/dev/null; then
+    echo "GitHub $REF at $REMOTE_SHA already contains $PUSHED_SHA, skipping push"
+    PUSHED_SHA="$REMOTE_SHA"
+  else
+    echo "Pushing $PUSHED_SHA to GitHub branch $REF..."
+    sh "$_CI_DIR/retry.sh" 5 git push -f github "$PUSHED_SHA:refs/heads/$REF"
+  fi
 fi
 
 update_comment() {

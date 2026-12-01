@@ -58,10 +58,15 @@ github-sync:
         SHA=$(git rev-parse HEAD)
         REMOTE_MAIN=$(git ls-remote github refs/heads/main | awk '{print $1}')
         SINCE=""
-        if [ "$REMOTE_MAIN" != "$SHA" ]; then
-          SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+        if [ "$REMOTE_MAIN" != "$SHA" ] && git merge-base --is-ancestor "$SHA" "$REMOTE_MAIN" 2>/dev/null; then
+          echo "GitHub main at $REMOTE_MAIN already contains $SHA, watching that run"
+          SHA="$REMOTE_MAIN"
+        else
+          if [ "$REMOTE_MAIN" != "$SHA" ]; then
+            SINCE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          fi
+          sh scripts/retry.sh 5 git push -f github HEAD:refs/heads/main
         fi
-        sh scripts/retry.sh 5 git push -f github HEAD:refs/heads/main
         RUN_ID=$(bash scripts/watch-github-run.sh find --sha "$SHA" --event push --branch main ${SINCE:+--since "$SINCE"} || true)
         if [ -z "$RUN_ID" ]; then
           echo "No GitHub run found for pushed commit $SHA" >&2
