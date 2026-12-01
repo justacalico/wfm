@@ -133,6 +133,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/notifications", get(my_notifications))
         .route("/notifications/read-all", post(notifications_read_all))
         .route("/notifications/{id}/read", post(notification_read))
+        .route("/notifications/{id}", delete(notification_delete))
         .route("/projects/{id}/links", get(list_links).post(create_link))
         .route("/projects/{id}/links/{lid}", delete(revoke_link))
         .route("/link/{token}", get(link_resolve))
@@ -3195,6 +3196,18 @@ async fn notification_read(
         .notification_read(&session.user.id, &id, AppState::now())
         .await
     {
+        Ok(true) => Json(json!({"ok": true})).into_response(),
+        Ok(false) => err(StatusCode::NOT_FOUND, "no such notification"),
+        Err(e) => db_resp(e),
+    }
+}
+
+async fn notification_delete(
+    State(s): State<Arc<AppState>>,
+    session: Session,
+    Path(id): Path<String>,
+) -> Response {
+    match s.db.notification_delete(&session.user.id, &id).await {
         Ok(true) => Json(json!({"ok": true})).into_response(),
         Ok(false) => err(StatusCode::NOT_FOUND, "no such notification"),
         Err(e) => db_resp(e),

@@ -972,6 +972,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get markAllRead => '全部标为已读';
 
   @override
+  String get dismissNotification => '清除';
+
+  @override
   String notifShareInvite(Object from, Object project) {
     return '$from 邀请你加入 $project';
   }

@@ -354,6 +354,7 @@ pub trait Db: Send + Sync {
     async fn notifications_unread(&self, user: &str) -> DbResult<i64>;
     async fn notification_read(&self, user: &str, id: &str, ts: i64) -> DbResult<bool>;
     async fn notifications_read_all(&self, user: &str, ts: i64) -> DbResult<()>;
+    async fn notification_delete(&self, user: &str, id: &str) -> DbResult<bool>;
     /// Drop notifications read before `read_before` and anything created
     /// before `drop_before`, read or not.
     async fn notifications_purge(&self, read_before: i64, drop_before: i64) -> DbResult<()>;

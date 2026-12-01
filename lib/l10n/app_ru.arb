@@ -455,6 +455,7 @@
   "noNotifications": "Пока нет уведомлений",
   "noSessions": "Нет сеансов.",
   "markAllRead": "Отметить все прочитанными",
+  "dismissNotification": "Скрыть",
   "notifShareInvite": "{from} пригласил(а) вас в {project}",
   "notifShareAuto": "{from} поделился(ась) с вами проектом {project}",
   "notifShareAccepted": "{from} принял(а) ваше приглашение в {project}",

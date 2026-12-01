@@ -981,6 +981,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get markAllRead => 'Mark all read';
 
   @override
+  String get dismissNotification => 'Dismiss';
+
+  @override
   String notifShareInvite(Object from, Object project) {
     return '$from invited you to $project';
   }

@@ -465,6 +465,7 @@
   "noNotifications": "No notifications yet",
   "noSessions": "No sessions yet.",
   "markAllRead": "Mark all read",
+  "dismissNotification": "Dismiss",
   "notifShareInvite": "{from} invited you to {project}",
   "notifShareAuto": "{from} shared {project} with you",
   "notifShareAccepted": "{from} accepted your invite to {project}",
