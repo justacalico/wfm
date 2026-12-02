@@ -15,6 +15,17 @@ class _DevNull implements StreamConsumer<List<int>> {
   Future<void> close() async {}
 }
 
+class _ClosedUpload extends http.BaseClient {
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final streamed = request as http.StreamedRequest;
+    final done = streamed.finalize().listen((_) {}).asFuture<void>();
+    streamed.sink.close();
+    await done;
+    return http.StreamedResponse(Stream.value(utf8.encode('{"ok":true}')), 200);
+  }
+}
+
 void main() {
   group('models', () {
     test('ApiException', () {
@@ -383,6 +394,13 @@ void main() {
       await apiS.uploadStream(
           'p1', 'd.bin', Stream.value(Uint8List.fromList([7, 8])), 2);
       expect(streamed.last, [7, 8]);
+    });
+
+    test('stream upload cleans up a closed request', () async {
+      await expectLater(
+          Api(_ClosedUpload()).uploadStream(
+              'p1', 'e.bin', Stream.value(Uint8List.fromList([1])), 1),
+          throwsA(isA<StateError>()));
     });
 
     test('chunked upload 413 stepdown and aborts', () async {
