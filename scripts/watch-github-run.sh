@@ -61,22 +61,40 @@ superseding_run() {
 }
 
 watch_run() {
-  local run_id="$1" conclusion="" next="" follows=0 attempt
+  local run_id="$1" conclusion="" next="" follows=0 attempt status="" last=""
   echo "Watching GitHub run $run_id..."
   while :; do
     conclusion=""
     for attempt in 1 2 3; do
-      # --exit-status does not treat every non-success conclusion as a
-      # failure, so always verify the conclusion from the API afterwards.
-      gh run watch "$run_id" -R "$REPO" --exit-status 2>&1 || true
-
-      conclusion=$(gh api "repos/$REPO/actions/runs/$run_id" -q '.conclusion' 2>/dev/null || true)
-      if [ -n "$conclusion" ] && [ "$conclusion" != "null" ]; then
+      # Poll the run status directly instead of `gh run watch`, which
+      # reprints the whole job tree on every refresh and exhausts both the
+      # GitLab 4 MB log limit and the GitHub API rate limit on long builds.
+      conclusion=$(gh api "repos/$REPO/actions/runs/$run_id" \
+        -q '.status + "/" + (.conclusion // "")' 2>/dev/null || true)
+      if [ -n "$conclusion" ]; then
         break
       fi
-      echo "gh run watch lost connection (attempt $attempt), retrying..."
+      echo "GitHub API request failed (attempt $attempt), retrying..." >&2
       sleep 10
     done
+
+    status=${conclusion%%/*}
+    conclusion=${conclusion#*/}
+
+    if [ "$status" != "$last" ]; then
+      echo "GitHub run $run_id: $status${conclusion:+ ($conclusion)}"
+      last="$status"
+    fi
+
+    case "$status" in
+      completed)
+        : # handled below
+        ;;
+      *)
+        sleep 30
+        continue
+        ;;
+    esac
 
     case "$conclusion" in
       success)
@@ -88,6 +106,7 @@ watch_run() {
           follows=$((follows + 1))
           echo "GitHub run $run_id was cancelled, superseded by run $next; following it" >&2
           run_id="$next"
+          last=""
           continue
         fi
         echo "GitHub run $run_id concluded: cancelled" >&2
