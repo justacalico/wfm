@@ -64,7 +64,10 @@ jobs:
             BUILD_ALL="true"
           fi
           if [ "$BUILD_ALL" = "true" ]; then
-            TARGETS='[{"target":"linux","os":"ubuntu-latest","arch":"x86_64"},{"target":"linux-arm64","os":"ubuntu-24.04-arm","arch":"aarch64"},{"target":"web","os":"ubuntu-latest"},{"target":"android","os":"ubuntu-latest","arch":"x86_64"},{"target":"ios","os":"macos-latest","arch":"arm64"}]'
+            TARGETS='[{"target":"linux","os":"ubuntu-latest","arch":"x86_64"},{"target":"linux-arm64","os":"ubuntu-24.04-arm","arch":"aarch64"},{"target":"web","os":"ubuntu-latest"}]'
+            if [[ "$GITHUB_REF" == refs/tags/v* ]] || { [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]] && [[ "${{ inputs.create_release }}" == "true" ]]; }; then
+              TARGETS='[{"target":"linux","os":"ubuntu-latest","arch":"x86_64"},{"target":"linux-arm64","os":"ubuntu-24.04-arm","arch":"aarch64"},{"target":"web","os":"ubuntu-latest"},{"target":"android","os":"ubuntu-latest","arch":"x86_64"},{"target":"ios","os":"macos-latest","arch":"arm64"}]'
+            fi
           else
             TARGETS='[]'
           fi
