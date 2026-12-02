@@ -14,6 +14,7 @@ import 'package:window_manager/window_manager.dart';
 
 import 'api.dart';
 import 'craft/log.dart';
+import 'prefs.dart';
 import 'craft/client_render.dart';
 import 'craft/runner.dart';
 import 'main.dart';
@@ -246,6 +247,8 @@ Future<void> launchClientRender(Api api, String pid, RenderJob job) async {
 Future<bool> editorsInBrowser() async {
   final t = editorsInBrowserForTesting;
   if (t != null) return t;
+  final cached = Prefs.i.getBool('editorsExternal');
+  if (cached != null) return cached;
   return (await SharedPreferences.getInstance()).getBool('editorsExternal') ??
       false;
 }

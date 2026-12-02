@@ -10,6 +10,7 @@ import 'l10n/app_localizations.dart';
 import 'notifications.dart';
 import 'ops.dart';
 import 'platform.dart';
+import 'prefs.dart';
 import 'projects.dart';
 import 'shared.dart';
 import 'invite.dart';
@@ -59,6 +60,7 @@ class WfmAppState extends State<WfmApp> {
   final localeCtl = ValueNotifier<Locale?>(null);
   final userCtl = ValueNotifier(0);
   final navKey = GlobalKey<NavigatorState>();
+  bool _prefsReady = false;
 
   AppTheme get appTheme => themeCtl.value;
   Locale? get appLocale => localeCtl.value;
@@ -69,6 +71,7 @@ class WfmAppState extends State<WfmApp> {
     // A real sign-out (401 while logged in) returns to the gate from one
     // place instead of letting every Api.i.user! unwrap crash mid-build.
     Api.i.onSignedOut = () {
+      Prefs.i.dropPending();
       navKey.currentState?.pushAndRemoveUntil(
           MaterialPageRoute(builder: (_) => const Gate()), (_) => false);
     };
@@ -76,12 +79,14 @@ class WfmAppState extends State<WfmApp> {
       if (!isNativeApp) return;
       SharedPreferences.getInstance().then((p) => p.setString('session', t));
     };
+    Prefs.i.onLoaded = _applyServerPrefs;
     SharedPreferences.getInstance().then((p) {
+      if (!mounted || _prefsReady) return;
       setState(() {
         themeCtl.value =
             AppTheme.values[p.getInt('theme') ?? AppTheme.system.index];
         final mb = p.getInt('chunkMb');
-        if (mb != null) Api.i.chunkSize = mb * 1048576;
+        if (mb != null && mb > 0) Api.i.chunkSize = mb * 1048576;
         final code = p.getString('locale');
         if (code != null && code.isNotEmpty) {
           final parts = code.split('_');
@@ -90,6 +95,25 @@ class WfmAppState extends State<WfmApp> {
         }
       });
     });
+  }
+
+  void _applyServerPrefs() {
+    if (!mounted) return;
+    _prefsReady = true;
+    final theme = Prefs.i.getInt('theme');
+    themeCtl.value =
+        theme != null && theme >= 0 && theme < AppTheme.values.length
+            ? AppTheme.values[theme]
+            : AppTheme.system;
+    final code = Prefs.i.getString('locale');
+    if (code != null && code.isNotEmpty) {
+      final parts = code.split('_');
+      localeCtl.value = Locale(
+          parts[0], parts.length > 1 && parts[1].isNotEmpty ? parts[1] : null);
+    } else {
+      localeCtl.value = null;
+    }
+    setState(() {});
   }
 
   @override
@@ -128,18 +152,18 @@ class WfmAppState extends State<WfmApp> {
 
   void setTheme(AppTheme t) {
     setState(() => themeCtl.value = t);
-    SharedPreferences.getInstance().then((p) => p.setInt('theme', t.index));
+    Prefs.i.set('theme', t.index);
   }
 
   void setLocale(Locale? l) {
     setState(() => localeCtl.value = l);
-    SharedPreferences.getInstance().then((p) => l == null
-        ? p.remove('locale')
-        : p.setString(
-            'locale',
-            l.countryCode == null
+    Prefs.i.set(
+        'locale',
+        l == null
+            ? null
+            : l.countryCode == null
                 ? l.languageCode
-                : '${l.languageCode}_${l.countryCode}'));
+                : '${l.languageCode}_${l.countryCode}');
   }
 }
 
@@ -451,6 +475,7 @@ Future<Widget> homeGate() async {
     final u = await Api.i.me();
     if (u == null) return const LoginPage();
     await Api.i.roles().catchError((_) => Api.i.caps);
+    await Prefs.i.load();
     return const Shell();
   } catch (e) {
     return GateError(e);
@@ -565,6 +590,7 @@ class _SetupPageState extends State<SetupPage> {
     try {
       await Api.i.setupOwner(_user.text.trim(), _pass.text, _name.text.trim());
       await Api.i.roles().catchError((_) => Api.i.caps);
+      await Prefs.i.load();
       if (mounted) {
         Navigator.of(context)
             .pushReplacement(MaterialPageRoute(builder: (_) => const Shell()));
@@ -642,6 +668,7 @@ class _LoginPageState extends State<LoginPage> {
     try {
       await Api.i.login(_user.text.trim(), _pass.text);
       await Api.i.roles().catchError((_) => Api.i.caps);
+      await Prefs.i.load();
       if (mounted) {
         Navigator.of(context)
             .pushReplacement(MaterialPageRoute(builder: (_) => const Shell()));
@@ -894,6 +921,7 @@ class ShellState extends State<Shell> {
           icon: const Icon(Icons.logout, size: 18),
           tooltip: l10n.logout,
           onPressed: () async {
+            Prefs.i.dropPending();
             await Api.i.logout();
             if (mounted) {
               Navigator.of(context).pushReplacement(

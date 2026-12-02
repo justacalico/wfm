@@ -50,6 +50,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/me/avatar", put(upload_avatar))
         .route("/users/{id}/avatar", get(avatar))
         .route("/me/password", post(change_password))
+        .route("/me/preferences", get(get_preferences).put(put_preferences))
         .route("/sessions", get(list_sessions))
         .route("/sessions/{id}", delete(delete_session))
         .route("/roles", get(roles))
@@ -6064,6 +6065,128 @@ mod tests {
         }
     }
 
+    async fn prefs_get(s: &Arc<AppState>, u: &User) -> Value {
+        let r = get_preferences(State(s.clone()), session(u)).await;
+        let b = axum::body::to_bytes(r.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        serde_json::from_slice(&b).unwrap_or(json!({}))
+    }
+
+    fn pref_body(pairs: &[(&str, Value)]) -> Json<PreferencesReq> {
+        Json(PreferencesReq(serde_json::Map::from_iter(
+            pairs.iter().map(|(k, v)| (k.to_string(), v.clone())),
+        )))
+    }
+
+    #[tokio::test]
+    async fn preferences_round_trip_and_merge() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let u = user(Role::Student);
+
+        assert_eq!(prefs_get(&s, &u).await, json!({}));
+
+        put_preferences(
+            State(s.clone()),
+            session(&u),
+            pref_body(&[("chunkMb", json!(100)), ("theme", json!(2))]),
+        )
+        .await;
+        assert_eq!(prefs_get(&s, &u).await, json!({"chunkMb": 100, "theme": 2}));
+
+        put_preferences(
+            State(s.clone()),
+            session(&u),
+            pref_body(&[("locale", json!("en_GB"))]),
+        )
+        .await;
+        assert_eq!(
+            prefs_get(&s, &u).await,
+            json!({"chunkMb": 100, "theme": 2, "locale": "en_GB"})
+        );
+
+        put_preferences(
+            State(s.clone()),
+            session(&u),
+            pref_body(&[("theme", Value::Null)]),
+        )
+        .await;
+        assert_eq!(
+            prefs_get(&s, &u).await,
+            json!({"chunkMb": 100, "theme": null, "locale": "en_GB"})
+        );
+    }
+
+    #[tokio::test]
+    async fn preferences_reject_bad_keys_and_values() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let u = user(Role::Student);
+
+        let r = put_preferences(
+            State(s.clone()),
+            session(&u),
+            pref_body(&[("bogus", json!(1))]),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(prefs_get(&s, &u).await, json!({}));
+
+        let r = put_preferences(
+            State(s.clone()),
+            session(&u),
+            pref_body(&[("chunkMb", json!(0))]),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+
+        let r = put_preferences(
+            State(s.clone()),
+            session(&u),
+            pref_body(&[("theme", json!(9))]),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+
+        let r = put_preferences(
+            State(s.clone()),
+            session(&u),
+            pref_body(&[("chunkMb", json!(4096))]),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+
+        let r = put_preferences(
+            State(s.clone()),
+            session(&u),
+            pref_body(&[("chunkMb", json!(4097))]),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(prefs_get(&s, &u).await, json!({"chunkMb": 4096}));
+    }
+
+    #[tokio::test]
+    async fn preferences_are_per_user() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let a = user(Role::Student);
+        let b = user(Role::Student);
+
+        put_preferences(
+            State(s.clone()),
+            session(&a),
+            pref_body(&[("chunkMb", json!(64))]),
+        )
+        .await;
+        assert_eq!(prefs_get(&s, &a).await, json!({"chunkMb": 64}));
+        assert_eq!(prefs_get(&s, &b).await, json!({}));
+    }
+
     fn school(s: &Arc<AppState>) -> (User, User, User, User, User, User) {
         let owner = user(Role::Owner);
         let mut teacher = user(Role::Teacher);
@@ -8614,6 +8737,82 @@ async fn put_shortcuts(
     }
     let body = serde_json::to_string(&json!({"bindings": req.bindings})).unwrap_or_default();
     if let Err(e) = s.db.setting_set(&shortcuts_key(&session), &body).await {
+        return db_resp(e);
+    }
+    Json(json!({"ok": true})).into_response()
+}
+
+// ---------- per-user UI preferences ----------
+
+fn prefs_key(session: &Session) -> String {
+    format!("prefs:{}", session.user.id)
+}
+
+fn valid_pref(k: &str, v: &Value) -> bool {
+    if v.is_null() {
+        return matches!(
+            k,
+            "chunkMb"
+                | "editorsExternal"
+                | "theme"
+                | "locale"
+                | "projectsView"
+                | "projectsSort"
+                | "filesView"
+        );
+    }
+    match k {
+        "chunkMb" => v.as_i64().is_some_and(|n| (1..=4096).contains(&n)),
+        "editorsExternal" => v.is_boolean(),
+        "theme" => v.as_i64().is_some_and(|n| (0..=3).contains(&n)),
+        "locale" => v.as_str().is_some_and(|s| !s.is_empty() && s.len() <= 16),
+        "projectsView" | "projectsSort" | "filesView" => {
+            v.as_i64().is_some_and(|n| (0..=64).contains(&n))
+        }
+        _ => false,
+    }
+}
+
+async fn get_preferences(State(s): State<Arc<AppState>>, session: Session) -> Response {
+    match s.db.setting_get(&prefs_key(&session)).await {
+        Ok(Some(v)) => (
+            [(header::CONTENT_TYPE, "application/json; charset=utf-8")],
+            v,
+        )
+            .into_response(),
+        Ok(None) => Json(json!({})).into_response(),
+        Err(e) => db_resp(e),
+    }
+}
+
+#[derive(Deserialize)]
+struct PreferencesReq(serde_json::Map<String, Value>);
+
+async fn put_preferences(
+    State(s): State<Arc<AppState>>,
+    session: Session,
+    Json(req): Json<PreferencesReq>,
+) -> Response {
+    if req.0.len() > 64 {
+        return err(StatusCode::BAD_REQUEST, "too many keys");
+    }
+    for (k, v) in &req.0 {
+        if k.len() > 32 || !valid_pref(k, v) {
+            return err(StatusCode::BAD_REQUEST, "bad preference");
+        }
+    }
+    let mut current = match s.db.setting_get(&prefs_key(&session)).await {
+        Ok(Some(v)) => {
+            serde_json::from_str::<serde_json::Map<String, Value>>(&v).unwrap_or_default()
+        }
+        Ok(None) => serde_json::Map::new(),
+        Err(e) => return db_resp(e),
+    };
+    for (k, v) in req.0 {
+        current.insert(k, v);
+    }
+    let body = serde_json::to_string(&Value::Object(current)).unwrap_or_else(|_| "{}".into());
+    if let Err(e) = s.db.setting_set(&prefs_key(&session), &body).await {
         return db_resp(e);
     }
     Json(json!({"ok": true})).into_response()
