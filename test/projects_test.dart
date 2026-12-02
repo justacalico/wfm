@@ -25,6 +25,8 @@ void main() {
     openExternalForTesting = null;
     openEditorForTesting = null;
     pickFilesForTesting = null;
+    picksFromPhotoLibraryForTesting = null;
+    lastPickPhotosForTesting = null;
     mediaPlayerForTesting = null;
   });
 
@@ -1868,6 +1870,44 @@ void main() {
       await t.pumpWidget(const SizedBox());
       await pump(t, Scaffold(body: FilesTab(project: p1)));
       expect(find.byType(GridView), findsOneWidget);
+    });
+
+    testWidgets('phone upload can pick a mov from the photo library',
+        (t) async {
+      picksFromPhotoLibraryForTesting = true;
+      final photos = <bool?>[];
+      pickFilesForTesting = () async {
+        photos.add(lastPickPhotosForTesting);
+        return [PickedFile('IMG_0001.MOV', Uint8List(4))];
+      };
+      var uploads = 0;
+      installApi(extra: {
+        'PUT /api/projects/p1/files': (_) {
+          uploads++;
+          return {'ok': true};
+        },
+      });
+      await pump(t, Scaffold(body: FilesTab(project: p1)));
+      await t.tap(find.text('Upload'));
+      await settle(t);
+      expect(find.text('Upload from'), findsOneWidget);
+      await t.tap(find.text('Cancel'));
+      await settle(t);
+      expect(uploads, 0);
+      expect(photos, isEmpty);
+
+      await t.tap(find.text('Upload'));
+      await settle(t);
+      await t.tap(find.text('Browse files'));
+      await settle(t);
+      expect(photos, [false]);
+
+      await t.tap(find.text('Upload'));
+      await settle(t);
+      await t.tap(find.text('Photo library'));
+      await settle(t);
+      expect(photos, [false, true]);
+      expect(uploads, 2);
     });
 
     testWidgets('upload picked files', (t) async {

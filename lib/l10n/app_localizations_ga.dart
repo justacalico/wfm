@@ -1187,6 +1187,15 @@ class AppLocalizationsGa extends AppLocalizations {
   }
 
   @override
+  String get uploadFrom => 'Uaslódáil ó';
+
+  @override
+  String get photoLibrary => 'Leabharlann grianghraf';
+
+  @override
+  String get browseFiles => 'Brabhsáil comhaid';
+
+  @override
   String get assign => 'Sanntaigh';
 
   @override

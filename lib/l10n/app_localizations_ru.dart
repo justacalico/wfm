@@ -1182,6 +1182,15 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String get uploadFrom => 'Загрузить из';
+
+  @override
+  String get photoLibrary => 'Медиатека';
+
+  @override
+  String get browseFiles => 'Файлы';
+
+  @override
   String get assign => '';
 
   @override

@@ -1170,6 +1170,15 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get uploadFrom => '上传来源';
+
+  @override
+  String get photoLibrary => '照片图库';
+
+  @override
+  String get browseFiles => '浏览文件';
+
+  @override
   String get assign => '分配';
 
   @override

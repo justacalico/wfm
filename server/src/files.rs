@@ -191,6 +191,25 @@ pub fn upload_allowed(path: &str) -> bool {
         .unwrap_or(false)
 }
 
+fn ext_lower(path: &str) -> String {
+    Path::new(path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .unwrap_or_default()
+}
+
+/// Message for a sniffed upload the bytes do not support. MOV is called out
+/// because a QuickTime file can be a real container with a codec the editor
+/// cannot decode, or not a movie at all.
+pub fn type_reject_message(path: &str) -> &'static str {
+    if ext_lower(path) == "mov" {
+        "unsupported codec or malformed MOV file"
+    } else {
+        "file content doesn't match its type"
+    }
+}
+
 /// Signatures that are never safe to store regardless of the claimed type:
 /// Windows/ELF/Mach-O executables, OLE2 and zip containers, and `#!` scripts.
 fn dangerous_head(head: &[u8]) -> bool {
@@ -231,14 +250,20 @@ fn text_head(head: &[u8]) -> bool {
     }
 }
 
+/// Top-level QuickTime / ISO BMFF box types FilmCraft will open. `ftyp` is the
+/// common case; camera and phone files also lead with `wide`, `mdat` or `moov`.
+fn iso_bmff(head: &[u8]) -> bool {
+    head.len() >= 12
+        && matches!(
+            &head[4..8],
+            b"ftyp" | b"moov" | b"mdat" | b"wide" | b"free" | b"skip"
+        )
+}
+
 /// Verify an upload's first bytes against the type its extension claims. The
 /// caller already ran [upload_allowed]; `head` is the file's first ~512 bytes.
 pub fn sniff_ok(path: &str, head: &[u8]) -> bool {
-    let ext = Path::new(path)
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(|e| e.to_ascii_lowercase())
-        .unwrap_or_default();
+    let ext = ext_lower(path);
     if !UPLOAD_EXTS.contains(&ext.as_str()) {
         return false;
     }
@@ -254,7 +279,7 @@ pub fn sniff_ok(path: &str, head: &[u8]) -> bool {
         return false;
     }
     match ext.as_str() {
-        "mp4" | "mov" | "m4v" | "3gp" | "m4a" => head.get(4..8) == Some(b"ftyp".as_slice()),
+        "mp4" | "mov" | "m4v" | "3gp" | "m4a" => iso_bmff(head),
         "mkv" | "webm" => head.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]),
         "avi" => riff(head, b"AVI "),
         "wmv" | "wma" => head.starts_with(&[0x30, 0x26, 0xb2, 0x75, 0x8e, 0x66, 0xcf, 0x11]),
@@ -393,7 +418,26 @@ mod tests {
         };
         assert!(sniff_ok("a.mp4", &ftyp(b"isom")));
         assert!(sniff_ok("a.mov", &ftyp(b"qt  ")));
+        assert!(sniff_ok(
+            "phone.MOV",
+            b"\x00\x00\x00\x08wide\x00\x00\x00\x14"
+        ));
+        assert!(sniff_ok("a.mov", b"\x00\x00\x00\x10mdat\x00\x00\x00\x00"));
+        assert!(sniff_ok("a.mov", b"\x00\x00\x00\x10moov\x00\x00\x00\x00"));
+        assert!(sniff_ok("a.mov", b"\x00\x00\x00\x08free\x00\x00\x00\x00"));
+        assert!(sniff_ok("a.mov", b"\x00\x00\x00\x08skip\x00\x00\x00\x00"));
+        assert!(!sniff_ok("a.mov", b"\x00\x00\x00\x08wide"));
+        assert!(!sniff_ok("a.mov", b"\x00\x00\x00\x0cpnot\x00\x00"));
+        assert!(!sniff_ok("a.mov", b"not a real video"));
         assert!(!sniff_ok("a.mp4", b"not a real video"));
+        assert_eq!(
+            type_reject_message("Raw/phone.MOV"),
+            "unsupported codec or malformed MOV file"
+        );
+        assert_eq!(
+            type_reject_message("Raw/clip.mp4"),
+            "file content doesn't match its type"
+        );
         assert!(!sniff_ok("a.mp4", &ftyp(b"isom")[..4]));
         assert!(sniff_ok("a.mkv", &[0x1a, 0x45, 0xdf, 0xa3, 0x93]));
         assert!(sniff_ok("a.webm", &[0x1a, 0x45, 0xdf, 0xa3]));

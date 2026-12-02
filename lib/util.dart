@@ -146,6 +146,93 @@ const uploadExts = {
 
 bool uploadable(String name) => uploadExts.contains(extOf(name));
 
+const _videoExts = {
+  'mp4',
+  'mov',
+  'mkv',
+  'webm',
+  'avi',
+  'm4v',
+  'mts',
+  'm2ts',
+  'mxf',
+  'mpg',
+  'mpeg',
+  'ts',
+  'vob',
+  'wmv',
+  '3gp',
+};
+
+const _extMime = {
+  'mov': 'video/quicktime',
+  'mp4': 'video/mp4',
+  'm4v': 'video/mp4',
+  'webm': 'video/webm',
+  'mkv': 'video/x-matroska',
+  'avi': 'video/x-msvideo',
+  '3gp': 'video/3gpp',
+  'wmv': 'video/x-ms-wmv',
+  'mpg': 'video/mpeg',
+  'mpeg': 'video/mpeg',
+  'm4a': 'audio/mp4',
+  'mp3': 'audio/mpeg',
+  'wav': 'audio/wav',
+  'aac': 'audio/aac',
+  'flac': 'audio/flac',
+  'ogg': 'audio/ogg',
+  'oga': 'audio/ogg',
+  'opus': 'audio/ogg',
+  'png': 'image/png',
+  'jpg': 'image/jpeg',
+  'jpeg': 'image/jpeg',
+  'gif': 'image/gif',
+  'webp': 'image/webp',
+  'bmp': 'image/bmp',
+  'pdf': 'application/pdf',
+};
+
+/// `accept` value for a file input. MIME types go first so mobile photo
+/// libraries (which ignore extension-only filters) still offer `.mov`.
+String uploadAccept(Iterable<String> exts) {
+  final list = [for (final e in exts) e.toLowerCase()];
+  final parts = <String>[];
+  void add(String s) {
+    if (!parts.contains(s)) parts.add(s);
+  }
+
+  if (list.contains('mov')) {
+    add('video/quicktime');
+    add('video/x-quicktime');
+  }
+  if (list.any(_videoExts.contains)) add('video/*');
+  for (final e in list) {
+    final mime = _extMime[e];
+    if (mime != null) add(mime);
+    add('.$e');
+  }
+  return parts.join(',');
+}
+
+String? _extForMime(String mime) {
+  final m = mime.toLowerCase().split(';').first.trim();
+  return switch (m) {
+    'video/quicktime' || 'video/x-quicktime' => 'mov',
+    _ => null,
+  };
+}
+
+/// Keep [name] when it already has an extension. Photo libraries sometimes
+/// hand back a QuickTime file with no extension; those become `.mov`.
+String uploadName(String name, [String mime = '']) {
+  final clean = name.trim();
+  final ext = _extForMime(mime);
+  if (ext == null) return clean.isEmpty ? name : clean;
+  if (clean.isEmpty) return 'clip.$ext';
+  if (extOf(clean).isNotEmpty) return clean;
+  return '$clean.$ext';
+}
+
 bool playableMedia(String name) => switch (extOf(name)) {
       'mp4' ||
       'mov' ||

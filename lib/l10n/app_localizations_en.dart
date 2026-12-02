@@ -1179,6 +1179,15 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get uploadFrom => 'Upload from';
+
+  @override
+  String get photoLibrary => 'Photo library';
+
+  @override
+  String get browseFiles => 'Browse files';
+
+  @override
   String get assign => 'Assign';
 
   @override

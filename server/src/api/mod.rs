@@ -4901,7 +4901,7 @@ async fn upload_chunk(
         s.chunk_uploads.lock().unwrap().remove(&uid);
         return err(
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            "file content doesn't match its type",
+            files::type_reject_message(&u.key),
         );
     }
     if failed {
@@ -5005,7 +5005,7 @@ async fn sniff_spool(tmp: &std::path::Path, key: &str) -> Result<(), Response> {
         let _ = tokio::fs::remove_file(tmp).await;
         Err(err(
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            "file content doesn't match its type",
+            files::type_reject_message(key),
         ))
     }
 }
@@ -5729,6 +5729,43 @@ mod tests {
         )
         .await;
         assert_eq!(r.status(), StatusCode::OK);
+        let (q, h, b) = upload_req(
+            "Raw/phone.MOV",
+            b"\x00\x00\x00\x08wide\x00\x00\x00\x14ftypqt  ",
+        );
+        let r = upload_file(
+            State(s.clone()),
+            session(&student),
+            Path(p.id.clone()),
+            q,
+            h,
+            b,
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert_eq!(
+            s.blobs
+                .head(&format!("{}/Raw/phone.MOV", p.dir))
+                .await
+                .unwrap(),
+            20
+        );
+        let (q, h, b) = upload_req("Raw/bad.mov", b"this is not a movie");
+        let r = upload_file(
+            State(s.clone()),
+            session(&student),
+            Path(p.id.clone()),
+            q,
+            h,
+            b,
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        assert!(s
+            .blobs
+            .head(&format!("{}/Raw/bad.mov", p.dir))
+            .await
+            .is_err());
         assert_eq!(
             s.blobs
                 .head(&format!("{}/Raw/clip.mp4", p.dir))
