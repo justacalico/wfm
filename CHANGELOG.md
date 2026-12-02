@@ -2,6 +2,14 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.63.0 - 2026-12-02
+#### Features
+- (**upload**) 各平台接受 MOV 视频 - (8214f1f) - calico
+#### Bug Fixes
+- (**upload**) 网页端补上照片选择标记 - (c9b2b81) - calico
+
+- - -
+
 ## v0.62.0 - 2026-12-02
 #### Features
 - (**filmcraft**) 远程媒体按播放位置分块预取 - (a457867) - calico
