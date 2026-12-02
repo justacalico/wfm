@@ -1,0 +1,326 @@
+From: WFM <wfm@localhost>
+Subject: [PATCH] stream remote media in large parallel windows
+
+--- a/apps/filmcraft-web/src/range_fetch.rs
++++ b/apps/filmcraft-web/src/range_fetch.rs
+@@ -1,25 +1,37 @@
+-//! Remote-media range fetch policy (pure, so it is tested natively in `tests/it/range_fetch.rs`;
++//! Remote-media fetch policy (pure, so it is tested natively in `tests/it/range_fetch.rs`;
+ //! the fetches themselves live in [`crate::fs`]).
+ //!
+-//! A remote entry's bytes are read one chunk at a time from the host's ranged download endpoint.
+-//! Three failure shapes used to look identical to the reader — "still loading" forever:
++//! Camera movies are not edited as a string of 1 MiB round trips. CapCut, Frame.io and
++//! Premiere keep a local window of the take and make sure the container index is in that
++//! window before the playhead needs it. A phone MOV stores that index (`moov`) at the end,
++//! so the tail is requested first, then the front, then the rest of the file.
+ //!
+-//! - a `200` answer (some proxy dropped the `Range` header) streams the *whole* file, which for
+-//!   a gigabyte clip never finishes;
+-//! - a stalled fetch never resolves, pinning the chunk `inflight`;
+-//! - a transient failure marked the chunk dead with no retry.
+-//!
+-//! The constants and the status check here bound every attempt and let the fetch loop retry
+-//! before the chunk is written off.
++//! Files that fit in the in-memory chunk cache are listed whole: an 80 MiB 4K clip is a
++//! handful of large range reads, and once they land every later read is memory. Larger
++//! files get the tail plus a multi-second window; playback asks for the next window as
++//! the playhead moves.
++
++/// Milliseconds one ranged fetch may take before it is aborted.
++pub const TIMEOUT_MS: i32 = 20_000;
++
++/// Delays (ms) slept before each retry of a failed ranged fetch.
++pub const RETRY_DELAYS_MS: [i32; 2] = [200, 800];
++
++/// Bytes per remote range. One request then covers several seconds of typical 4K,
++/// instead of a round trip every megabyte.
++pub const REMOTE_CHUNK: u64 = 8 << 20;
++
++/// Chunks kept queued ahead of a read. 8 * 8 MiB is about 64 MiB, several seconds
++/// of high-bitrate 4K, which is the buffer a streaming editor holds so decode never waits.
++pub const REMOTE_AHEAD: u64 = 8;
+ 
+-/// Milliseconds one ranged fetch may take before it is aborted. A chunk fetch is a few MiB from a
+-/// same-origin host, so half a minute is generous; the bound exists because a stalled request
+-/// would otherwise never resolve.
+-pub const TIMEOUT_MS: i32 = 30_000;
+-
+-/// Delays (ms) slept before each retry of a failed ranged fetch: one initial try plus this many
+-/// retries, so a dead server still fails the chunk in bounded time.
+-pub const RETRY_DELAYS_MS: [i32; 3] = [500, 1_500, 4_500];
++/// Range reads in flight at once. Browsers allow six connections to a host; one stays
++/// free for the app's own API calls.
++pub const REMOTE_PARALLEL: usize = 5;
++
++/// A file at or under this is fetched in full as soon as it is registered. It matches
++/// the chunk cache budget, so the take stays resident and playback does not re-request it.
++pub const WARM_WHOLE_MAX: u64 = 384 << 20;
+ 
+ /// The bytes of `body` holding chunk `[a, b)`: the body itself when the answer is exactly the
+ /// range asked for (`206`, or `200` from a host honoring the `start`/`end` params), or the
+@@ -36,3 +48,27 @@
+     }
+     Err(format!("{} bytes cannot hold [{a}..{b})", body.len()))
+ }
++
++/// Chunk indexes to fetch the moment a remote file is registered.
++/// The last chunk is first (the `moov` of a non-faststart MOV), then chunk 0, then
++/// the body. `whole_max` files are listed completely. Anything bigger gets the tail
++/// plus `ahead` chunks from the start.
++pub fn warm_order(size: u64, chunk: u64, whole_max: u64, ahead: u64) -> Vec<u64> {
++    if size == 0 || chunk == 0 {
++        return Vec::new();
++    }
++    let n = size.div_ceil(chunk);
++    let mut out = Vec::new();
++    let mut push = |i: u64| {
++        if i < n && !out.contains(&i) {
++            out.push(i);
++        }
++    };
++    push(n - 1);
++    push(0);
++    let last = if size <= whole_max { n } else { ahead.min(n) };
++    for i in 0..last {
++        push(i);
++    }
++    out
++}
+--- a/apps/filmcraft-web/tests/it/range_fetch.rs
++++ b/apps/filmcraft-web/tests/it/range_fetch.rs
+@@ -3,7 +3,7 @@
+ #[path = "../../src/range_fetch.rs"]
+ mod rules;
+ 
+-use rules::{chunk_bytes, RETRY_DELAYS_MS, TIMEOUT_MS};
++use rules::{chunk_bytes, warm_order, REMOTE_AHEAD, REMOTE_CHUNK, RETRY_DELAYS_MS, TIMEOUT_MS, WARM_WHOLE_MAX};
+ 
+ #[test]
+ fn an_exact_chunk_answer_is_used_as_is() {
+@@ -26,6 +26,38 @@
+ }
+ 
+ #[test]
++fn an_eighty_meg_clip_is_warmed_tail_first_in_eight_meg_pieces() {
++    let size = 80 << 20;
++    let order = warm_order(size, REMOTE_CHUNK, WARM_WHOLE_MAX, REMOTE_AHEAD);
++    let n = size.div_ceil(REMOTE_CHUNK);
++    assert_eq!(order.first().copied(), Some(n - 1), "moov sits at the end of a camera MOV");
++    assert_eq!(order.get(1).copied(), Some(0));
++    assert_eq!(order.len(), n as usize, "a clip that fits in the cache is fetched whole");
++    let mut sorted = order.clone();
++    sorted.sort_unstable();
++    sorted.dedup();
++    assert_eq!(sorted.len(), order.len(), "no chunk is requested twice");
++}
++
++#[test]
++fn a_long_take_warms_the_tail_and_a_playback_window_only() {
++    let size = WARM_WHOLE_MAX + REMOTE_CHUNK;
++    let order = warm_order(size, REMOTE_CHUNK, WARM_WHOLE_MAX, REMOTE_AHEAD);
++    let n = size.div_ceil(REMOTE_CHUNK);
++    assert_eq!(order.first().copied(), Some(n - 1));
++    assert_eq!(order.get(1).copied(), Some(0));
++    assert!(order.len() < n as usize);
++    assert!(order.len() as u64 <= REMOTE_AHEAD + 1);
++}
++
++#[test]
++fn empty_and_tiny_files_have_a_sane_warm_order() {
++    assert!(warm_order(0, REMOTE_CHUNK, WARM_WHOLE_MAX, REMOTE_AHEAD).is_empty());
++    assert_eq!(warm_order(10, REMOTE_CHUNK, WARM_WHOLE_MAX, REMOTE_AHEAD), vec![0]);
++    assert_eq!(warm_order(REMOTE_CHUNK + 1, REMOTE_CHUNK, WARM_WHOLE_MAX, REMOTE_AHEAD), vec![1, 0]);
++}
++
++#[test]
+ fn retries_back_off_and_still_fail_bounded() {
+     assert!(RETRY_DELAYS_MS.iter().all(|d| *d > 0));
+     assert!(
+--- a/apps/filmcraft-web/src/fs.rs
++++ b/apps/filmcraft-web/src/fs.rs
+@@ -119,20 +119,53 @@
+     })
+ }
+ 
+-/// Register a file the host keeps on its server at `url` (same-origin, session-authenticated):
+-/// a virtual entry like a Blob's, but its chunks come from HTTP range fetches — nothing is
+-/// pulled until something reads it.
++/// Register a file the host keeps on its server at `url` (same-origin, session-authenticated).
++/// The same URL registered twice shares one chunk cache. A background warm starts at once:
++/// tail, then head, then the rest, so playback reads memory instead of waiting on a round trip.
+ pub fn register_remote(name: &str, url: &str, size: u64) -> String {
+     let clean: String = name.chars().map(|c| if c == '/' || c == '\\' { '_' } else { c }).collect();
+-    FS.with(|fs| {
++    let (path, id, fresh) = FS.with(|fs| {
+         let mut fs = fs.borrow_mut();
+         let path = free_path(&fs, &clean);
++        let existing = fs
++            .remote
++            .iter()
++            .find(|(_, (u, s))| u.as_ref() == url && *s == size)
++            .map(|(id, _)| *id);
++        if let Some(id) = existing {
++            fs.entries.insert(path.clone(), Entry::Remote { id, size });
++            return (path, id, false);
++        }
+         let id = fs.next_id;
+         fs.next_id += 1;
+         fs.remote.insert(id, (Rc::from(url), size));
+         fs.entries.insert(path.clone(), Entry::Remote { id, size });
+-        path
+-    })
++        (path, id, true)
++    });
++    if fresh {
++        warm_remote(id, size);
++    }
++    path
++}
++
++fn warm_remote(id: u32, size: u64) {
++    let order = crate::range_fetch::warm_order(
++        size,
++        crate::range_fetch::REMOTE_CHUNK,
++        crate::range_fetch::WARM_WHOLE_MAX,
++        crate::range_fetch::REMOTE_AHEAD,
++    );
++    if order.is_empty() {
++        return;
++    }
++    wasm_bindgen_futures::spawn_local(async move {
++        for c in order {
++            request(id, c);
++            while inflight() >= crate::range_fetch::REMOTE_PARALLEL {
++                sleep(2).await;
++            }
++        }
++    });
+ }
+ 
+ /// Put bytes at a path (no download).
+@@ -218,15 +251,44 @@
+     }) else {
+         return;
+     };
+-    let (c0, c1) = (a / CHUNK, b.min(size).div_ceil(CHUNK));
++    let span = FS.with(|fs| chunk_span(&fs.borrow(), id));
++    let (c0, c1) = (a / span, b.min(size).div_ceil(span));
+     for c in c0..c1 {
+         request(id, c);
+-        // keep a bounded number of reads in flight
+         while inflight() >= 8 {
+             sleep(2).await;
+         }
+     }
+-    idle().await;
++    // Only the chunks this call asked for. A warm of the rest of the file keeps
++    // running; waiting on it would hold the container open until the take finished.
++    loop {
++        let pending = FS.with(|fs| {
++            let fs = fs.borrow();
++            (c0..c1).any(|c| {
++                fs.inflight.contains(&(id, c)) && !fs.chunks.contains_key(&(id, c))
++            })
++        });
++        if !pending {
++            break;
++        }
++        sleep(2).await;
++    }
++}
++
++fn chunk_span(fs: &Fs, id: u32) -> u64 {
++    if fs.remote.contains_key(&id) {
++        crate::range_fetch::REMOTE_CHUNK
++    } else {
++        CHUNK
++    }
++}
++
++fn ahead_chunks(fs: &Fs, id: u32) -> u64 {
++    if fs.remote.contains_key(&id) {
++        crate::range_fetch::REMOTE_AHEAD
++    } else {
++        READ_AHEAD
++    }
+ }
+ 
+ impl Fs {
+@@ -323,8 +385,7 @@
+                 }
+             }
+             Src::Url(url, size) => {
+-                // network reads fail transiently; back off and retry before the chunk is dead
+-                let (a, b) = (c * CHUNK, ((c + 1) * CHUNK).min(*size));
++                let (a, b) = (c * crate::range_fetch::REMOTE_CHUNK, ((c + 1) * crate::range_fetch::REMOTE_CHUNK).min(*size));
+                 let mut r = fetch_range(url, a, b).await;
+                 for delay in crate::range_fetch::RETRY_DELAYS_MS {
+                     if r.is_ok() {
+@@ -380,8 +441,12 @@
+             .checked_add(buf.len() as u64)
+             .filter(|e| *e <= self.size)
+             .ok_or_else(|| io::Error::new(io::ErrorKind::UnexpectedEof, "read past end of file"))?;
+-        let (c0, c1) = (offset / CHUNK, (end - 1) / CHUNK);
+-        let last = (self.size.max(1) - 1) / CHUNK;
++        let (span, ahead) = FS.with(|fs| {
++            let fs = fs.borrow();
++            (chunk_span(&fs, self.id), ahead_chunks(&fs, self.id))
++        });
++        let (c0, c1) = (offset / span, (end - 1) / span);
++        let last = (self.size.max(1) - 1) / span;
+         let missing: Vec<u64> = FS.with(|fs| {
+             let fs = fs.borrow();
+             (c0..=c1).filter(|c| !fs.chunks.contains_key(&(self.id, *c))).collect()
+@@ -390,7 +455,7 @@
+             return Err(io::Error::other(format!("file read failed: {e}")));
+         }
+         if !missing.is_empty() {
+-            for c in missing.iter().copied().chain(c1 + 1..=(c1 + READ_AHEAD).min(last)) {
++            for c in missing.iter().copied().chain(c1 + 1..=(c1 + ahead).min(last)) {
+                 request(self.id, c);
+             }
+             return Err(filmcraft_media::pending::would_block());
+@@ -401,10 +466,9 @@
+             let t = fs.clock;
+             let mut pos = 0usize;
+             for c in c0..=c1 {
+-                // Present (checked above); evicted in between would be a bug, reported as an error.
+                 let Some((d, used)) = fs.chunks.get_mut(&(self.id, c)) else { return false };
+                 *used = t;
+-                let a = if c == c0 { (offset - c * CHUNK) as usize } else { 0 };
++                let a = if c == c0 { (offset - c * span) as usize } else { 0 };
+                 let n = (d.len() - a).min(buf.len() - pos);
+                 buf[pos..pos + n].copy_from_slice(&d[a..a + n]);
+                 pos += n;
+@@ -414,8 +478,7 @@
+         if !complete {
+             return Err(filmcraft_media::pending::would_block());
+         }
+-        // read-ahead for sequential access
+-        for c in c1 + 1..=(c1 + READ_AHEAD).min(last) {
++        for c in c1 + 1..=(c1 + ahead).min(last) {
+             request(self.id, c);
+         }
+         Ok(())
+@@ -511,16 +574,17 @@
+                 _ => return None,
+             };
+             let mut ranges = Vec::new();
+-            let n = size.div_ceil(CHUNK);
++            let span = chunk_span(&fs, id);
++            let n = size.div_ceil(span);
+             let mut c = 0u64;
+             while c < n {
+                 if fs.chunks.contains_key(&(id, c)) {
+-                    let b0 = c * CHUNK;
++                    let b0 = c * span;
+                     let mut e = c;
+                     while e + 1 < n && fs.chunks.contains_key(&(id, e + 1)) {
+                         e += 1;
+                     }
+-                    ranges.push((b0, ((e + 1) * CHUNK).min(size)));
++                    ranges.push((b0, ((e + 1) * span).min(size)));
+                     c = e + 1;
+                 } else {
+                     c += 1;
