@@ -2,6 +2,13 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.63.2 - 2026-12-02
+#### Bug Fixes
+- (**ci**) github-sync 改用 API 轮询避免日志超限和触发限流 - (6c48f99) - calico
+- (**ios**) 重新生成纯黑的 AppIcon 图标 - (a19ec58) - calico
+
+- - -
+
 ## v0.63.1 - 2026-12-02
 #### Bug Fixes
 - (**upload**) 原生上传改为短读流式发送，避免卡住界面 - (64760ec) - calico
