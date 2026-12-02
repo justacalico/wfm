@@ -673,8 +673,8 @@ class Api {
 
   // Body is pulled as the socket takes it. putFile hands the whole buffer to
   // the UI isolate in one add, which stalls frames on a large chunk.
-  Future<dynamic> putStream(String p, Stream<List<int>> body, int length,
-      Map<String, String> q,
+  Future<dynamic> putStream(
+      String p, Stream<List<int>> body, int length, Map<String, String> q,
       {void Function(int sent)? onBytes}) async {
     final req = http.StreamedRequest('PUT', _u(p, q))
       ..contentLength = length
@@ -1009,8 +1009,8 @@ class Api {
 
   Future<void> uploadAbort(String uid) => del('/uploads/$uid');
 
-  Future<void> uploadStream(String pid, String path, Stream<List<int>> body,
-          int length,
+  Future<void> uploadStream(
+          String pid, String path, Stream<List<int>> body, int length,
           {String clientId = '',
           String base = '',
           void Function(int sent)? onBytes}) =>
@@ -1029,18 +1029,16 @@ class Api {
 
   // Chunk protocol as uploadChunked, but each range is a short-read stream
   // (File.openRead yields 64KiB) instead of one buffer the size of the chunk.
-  Future<void> uploadChunkedStream(
-      String pid,
-      String path,
-      int total,
+  Future<void> uploadChunkedStream(String pid, String path, int total,
       Stream<List<int>> Function(int start, int end) open,
       [void Function(int sent, int total)? onProgress,
       String clientId = '',
       String base = '']) {
     var last = DateTime.fromMillisecondsSinceEpoch(0);
     return _chunks(pid, path, total, (uid, off, end) {
-      return putStream('/uploads/$uid/chunk', open(off, end), end - off,
-          {'offset': '$off'}, onBytes: onProgress == null
+      return putStream(
+          '/uploads/$uid/chunk', open(off, end), end - off, {'offset': '$off'},
+          onBytes: onProgress == null
               ? null
               : (n) {
                   final sent = off + n;

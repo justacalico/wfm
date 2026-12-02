@@ -343,8 +343,8 @@ Future<void> runClientRender(
         for (final f in produced) {
           final len = await f.length();
           if (len <= Api.i.chunkSize) {
-            await api.uploadStream(projectId,
-                'Exports/${p.basename(f.path)}', f.openRead(), len,
+            await api.uploadStream(
+                projectId, 'Exports/${p.basename(f.path)}', f.openRead(), len,
                 onBytes: (n) => upReport(upSent + n));
             upReport(upSent += len);
           } else {
