@@ -281,14 +281,11 @@ Subject: [PATCH] fetch the playhead first
      });
  }
  
-@@ -455,9 +585,17 @@
+@@ -455,9 +585,14 @@
              return Err(io::Error::other(format!("file read failed: {e}")));
          }
          if !missing.is_empty() {
 -            for c in missing.iter().copied().chain(c1 + 1..=(c1 + ahead).min(last)) {
-+            if filmcraft_media::pending::deferring() {
-+                return Err(filmcraft_media::pending::would_block());
-+            }
 +            let window_end = (c1 + ahead).min(last);
 +            focus_remote(self.id, c0.saturating_sub(1), window_end, last);
 +            for c in missing.iter().copied().rev() {
@@ -300,18 +297,16 @@ Subject: [PATCH] fetch the playhead first
              return Err(filmcraft_media::pending::would_block());
          }
          let complete = FS.with(|fs| {
-@@ -478,8 +616,12 @@
+@@ -478,8 +613,10 @@
          if !complete {
              return Err(filmcraft_media::pending::would_block());
          }
 -        for c in c1 + 1..=(c1 + ahead).min(last) {
 -            request(self.id, c);
-+        if !filmcraft_media::pending::deferring() {
-+            let window_end = (c1 + ahead).min(last);
-+            focus_remote(self.id, c0.saturating_sub(1), window_end, last);
-+            for c in c1 + 1..=window_end {
-+                request_back(self.id, c);
-+            }
++        let window_end = (c1 + ahead).min(last);
++        focus_remote(self.id, c0.saturating_sub(1), window_end, last);
++        for c in c1 + 1..=window_end {
++            request_back(self.id, c);
          }
          Ok(())
      }

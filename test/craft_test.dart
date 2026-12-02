@@ -29,91 +29,91 @@ class _Store {
   String? rev(String path) => revs[path] == null ? null : 'r${revs[path]}';
 
   FakeClient client(String pid) => FakeClient({
-    'POST /api/projects/$pid/locks': (_) => locked
-        ? http.Response(
-            jsonEncode({
-              'acquired': false,
-              'lock': {'holder': 'ada', 'label': 'web', 'expiresAt': 0},
-            }),
-            409,
-          )
-        : {'acquired': true, 'lock': {}},
-    'POST /api/projects/$pid/locks/heartbeat': (_) => locked
-        ? http.Response('{"error":"lock lost"}', 409)
-        : failHeartbeat
-        ? http.Response('{"error":"down"}', 500)
-        : {'ok': true},
-    'DELETE /api/projects/$pid/locks': (_) => {'ok': true},
-    'GET /api/projects/$pid/manifest': (_) => failManifest
-        ? http.Response('{"error":"down"}', 500)
-        : [
-            for (final e in files.entries)
-              {
-                'name': e.key.split('/').last,
-                'path': e.key,
-                'type': 'file',
-                'rev': rev(e.key),
-                'size': e.value.length,
-                'modified': 0,
-              },
-          ],
-    'GET /api/projects/$pid/download': (req) {
-      final path = req.url.queryParameters['path']!;
-      if (failDownloads.contains(path)) {
-        return http.Response('{"error":"down"}', 500);
-      }
-      final b = files[path];
-      return b == null
-          ? http.Response('{"error":"missing"}', 404)
-          : http.Response.bytes(b, 200);
-    },
-    'POST /api/projects/$pid/files/upload': (req) {
-      if (failUploads) {
-        return http.Response('{"error":"down"}', 500);
-      }
-      final body = jsonDecode(req.body);
-      if (staleOnce.remove(body['path'])) {
-        return http.Response(
-          jsonEncode({'error': 'stale', 'rev': rev(body['path'])}),
-          409,
-        );
-      }
-      pending[pid] = body['path'] as String;
-      return {'id': 'u1'};
-    },
-    'PUT /api/uploads/u1/chunk': (req) {
-      chunks.addAll(req.bodyBytes);
-      return {'ok': true};
-    },
-    'POST /api/uploads/u1/complete': (_) {
-      final path = pending.remove(pid);
-      if (path != null) {
-        files[path] = List.of(chunks);
-        revs[path] = (revs[path] ?? 0) + 1;
-        uploads++;
-      }
-      chunks.clear();
-      return {'ok': true};
-    },
-    'DELETE /api/uploads/u1': (_) => {'ok': true},
-    'GET /api/shortcuts': (_) => shortcuts == null
-        ? http.Response('{"error":"down"}', 500)
-        : {'bindings': shortcuts},
-    'DELETE /api/projects/$pid/files': (req) {
-      final path = req.url.queryParameters['path']!;
-      final base = req.url.queryParameters['base']!;
-      if (deleteStale && rev(path) != base) {
-        return http.Response(
-          jsonEncode({'error': 'stale', 'rev': rev(path)}),
-          409,
-        );
-      }
-      files.remove(path);
-      revs.remove(path);
-      return {'ok': true};
-    },
-    'GET /api/uploads/u1': (_) => {'received': 1},
-  });
+        'POST /api/projects/$pid/locks': (_) => locked
+            ? http.Response(
+                jsonEncode({
+                  'acquired': false,
+                  'lock': {'holder': 'ada', 'label': 'web', 'expiresAt': 0},
+                }),
+                409,
+              )
+            : {'acquired': true, 'lock': {}},
+        'POST /api/projects/$pid/locks/heartbeat': (_) => locked
+            ? http.Response('{"error":"lock lost"}', 409)
+            : failHeartbeat
+                ? http.Response('{"error":"down"}', 500)
+                : {'ok': true},
+        'DELETE /api/projects/$pid/locks': (_) => {'ok': true},
+        'GET /api/projects/$pid/manifest': (_) => failManifest
+            ? http.Response('{"error":"down"}', 500)
+            : [
+                for (final e in files.entries)
+                  {
+                    'name': e.key.split('/').last,
+                    'path': e.key,
+                    'type': 'file',
+                    'rev': rev(e.key),
+                    'size': e.value.length,
+                    'modified': 0,
+                  },
+              ],
+        'GET /api/projects/$pid/download': (req) {
+          final path = req.url.queryParameters['path']!;
+          if (failDownloads.contains(path)) {
+            return http.Response('{"error":"down"}', 500);
+          }
+          final b = files[path];
+          return b == null
+              ? http.Response('{"error":"missing"}', 404)
+              : http.Response.bytes(b, 200);
+        },
+        'POST /api/projects/$pid/files/upload': (req) {
+          if (failUploads) {
+            return http.Response('{"error":"down"}', 500);
+          }
+          final body = jsonDecode(req.body);
+          if (staleOnce.remove(body['path'])) {
+            return http.Response(
+              jsonEncode({'error': 'stale', 'rev': rev(body['path'])}),
+              409,
+            );
+          }
+          pending[pid] = body['path'] as String;
+          return {'id': 'u1'};
+        },
+        'PUT /api/uploads/u1/chunk': (req) {
+          chunks.addAll(req.bodyBytes);
+          return {'ok': true};
+        },
+        'POST /api/uploads/u1/complete': (_) {
+          final path = pending.remove(pid);
+          if (path != null) {
+            files[path] = List.of(chunks);
+            revs[path] = (revs[path] ?? 0) + 1;
+            uploads++;
+          }
+          chunks.clear();
+          return {'ok': true};
+        },
+        'DELETE /api/uploads/u1': (_) => {'ok': true},
+        'GET /api/shortcuts': (_) => shortcuts == null
+            ? http.Response('{"error":"down"}', 500)
+            : {'bindings': shortcuts},
+        'DELETE /api/projects/$pid/files': (req) {
+          final path = req.url.queryParameters['path']!;
+          final base = req.url.queryParameters['base']!;
+          if (deleteStale && rev(path) != base) {
+            return http.Response(
+              jsonEncode({'error': 'stale', 'rev': rev(path)}),
+              409,
+            );
+          }
+          files.remove(path);
+          revs.remove(path);
+          return {'ok': true};
+        },
+        'GET /api/uploads/u1': (_) => {'received': 1},
+      });
 }
 
 class _Proc implements CraftProcess {
@@ -441,15 +441,15 @@ void main() {
     final api2 = Api(
       FakeClient({
         'GET /api/projects/$pid/manifest': (_) => [
-          {
-            'name': 'a.png',
-            'path': 'Raw/a.png',
-            'type': 'file',
-            'rev': 'r1',
-            'size': 6,
-            'modified': 0,
-          },
-        ],
+              {
+                'name': 'a.png',
+                'path': 'Raw/a.png',
+                'type': 'file',
+                'rev': 'r1',
+                'size': 6,
+                'modified': 0,
+              },
+            ],
         'GET /api/projects/$pid/download': (req) {
           // The editor drops its own copy while the download is in flight.
           w('Raw/a.png', 'local-staged');
@@ -483,31 +483,31 @@ void main() {
     final api2 = Api(
       FakeClient({
         'GET /api/projects/$pid/manifest': (_) => [
-          {
-            'name': 'huge.mp4',
-            'path': 'Raw/huge.mp4',
-            'type': 'file',
-            'rev': 'r1',
-            'size': 600 * 1024 * 1024,
-            'modified': 0,
-          },
-          {
-            'name': 'a.png',
-            'path': 'Raw/a.png',
-            'type': 'file',
-            'rev': 'r1',
-            'size': 4,
-            'modified': 0,
-          },
-          {
-            'name': 'fat.zip',
-            'path': 'Raw/fat.zip',
-            'type': 'file',
-            'rev': 'r1',
-            'size': 40 * 1024 * 1024,
-            'modified': 0,
-          },
-        ],
+              {
+                'name': 'huge.mp4',
+                'path': 'Raw/huge.mp4',
+                'type': 'file',
+                'rev': 'r1',
+                'size': 600 * 1024 * 1024,
+                'modified': 0,
+              },
+              {
+                'name': 'a.png',
+                'path': 'Raw/a.png',
+                'type': 'file',
+                'rev': 'r1',
+                'size': 4,
+                'modified': 0,
+              },
+              {
+                'name': 'fat.zip',
+                'path': 'Raw/fat.zip',
+                'type': 'file',
+                'rev': 'r1',
+                'size': 40 * 1024 * 1024,
+                'modified': 0,
+              },
+            ],
         'GET /api/projects/$pid/download': (req) {
           final path = req.url.queryParameters['path']!;
           if (path.endsWith('huge.mp4') || path.endsWith('fat.zip')) {
@@ -842,11 +842,9 @@ void main() {
         takeOver: (_) async => false,
         lockLost: (_) {},
       );
-      final b =
-          jsonDecode(
-                await File(spawnEnv!['WFM_SHORTCUTS']!).readAsString(),
-              )['b']
-              as Map;
+      final b = jsonDecode(
+        await File(spawnEnv!['WFM_SHORTCUTS']!).readAsString(),
+      )['b'] as Map;
       expect(b, {'edit.rippleDelete': 'Shift+Q', 'file.newBin@Project': ''});
       proc.done.complete(0);
       await run.done.future;
@@ -968,50 +966,50 @@ void main() {
         FakeClient({
           'POST /api/projects/p1/locks': (_) => {'acquired': true},
           'GET /api/projects/p1/manifest': (_) => [
-            {'name': 'Raw', 'path': 'Raw', 'type': 'dir'},
-            {'name': 'A-Roll', 'path': 'Raw/A-Roll', 'type': 'dir'},
-            {'name': 'Exports', 'path': 'Exports', 'type': 'dir'},
-            {
-              'name': 'clip.wav',
-              'path': 'Raw/A-Roll/clip.wav',
-              'type': 'file',
-              'rev': 'r1',
-              'size': 10,
-              'modified': 0,
-            },
-            {
-              'name': 'project.fcproj',
-              'path': 'project.fcproj',
-              'type': 'file',
-              'rev': 'r2',
-              'size': 2,
-              'modified': 0,
-            },
-            {
-              'name': 'notes.txt',
-              'path': 'Raw/notes.txt',
-              'type': 'file',
-              'rev': 'r3',
-              'size': 3,
-              'modified': 0,
-            },
-            {
-              'name': 'out.mp4',
-              'path': 'Exports/out.mp4',
-              'type': 'file',
-              'rev': 'r4',
-              'size': 4,
-              'modified': 0,
-            },
-            {
-              'name': 'shot.PNG',
-              'path': 'Raw/shot.PNG',
-              'type': 'file',
-              'rev': 'r5',
-              'size': 5,
-              'modified': 0,
-            },
-          ],
+                {'name': 'Raw', 'path': 'Raw', 'type': 'dir'},
+                {'name': 'A-Roll', 'path': 'Raw/A-Roll', 'type': 'dir'},
+                {'name': 'Exports', 'path': 'Exports', 'type': 'dir'},
+                {
+                  'name': 'clip.wav',
+                  'path': 'Raw/A-Roll/clip.wav',
+                  'type': 'file',
+                  'rev': 'r1',
+                  'size': 10,
+                  'modified': 0,
+                },
+                {
+                  'name': 'project.fcproj',
+                  'path': 'project.fcproj',
+                  'type': 'file',
+                  'rev': 'r2',
+                  'size': 2,
+                  'modified': 0,
+                },
+                {
+                  'name': 'notes.txt',
+                  'path': 'Raw/notes.txt',
+                  'type': 'file',
+                  'rev': 'r3',
+                  'size': 3,
+                  'modified': 0,
+                },
+                {
+                  'name': 'out.mp4',
+                  'path': 'Exports/out.mp4',
+                  'type': 'file',
+                  'rev': 'r4',
+                  'size': 4,
+                  'modified': 0,
+                },
+                {
+                  'name': 'shot.PNG',
+                  'path': 'Raw/shot.PNG',
+                  'type': 'file',
+                  'rev': 'r5',
+                  'size': 5,
+                  'modified': 0,
+                },
+              ],
           'GET /api/projects/p1/download': (_) => http.Response.bytes([], 200),
         }),
       )..baseUrl = 'http://test';

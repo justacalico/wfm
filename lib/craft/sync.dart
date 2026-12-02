@@ -12,9 +12,9 @@ class SyncEntry {
   int size, mtime;
 
   SyncEntry.fromJson(Map<String, dynamic> j)
-    : rev = j['rev'] ?? '',
-      size = j['size'] ?? 0,
-      mtime = j['mtime'] ?? 0;
+      : rev = j['rev'] ?? '',
+        size = j['size'] ?? 0,
+        mtime = j['mtime'] ?? 0;
 
   Map<String, dynamic> toJson() => {'rev': rev, 'size': size, 'mtime': mtime};
 }
@@ -159,12 +159,10 @@ class SyncEngine {
     if (closed) {
       return _ops.then((_) => SyncResult(), onError: (_) => SyncResult());
     }
-    final res = _ops
-        .then((_) {
-          _busy = true;
-          return op();
-        })
-        .whenComplete(() => _busy = false);
+    final res = _ops.then((_) {
+      _busy = true;
+      return op();
+    }).whenComplete(() => _busy = false);
     _ops = res.then((_) {}, onError: (_) {});
     return res;
   }
@@ -199,9 +197,8 @@ class SyncEngine {
     }
 
     var i = 0;
-    final total = remote.values
-        .where((e) => !docOnly || Checkout.docPath(e.path))
-        .length;
+    final total =
+        remote.values.where((e) => !docOnly || Checkout.docPath(e.path)).length;
     for (final e in remote.values) {
       if (docOnly && !Checkout.docPath(e.path)) continue;
       i++;
@@ -278,10 +275,8 @@ class SyncEngine {
         return res;
       }
       await dest.parent.create(recursive: true);
-      final st = await checkout
-          .file(tmp)
-          .rename(dest.path)
-          .then((f) => f.stat());
+      final st =
+          await checkout.file(tmp).rename(dest.path).then((f) => f.stat());
       checkout.manifest[e.path] = SyncEntry(
         rev: e.rev,
         size: st.size,
