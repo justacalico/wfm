@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -200,5 +201,67 @@ void main() {
     expect(p.getInt('chunkMb'), isNull);
     expect(p.getString('prefsUser'), 'u1');
     expect(p.getString('userPrefs:someone-else'), '{"chunkMb":64}');
+  });
+
+  test('load keeps a pending edit, including a cleared key', () async {
+    final gate = Completer<void>();
+    installApi(extra: {
+      'GET /api/me/preferences': (_) => {'theme': 1},
+      'PUT /api/me/preferences': (_) => gate.future.then((_) => {'ok': true}),
+    });
+    Prefs.i.set('chunkMb', 8);
+    await Future<void>.delayed(Duration.zero);
+    Prefs.i.set('locale', 'en_GB');
+    Prefs.i.set('projectsView', null);
+    expect(Prefs.i.isLoaded, isFalse);
+
+    await Prefs.i.load();
+
+    expect(Prefs.i.isLoaded, isTrue);
+    expect(Prefs.i.getString('locale'), 'en_GB');
+    expect(Prefs.i.getString('projectsView'), isNull);
+    expect(Prefs.i.getInt('theme'), 1);
+    gate.complete();
+    await Prefs.i.settleForTesting();
+  });
+
+  test('load ignores a corrupt per-user cache', () async {
+    final p = await SharedPreferences.getInstance();
+    await p.setString('userPrefs:u1', '{');
+    await p.setInt('chunkMb', 16);
+    installApi(extra: {
+      'GET /api/me/preferences': (_) => http.Response('{"error":"down"}', 500),
+    });
+
+    await Prefs.i.load();
+
+    expect(Prefs.i.getInt('chunkMb'), isNull);
+  });
+
+  test('load writes a stored bool back to the device cache', () async {
+    final p = await SharedPreferences.getInstance();
+    await p.setBool('editorsExternal', true);
+    installApi(extra: {
+      'GET /api/me/preferences': (_) => http.Response('{"error":"down"}', 500),
+    });
+
+    await Prefs.i.load();
+
+    expect(Prefs.i.getBool('editorsExternal'), isTrue);
+    expect(p.getBool('editorsExternal'), isTrue);
+  });
+
+  test('settle waits while a flush is still in flight', () async {
+    final gate = Completer<void>();
+    installApi(extra: {
+      'PUT /api/me/preferences': (_) => gate.future.then((_) => {'ok': true}),
+    });
+    Prefs.i.set('theme', 1);
+    await Future<void>.delayed(Duration.zero);
+    final done = Prefs.i.settleForTesting();
+    await Future<void>.delayed(Duration.zero);
+    gate.complete();
+    await done;
+    expect(Prefs.i.getInt('theme'), 1);
   });
 }
