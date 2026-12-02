@@ -233,6 +233,9 @@ class SyncEngine {
       ];
       for (final e in remote) {
         if (closed || !checkout.dir.existsSync()) break;
+        // The range reader keeps a window around the playhead. Pulling a
+        // multi-gigabyte clip here fills the link until the bar hits 100%.
+        if (e.size > 512 * 1024 * 1024) continue;
         pulled += (await _enqueue(() => _prefetchOne(e))).pulled;
         if (closed || !checkout.dir.existsSync()) break;
         await Future.delayed(prefetchGap +

@@ -461,6 +461,43 @@ void main() {
     expect(co.manifest.containsKey('Raw/a.mp4'), isFalse);
   });
 
+  test('prefetch leaves a huge clip to the range reader', () async {
+    final api2 = Api(FakeClient({
+      'GET /api/projects/$pid/manifest': (_) => [
+            {
+              'name': 'huge.mp4',
+              'path': 'Raw/huge.mp4',
+              'type': 'file',
+              'rev': 'r1',
+              'size': 600 * 1024 * 1024,
+              'modified': 0
+            },
+            {
+              'name': 'a.mp4',
+              'path': 'Raw/a.mp4',
+              'type': 'file',
+              'rev': 'r1',
+              'size': 4,
+              'modified': 0
+            }
+          ],
+      'GET /api/projects/$pid/download': (req) {
+        final path = req.url.queryParameters['path']!;
+        if (path.endsWith('huge.mp4')) {
+          return http.Response('should not fetch', 500);
+        }
+        return http.Response.bytes(utf8.encode('aaaa'), 200);
+      },
+    }))
+      ..baseUrl = 'http://test';
+    final eng = SyncEngine(api2, pid, 'c1', Checkout(dir))
+      ..prefetchGap = Duration.zero
+      ..prefetchRate = 1 << 62;
+    expect(await eng.prefetchMedia(), 1);
+    expect(File('${dir.path}/Raw/huge.mp4').existsSync(), isFalse);
+    expect(File('${dir.path}/Raw/a.mp4').readAsStringSync(), 'aaaa');
+  });
+
   test('prefetch stops on close and never runs twice', () async {
     store.files['Raw/a.mp4'] = utf8.encode('remote');
     store.revs['Raw/a.mp4'] = 1;

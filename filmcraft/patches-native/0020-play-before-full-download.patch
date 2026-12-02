@@ -1,0 +1,735 @@
+From: WFM <wfm@localhost>
+Subject: [PATCH] play and draw waveforms before a remote clip finishes downloading
+
+--- a/apps/filmcraft/src/lazy_remote.rs
++++ b/apps/filmcraft/src/lazy_remote.rs
+@@ -135,6 +135,7 @@
+ 
+ struct ChunkStore {
+     bin: std::fs::File,
++    bin_path: PathBuf,
+     map: Vec<u8>,
+     map_path: PathBuf,
+     size: u64,
+@@ -152,7 +153,7 @@
+         map.truncate(map_bytes);
+         let bin = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(&bin_path)?;
+         bin.set_len(size)?;
+-        Ok(Self { bin, map, map_path, size })
++        Ok(Self { bin, bin_path, map, map_path, size })
+     }
+ 
+     fn has(&self, i: u64) -> bool {
+@@ -201,6 +202,9 @@
+ const PUMP_WORKERS: usize = 4;
+ /// Chunks kept queued ahead of whatever was just read (16 * 4 MiB = 64 MiB).
+ const PUMP_WINDOW: u64 = 16;
++/// Background fills (a waveform walking the file) occupy one worker. The rest
++/// stay free for the playhead, so a long scan cannot stall playback.
++const PUMP_LOW_PARALLEL: usize = 1;
+ /// Files at or under this are queued whole when the reader opens.
+ const PUMP_WHOLE_MAX: u64 = 512 << 20;
+ const PUMP_WAIT: std::time::Duration = std::time::Duration::from_secs(45);
+@@ -244,12 +248,19 @@
+ 
+ struct PumpState {
+     high: VecDeque<u64>,
++    low: VecDeque<u64>,
+     seen: HashSet<u64>,
+     ready: HashSet<u64>,
+     inflight: usize,
++    low_inflight: usize,
+     failed: HashMap<u64, String>,
+ }
+ 
++struct PumpJob {
++    ci: u64,
++    low: bool,
++}
++
+ struct MediaPump {
+     remote: Arc<Remote>,
+     url: String,
+@@ -269,9 +280,11 @@
+             cv: Condvar::new(),
+             state: Mutex::new(PumpState {
+                 high: VecDeque::new(),
++                low: VecDeque::new(),
+                 seen: HashSet::new(),
+                 ready: HashSet::new(),
+                 inflight: 0,
++                low_inflight: 0,
+                 failed: HashMap::new(),
+             }),
+         });
+@@ -294,11 +307,13 @@
+     fn prime(&self) {
+         let order = prime_order(self.nchunks(), self.len <= PUMP_WHOLE_MAX, PUMP_WINDOW);
+         for ci in order.into_iter().rev() {
+-            self.push(ci, true);
++            self.push(ci, true, true);
+         }
+     }
+ 
+-    fn push(&self, ci: u64, front: bool) {
++    /// `urgent` jumps the playback queue. A background caller (waveform peaks)
++    /// passes false so the chunk waits on `low` and cannot crowd out the playhead.
++    fn push(&self, ci: u64, front: bool, urgent: bool) {
+         if ci >= self.nchunks() {
+             return;
+         }
+@@ -307,30 +322,52 @@
+             g.seen.remove(&ci);
+         }
+         if let Some(pos) = g.high.iter().position(|x| *x == ci) {
+-            if front {
++            if front && urgent {
+                 g.high.remove(pos);
+                 g.high.push_front(ci);
+             }
+             self.cv.notify_all();
+             return;
+         }
++        if let Some(pos) = g.low.iter().position(|x| *x == ci) {
++            if urgent {
++                g.low.remove(pos);
++                if front {
++                    g.high.push_front(ci);
++                } else {
++                    g.high.push_back(ci);
++                }
++            }
++            self.cv.notify_all();
++            return;
++        }
+         if g.seen.contains(&ci) {
+             self.cv.notify_all();
+             return;
+         }
+         g.seen.insert(ci);
+-        if front {
+-            g.high.push_front(ci);
++        if urgent {
++            if front {
++                g.high.push_front(ci);
++            } else {
++                g.high.push_back(ci);
++            }
+         } else {
+-            g.high.push_back(ci);
++            g.low.push_back(ci);
+         }
+         self.cv.notify_all();
+     }
+ 
++    #[cfg(test)]
++    fn queued(&self) -> (Vec<u64>, Vec<u64>) {
++        let g = self.state.lock().unwrap_or_else(|e| e.into_inner());
++        (g.high.iter().copied().collect(), g.low.iter().copied().collect())
++    }
++
+     fn note_window(&self, ci: u64) {
+         let end = (ci.saturating_add(PUMP_WINDOW)).min(self.nchunks());
+         for i in ci..end {
+-            self.push(i, false);
++            self.push(i, false, true);
+         }
+     }
+ 
+@@ -338,16 +375,36 @@
+         self.store.lock().unwrap_or_else(|e| e.into_inner()).has(ci)
+     }
+ 
+-    fn ensure(&self, ci: u64) -> io::Result<()> {
++    /// True when the chunk is already on disk. Marks it ready so a later read
++    /// does not wait for a worker that is busy downloading something else.
++    fn mark_ready_if_cached(&self, ci: u64) -> bool {
+         {
+             let g = self.state.lock().unwrap_or_else(|e| e.into_inner());
+             if g.ready.contains(&ci) {
+-                drop(g);
+-                self.note_window(ci.saturating_add(1));
+-                return Ok(());
++                return true;
+             }
+         }
+-        self.push(ci, true);
++        if !self.has(ci) {
++            return false;
++        }
++        let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
++        g.ready.insert(ci);
++        g.seen.insert(ci);
++        if let Some(pos) = g.high.iter().position(|x| *x == ci) {
++            g.high.remove(pos);
++        }
++        if let Some(pos) = g.low.iter().position(|x| *x == ci) {
++            g.low.remove(pos);
++        }
++        true
++    }
++
++    fn ensure(&self, ci: u64) -> io::Result<()> {
++        if self.mark_ready_if_cached(ci) {
++            self.note_window(ci.saturating_add(1));
++            return Ok(());
++        }
++        self.push(ci, true, true);
+         self.note_window(ci.saturating_add(1));
+         let deadline = std::time::Instant::now() + PUMP_WAIT;
+         let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
+@@ -374,19 +431,30 @@
+ 
+     fn run(self: Arc<Self>) {
+         loop {
+-            let ci = {
++            let job = {
+                 let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                 loop {
+                     if let Some(ci) = g.high.pop_front() {
+                         g.inflight += 1;
+-                        break ci;
++                        break PumpJob { ci, low: false };
++                    }
++                    if g.low_inflight < PUMP_LOW_PARALLEL {
++                        if let Some(ci) = g.low.pop_front() {
++                            g.inflight += 1;
++                            g.low_inflight += 1;
++                            break PumpJob { ci, low: true };
++                        }
+                     }
+                     g = self.cv.wait(g).unwrap_or_else(|e| e.into_inner());
+                 }
+             };
++            let ci = job.ci;
+             if self.has(ci) {
+                 let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                 g.inflight = g.inflight.saturating_sub(1);
++                if job.low {
++                    g.low_inflight = g.low_inflight.saturating_sub(1);
++                }
+                 g.ready.insert(ci);
+                 self.cv.notify_all();
+                 continue;
+@@ -415,6 +483,9 @@
+             };
+             let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
+             g.inflight = g.inflight.saturating_sub(1);
++            if job.low {
++                g.low_inflight = g.low_inflight.saturating_sub(1);
++            }
+             if stored {
+                 g.ready.insert(ci);
+                 g.failed.remove(&ci);
+@@ -431,6 +502,36 @@
+     len: u64,
+     store: Arc<Mutex<ChunkStore>>,
+     pump: Arc<MediaPump>,
++    /// Own handle so a 4 MiB `put` on the store does not stall a decode read.
++    bin: std::fs::File,
++}
++
++fn read_exact_at(file: &std::fs::File, buf: &mut [u8], offset: u64) -> io::Result<()> {
++    #[cfg(unix)]
++    {
++        std::os::unix::fs::FileExt::read_exact_at(file, buf, offset)
++    }
++    #[cfg(windows)]
++    {
++        let (mut done, mut at) = (0usize, offset);
++        while let Some(rest) = buf.get_mut(done..).filter(|r| !r.is_empty()) {
++            match std::os::windows::fs::FileExt::seek_read(file, rest, at) {
++                Ok(0) => return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "short chunk")),
++                Ok(n) => {
++                    done += n;
++                    at += n as u64;
++                }
++                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
++                Err(e) => return Err(e),
++            }
++        }
++        Ok(())
++    }
++    #[cfg(not(any(unix, windows)))]
++    {
++        let _ = (file, buf, offset);
++        Err(io::Error::new(io::ErrorKind::Unsupported, "positional read"))
++    }
+ }
+ 
+ impl ByteReader for ChunkedReader {
+@@ -443,6 +544,7 @@
+             return Ok(());
+         }
+         let end = offset.saturating_add(buf.len() as u64).min(self.len);
++        let defer = filmcraft_media::pending::deferring();
+         let mut pos = offset;
+         while pos < end {
+             let ci = pos / READ_AHEAD;
+@@ -450,16 +552,22 @@
+             let ce = (cs + READ_AHEAD).min(self.len);
+             let b0 = pos;
+             let b1 = end.min(ce);
+-            self.pump.ensure(ci)?;
++            if defer {
++                if !self.pump.mark_ready_if_cached(ci) {
++                    self.pump.push(ci, false, false);
++                    return Err(filmcraft_media::pending::would_block());
++                }
++            } else {
++                self.pump.ensure(ci)?;
++            }
+             let piece = &mut buf[(b0 - offset) as usize..(b1 - offset) as usize];
+-            let mut st = self.store.lock().unwrap_or_else(|e| e.into_inner());
+-            if !st.has(ci) {
++            if !self.pump.mark_ready_if_cached(ci) {
+                 return Err(io::Error::other(format!("media chunk {ci} missing after fetch")));
+             }
+-            use io::Read;
+-            use io::Seek;
+-            st.bin.seek(io::SeekFrom::Start(b0))?;
+-            st.bin.read_exact(piece)?;
++            if let Err(e) = read_exact_at(&self.bin, piece, b0) {
++                let have = self.store.lock().unwrap_or_else(|e| e.into_inner()).has(ci);
++                return Err(io::Error::other(format!("media chunk {ci} (cached {have}): {e}")));
++            }
+             pos = b1;
+         }
+         Ok(())
+@@ -851,7 +959,9 @@
+                 p
+             }
+         };
+-        Ok(ChunkedReader { len, store, pump })
++        let bin_path = store.lock().unwrap_or_else(|e| e.into_inner()).bin_path.clone();
++        let bin = std::fs::OpenOptions::new().read(true).open(&bin_path)?;
++        Ok(ChunkedReader { len, store, pump, bin })
+     }
+ 
+     fn chunk_store(&self, rel: &str, len: u64) -> io::Result<Arc<std::sync::Mutex<ChunkStore>>> {
+@@ -1205,6 +1315,12 @@
+     use std::io::{Read, Write};
+     use std::net::TcpListener;
+ 
++    fn reader(len: u64, store: Arc<Mutex<ChunkStore>>, pump: Arc<MediaPump>) -> ChunkedReader {
++        let bin_path = store.lock().unwrap_or_else(|e| e.into_inner()).bin_path.clone();
++        let bin = std::fs::File::open(bin_path).unwrap();
++        ChunkedReader { len, store, pump, bin }
++    }
++
+     #[test]
+     fn prime_order_fetches_the_tail_then_the_whole_short_file() {
+         let n = (80u64 << 20).div_ceil(READ_AHEAD);
+@@ -1259,7 +1375,7 @@
+         });
+         let store = Arc::new(Mutex::new(ChunkStore::open(&root, "Raw/clip.mov", body.len() as u64).unwrap()));
+         let pump = MediaPump::start(remote, url, body.len() as u64, Arc::clone(&store));
+-        let reader = ChunkedReader { len: body.len() as u64, store, pump };
++        let reader = reader(body.len() as u64, store, pump);
+         let mut out = [0u8; 64];
+         reader.read_at(0, &mut out).unwrap();
+         assert_eq!(out.as_slice(), body.as_slice());
+@@ -1338,7 +1454,7 @@
+         });
+         let store = Arc::new(Mutex::new(ChunkStore::open(&root, "Raw/A-Roll/scene 1.MOV", len).unwrap()));
+         let pump = MediaPump::start(remote, url, len, Arc::clone(&store));
+-        let reader = ChunkedReader { len, store, pump };
++        let reader = reader(len, store, pump);
+         let mut tail = [0u8; 16];
+         reader.read_at(len - 16, &mut tail).unwrap();
+         assert_eq!(tail.as_slice(), &file[file.len() - 16..]);
+@@ -1390,4 +1506,77 @@
+         );
+         let _ = std::fs::remove_dir_all(&root);
+     }
++
++    #[test]
++    fn a_deferred_read_returns_at_once_and_stays_off_the_playhead_queue() {
++        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
++        let port = listener.local_addr().unwrap().port();
++        listener.set_nonblocking(true).unwrap();
++        let hold = Arc::new(std::sync::atomic::AtomicUsize::new(4));
++        let hold2 = Arc::clone(&hold);
++        std::thread::spawn(move || {
++            for _ in 0..32 {
++                let sock = match listener.accept() {
++                    Ok((s, _)) => s,
++                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
++                        std::thread::sleep(std::time::Duration::from_millis(5));
++                        continue;
++                    }
++                    Err(_) => break,
++                };
++                if hold2.try_update(
++                    std::sync::atomic::Ordering::Relaxed,
++                    std::sync::atomic::Ordering::Relaxed,
++                    |n| n.checked_sub(1),
++                ).is_ok() {
++                    std::thread::sleep(std::time::Duration::from_millis(800));
++                }
++                let _ = sock.set_nonblocking(false);
++                let mut sock = sock;
++                let mut buf = [0u8; 2048];
++                let _ = sock.read(&mut buf);
++                let body = b"x";
++                let header = format!(
++                    "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
++                    body.len()
++                );
++                let _ = sock.write_all(header.as_bytes());
++                let _ = sock.write_all(body);
++            }
++        });
++        let root = std::env::temp_dir().join(format!("wfm-pump-defer-{port}"));
++        let _ = std::fs::remove_dir_all(&root);
++        std::fs::create_dir_all(&root).unwrap();
++        let len = 256 * READ_AHEAD;
++        let url = format!("http://127.0.0.1:{port}/huge.mp4");
++        let remote = Arc::new(Remote {
++            agent: agent(),
++            url: url.clone(),
++            token: String::new(),
++            root: root.clone(),
++        });
++        let store = Arc::new(Mutex::new(ChunkStore::open(&root, "Raw/huge.mp4", len).unwrap()));
++        store.lock().unwrap_or_else(|e| e.into_inner()).put(40, &vec![7u8; READ_AHEAD as usize]).unwrap();
++        let pump = MediaPump::start(remote, url, len, Arc::clone(&store));
++        let rd = reader(len, store, Arc::clone(&pump));
++        let mut cached = [0u8; 4];
++        let t = std::time::Instant::now();
++        rd.read_at(40 * READ_AHEAD, &mut cached).unwrap();
++        assert_eq!(cached, [7, 7, 7, 7]);
++        assert!(t.elapsed() < std::time::Duration::from_millis(200), "cached read waited {:?}", t.elapsed());
++        filmcraft_media::pending::defer_missing(true);
++        let mut missing = [0u8; 8];
++        let t = std::time::Instant::now();
++        let err = rd.read_at(200 * READ_AHEAD, &mut missing).unwrap_err();
++        filmcraft_media::pending::defer_missing(false);
++        assert_eq!(err.kind(), std::io::ErrorKind::WouldBlock);
++        assert!(filmcraft_media::pending::is_set());
++        let _ = filmcraft_media::pending::take();
++        assert!(t.elapsed() < std::time::Duration::from_millis(200), "deferred read waited {:?}", t.elapsed());
++        let (high, low) = pump.queued();
++        assert!(!high.contains(&200), "missing chunk joined the playhead queue: {high:?}");
++        assert!(!high.contains(&201) && !low.contains(&201), "a deferred read queued the window: high {high:?} low {low:?}");
++        assert!(low.contains(&200), "missing chunk was not left on the background queue: {low:?}");
++        let _ = std::fs::remove_dir_all(&root);
++    }
+ }
+--- a/crates/media/src/pending.rs
++++ b/crates/media/src/pending.rs
+@@ -14,6 +14,9 @@
+ 
+ thread_local! {
+     static PENDING: Cell<bool> = const { Cell::new(false) };
++    /// Set on a thread that must not block on a missing range (waveform peaks).
++    /// Playback threads leave it clear and wait for the bytes.
++    static DEFER: Cell<bool> = const { Cell::new(false) };
+ }
+ 
+ /// Record that a read on this thread could not be served yet (its data is being fetched).
+@@ -37,6 +40,18 @@
+     std::io::Error::new(std::io::ErrorKind::WouldBlock, "media data is still loading")
+ }
+ 
++/// While set, a native range reader that does not have the bytes yet fails with
++/// [`would_block`] instead of downloading them on this thread. The waveform scan
++/// sets it so a multi-gigabyte clip can play before the peaks have walked the file.
++pub fn defer_missing(on: bool) {
++    DEFER.with(|p| p.set(on));
++}
++
++/// Whether this thread asked to be failed instead of blocked on a missing range.
++pub fn deferring() -> bool {
++    DEFER.with(Cell::get)
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+@@ -50,4 +65,13 @@
+         assert!(take());
+         assert!(!is_set());
+     }
++
++    #[test]
++    fn defer_missing_is_per_thread_and_starts_off() {
++        assert!(!deferring());
++        defer_missing(true);
++        assert!(deferring());
++        defer_missing(false);
++        assert!(!deferring());
++    }
+ }
+--- a/crates/ui-egui/src/panels/timeline.rs
++++ b/crates/ui-egui/src/panels/timeline.rs
+@@ -85,6 +85,14 @@
+ /// Waveform peaks are kept per audio stream: (item, index into the media's `audio_streams`).
+ pub type PeakKey = (ItemId, usize);
+ 
++/// How far a background peak scan got. `done` is set when the scan finished or the
++/// stream cannot be read; until then `at` is the next source sample to decode.
++#[derive(Clone, Copy)]
++struct PeakScan {
++    at: usize,
++    done: bool,
++}
++
+ /// Transient interaction state.
+ #[derive(Default)]
+ pub struct TlState {
+@@ -99,6 +107,7 @@
+     snap_x: Option<f32>,
+     pub peaks: Arc<Mutex<HashMap<PeakKey, Arc<Vec<(f32, f32)>>>>>,
+     peaks_pending: Arc<Mutex<Vec<PeakKey>>>,
++    peak_scan: Arc<Mutex<HashMap<PeakKey, PeakScan>>>,
+     /// Nested sequences have waveforms too, of their mix. Unlike media a sequence changes: this is
+     /// the content key (see [`sequence_audio_key`]) the cached peaks of each sequence were made
+     /// from, and the key worked out for the session revision last seen.
+@@ -125,6 +134,7 @@
+     pub fn reset_media_caches(&mut self) {
+         self.peaks = Default::default();
+         self.peaks_pending = Default::default();
++        self.peak_scan = Default::default();
+         self.seq_peak_keys = Default::default();
+         self.seq_keys_seen.clear();
+         self.peak_max.clear();
+--- a/crates/ui-egui/src/panels/timeline/waveforms.rs
++++ b/crates/ui-egui/src/panels/timeline/waveforms.rs
+@@ -162,33 +162,64 @@
+ const MAX_PEAKS: usize = 1 << 24;
+ const INITIAL_PEAKS: usize = 1 << 16;
+ 
++enum PeakStep {
++    Read,
++    Wait,
++    Stop,
++}
++
++/// One 4-second window of peaks, appended to `out`. `Wait` means the bytes are still
++/// downloading: `out` and `at` keep what was already decoded. `Stop` is the end of the
++/// stream or a real read error.
++fn advance_peaks(src: &dyn filmcraft_media::MediaSource, stream: usize, total: usize, at: &mut usize, out: &mut Vec<(f32, f32)>) -> PeakStep {
++    if *at >= total {
++        return PeakStep::Stop;
++    }
++    let _ = filmcraft_media::pending::take();
++    let n = (48_000 * 4).min(total - *at);
++    match src.audio_stream(stream, *at as i64, n, 48_000) {
++        Ok(buf) => {
++            // A preroll read can fail with the flag set while the packet itself came back.
++            // That window is incomplete: leave `at` where it is and try again once the bytes land.
++            if filmcraft_media::pending::take() {
++                return PeakStep::Wait;
++            }
++            let ch = buf.channels.first().cloned().unwrap_or_default();
++            for c in ch.chunks(256) {
++                let (lo, hi) = c.iter().fold((0f32, 0f32), |(l, h), v| (l.min(*v), h.max(*v)));
++                out.push((lo, hi));
++            }
++            *at += n;
++            PeakStep::Read
++        }
++        Err(_) => {
++            if filmcraft_media::pending::take() {
++                PeakStep::Wait
++            } else {
++                PeakStep::Stop
++            }
++        }
++    }
++}
++
+ /// Min/max peaks (one per 256 samples at 48 kHz) of audio stream `stream` of `src`, `dur` long.
+ /// `None` when a read found media bytes still on their way (the web host fetching): the partial
+ /// list must not be cached, so the caller retries on a later frame once the bytes have arrived.
+-/// Native reads never set the flag; a genuinely unreadable stream still reports its short list.
++/// A genuinely unreadable stream still reports its short list. The native editor fills peaks
++/// through [`advance_peaks`] instead, so this stays for the web build and the tests.
++#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+ pub(super) fn source_peaks(src: &dyn filmcraft_media::MediaSource, stream: usize, dur: Tick) -> Option<Vec<(f32, f32)>> {
+-    let _ = filmcraft_media::pending::take();
+-    let sr = 48_000u32;
+-    // clamp in i64 before narrowing, and saturate so the limit itself fits a 32-bit usize
+-    let total = dur.to_units_floor(sr as i64).max(0).min(MAX_PEAKS.saturating_mul(256) as i64) as usize;
++    let sr = 48_000i64;
++    let total = dur.to_units_floor(sr).max(0).min(MAX_PEAKS.saturating_mul(256) as i64) as usize;
+     let mut out = Vec::with_capacity((total / 256 + 1).min(INITIAL_PEAKS));
+-    let chunk = 48_000 * 4;
+-    let mut s = 0usize;
+-    while s < total {
+-        let n = chunk.min(total - s);
+-        match src.audio_stream(stream, s as i64, n, sr) {
+-            Ok(buf) => {
+-                let ch = buf.channels.first().cloned().unwrap_or_default();
+-                for c in ch.chunks(256) {
+-                    let (lo, hi) = c.iter().fold((0f32, 0f32), |(l, h), v| (l.min(*v), h.max(*v)));
+-                    out.push((lo, hi));
+-                }
+-            }
+-            Err(_) => break,
++    let mut at = 0usize;
++    loop {
++        match advance_peaks(src, stream, total, &mut at, &mut out) {
++            PeakStep::Read => {}
++            PeakStep::Wait => return None,
++            PeakStep::Stop => return Some(out),
+         }
+-        s += n;
+     }
+-    if filmcraft_media::pending::take() { None } else { Some(out) }
+ }
+ 
+ /// Waveform peaks of audio stream `stream` of `item` (a clip's `audio_stream`).
+@@ -197,8 +228,9 @@
+         return request_sequence_peaks(app, item);
+     }
+     let pkey = (item, stream);
+-    if let Some(p) = app.tl.peaks.lock().unwrap_or_else(|e| e.into_inner()).get(&pkey) {
+-        return Some(p.clone());
++    let partial = app.tl.peaks.lock().unwrap_or_else(|e| e.into_inner()).get(&pkey).cloned();
++    if app.tl.peak_scan.lock().unwrap_or_else(|e| e.into_inner()).get(&pkey).is_some_and(|s| s.done) {
++        return partial;
+     }
+     // No source: try again on a later frame instead of leaving the item pending forever.
+     let _ = filmcraft_media::pending::take();
+@@ -207,22 +239,69 @@
+     // source, and its silence would be cached as the waveform. A read that had to wait means the
+     // resolved source is that stand-in: try the real one on a later frame.
+     if filmcraft_media::pending::take() {
+-        return None;
++        return partial;
+     }
+     {
+         let mut pend = app.tl.peaks_pending.lock().unwrap_or_else(|e| e.into_inner());
+         if pend.contains(&pkey) {
+-            return None;
++            return partial;
+         }
+         pend.push(pkey);
+     }
+     let peaks = app.tl.peaks.clone();
+     let pending = app.tl.peaks_pending.clone();
++    let scans = app.tl.peak_scan.clone();
+     let dur = src.info().duration;
+     let run = move || {
+-        // `None` (reads still loading) stays uncached so a later frame tries again
+-        if let Some(out) = source_peaks(&*src, stream, dur) {
+-            peaks.lock().unwrap_or_else(|e| e.into_inner()).insert(pkey, Arc::new(out));
++        #[cfg(target_arch = "wasm32")]
++        {
++            if let Some(out) = source_peaks(&*src, stream, dur) {
++                let at = out.len().saturating_mul(256);
++                peaks.lock().unwrap_or_else(|e| e.into_inner()).insert(pkey, Arc::new(out));
++                scans.lock().unwrap_or_else(|e| e.into_inner()).insert(pkey, super::PeakScan { at, done: true });
++            }
++        }
++        #[cfg(not(target_arch = "wasm32"))]
++        {
++            struct Off;
++            impl Drop for Off {
++                fn drop(&mut self) {
++                    filmcraft_media::pending::defer_missing(false);
++                }
++            }
++            let _off = Off;
++            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
++                filmcraft_media::pending::defer_missing(true);
++                let total = dur.to_units_floor(48_000).max(0).min(MAX_PEAKS.saturating_mul(256) as i64) as usize;
++                let have = peaks.lock().unwrap_or_else(|e| e.into_inner()).get(&pkey).cloned();
++                let scan = scans.lock().unwrap_or_else(|e| e.into_inner()).get(&pkey).copied();
++                let (mut at, mut out) = match (scan, have) {
++                    (Some(s), Some(p)) if !s.done => (s.at, p.as_ref().clone()),
++                    _ => (0, Vec::new()),
++                };
++                loop {
++                    match advance_peaks(&*src, stream, total, &mut at, &mut out) {
++                        PeakStep::Read => {
++                            peaks.lock().unwrap_or_else(|e| e.into_inner()).insert(pkey, Arc::new(out.clone()));
++                            scans.lock().unwrap_or_else(|e| e.into_inner()).insert(pkey, super::PeakScan { at, done: false });
++                        }
++                        PeakStep::Wait => {
++                            if !out.is_empty() {
++                                peaks.lock().unwrap_or_else(|e| e.into_inner()).insert(pkey, Arc::new(out.clone()));
++                            }
++                            scans.lock().unwrap_or_else(|e| e.into_inner()).insert(pkey, super::PeakScan { at, done: false });
++                            filmcraft_media::pending::defer_missing(false);
++                            std::thread::sleep(std::time::Duration::from_millis(40));
++                            filmcraft_media::pending::defer_missing(true);
++                        }
++                        PeakStep::Stop => {
++                            peaks.lock().unwrap_or_else(|e| e.into_inner()).insert(pkey, Arc::new(out));
++                            scans.lock().unwrap_or_else(|e| e.into_inner()).insert(pkey, super::PeakScan { at, done: true });
++                            break;
++                        }
++                    }
++                }
++            }));
+         }
+         pending.lock().unwrap_or_else(|e| e.into_inner()).retain(|i| *i != pkey);
+     };
+@@ -230,7 +309,7 @@
+     std::thread::spawn(run);
+     #[cfg(target_arch = "wasm32")]
+     run();
+-    None
++    partial
+ }
+ 
+ #[cfg(test)]
+@@ -278,4 +357,55 @@
+         };
+         assert!(source_peaks(&StillLoading(info), 0, Tick(filmcraft_time::TICKS_PER_SECOND)).is_none());
+     }
++
++    #[test]
++    fn a_blocked_read_keeps_the_peaks_already_decoded() {
++        use std::sync::atomic::{AtomicUsize, Ordering};
++        struct Gate {
++            info: filmcraft_media::MediaInfo,
++            allow: AtomicUsize,
++        }
++        impl filmcraft_media::MediaSource for Gate {
++            fn info(&self) -> &filmcraft_media::MediaInfo {
++                &self.info
++            }
++            fn video_frame(&self, _req: filmcraft_media::FrameRequest) -> filmcraft_media::Result<Arc<filmcraft_frame::VideoFrame>> {
++                Err(filmcraft_media::MediaError::NoStream("video"))
++            }
++            fn audio(&self, _start: i64, frames: usize, sample_rate: u32) -> filmcraft_media::Result<filmcraft_frame::AudioBuffer> {
++                if self.allow.load(Ordering::Relaxed) == 0 {
++                    filmcraft_media::pending::mark();
++                    return Err(filmcraft_media::MediaError::Io("media data is still loading".into()));
++                }
++                self.allow.fetch_sub(1, Ordering::Relaxed);
++                Ok(filmcraft_frame::AudioBuffer::silence(sample_rate, 1, frames))
++            }
++        }
++        let src = Gate {
++            info: filmcraft_media::MediaInfo {
++                name: "talk.m4a".into(),
++                kind: filmcraft_media::MediaKind::Movie,
++                duration: Tick(8 * filmcraft_time::TICKS_PER_SECOND),
++                video: None,
++                audio_streams: Vec::new(),
++                container: "m4a".into(),
++                start_timecode: None,
++                file_size: None,
++            },
++            allow: AtomicUsize::new(1),
++        };
++        let total = 48_000 * 8;
++        let mut at = 0usize;
++        let mut out = Vec::new();
++        assert!(matches!(advance_peaks(&src, 0, total, &mut at, &mut out), PeakStep::Read));
++        let n = out.len();
++        assert!(n > 0);
++        assert!(matches!(advance_peaks(&src, 0, total, &mut at, &mut out), PeakStep::Wait));
++        assert_eq!(out.len(), n);
++        assert_eq!(at, 48_000 * 4);
++        src.allow.store(1, Ordering::Relaxed);
++        assert!(matches!(advance_peaks(&src, 0, total, &mut at, &mut out), PeakStep::Read));
++        assert!(out.len() > n);
++        assert!(matches!(advance_peaks(&src, 0, total, &mut at, &mut out), PeakStep::Stop));
++    }
+ }
