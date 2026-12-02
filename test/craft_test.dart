@@ -29,86 +29,91 @@ class _Store {
   String? rev(String path) => revs[path] == null ? null : 'r${revs[path]}';
 
   FakeClient client(String pid) => FakeClient({
-        'POST /api/projects/$pid/locks': (_) => locked
-            ? http.Response(
-                jsonEncode({
-                  'acquired': false,
-                  'lock': {'holder': 'ada', 'label': 'web', 'expiresAt': 0}
-                }),
-                409)
-            : {'acquired': true, 'lock': {}},
-        'POST /api/projects/$pid/locks/heartbeat': (_) => locked
-            ? http.Response('{"error":"lock lost"}', 409)
-            : failHeartbeat
-                ? http.Response('{"error":"down"}', 500)
-                : {'ok': true},
-        'DELETE /api/projects/$pid/locks': (_) => {'ok': true},
-        'GET /api/projects/$pid/manifest': (_) => failManifest
-            ? http.Response('{"error":"down"}', 500)
-            : [
-                for (final e in files.entries)
-                  {
-                    'name': e.key.split('/').last,
-                    'path': e.key,
-                    'type': 'file',
-                    'rev': rev(e.key),
-                    'size': e.value.length,
-                    'modified': 0
-                  }
-              ],
-        'GET /api/projects/$pid/download': (req) {
-          final path = req.url.queryParameters['path']!;
-          if (failDownloads.contains(path)) {
-            return http.Response('{"error":"down"}', 500);
-          }
-          final b = files[path];
-          return b == null
-              ? http.Response('{"error":"missing"}', 404)
-              : http.Response.bytes(b, 200);
-        },
-        'POST /api/projects/$pid/files/upload': (req) {
-          if (failUploads) {
-            return http.Response('{"error":"down"}', 500);
-          }
-          final body = jsonDecode(req.body);
-          if (staleOnce.remove(body['path'])) {
-            return http.Response(
-                jsonEncode({'error': 'stale', 'rev': rev(body['path'])}), 409);
-          }
-          pending[pid] = body['path'] as String;
-          return {'id': 'u1'};
-        },
-        'PUT /api/uploads/u1/chunk': (req) {
-          chunks.addAll(req.bodyBytes);
-          return {'ok': true};
-        },
-        'POST /api/uploads/u1/complete': (_) {
-          final path = pending.remove(pid);
-          if (path != null) {
-            files[path] = List.of(chunks);
-            revs[path] = (revs[path] ?? 0) + 1;
-            uploads++;
-          }
-          chunks.clear();
-          return {'ok': true};
-        },
-        'DELETE /api/uploads/u1': (_) => {'ok': true},
-        'GET /api/shortcuts': (_) => shortcuts == null
-            ? http.Response('{"error":"down"}', 500)
-            : {'bindings': shortcuts},
-        'DELETE /api/projects/$pid/files': (req) {
-          final path = req.url.queryParameters['path']!;
-          final base = req.url.queryParameters['base']!;
-          if (deleteStale && rev(path) != base) {
-            return http.Response(
-                jsonEncode({'error': 'stale', 'rev': rev(path)}), 409);
-          }
-          files.remove(path);
-          revs.remove(path);
-          return {'ok': true};
-        },
-        'GET /api/uploads/u1': (_) => {'received': 1},
-      });
+    'POST /api/projects/$pid/locks': (_) => locked
+        ? http.Response(
+            jsonEncode({
+              'acquired': false,
+              'lock': {'holder': 'ada', 'label': 'web', 'expiresAt': 0},
+            }),
+            409,
+          )
+        : {'acquired': true, 'lock': {}},
+    'POST /api/projects/$pid/locks/heartbeat': (_) => locked
+        ? http.Response('{"error":"lock lost"}', 409)
+        : failHeartbeat
+        ? http.Response('{"error":"down"}', 500)
+        : {'ok': true},
+    'DELETE /api/projects/$pid/locks': (_) => {'ok': true},
+    'GET /api/projects/$pid/manifest': (_) => failManifest
+        ? http.Response('{"error":"down"}', 500)
+        : [
+            for (final e in files.entries)
+              {
+                'name': e.key.split('/').last,
+                'path': e.key,
+                'type': 'file',
+                'rev': rev(e.key),
+                'size': e.value.length,
+                'modified': 0,
+              },
+          ],
+    'GET /api/projects/$pid/download': (req) {
+      final path = req.url.queryParameters['path']!;
+      if (failDownloads.contains(path)) {
+        return http.Response('{"error":"down"}', 500);
+      }
+      final b = files[path];
+      return b == null
+          ? http.Response('{"error":"missing"}', 404)
+          : http.Response.bytes(b, 200);
+    },
+    'POST /api/projects/$pid/files/upload': (req) {
+      if (failUploads) {
+        return http.Response('{"error":"down"}', 500);
+      }
+      final body = jsonDecode(req.body);
+      if (staleOnce.remove(body['path'])) {
+        return http.Response(
+          jsonEncode({'error': 'stale', 'rev': rev(body['path'])}),
+          409,
+        );
+      }
+      pending[pid] = body['path'] as String;
+      return {'id': 'u1'};
+    },
+    'PUT /api/uploads/u1/chunk': (req) {
+      chunks.addAll(req.bodyBytes);
+      return {'ok': true};
+    },
+    'POST /api/uploads/u1/complete': (_) {
+      final path = pending.remove(pid);
+      if (path != null) {
+        files[path] = List.of(chunks);
+        revs[path] = (revs[path] ?? 0) + 1;
+        uploads++;
+      }
+      chunks.clear();
+      return {'ok': true};
+    },
+    'DELETE /api/uploads/u1': (_) => {'ok': true},
+    'GET /api/shortcuts': (_) => shortcuts == null
+        ? http.Response('{"error":"down"}', 500)
+        : {'bindings': shortcuts},
+    'DELETE /api/projects/$pid/files': (req) {
+      final path = req.url.queryParameters['path']!;
+      final base = req.url.queryParameters['base']!;
+      if (deleteStale && rev(path) != base) {
+        return http.Response(
+          jsonEncode({'error': 'stale', 'rev': rev(path)}),
+          409,
+        );
+      }
+      files.remove(path);
+      revs.remove(path);
+      return {'ok': true};
+    },
+    'GET /api/uploads/u1': (_) => {'received': 1},
+  });
 }
 
 class _Proc implements CraftProcess {
@@ -195,8 +200,12 @@ void main() {
     store.revs['project.fcproj'] = 1;
     store.files['Raw/big.mp4'] = utf8.encode('x');
     store.revs['Raw/big.mp4'] = 1;
-    final res =
-        await SyncEngine(api, pid, 'c1', Checkout(dir)).pull(docOnly: true);
+    final res = await SyncEngine(
+      api,
+      pid,
+      'c1',
+      Checkout(dir),
+    ).pull(docOnly: true);
     expect(res.pulled, 1);
     expect(File('${dir.path}/Raw/big.mp4').existsSync(), isFalse);
   });
@@ -209,11 +218,12 @@ void main() {
     expect(res.conflicts, ['project.fcproj']);
     expect(File('${dir.path}/project.fcproj').readAsStringSync(), 'remote');
     expect(
-        dir
-            .listSync()
-            .map((e) => e.path.split('/').last)
-            .where((n) => n.contains('conflict')),
-        isNotEmpty);
+      dir
+          .listSync()
+          .map((e) => e.path.split('/').last)
+          .where((n) => n.contains('conflict')),
+      isNotEmpty,
+    );
   });
 
   test('pull drops clean files removed on the server, keeps dirty', () async {
@@ -236,11 +246,12 @@ void main() {
     expect(res.conflicts, ['dirty.txt']);
     expect(File('${dir.path}/dirty.txt').existsSync(), isFalse);
     expect(
-        dir
-            .listSync()
-            .map((e) => e.path.split('/').last)
-            .where((n) => n.contains('conflict')),
-        isNotEmpty);
+      dir
+          .listSync()
+          .map((e) => e.path.split('/').last)
+          .where((n) => n.contains('conflict')),
+      isNotEmpty,
+    );
   });
 
   test('push uploads new, changed and deleted paths', () async {
@@ -280,11 +291,12 @@ void main() {
     expect(res.conflicts, ['a.txt']);
     expect(utf8.decode(store.files['a.txt']!), 'local-v2');
     expect(
-        dir
-            .listSync()
-            .map((e) => e.path.split('/').last)
-            .where((n) => n.contains('conflict')),
-        isNotEmpty);
+      dir
+          .listSync()
+          .map((e) => e.path.split('/').last)
+          .where((n) => n.contains('conflict')),
+      isNotEmpty,
+    );
   });
 
   test('push adopts an untracked copy the server already has', () async {
@@ -368,10 +380,12 @@ void main() {
   test('prefetch stages remote media and records it clean', () async {
     store.files['project.fcproj'] = utf8.encode('{}');
     store.revs['project.fcproj'] = 1;
-    store.files['Raw/a.mp4'] = utf8.encode('aaaa');
-    store.revs['Raw/a.mp4'] = 2;
-    store.files['Raw/b.mp4'] = utf8.encode('bbbb');
-    store.revs['Raw/b.mp4'] = 1;
+    store.files['Raw/a.png'] = utf8.encode('aaaa');
+    store.revs['Raw/a.png'] = 2;
+    store.files['Raw/b.png'] = utf8.encode('bbbb');
+    store.revs['Raw/b.png'] = 1;
+    store.files['Raw/c.mp4'] = utf8.encode('clip');
+    store.revs['Raw/c.mp4'] = 1;
     // Finished renders are never staged: the editor cannot reference them.
     store.files['Exports/done.mp4'] = utf8.encode('render');
     store.revs['Exports/done.mp4'] = 1;
@@ -381,10 +395,11 @@ void main() {
       ..prefetchRate = 1 << 62;
     await eng.pull(docOnly: true);
     expect(await eng.prefetchMedia(), 2);
-    expect(File('${dir.path}/Raw/a.mp4').readAsStringSync(), 'aaaa');
-    expect(File('${dir.path}/Raw/b.mp4').readAsStringSync(), 'bbbb');
+    expect(File('${dir.path}/Raw/a.png').readAsStringSync(), 'aaaa');
+    expect(File('${dir.path}/Raw/b.png').readAsStringSync(), 'bbbb');
+    expect(File('${dir.path}/Raw/c.mp4').existsSync(), isFalse);
     expect(File('${dir.path}/Exports/done.mp4').existsSync(), isFalse);
-    expect(co.manifest['Raw/a.mp4']?.rev, 'r2');
+    expect(co.manifest['Raw/a.png']?.rev, 'r2');
     expect(File('${dir.path}/.wfm/prefetch.part').existsSync(), isFalse);
     // Staged files count as synced, not dirty.
     expect(await co.scan(), isEmpty);
@@ -393,114 +408,127 @@ void main() {
   test('prefetch leaves tracked and locally present files alone', () async {
     store.files['project.fcproj'] = utf8.encode('{}');
     store.revs['project.fcproj'] = 1;
-    store.files['Raw/keep.mp4'] = utf8.encode('keep');
-    store.revs['Raw/keep.mp4'] = 1;
-    store.files['Raw/staged.mp4'] = utf8.encode('staged-remote');
-    store.revs['Raw/staged.mp4'] = 1;
+    store.files['Raw/keep.png'] = utf8.encode('keep');
+    store.revs['Raw/keep.png'] = 1;
+    store.files['Raw/staged.png'] = utf8.encode('staged-remote');
+    store.revs['Raw/staged.png'] = 1;
     final co = Checkout(dir);
     final eng = SyncEngine(api, pid, 'c1', co)
       ..prefetchGap = Duration.zero
       ..prefetchRate = 1 << 62;
     await eng.pull();
     // A tracked file the user deleted is not resurrected.
-    File('${dir.path}/Raw/keep.mp4').deleteSync();
+    File('${dir.path}/Raw/keep.png').deleteSync();
     // An untracked local copy belongs to the push flow.
-    co.manifest.remove('Raw/staged.mp4');
-    w('Raw/staged.mp4', 'staged-local');
+    co.manifest.remove('Raw/staged.png');
+    w('Raw/staged.png', 'staged-local');
     // Media that arrived on the server after the pull is what gets staged.
-    store.files['Raw/gone.mp4'] = utf8.encode('new');
-    store.revs['Raw/gone.mp4'] = 3;
+    store.files['Raw/gone.png'] = utf8.encode('new');
+    store.revs['Raw/gone.png'] = 3;
     expect(await eng.prefetchMedia(), 1);
-    expect(File('${dir.path}/Raw/keep.mp4').existsSync(), isFalse);
+    expect(File('${dir.path}/Raw/keep.png').existsSync(), isFalse);
     expect(
-        File('${dir.path}/Raw/staged.mp4').readAsStringSync(), 'staged-local');
-    expect(File('${dir.path}/Raw/gone.mp4').readAsStringSync(), 'new');
-    expect(co.manifest['Raw/gone.mp4']?.rev, 'r3');
+      File('${dir.path}/Raw/staged.png').readAsStringSync(),
+      'staged-local',
+    );
+    expect(File('${dir.path}/Raw/gone.png').readAsStringSync(), 'new');
+    expect(co.manifest['Raw/gone.png']?.rev, 'r3');
   });
 
   test('prefetch keeps a file the user staged mid-download', () async {
-    store.files['Raw/a.mp4'] = utf8.encode('remote');
-    store.revs['Raw/a.mp4'] = 1;
-    final api2 = Api(FakeClient({
-      'GET /api/projects/$pid/manifest': (_) => [
-            {
-              'name': 'a.mp4',
-              'path': 'Raw/a.mp4',
-              'type': 'file',
-              'rev': 'r1',
-              'size': 6,
-              'modified': 0
-            }
-          ],
-      'GET /api/projects/$pid/download': (req) {
-        // The editor drops its own copy while the download is in flight.
-        w('Raw/a.mp4', 'local-staged');
-        return http.Response.bytes(utf8.encode('remote'), 200);
-      },
-    }))
-      ..baseUrl = 'http://test';
+    store.files['Raw/a.png'] = utf8.encode('remote');
+    store.revs['Raw/a.png'] = 1;
+    final api2 = Api(
+      FakeClient({
+        'GET /api/projects/$pid/manifest': (_) => [
+          {
+            'name': 'a.png',
+            'path': 'Raw/a.png',
+            'type': 'file',
+            'rev': 'r1',
+            'size': 6,
+            'modified': 0,
+          },
+        ],
+        'GET /api/projects/$pid/download': (req) {
+          // The editor drops its own copy while the download is in flight.
+          w('Raw/a.png', 'local-staged');
+          return http.Response.bytes(utf8.encode('remote'), 200);
+        },
+      }),
+    )..baseUrl = 'http://test';
     final eng = SyncEngine(api2, pid, 'c1', Checkout(dir))
       ..prefetchGap = Duration.zero
       ..prefetchRate = 1 << 62;
     expect(await eng.prefetchMedia(), 0);
-    expect(File('${dir.path}/Raw/a.mp4').readAsStringSync(), 'local-staged');
+    expect(File('${dir.path}/Raw/a.png').readAsStringSync(), 'local-staged');
     expect(File('${dir.path}/.wfm/prefetch.part').existsSync(), isFalse);
   });
 
   test('prefetch drops a torn partial and reports the failure', () async {
-    store.files['Raw/a.mp4'] = utf8.encode('remote');
-    store.revs['Raw/a.mp4'] = 1;
-    store.failDownloads.add('Raw/a.mp4');
+    store.files['Raw/a.png'] = utf8.encode('remote');
+    store.revs['Raw/a.png'] = 1;
+    store.failDownloads.add('Raw/a.png');
     final co = Checkout(dir);
     final eng = SyncEngine(api, pid, 'c1', co)
       ..prefetchGap = Duration.zero
       ..prefetchRate = 1 << 62;
     await expectLater(eng.prefetchMedia(), throwsA(isA<ApiException>()));
     expect(File('${dir.path}/.wfm/prefetch.part').existsSync(), isFalse);
-    expect(File('${dir.path}/Raw/a.mp4').existsSync(), isFalse);
-    expect(co.manifest.containsKey('Raw/a.mp4'), isFalse);
+    expect(File('${dir.path}/Raw/a.png').existsSync(), isFalse);
+    expect(co.manifest.containsKey('Raw/a.png'), isFalse);
   });
 
   test('prefetch leaves a huge clip to the range reader', () async {
-    final api2 = Api(FakeClient({
-      'GET /api/projects/$pid/manifest': (_) => [
-            {
-              'name': 'huge.mp4',
-              'path': 'Raw/huge.mp4',
-              'type': 'file',
-              'rev': 'r1',
-              'size': 600 * 1024 * 1024,
-              'modified': 0
-            },
-            {
-              'name': 'a.mp4',
-              'path': 'Raw/a.mp4',
-              'type': 'file',
-              'rev': 'r1',
-              'size': 4,
-              'modified': 0
-            }
-          ],
-      'GET /api/projects/$pid/download': (req) {
-        final path = req.url.queryParameters['path']!;
-        if (path.endsWith('huge.mp4')) {
-          return http.Response('should not fetch', 500);
-        }
-        return http.Response.bytes(utf8.encode('aaaa'), 200);
-      },
-    }))
-      ..baseUrl = 'http://test';
+    final api2 = Api(
+      FakeClient({
+        'GET /api/projects/$pid/manifest': (_) => [
+          {
+            'name': 'huge.mp4',
+            'path': 'Raw/huge.mp4',
+            'type': 'file',
+            'rev': 'r1',
+            'size': 600 * 1024 * 1024,
+            'modified': 0,
+          },
+          {
+            'name': 'a.png',
+            'path': 'Raw/a.png',
+            'type': 'file',
+            'rev': 'r1',
+            'size': 4,
+            'modified': 0,
+          },
+          {
+            'name': 'fat.zip',
+            'path': 'Raw/fat.zip',
+            'type': 'file',
+            'rev': 'r1',
+            'size': 40 * 1024 * 1024,
+            'modified': 0,
+          },
+        ],
+        'GET /api/projects/$pid/download': (req) {
+          final path = req.url.queryParameters['path']!;
+          if (path.endsWith('huge.mp4') || path.endsWith('fat.zip')) {
+            return http.Response('should not fetch', 500);
+          }
+          return http.Response.bytes(utf8.encode('aaaa'), 200);
+        },
+      }),
+    )..baseUrl = 'http://test';
     final eng = SyncEngine(api2, pid, 'c1', Checkout(dir))
       ..prefetchGap = Duration.zero
       ..prefetchRate = 1 << 62;
     expect(await eng.prefetchMedia(), 1);
     expect(File('${dir.path}/Raw/huge.mp4').existsSync(), isFalse);
-    expect(File('${dir.path}/Raw/a.mp4').readAsStringSync(), 'aaaa');
+    expect(File('${dir.path}/Raw/fat.zip').existsSync(), isFalse);
+    expect(File('${dir.path}/Raw/a.png').readAsStringSync(), 'aaaa');
   });
 
   test('prefetch stops on close and never runs twice', () async {
-    store.files['Raw/a.mp4'] = utf8.encode('remote');
-    store.revs['Raw/a.mp4'] = 1;
+    store.files['Raw/a.png'] = utf8.encode('remote');
+    store.revs['Raw/a.png'] = 1;
     final eng = SyncEngine(api, pid, 'c1', Checkout(dir))
       ..prefetchGap = Duration.zero
       ..prefetchRate = 1 << 62;
@@ -543,22 +571,30 @@ void main() {
       exe = File('${dir.path}/wfm-filmcraft')..createSync();
       spawned = [];
       proc = _Proc();
-      runner = CraftRunner(api,
-          spawn: (e, args, {workingDirectory, env}) async {
-        spawned.add([e, ...args]);
-        File(env!['WFM_READY_FILE']!).createSync(recursive: true);
-        return proc;
-      },
-          pushInterval: const Duration(milliseconds: 20),
-          beatInterval: const Duration(milliseconds: 15),
-          readyTimeout: const Duration(milliseconds: 20));
+      runner = CraftRunner(
+        api,
+        spawn: (e, args, {workingDirectory, env}) async {
+          spawned.add([e, ...args]);
+          File(env!['WFM_READY_FILE']!).createSync(recursive: true);
+          return proc;
+        },
+        pushInterval: const Duration(milliseconds: 20),
+        beatInterval: const Duration(milliseconds: 15),
+        readyTimeout: const Duration(milliseconds: 20),
+      );
     });
 
     test('open locks, pulls, spawns and releases on exit', () async {
       store.files['project.fcproj'] = utf8.encode('{}');
       store.revs['project.fcproj'] = 1;
-      final run = await runner.open('filmcraft', pid, dir, exe.path,
-          takeOver: (_) async => false, lockLost: (_) {});
+      final run = await runner.open(
+        'filmcraft',
+        pid,
+        dir,
+        exe.path,
+        takeOver: (_) async => false,
+        lockLost: (_) {},
+      );
       expect(spawned.single.last, endsWith('project.fcproj'));
       expect(run.clientId, startsWith('filmcraft:'));
       expect(run.lockKind, 'edit');
@@ -570,44 +606,66 @@ void main() {
       expect(runner.runs, isEmpty);
     });
 
-    test('a push-requested marker uploads without waiting for the scanner',
-        () async {
-      store.files['project.fcproj'] = utf8.encode('{}');
-      store.revs['project.fcproj'] = 1;
-      final r2 = CraftRunner(api, spawn: (e, a, {workingDirectory, env}) async {
-        File(env!['WFM_READY_FILE']!).createSync(recursive: true);
-        return proc;
-      },
+    test(
+      'a push-requested marker uploads without waiting for the scanner',
+      () async {
+        store.files['project.fcproj'] = utf8.encode('{}');
+        store.revs['project.fcproj'] = 1;
+        final r2 = CraftRunner(
+          api,
+          spawn: (e, a, {workingDirectory, env}) async {
+            File(env!['WFM_READY_FILE']!).createSync(recursive: true);
+            return proc;
+          },
           pushInterval: const Duration(hours: 1),
-          readyTimeout: const Duration(milliseconds: 20));
-      final run = await r2.open('filmcraft', pid, dir, exe.path,
-          takeOver: (_) async => false, lockLost: (_) {});
-      w('project.fcproj', '{"saved":true}');
-      final mark = File('${dir.path}/.wfm/push-requested')
-        ..createSync(recursive: true);
-      mark.writeAsStringSync('1');
-      await until(() =>
-          !mark.existsSync() &&
-          utf8.decode(store.files['project.fcproj']!) == '{"saved":true}');
-      expect(mark.existsSync(), isFalse);
-      expect(utf8.decode(store.files['project.fcproj']!), '{"saved":true}');
-      proc.done.complete(0);
-      await run.done.future;
-      // A closed engine refuses new work instead of linking strays.
-      expect(await run.engine.push(), isA<SyncResult>());
-    });
+          readyTimeout: const Duration(milliseconds: 20),
+        );
+        final run = await r2.open(
+          'filmcraft',
+          pid,
+          dir,
+          exe.path,
+          takeOver: (_) async => false,
+          lockLost: (_) {},
+        );
+        w('project.fcproj', '{"saved":true}');
+        final mark = File('${dir.path}/.wfm/push-requested')
+          ..createSync(recursive: true);
+        mark.writeAsStringSync('1');
+        await until(
+          () =>
+              !mark.existsSync() &&
+              utf8.decode(store.files['project.fcproj']!) == '{"saved":true}',
+        );
+        expect(mark.existsSync(), isFalse);
+        expect(utf8.decode(store.files['project.fcproj']!), '{"saved":true}');
+        proc.done.complete(0);
+        await run.done.future;
+        // A closed engine refuses new work instead of linking strays.
+        expect(await run.engine.push(), isA<SyncResult>());
+      },
+    );
 
     test('a failing push-requested push lands on the run', () async {
       store.files['project.fcproj'] = utf8.encode('{}');
       store.revs['project.fcproj'] = 1;
-      final r2 = CraftRunner(api, spawn: (e, a, {workingDirectory, env}) async {
-        File(env!['WFM_READY_FILE']!).createSync(recursive: true);
-        return proc;
-      },
-          pushInterval: const Duration(hours: 1),
-          readyTimeout: const Duration(milliseconds: 20));
-      final run = await r2.open('filmcraft', pid, dir, exe.path,
-          takeOver: (_) async => false, lockLost: (_) {});
+      final r2 = CraftRunner(
+        api,
+        spawn: (e, a, {workingDirectory, env}) async {
+          File(env!['WFM_READY_FILE']!).createSync(recursive: true);
+          return proc;
+        },
+        pushInterval: const Duration(hours: 1),
+        readyTimeout: const Duration(milliseconds: 20),
+      );
+      final run = await r2.open(
+        'filmcraft',
+        pid,
+        dir,
+        exe.path,
+        takeOver: (_) async => false,
+        lockLost: (_) {},
+      );
       store.failUploads = true;
       w('project.fcproj', '{"saved":true}');
       File('${dir.path}/.wfm/push-requested')
@@ -620,32 +678,65 @@ void main() {
     });
 
     test('refuses a second open of the same project', () async {
-      await runner.open('filmcraft', pid, dir, exe.path,
-          takeOver: (_) async => false, lockLost: (_) {});
+      await runner.open(
+        'filmcraft',
+        pid,
+        dir,
+        exe.path,
+        takeOver: (_) async => false,
+        lockLost: (_) {},
+      );
       expect(
-          runner.open('filmcraft', pid, dir, exe.path,
-              takeOver: (_) async => false, lockLost: (_) {}),
-          throwsA(isA<CraftOpenException>()));
+        runner.open(
+          'filmcraft',
+          pid,
+          dir,
+          exe.path,
+          takeOver: (_) async => false,
+          lockLost: (_) {},
+        ),
+        throwsA(isA<CraftOpenException>()),
+      );
       proc.done.complete(0);
       await runner.runs.values.first.done.future;
     });
 
     test('a second open mid-flight is refused too', () async {
-      final first = runner.open('filmcraft', pid, dir, exe.path,
-          takeOver: (_) async => false, lockLost: (_) {});
+      final first = runner.open(
+        'filmcraft',
+        pid,
+        dir,
+        exe.path,
+        takeOver: (_) async => false,
+        lockLost: (_) {},
+      );
       await expectLater(
-          runner.open('filmcraft', pid, dir, exe.path,
-              takeOver: (_) async => false, lockLost: (_) {}),
-          throwsA(predicate(
-              (e) => e is CraftOpenException && e.kind == 'alreadyOpen')));
+        runner.open(
+          'filmcraft',
+          pid,
+          dir,
+          exe.path,
+          takeOver: (_) async => false,
+          lockLost: (_) {},
+        ),
+        throwsA(
+          predicate((e) => e is CraftOpenException && e.kind == 'alreadyOpen'),
+        ),
+      );
       final run = await first;
       proc.done.complete(0);
       await run.done.future;
     });
 
     test('editor stdout lands in the run log', () async {
-      final run = await runner.open('filmcraft', pid, dir, exe.path,
-          takeOver: (_) async => false, lockLost: (_) {});
+      final run = await runner.open(
+        'filmcraft',
+        pid,
+        dir,
+        exe.path,
+        takeOver: (_) async => false,
+        lockLost: (_) {},
+      );
       proc.out.add(utf8.encode('hello\nworld\n'));
       proc.err.add(utf8.encode('oops\n'));
       await until(() => run.log.lines.any((l) => l.contains('err| oops')));
@@ -661,11 +752,18 @@ void main() {
     });
 
     test('heartbeat errors are logged, not swallowed', () async {
-      final run = await runner.open('filmcraft', pid, dir, exe.path,
-          takeOver: (_) async => false, lockLost: (_) {});
+      final run = await runner.open(
+        'filmcraft',
+        pid,
+        dir,
+        exe.path,
+        takeOver: (_) async => false,
+        lockLost: (_) {},
+      );
       store.failHeartbeat = true;
       await until(
-          () => run.log.lines.any((l) => l.contains('heartbeat failed')));
+        () => run.log.lines.any((l) => l.contains('heartbeat failed')),
+      );
       expect(run.lockLost, isFalse);
       proc.done.complete(0);
       await run.done.future;
@@ -676,11 +774,21 @@ void main() {
       store.revs['project.fcproj'] = 1;
       store.files['Raw/clip.mp4'] = utf8.encode('media');
       store.revs['Raw/clip.mp4'] = 1;
-      final run = await runner.open('filmcraft', pid, dir, exe.path,
-          takeOver: (_) async => false, lockLost: (_) {}, pullMedia: false);
-      await until(() => File('${dir.path}/Raw/clip.mp4').existsSync());
-      expect(File('${dir.path}/Raw/clip.mp4').readAsStringSync(), 'media');
-      expect(run.checkout.manifest['Raw/clip.mp4']?.rev, 'r1');
+      store.files['Raw/still.png'] = utf8.encode('still');
+      store.revs['Raw/still.png'] = 1;
+      final run = await runner.open(
+        'filmcraft',
+        pid,
+        dir,
+        exe.path,
+        takeOver: (_) async => false,
+        lockLost: (_) {},
+        pullMedia: false,
+      );
+      await until(() => File('${dir.path}/Raw/still.png').existsSync());
+      expect(File('${dir.path}/Raw/still.png').readAsStringSync(), 'still');
+      expect(File('${dir.path}/Raw/clip.mp4').existsSync(), isFalse);
+      expect(run.checkout.manifest['Raw/still.png']?.rev, 'r1');
       proc.done.complete(0);
       await run.done.future;
     });
@@ -688,13 +796,21 @@ void main() {
     test('a failed prefetch logs on the run and never kills it', () async {
       store.files['project.fcproj'] = utf8.encode('{}');
       store.revs['project.fcproj'] = 1;
-      store.files['Raw/clip.mp4'] = utf8.encode('media');
-      store.revs['Raw/clip.mp4'] = 1;
-      store.failDownloads.add('Raw/clip.mp4');
-      final run = await runner.open('filmcraft', pid, dir, exe.path,
-          takeOver: (_) async => false, lockLost: (_) {}, pullMedia: false);
+      store.files['Raw/still.png'] = utf8.encode('media');
+      store.revs['Raw/still.png'] = 1;
+      store.failDownloads.add('Raw/still.png');
+      final run = await runner.open(
+        'filmcraft',
+        pid,
+        dir,
+        exe.path,
+        takeOver: (_) async => false,
+        lockLost: (_) {},
+        pullMedia: false,
+      );
       await until(
-          () => run.log.lines.any((l) => l.contains('prefetch stopped')));
+        () => run.log.lines.any((l) => l.contains('prefetch stopped')),
+      );
       proc.done.complete(0);
       await run.done.future;
     });
@@ -709,15 +825,28 @@ void main() {
         'dc.slide.next': 'N',
       };
       Map<String, String>? spawnEnv;
-      final r2 = CraftRunner(api, spawn: (e, a, {workingDirectory, env}) async {
-        spawnEnv = env;
-        File(env!['WFM_READY_FILE']!).createSync(recursive: true);
-        return proc;
-      }, readyTimeout: const Duration(milliseconds: 20));
-      final run = await r2.open('filmcraft', pid, dir, exe.path,
-          takeOver: (_) async => false, lockLost: (_) {});
-      final b = jsonDecode(
-          await File(spawnEnv!['WFM_SHORTCUTS']!).readAsString())['b'] as Map;
+      final r2 = CraftRunner(
+        api,
+        spawn: (e, a, {workingDirectory, env}) async {
+          spawnEnv = env;
+          File(env!['WFM_READY_FILE']!).createSync(recursive: true);
+          return proc;
+        },
+        readyTimeout: const Duration(milliseconds: 20),
+      );
+      final run = await r2.open(
+        'filmcraft',
+        pid,
+        dir,
+        exe.path,
+        takeOver: (_) async => false,
+        lockLost: (_) {},
+      );
+      final b =
+          jsonDecode(
+                await File(spawnEnv!['WFM_SHORTCUTS']!).readAsString(),
+              )['b']
+              as Map;
       expect(b, {'edit.rippleDelete': 'Shift+Q', 'file.newBin@Project': ''});
       proc.done.complete(0);
       await run.done.future;
@@ -734,11 +863,16 @@ void main() {
       store.files['project.fcproj'] = utf8.encode('{}');
       store.revs['project.fcproj'] = 1;
       final phases = <String>[];
-      final run = await runner.open('filmcraft', pid, dir, exe.path,
-          takeOver: (_) async => false,
-          lockLost: (_) {},
-          pullMedia: false,
-          status: (phase, done, total) => phases.add(phase));
+      final run = await runner.open(
+        'filmcraft',
+        pid,
+        dir,
+        exe.path,
+        takeOver: (_) async => false,
+        lockLost: (_) {},
+        pullMedia: false,
+        status: (phase, done, total) => phases.add(phase),
+      );
       expect(phases, containsAllInOrder(['lock', 'pull', 'index', 'spawn']));
       proc.done.complete(0);
       await run.done.future;
@@ -746,51 +880,79 @@ void main() {
 
     test('missing binary refuses before locking', () {
       expect(
-          runner.open('filmcraft', pid, dir, '${dir.path}/nope',
-              takeOver: (_) async => false, lockLost: (_) {}),
-          throwsA(predicate(
-              (e) => e is CraftOpenException && e.kind == 'missing')));
+        runner.open(
+          'filmcraft',
+          pid,
+          dir,
+          '${dir.path}/nope',
+          takeOver: (_) async => false,
+          lockLost: (_) {},
+        ),
+        throwsA(
+          predicate((e) => e is CraftOpenException && e.kind == 'missing'),
+        ),
+      );
     });
 
     test('declined take-over leaves the lock alone', () {
       store.locked = true;
       expect(
-          runner.open('filmcraft', pid, dir, exe.path,
-              takeOver: (_) async => false, lockLost: (_) {}),
-          throwsA(predicate(
-              (e) => e is CraftOpenException && e.kind == 'declined')));
+        runner.open(
+          'filmcraft',
+          pid,
+          dir,
+          exe.path,
+          takeOver: (_) async => false,
+          lockLost: (_) {},
+        ),
+        throwsA(
+          predicate((e) => e is CraftOpenException && e.kind == 'declined'),
+        ),
+      );
     });
 
     test('forced take-over reacquires and continues', () async {
       var calls = 0;
-      final api2 = Api(FakeClient({
-        'POST /api/projects/p1/locks': (_) {
-          calls++;
-          return calls == 1
-              ? http.Response(
-                  jsonEncode({
-                    'acquired': false,
-                    'lock': {'holder': 'ada', 'label': '', 'expiresAt': 0}
-                  }),
-                  409)
-              : {'acquired': true, 'lock': {}};
-        },
-        'GET /api/projects/p1/manifest': (_) => [],
-        'GET /api/projects/p1/download': (_) => http.Response.bytes([], 200),
-      }))
-        ..baseUrl = 'http://test';
+      final api2 = Api(
+        FakeClient({
+          'POST /api/projects/p1/locks': (_) {
+            calls++;
+            return calls == 1
+                ? http.Response(
+                    jsonEncode({
+                      'acquired': false,
+                      'lock': {'holder': 'ada', 'label': '', 'expiresAt': 0},
+                    }),
+                    409,
+                  )
+                : {'acquired': true, 'lock': {}};
+          },
+          'GET /api/projects/p1/manifest': (_) => [],
+          'GET /api/projects/p1/download': (_) => http.Response.bytes([], 200),
+        }),
+      )..baseUrl = 'http://test';
       Map<String, String>? spawnEnv;
-      final r2 =
-          CraftRunner(api2, spawn: (e, a, {workingDirectory, env}) async {
-        spawnEnv = env;
-        File(env!['WFM_READY_FILE']!).createSync(recursive: true);
-        return proc;
-      }, readyTimeout: const Duration(milliseconds: 20));
-      final run = await r2.open('filmcraft', pid, dir, exe.path,
-          takeOver: (holder) async {
-        expect(holder, 'ada');
-        return true;
-      }, lockLost: (_) {}, pullMedia: false);
+      final r2 = CraftRunner(
+        api2,
+        spawn: (e, a, {workingDirectory, env}) async {
+          spawnEnv = env;
+          File(env!['WFM_READY_FILE']!).createSync(recursive: true);
+          return proc;
+        },
+        readyTimeout: const Duration(milliseconds: 20),
+      );
+      final run = await r2.open(
+        'filmcraft',
+        pid,
+        dir,
+        exe.path,
+        takeOver: (holder) async {
+          expect(holder, 'ada');
+          return true;
+        },
+        lockLost: (_) {},
+        pullMedia: false,
+      );
       expect(calls, 2);
       expect(spawnEnv?['FILMCRAFT_REMOTE_URL'], 'http://test');
       expect(spawnEnv?['FILMCRAFT_REMOTE_PROJECT'], pid);
@@ -802,56 +964,57 @@ void main() {
 
     test('lazy open writes the remote index for the editor', () async {
       final proc = _Proc();
-      final api2 = Api(FakeClient({
-        'POST /api/projects/p1/locks': (_) => {'acquired': true},
-        'GET /api/projects/p1/manifest': (_) => [
-              {'name': 'Raw', 'path': 'Raw', 'type': 'dir'},
-              {'name': 'A-Roll', 'path': 'Raw/A-Roll', 'type': 'dir'},
-              {'name': 'Exports', 'path': 'Exports', 'type': 'dir'},
-              {
-                'name': 'clip.wav',
-                'path': 'Raw/A-Roll/clip.wav',
-                'type': 'file',
-                'rev': 'r1',
-                'size': 10,
-                'modified': 0
-              },
-              {
-                'name': 'project.fcproj',
-                'path': 'project.fcproj',
-                'type': 'file',
-                'rev': 'r2',
-                'size': 2,
-                'modified': 0
-              },
-              {
-                'name': 'notes.txt',
-                'path': 'Raw/notes.txt',
-                'type': 'file',
-                'rev': 'r3',
-                'size': 3,
-                'modified': 0
-              },
-              {
-                'name': 'out.mp4',
-                'path': 'Exports/out.mp4',
-                'type': 'file',
-                'rev': 'r4',
-                'size': 4,
-                'modified': 0
-              },
-              {
-                'name': 'shot.PNG',
-                'path': 'Raw/shot.PNG',
-                'type': 'file',
-                'rev': 'r5',
-                'size': 5,
-                'modified': 0
-              },
-            ],
-        'GET /api/projects/p1/download': (_) => http.Response.bytes([], 200),
-      }))
-        ..baseUrl = 'http://test';
+      final api2 = Api(
+        FakeClient({
+          'POST /api/projects/p1/locks': (_) => {'acquired': true},
+          'GET /api/projects/p1/manifest': (_) => [
+            {'name': 'Raw', 'path': 'Raw', 'type': 'dir'},
+            {'name': 'A-Roll', 'path': 'Raw/A-Roll', 'type': 'dir'},
+            {'name': 'Exports', 'path': 'Exports', 'type': 'dir'},
+            {
+              'name': 'clip.wav',
+              'path': 'Raw/A-Roll/clip.wav',
+              'type': 'file',
+              'rev': 'r1',
+              'size': 10,
+              'modified': 0,
+            },
+            {
+              'name': 'project.fcproj',
+              'path': 'project.fcproj',
+              'type': 'file',
+              'rev': 'r2',
+              'size': 2,
+              'modified': 0,
+            },
+            {
+              'name': 'notes.txt',
+              'path': 'Raw/notes.txt',
+              'type': 'file',
+              'rev': 'r3',
+              'size': 3,
+              'modified': 0,
+            },
+            {
+              'name': 'out.mp4',
+              'path': 'Exports/out.mp4',
+              'type': 'file',
+              'rev': 'r4',
+              'size': 4,
+              'modified': 0,
+            },
+            {
+              'name': 'shot.PNG',
+              'path': 'Raw/shot.PNG',
+              'type': 'file',
+              'rev': 'r5',
+              'size': 5,
+              'modified': 0,
+            },
+          ],
+          'GET /api/projects/p1/download': (_) => http.Response.bytes([], 200),
+        }),
+      )..baseUrl = 'http://test';
       // A file imported into the checkout but not yet pushed still belongs in
       // the index — the editor must resolve it on the next open.
       await Directory('${dir.path}/Raw/Staged').create(recursive: true);
@@ -862,18 +1025,32 @@ void main() {
       // A leftover render scratch dir is scratch, not index media.
       await Directory('${dir.path}/out').create(recursive: true);
       await File('${dir.path}/out/scene.mp4').writeAsBytes([0]);
-      final r2 =
-          CraftRunner(api2, spawn: (e, a, {workingDirectory, env}) async {
-        File(env!['WFM_READY_FILE']!).createSync(recursive: true);
-        return proc;
-      }, readyTimeout: const Duration(milliseconds: 20));
-      final run = await r2.open('filmcraft', pid, dir, exe.path,
-          takeOver: (_) async => false, lockLost: (_) {}, pullMedia: false);
-      final ix =
-          jsonDecode(await File('${dir.path}/.wfm/remote.json').readAsString());
+      final r2 = CraftRunner(
+        api2,
+        spawn: (e, a, {workingDirectory, env}) async {
+          File(env!['WFM_READY_FILE']!).createSync(recursive: true);
+          return proc;
+        },
+        readyTimeout: const Duration(milliseconds: 20),
+      );
+      final run = await r2.open(
+        'filmcraft',
+        pid,
+        dir,
+        exe.path,
+        takeOver: (_) async => false,
+        lockLost: (_) {},
+        pullMedia: false,
+      );
+      final ix = jsonDecode(
+        await File('${dir.path}/.wfm/remote.json').readAsString(),
+      );
       expect(ix['folders'], ['Raw', 'Raw/A-Roll', 'Raw/Staged']);
-      expect(ix['media'],
-          ['Raw/A-Roll/clip.wav', 'Raw/Staged/new.wav', 'Raw/shot.PNG']);
+      expect(ix['media'], [
+        'Raw/A-Roll/clip.wav',
+        'Raw/Staged/new.wav',
+        'Raw/shot.PNG',
+      ]);
       proc.done.complete(0);
       await run.done.future;
     });
@@ -881,76 +1058,114 @@ void main() {
     test('force-fail when still locked reports locked', () {
       store.locked = true;
       expect(
-          runner.open('filmcraft', pid, dir, exe.path,
-              takeOver: (_) async => true, lockLost: (_) {}),
-          throwsA(
-              predicate((e) => e is CraftOpenException && e.kind == 'locked')));
+        runner.open(
+          'filmcraft',
+          pid,
+          dir,
+          exe.path,
+          takeOver: (_) async => true,
+          lockLost: (_) {},
+        ),
+        throwsA(
+          predicate((e) => e is CraftOpenException && e.kind == 'locked'),
+        ),
+      );
     });
 
     test('spawn failure releases the lock', () async {
       var releases = 0;
-      final api2 = Api(FakeClient({
-        'POST /api/projects/p1/locks': (_) => {'acquired': true},
-        'DELETE /api/projects/p1/locks': (_) {
-          releases++;
-          return {'ok': true};
-        },
-        'GET /api/projects/p1/manifest': (_) => [],
-      }))
-        ..baseUrl = 'http://test';
-      final r2 = CraftRunner(api2,
-          spawn: (e, a, {workingDirectory, env}) async =>
-              throw StateError('no spawn'),
-          readyTimeout: const Duration(milliseconds: 20));
+      final api2 = Api(
+        FakeClient({
+          'POST /api/projects/p1/locks': (_) => {'acquired': true},
+          'DELETE /api/projects/p1/locks': (_) {
+            releases++;
+            return {'ok': true};
+          },
+          'GET /api/projects/p1/manifest': (_) => [],
+        }),
+      )..baseUrl = 'http://test';
+      final r2 = CraftRunner(
+        api2,
+        spawn: (e, a, {workingDirectory, env}) async =>
+            throw StateError('no spawn'),
+        readyTimeout: const Duration(milliseconds: 20),
+      );
       await expectLater(
-          r2.open('filmcraft', pid, dir, exe.path,
-              takeOver: (_) async => false, lockLost: (_) {}),
-          throwsStateError);
+        r2.open(
+          'filmcraft',
+          pid,
+          dir,
+          exe.path,
+          takeOver: (_) async => false,
+          lockLost: (_) {},
+        ),
+        throwsStateError,
+      );
       expect(releases, 1);
     });
 
     test('an editor that dies during startup releases the lock', () async {
       var releases = 0;
-      final api2 = Api(FakeClient({
-        'POST /api/projects/p1/locks': (_) => {'acquired': true},
-        'DELETE /api/projects/p1/locks': (_) {
-          releases++;
-          return {'ok': true};
-        },
-        'GET /api/projects/p1/manifest': (_) => [],
-      }))
-        ..baseUrl = 'http://test';
+      final api2 = Api(
+        FakeClient({
+          'POST /api/projects/p1/locks': (_) => {'acquired': true},
+          'DELETE /api/projects/p1/locks': (_) {
+            releases++;
+            return {'ok': true};
+          },
+          'GET /api/projects/p1/manifest': (_) => [],
+        }),
+      )..baseUrl = 'http://test';
       final dead = _Proc()..done.complete(1);
-      final r2 = CraftRunner(api2,
-          spawn: (e, a, {workingDirectory, env}) async => dead,
-          readyTimeout: const Duration(milliseconds: 50));
+      final r2 = CraftRunner(
+        api2,
+        spawn: (e, a, {workingDirectory, env}) async => dead,
+        readyTimeout: const Duration(milliseconds: 50),
+      );
       await expectLater(
-          r2.open('filmcraft', pid, dir, exe.path,
-              takeOver: (_) async => false, lockLost: (_) {}),
-          throwsStateError);
+        r2.open(
+          'filmcraft',
+          pid,
+          dir,
+          exe.path,
+          takeOver: (_) async => false,
+          lockLost: (_) {},
+        ),
+        throwsStateError,
+      );
       expect(releases, 1);
       expect(r2.runs, isEmpty);
     });
 
     test('an editor that never opens is killed at the ready timeout', () async {
       var releases = 0;
-      final api2 = Api(FakeClient({
-        'POST /api/projects/p1/locks': (_) => {'acquired': true},
-        'DELETE /api/projects/p1/locks': (_) {
-          releases++;
-          return {'ok': true};
-        },
-        'GET /api/projects/p1/manifest': (_) => [],
-      }))
-        ..baseUrl = 'http://test';
+      final api2 = Api(
+        FakeClient({
+          'POST /api/projects/p1/locks': (_) => {'acquired': true},
+          'DELETE /api/projects/p1/locks': (_) {
+            releases++;
+            return {'ok': true};
+          },
+          'GET /api/projects/p1/manifest': (_) => [],
+        }),
+      )..baseUrl = 'http://test';
       final stuck = _Proc();
-      final r2 = CraftRunner(api2,
-          spawn: (e, a, {workingDirectory, env}) async => stuck,
-          readyTimeout: const Duration(milliseconds: 50));
+      final r2 = CraftRunner(
+        api2,
+        spawn: (e, a, {workingDirectory, env}) async => stuck,
+        readyTimeout: const Duration(milliseconds: 50),
+      );
       await expectLater(
-          r2.open('filmcraft', pid, dir, exe.path,
-              takeOver: (_) async => false, lockLost: (_) {}),
-          throwsStateError);
+        r2.open(
+          'filmcraft',
+          pid,
+          dir,
+          exe.path,
+          takeOver: (_) async => false,
+          lockLost: (_) {},
+        ),
+        throwsStateError,
+      );
       await stuck.done.future.timeout(const Duration(seconds: 5));
       expect(stuck.killed, isTrue);
       expect(releases, 1);
@@ -959,16 +1174,25 @@ void main() {
 
     test('an editor that readies after spawn still opens', () async {
       final late = _Proc();
-      final r2 = CraftRunner(api, spawn: (e, a, {workingDirectory, env}) async {
-        Timer(const Duration(milliseconds: 80), () {
-          File(env!['WFM_READY_FILE']!).createSync(recursive: true);
-        });
-        return late;
-      }, readyTimeout: const Duration(seconds: 2));
-      final run = await r2.open('filmcraft', pid, dir, exe.path,
-          takeOver: (_) async => false,
-          lockLost: (_) {},
-          dataDir: '${dir.path}/craftdata');
+      final r2 = CraftRunner(
+        api,
+        spawn: (e, a, {workingDirectory, env}) async {
+          Timer(const Duration(milliseconds: 80), () {
+            File(env!['WFM_READY_FILE']!).createSync(recursive: true);
+          });
+          return late;
+        },
+        readyTimeout: const Duration(seconds: 2),
+      );
+      final run = await r2.open(
+        'filmcraft',
+        pid,
+        dir,
+        exe.path,
+        takeOver: (_) async => false,
+        lockLost: (_) {},
+        dataDir: '${dir.path}/craftdata',
+      );
       expect(r2.runs, isNotEmpty);
       late.done.complete(0);
       await run.done.future;
@@ -976,15 +1200,24 @@ void main() {
 
     test('a project with no doc on the server names the new one', () async {
       Map<String, String>? spawnEnv;
-      final r2 = CraftRunner(api, spawn: (e, a, {workingDirectory, env}) async {
-        spawnEnv = Map.of(env!);
-        File(env['WFM_READY_FILE']!).createSync(recursive: true);
-        return proc;
-      }, readyTimeout: const Duration(milliseconds: 20));
-      final run = await r2.open('filmcraft', pid, dir, exe.path,
-          takeOver: (_) async => false,
-          lockLost: (_) {},
-          projectName: 'The Pico Neo 3 Pro');
+      final r2 = CraftRunner(
+        api,
+        spawn: (e, a, {workingDirectory, env}) async {
+          spawnEnv = Map.of(env!);
+          File(env['WFM_READY_FILE']!).createSync(recursive: true);
+          return proc;
+        },
+        readyTimeout: const Duration(milliseconds: 20),
+      );
+      final run = await r2.open(
+        'filmcraft',
+        pid,
+        dir,
+        exe.path,
+        takeOver: (_) async => false,
+        lockLost: (_) {},
+        projectName: 'The Pico Neo 3 Pro',
+      );
       final doc = File('${dir.path}/project.fcproj');
       expect(doc.existsSync(), isFalse);
       expect(spawnEnv!['WFM_PROJECT_NAME'], 'The Pico Neo 3 Pro');
@@ -996,8 +1229,14 @@ void main() {
 
     test('heartbeat loss marks the run', () async {
       var lost = false;
-      final run = await runner.open('filmcraft', pid, dir, exe.path,
-          takeOver: (_) async => false, lockLost: (_) => lost = true);
+      final run = await runner.open(
+        'filmcraft',
+        pid,
+        dir,
+        exe.path,
+        takeOver: (_) async => false,
+        lockLost: (_) => lost = true,
+      );
       store.locked = true;
       await until(() => lost);
       expect(lost, isTrue);
@@ -1007,8 +1246,14 @@ void main() {
     });
 
     test('scanner pushes dirty files while open', () async {
-      await runner.open('filmcraft', pid, dir, exe.path,
-          takeOver: (_) async => false, lockLost: (_) {});
+      await runner.open(
+        'filmcraft',
+        pid,
+        dir,
+        exe.path,
+        takeOver: (_) async => false,
+        lockLost: (_) {},
+      );
       w('note.txt', 'sync-me');
       await until(() => store.files['note.txt'] != null);
       expect(store.files['note.txt'] != null, isTrue);
@@ -1017,8 +1262,14 @@ void main() {
     });
 
     test('sync status file reports pushes to the editor', () async {
-      final run = await runner.open('filmcraft', pid, dir, exe.path,
-          takeOver: (_) async => false, lockLost: (_) {});
+      final run = await runner.open(
+        'filmcraft',
+        pid,
+        dir,
+        exe.path,
+        takeOver: (_) async => false,
+        lockLost: (_) {},
+      );
       final f = File('${dir.path}/.wfm/sync.json');
       expect(jsonDecode(f.readAsStringSync())['state'], 'idle');
       w('note.txt', 'sync-me');
@@ -1040,8 +1291,14 @@ void main() {
     });
 
     test('shutdown kills children and releases', () async {
-      await runner.open('filmcraft', pid, dir, exe.path,
-          takeOver: (_) async => false, lockLost: (_) {});
+      await runner.open(
+        'filmcraft',
+        pid,
+        dir,
+        exe.path,
+        takeOver: (_) async => false,
+        lockLost: (_) {},
+      );
       await runner.shutdown();
       expect(proc.killed, isTrue);
       expect(runner.runs, isEmpty);
@@ -1052,15 +1309,28 @@ void main() {
       store.revs['Raw/clip.mp4'] = 1;
       store.failDownloads = {'Raw/clip.mp4'};
       await expectLater(
-          runner.open('filmcraft', pid, dir, exe.path,
-              takeOver: (_) async => false, lockLost: (_) {}),
-          throwsA(anything));
+        runner.open(
+          'filmcraft',
+          pid,
+          dir,
+          exe.path,
+          takeOver: (_) async => false,
+          lockLost: (_) {},
+        ),
+        throwsA(anything),
+      );
       expect(runner.runs, isEmpty);
     });
 
     test('scanner push failure lands on the run', () async {
-      final run = await runner.open('filmcraft', pid, dir, exe.path,
-          takeOver: (_) async => false, lockLost: (_) {});
+      final run = await runner.open(
+        'filmcraft',
+        pid,
+        dir,
+        exe.path,
+        takeOver: (_) async => false,
+        lockLost: (_) {},
+      );
       await Future.delayed(const Duration(milliseconds: 40));
       store.failManifest = true;
       for (var i = 0; i < 50 && run.lastError == null; i++) {
@@ -1076,8 +1346,15 @@ void main() {
         ..writeAsStringSync('#!/bin/sh\ntouch "\$WFM_READY_FILE"\nsleep 60\n');
       Process.runSync('chmod', ['+x', sh.path]);
       final r = CraftRunner(api, readyTimeout: const Duration(seconds: 2));
-      final run = await r.open('filmcraft', pid, dir, sh.path,
-          takeOver: (_) async => false, lockLost: (_) {}, pullMedia: false);
+      final run = await r.open(
+        'filmcraft',
+        pid,
+        dir,
+        sh.path,
+        takeOver: (_) async => false,
+        lockLost: (_) {},
+        pullMedia: false,
+      );
       await r.shutdown();
       await run.done.future;
       expect(run.released, isTrue);

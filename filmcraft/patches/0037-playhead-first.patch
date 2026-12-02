@@ -1,0 +1,425 @@
+From: WFM <wfm@localhost>
+Subject: [PATCH] fetch the playhead first
+
+--- a/apps/filmcraft-web/src/fs.rs
++++ b/apps/filmcraft-web/src/fs.rs
+@@ -12,7 +12,7 @@
+ //!   Private File System instead (auto-save / crash recovery).
+ 
+ use std::cell::RefCell;
+-use std::collections::{HashMap, HashSet};
++use std::collections::{HashMap, HashSet, VecDeque};
+ use std::io;
+ use std::rc::Rc;
+ use std::sync::Arc;
+@@ -51,6 +51,13 @@
+     bytes: usize,
+     clock: u64,
+     inflight: HashSet<(u32, u64)>,
++    high: VecDeque<(u32, u64)>,
++    low: VecDeque<(u32, u64)>,
++    queued: HashSet<(u32, u64)>,
++    /// Chunks a caller is blocked on that were already in flight on the slow queue.
++    urgent: HashSet<(u32, u64)>,
++    high_inflight: usize,
++    low_inflight: usize,
+     failed: HashMap<(u32, u64), String>,
+     /// Called when fetched bytes arrive (repaint the UI so pending frames are retried).
+     on_data: Option<Rc<dyn Fn()>>,
+@@ -149,23 +156,14 @@
+ }
+ 
+ fn warm_remote(id: u32, size: u64) {
+-    let order = crate::range_fetch::warm_order(
++    for c in crate::range_fetch::warm_order(
+         size,
+         crate::range_fetch::REMOTE_CHUNK,
+         crate::range_fetch::WARM_WHOLE_MAX,
+         crate::range_fetch::REMOTE_AHEAD,
+-    );
+-    if order.is_empty() {
+-        return;
++    ) {
++        request(id, c);
+     }
+-    wasm_bindgen_futures::spawn_local(async move {
+-        for c in order {
+-            request(id, c);
+-            while inflight() >= crate::range_fetch::REMOTE_PARALLEL {
+-                sleep(2).await;
+-            }
+-        }
+-    });
+ }
+ 
+ /// Put bytes at a path (no download).
+@@ -226,9 +224,13 @@
+     FS.with(|fs| fs.borrow().inflight.len())
+ }
+ 
+-/// Wait until no fetch is running.
++/// Wait until every playhead fetch has landed. Background fills stay running:
++/// a container probe must not sit here until the rest of the take is local.
+ pub async fn idle() {
+-    while inflight() > 0 {
++    while FS.with(|fs| {
++        let fs = fs.borrow();
++        fs.high_inflight > 0 || !fs.high.is_empty() || !fs.urgent.is_empty()
++    }) {
+         sleep(4).await;
+     }
+ }
+@@ -265,7 +267,8 @@
+         let pending = FS.with(|fs| {
+             let fs = fs.borrow();
+             (c0..c1).any(|c| {
+-                fs.inflight.contains(&(id, c)) && !fs.chunks.contains_key(&(id, c))
++                !fs.chunks.contains_key(&(id, c))
++                    && (fs.inflight.contains(&(id, c)) || fs.queued.contains(&(id, c)))
+             })
+         });
+         if !pending {
+@@ -352,31 +355,152 @@
+     crate::range_fetch::chunk_bytes(v, a, b).map_err(|e| wasm_bindgen::JsValue::from_str(&e))
+ }
+ 
+-/// Start fetching chunk `c` of blob `id` unless it is cached or already on its way.
++fn enqueue(id: u32, c: u64, front: bool) {
++    FS.with(|fs| {
++        let mut fs = fs.borrow_mut();
++        let key = (id, c);
++        if fs.chunks.contains_key(&key) {
++            return;
++        }
++        if fs.inflight.contains(&key) {
++            if front {
++                fs.urgent.insert(key);
++            }
++            return;
++        }
++        if let Some(pos) = fs.low.iter().position(|x| *x == key) {
++            fs.low.remove(pos);
++            fs.high.push_front(key);
++            return;
++        }
++        if let Some(pos) = fs.high.iter().position(|x| *x == key) {
++            if front {
++                fs.high.remove(pos);
++                fs.high.push_front(key);
++            }
++            return;
++        }
++        fs.queued.insert(key);
++        fs.failed.remove(&key);
++        if front {
++            fs.high.push_front(key);
++        } else {
++            fs.high.push_back(key);
++        }
++    });
++}
++
+ fn request(id: u32, c: u64) {
+-    enum Src {
+-        Blob(web_sys::Blob),
+-        Url(Rc<str>, u64),
++    enqueue(id, c, true);
++    pump();
++}
++
++fn request_back(id: u32, c: u64) {
++    enqueue(id, c, false);
++    pump();
++}
++
++/// Queued playhead chunks of `id` that are far from `[start, end]` go to the
++/// background. Chunk 0 and the tail stay: one of them holds `moov`.
++fn focus_remote(id: u32, start: u64, end: u64, last: u64) {
++    FS.with(|fs| {
++        let mut fs = fs.borrow_mut();
++        let mut keep = VecDeque::new();
++        while let Some(key) = fs.high.pop_front() {
++            let (i, c) = key;
++            let pin = c == 0 || c == last;
++            if i == id && !pin && (c < start || c > end) {
++                fs.low.push_back(key);
++            } else {
++                keep.push_back(key);
++            }
++        }
++        fs.high = keep;
++    });
++}
++
++fn seed_remote(fs: &mut Fs) -> bool {
++    let ids: Vec<(u32, u64)> = fs.remote.iter().map(|(id, (_, size))| (*id, *size)).collect();
++    for (id, size) in ids {
++        let n = size.div_ceil(crate::range_fetch::REMOTE_CHUNK);
++        for c in 0..n {
++            let key = (id, c);
++            if fs.chunks.contains_key(&key) || fs.inflight.contains(&key) || fs.queued.contains(&key) || fs.failed.contains_key(&key) {
++                continue;
++            }
++            fs.queued.insert(key);
++            fs.low.push_back(key);
++            return true;
++        }
+     }
+-    let src = FS.with(|fs| {
++    false
++}
++
++enum FetchSrc {
++    Blob(web_sys::Blob),
++    Url(Rc<str>, u64),
++}
++
++/// Background ranges kept in flight while the playhead queue is empty.
++/// Two slots stay free so a seek starts on this turn instead of the next chunk.
++const LOW_PARALLEL: usize = 4;
++/// Playhead ranges started together. More than this shares a slow link across
++/// chunks that all finish late, and the playhead waits on a hole.
++const HIGH_PARALLEL: usize = 2;
++
++fn pump() {
++    let jobs = FS.with(|fs| {
+         let mut fs = fs.borrow_mut();
+-        if fs.chunks.contains_key(&(id, c)) || fs.inflight.contains(&(id, c)) {
+-            return None;
++        if fs.high.is_empty() && fs.high_inflight == 0 {
++            while fs.low.len() + fs.low_inflight < LOW_PARALLEL && seed_remote(&mut fs) {}
+         }
+-        let src = fs
+-            .blobs
+-            .get(&id)
+-            .cloned()
+-            .map(Src::Blob)
+-            .or_else(|| fs.remote.get(&id).map(|(u, s)| Src::Url(u.clone(), *s)))?;
+-        fs.failed.remove(&(id, c));
+-        fs.inflight.insert((id, c));
+-        Some(src)
++        let mut jobs = Vec::new();
++        let mut high_taken = fs.high_inflight;
++        while fs.inflight.len() < crate::range_fetch::REMOTE_PARALLEL {
++            let next = if high_taken < HIGH_PARALLEL {
++                if let Some(key) = fs.high.pop_front() {
++                    high_taken += 1;
++                    Some((key, true))
++                } else if fs.high.is_empty() && fs.high_inflight == 0 && fs.low_inflight < LOW_PARALLEL {
++                    fs.low.pop_front().map(|key| (key, false))
++                } else {
++                    None
++                }
++            } else {
++                None
++            };
++            let Some((key, high)) = next else { break };
++            fs.queued.remove(&key);
++            if fs.chunks.contains_key(&key) {
++                continue;
++            }
++            let (id, c) = key;
++            let src = fs
++                .blobs
++                .get(&id)
++                .cloned()
++                .map(FetchSrc::Blob)
++                .or_else(|| fs.remote.get(&id).map(|(u, s)| FetchSrc::Url(u.clone(), *s)));
++            let Some(src) = src else { continue };
++            fs.inflight.insert(key);
++            if high {
++                fs.high_inflight += 1;
++            } else {
++                fs.low_inflight += 1;
++            }
++            jobs.push((id, c, high, src));
++        }
++        jobs
+     });
+-    let Some(src) = src else { return };
++    for (id, c, high, src) in jobs {
++        start_fetch(id, c, high, src);
++    }
++}
++
++fn start_fetch(id: u32, c: u64, high: bool, src: FetchSrc) {
+     wasm_bindgen_futures::spawn_local(async move {
+         let r: Result<Vec<u8>, wasm_bindgen::JsValue> = match &src {
+-            Src::Blob(blob) => {
++            FetchSrc::Blob(blob) => {
+                 let size = blob.size() as u64;
+                 let (a, b) = (c * CHUNK, ((c + 1) * CHUNK).min(size));
+                 match blob.slice_with_f64_and_f64(a as f64, b as f64) {
+@@ -384,7 +508,7 @@
+                     Err(e) => Err(e),
+                 }
+             }
+-            Src::Url(url, size) => {
++            FetchSrc::Url(url, size) => {
+                 let (a, b) = (c * crate::range_fetch::REMOTE_CHUNK, ((c + 1) * crate::range_fetch::REMOTE_CHUNK).min(*size));
+                 let mut r = fetch_range(url, a, b).await;
+                 for delay in crate::range_fetch::RETRY_DELAYS_MS {
+@@ -400,7 +524,12 @@
+         let wake = FS.with(|fs| {
+             let mut fs = fs.borrow_mut();
+             fs.inflight.remove(&(id, c));
+-            // a blob replaced or dropped meanwhile: discard
++            fs.urgent.remove(&(id, c));
++            if high {
++                fs.high_inflight = fs.high_inflight.saturating_sub(1);
++            } else {
++                fs.low_inflight = fs.low_inflight.saturating_sub(1);
++            }
+             if fs.blobs.contains_key(&id) || fs.remote.contains_key(&id) {
+                 match r {
+                     Ok(v) => {
+@@ -420,6 +549,7 @@
+         if let Some(w) = wake {
+             w();
+         }
++        pump();
+     });
+ }
+ 
+@@ -455,9 +585,17 @@
+             return Err(io::Error::other(format!("file read failed: {e}")));
+         }
+         if !missing.is_empty() {
+-            for c in missing.iter().copied().chain(c1 + 1..=(c1 + ahead).min(last)) {
++            if filmcraft_media::pending::deferring() {
++                return Err(filmcraft_media::pending::would_block());
++            }
++            let window_end = (c1 + ahead).min(last);
++            focus_remote(self.id, c0.saturating_sub(1), window_end, last);
++            for c in missing.iter().copied().rev() {
+                 request(self.id, c);
+             }
++            for c in c1 + 1..=window_end {
++                request_back(self.id, c);
++            }
+             return Err(filmcraft_media::pending::would_block());
+         }
+         let complete = FS.with(|fs| {
+@@ -478,8 +616,12 @@
+         if !complete {
+             return Err(filmcraft_media::pending::would_block());
+         }
+-        for c in c1 + 1..=(c1 + ahead).min(last) {
+-            request(self.id, c);
++        if !filmcraft_media::pending::deferring() {
++            let window_end = (c1 + ahead).min(last);
++            focus_remote(self.id, c0.saturating_sub(1), window_end, last);
++            for c in c1 + 1..=window_end {
++                request_back(self.id, c);
++            }
+         }
+         Ok(())
+     }
+--- a/apps/filmcraft-web/src/range_fetch.rs
++++ b/apps/filmcraft-web/src/range_fetch.rs
+@@ -1,37 +1,30 @@
+ //! Remote-media fetch policy (pure, so it is tested natively in `tests/it/range_fetch.rs`;
+ //! the fetches themselves live in [`crate::fs`]).
+ //!
+-//! Camera movies are not edited as a string of 1 MiB round trips. CapCut, Frame.io and
+-//! Premiere keep a local window of the take and make sure the container index is in that
+-//! window before the playhead needs it. A phone MOV stores that index (`moov`) at the end,
+-//! so the tail is requested first, then the front, then the rest of the file.
+-//!
+-//! Files that fit in the in-memory chunk cache are listed whole: an 80 MiB 4K clip is a
+-//! handful of large range reads, and once they land every later read is memory. Larger
+-//! files get the tail plus a multi-second window; playback asks for the next window as
+-//! the playhead moves.
++//! The playhead's window is fetched first. A phone MOV stores its index (`moov`) at
++//! the end, so the tail is requested first, then the bytes under the playhead.
++//! Anything else waits until those reads are idle.
+ 
+ /// Milliseconds one ranged fetch may take before it is aborted.
+-pub const TIMEOUT_MS: i32 = 20_000;
++pub const TIMEOUT_MS: i32 = 12_000;
+ 
+ /// Delays (ms) slept before each retry of a failed ranged fetch.
+ pub const RETRY_DELAYS_MS: [i32; 2] = [200, 800];
+ 
+-/// Bytes per remote range. One request then covers several seconds of typical 4K,
+-/// instead of a round trip every megabyte.
+-pub const REMOTE_CHUNK: u64 = 8 << 20;
+-
+-/// Chunks kept queued ahead of a read. 8 * 8 MiB is about 64 MiB, several seconds
+-/// of high-bitrate 4K, which is the buffer a streaming editor holds so decode never waits.
+-pub const REMOTE_AHEAD: u64 = 8;
+-
+-/// Range reads in flight at once. Browsers allow six connections to a host; one stays
+-/// free for the app's own API calls.
+-pub const REMOTE_PARALLEL: usize = 5;
+-
+-/// A file at or under this is fetched in full as soon as it is registered. It matches
+-/// the chunk cache budget, so the take stays resident and playback does not re-request it.
+-pub const WARM_WHOLE_MAX: u64 = 384 << 20;
++/// Bytes per remote range. One megabyte is enough of a GOP to paint and short
++/// enough that the first picture does not wait on a multi-megabyte round trip.
++pub const REMOTE_CHUNK: u64 = 1 << 20;
++
++/// Chunks kept queued ahead of a read. 16 MiB is a couple of seconds of heavy
++/// 4K, which is the buffer playback holds so decode never waits.
++pub const REMOTE_AHEAD: u64 = 16;
++
++/// Range reads in flight at once. Browsers allow six connections to a host.
++pub const REMOTE_PARALLEL: usize = 6;
++
++/// A file at or under this is fetched in full as soon as it is registered.
++/// Larger takes only warm the tail and a short window; the playhead pulls the rest.
++pub const WARM_WHOLE_MAX: u64 = 16 << 20;
+ 
+ /// The bytes of `body` holding chunk `[a, b)`: the body itself when the answer is exactly the
+ /// range asked for (`206`, or `200` from a host honoring the `start`/`end` params), or the
+--- a/apps/filmcraft-web/tests/it/range_fetch.rs
++++ b/apps/filmcraft-web/tests/it/range_fetch.rs
+@@ -3,7 +3,7 @@
+ #[path = "../../src/range_fetch.rs"]
+ mod rules;
+ 
+-use rules::{chunk_bytes, warm_order, REMOTE_AHEAD, REMOTE_CHUNK, RETRY_DELAYS_MS, TIMEOUT_MS, WARM_WHOLE_MAX};
++use rules::{chunk_bytes, warm_order, REMOTE_AHEAD, REMOTE_CHUNK, REMOTE_PARALLEL, RETRY_DELAYS_MS, TIMEOUT_MS, WARM_WHOLE_MAX};
+ 
+ #[test]
+ fn an_exact_chunk_answer_is_used_as_is() {
+@@ -26,13 +26,15 @@
+ }
+ 
+ #[test]
+-fn an_eighty_meg_clip_is_warmed_tail_first_in_eight_meg_pieces() {
++fn an_eighty_meg_clip_warms_the_tail_then_a_short_window() {
+     let size = 80 << 20;
+     let order = warm_order(size, REMOTE_CHUNK, WARM_WHOLE_MAX, REMOTE_AHEAD);
+     let n = size.div_ceil(REMOTE_CHUNK);
++    assert!(n > REMOTE_AHEAD + 1);
+     assert_eq!(order.first().copied(), Some(n - 1), "moov sits at the end of a camera MOV");
+     assert_eq!(order.get(1).copied(), Some(0));
+-    assert_eq!(order.len(), n as usize, "a clip that fits in the cache is fetched whole");
++    assert!(order.len() < n as usize, "the rest of the take waits for the playhead");
++    assert!(order.len() as u64 <= REMOTE_AHEAD + 1);
+     let mut sorted = order.clone();
+     sorted.sort_unstable();
+     sorted.dedup();
+@@ -41,7 +43,7 @@
+ 
+ #[test]
+ fn a_long_take_warms_the_tail_and_a_playback_window_only() {
+-    let size = WARM_WHOLE_MAX + REMOTE_CHUNK;
++    let size = WARM_WHOLE_MAX + REMOTE_CHUNK * (REMOTE_AHEAD + 2);
+     let order = warm_order(size, REMOTE_CHUNK, WARM_WHOLE_MAX, REMOTE_AHEAD);
+     let n = size.div_ceil(REMOTE_CHUNK);
+     assert_eq!(order.first().copied(), Some(n - 1));
+@@ -58,6 +60,11 @@
+ }
+ 
+ #[test]
++fn six_ranges_is_what_one_browser_host_allows() {
++    assert_eq!(REMOTE_PARALLEL, 6);
++}
++
++#[test]
+ fn retries_back_off_and_still_fail_bounded() {
+     assert!(RETRY_DELAYS_MS.iter().all(|d| *d > 0));
+     assert!(
