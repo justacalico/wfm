@@ -1,0 +1,1266 @@
+From: WFM <wfm@localhost>
+Subject: [PATCH] keep the playhead's chunks ahead of the rest of the file
+
+--- a/apps/filmcraft/src/lazy_remote.rs
++++ b/apps/filmcraft/src/lazy_remote.rs
+@@ -17,7 +17,11 @@
+ 
+ const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
+ const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+-const READ_AHEAD: u64 = 4 * 1024 * 1024;
++/// One range. Small enough that the first picture is one short fetch, large
++/// enough that a worker still moves real data. A change invalidates on-disk
++/// chunk maps; [`CHUNK_GEN`] drops caches written at another size.
++const READ_AHEAD: u64 = 1024 * 1024;
++const CHUNK_GEN: &[u8] = b"2";
+ 
+ struct Remote {
+     agent: ureq::Agent,
+@@ -38,8 +42,8 @@
+         )
+         .timeout_connect(Some(CONNECT_TIMEOUT))
+         .timeout_global(Some(REQUEST_TIMEOUT))
+-        .max_idle_connections(16)
+-        .max_idle_connections_per_host(8)
++        .max_idle_connections(32)
++        .max_idle_connections_per_host(16)
+         .build()
+         .into()
+ }
+@@ -147,6 +151,15 @@
+         if let Some(dir) = bin_path.parent() {
+             std::fs::create_dir_all(dir)?;
+         }
++        let gen_path = map_path.with_extension("gen");
++        if std::fs::read(&gen_path).ok().as_deref() != Some(CHUNK_GEN) {
++            let _ = std::fs::remove_file(&bin_path);
++            let _ = std::fs::remove_file(&map_path);
++            if let Some(dir) = bin_path.parent() {
++                std::fs::create_dir_all(dir)?;
++            }
++            std::fs::write(&gen_path, CHUNK_GEN)?;
++        }
+         let map_bytes = size.div_ceil(READ_AHEAD).div_ceil(8) as usize;
+         let mut map = std::fs::read(&map_path).unwrap_or_default();
+         map.resize(map_bytes, 0);
+@@ -169,11 +182,19 @@
+         if let Some(b) = self.map.get_mut((i / 8) as usize) {
+             *b |= 1 << (i % 8);
+         }
+-        std::fs::write(&self.map_path, &self.map)
++        write_map_atomic(&self.map_path, &self.map)
+     }
+ 
+ }
+ 
++/// Replace `path` whole. A reader never sees a truncated map, which the
++/// timeline would draw as 0% for one frame.
++fn write_map_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
++    let tmp = path.with_extension("map.writing");
++    std::fs::write(&tmp, bytes)?;
++    std::fs::rename(&tmp, path)
++}
++
+ /// Contiguous byte ranges a chunk bitmap marks, clipped to `size`.
+ fn ranges_from_map(map: &[u8], size: u64) -> Vec<(u64, u64)> {
+     let mut out = Vec::new();
+@@ -197,16 +218,28 @@
+     out
+ }
+ 
+-/// Parallel range workers per open file. Four connections keep a 4K stream fed
+-/// on a link that can carry it; the decode thread only ever reads the local copy.
+-const PUMP_WORKERS: usize = 4;
+-/// Chunks kept queued ahead of whatever was just read (16 * 4 MiB = 64 MiB).
+-const PUMP_WINDOW: u64 = 16;
+-/// Background fills (a waveform walking the file) occupy one worker. The rest
+-/// stay free for the playhead, so a long scan cannot stall playback.
+-const PUMP_LOW_PARALLEL: usize = 1;
+-/// Files at or under this are queued whole when the reader opens.
+-const PUMP_WHOLE_MAX: u64 = 512 << 20;
++/// Parallel range workers per open file. Eight threads are waiting, but only
++/// [`PUMP_HIGH_PARALLEL`] of them fetch playhead chunks at once: a slow link
++/// that shares one pipe across eight requests finishes none of them until the
++/// whole burst is in, and the playhead then sits on a hole.
++const PUMP_WORKERS: usize = 8;
++/// Playhead ranges in flight. Two is the pair decode needs first (the `moov`
++/// chunk and the chunk under the playhead). They share the link and finish
++/// together, then the next pair starts, so the downloaded prefix stays solid.
++const PUMP_HIGH_PARALLEL: usize = 2;
++/// Chunks kept queued ahead of a read (48 * 1 MiB). Heavy 4K at ~120 Mbps
++/// eats 16 MiB in about a second, so the runway has to be longer than that.
++const PUMP_WINDOW: u64 = 48;
++/// Background ranges this close to the playhead outrank a scatter further along
++/// the file. A waveform or filmstrip probe must not spend the link while the
++/// next seconds of the playhead are still missing.
++const PUMP_NEAR: u64 = 64;
++/// Background fills run only while nothing for the playhead is queued or in
++/// flight, and then on this many workers.
++const PUMP_LOW_PARALLEL: usize = 4;
++/// Files at or under this are queued whole when the reader opens. Anything
++/// larger primes the container ends only; the rest waits for the playhead.
++const PUMP_WHOLE_MAX: u64 = 16 << 20;
+ const PUMP_WAIT: std::time::Duration = std::time::Duration::from_secs(45);
+ 
+ /// `body` is either the exact range or a whole-file answer that ignored `Range`.
+@@ -253,6 +286,7 @@
+     ready: HashSet<u64>,
+     inflight: usize,
+     low_inflight: usize,
++    anchor: u64,
+     failed: HashMap<u64, String>,
+ }
+ 
+@@ -261,6 +295,45 @@
+     low: bool,
+ }
+ 
++fn near_anchor(anchor: u64, ci: u64) -> bool {
++    ci + 1 >= anchor && ci < anchor.saturating_add(PUMP_NEAR)
++}
++
++/// Next range a worker should fetch. Playhead work is capped so the earliest
++/// chunks complete before the rest of the window starts. Background work waits
++/// until that queue is empty and nothing from it is still in flight. A queued
++/// chunk far from the playhead is left for [`claim_far`].
++fn claim_job(g: &mut PumpState) -> Option<PumpJob> {
++    let high_inflight = g.inflight.saturating_sub(g.low_inflight);
++    if high_inflight < PUMP_HIGH_PARALLEL {
++        if let Some(ci) = g.high.pop_front() {
++            g.inflight += 1;
++            return Some(PumpJob { ci, low: false });
++        }
++    }
++    if high_inflight == 0 && g.high.is_empty() && g.low_inflight < PUMP_LOW_PARALLEL {
++        if let Some(pos) = g.low.iter().position(|ci| near_anchor(g.anchor, *ci)) {
++            let ci = g.low.remove(pos).unwrap();
++            g.inflight += 1;
++            g.low_inflight += 1;
++            return Some(PumpJob { ci, low: true });
++        }
++    }
++    None
++}
++
++fn claim_far(g: &mut PumpState) -> Option<PumpJob> {
++    let high_inflight = g.inflight.saturating_sub(g.low_inflight);
++    if high_inflight != 0 || !g.high.is_empty() || g.low_inflight >= PUMP_LOW_PARALLEL {
++        return None;
++    }
++    let pos = g.low.iter().enumerate().min_by_key(|(_, ci)| **ci).map(|(i, _)| i)?;
++    let ci = g.low.remove(pos).unwrap();
++    g.inflight += 1;
++    g.low_inflight += 1;
++    Some(PumpJob { ci, low: true })
++}
++
+ struct MediaPump {
+     remote: Arc<Remote>,
+     url: String,
+@@ -285,6 +358,7 @@
+                 ready: HashSet::new(),
+                 inflight: 0,
+                 low_inflight: 0,
++                anchor: 0,
+                 failed: HashMap::new(),
+             }),
+         });
+@@ -305,12 +379,81 @@
+     }
+ 
+     fn prime(&self) {
+-        let order = prime_order(self.nchunks(), self.len <= PUMP_WHOLE_MAX, PUMP_WINDOW);
++        let order = prime_order(self.nchunks(), self.len <= PUMP_WHOLE_MAX, 3u64.min(PUMP_WINDOW));
+         for ci in order.into_iter().rev() {
+             self.push(ci, true, true);
+         }
+     }
+ 
++    /// Drop queued playhead work that is nowhere near `ci`. The tail chunk and
++    /// chunk 0 stay: a camera file's `moov` is at one of those two places, and
++    /// decode cannot start without it. In-flight requests are left to finish.
++    fn focus(&self, ci: u64) {
++        let n = self.nchunks();
++        if n == 0 {
++            return;
++        }
++        let end = ci.saturating_add(PUMP_WINDOW).min(n);
++        let start = ci.saturating_sub(1);
++        let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
++        g.anchor = ci;
++        let mut keep = VecDeque::new();
++        while let Some(x) = g.high.pop_front() {
++            let pin = x == 0 || x + 1 == n;
++            if pin || (x >= start && x < end) {
++                keep.push_back(x);
++            } else {
++                g.low.push_back(x);
++            }
++        }
++        g.high = keep;
++        self.cv.notify_all();
++    }
++
++    /// Queue one hole. The playhead's neighborhood comes first. Filling from
++    /// the start of the file, or a scattered probe, waits until that
++    /// neighborhood is already on disk or in flight.
++    fn seed_gap(&self) -> bool {
++        let n = self.nchunks();
++        if n == 0 {
++            return false;
++        }
++        let present: Vec<bool> = {
++            let st = self.store.lock().unwrap_or_else(|e| e.into_inner());
++            (0..n).map(|i| st.has(i)).collect()
++        };
++        let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
++        let anchor = g.anchor.min(n.saturating_sub(1));
++        let near_end = anchor.saturating_add(PUMP_NEAR).min(n);
++        let pick = {
++            let open = |i: u64| !present[i as usize] && !g.seen.contains(&i) && !g.ready.contains(&i) && !g.failed.contains_key(&i);
++            let near_open = (anchor..near_end).any(|i| !present[i as usize] && !g.ready.contains(&i) && !g.failed.contains_key(&i));
++            (anchor..near_end).find(|i| open(*i)).or_else(|| if near_open { None } else { (0..n).find(|i| open(*i)) })
++        };
++        let Some(i) = pick else {
++            return false;
++        };
++        g.seen.insert(i);
++        g.low.push_front(i);
++        self.cv.notify_all();
++        true
++    }
++
++    fn near_pending(&self) -> bool {
++        let n = self.nchunks();
++        if n == 0 {
++            return false;
++        }
++        let present: Vec<bool> = {
++            let st = self.store.lock().unwrap_or_else(|e| e.into_inner());
++            (0..n).map(|i| st.has(i)).collect()
++        };
++        let g = self.state.lock().unwrap_or_else(|e| e.into_inner());
++        let anchor = g.anchor.min(n.saturating_sub(1));
++        let near_end = anchor.saturating_add(PUMP_NEAR).min(n);
++        (anchor..near_end).any(|i| !present[i as usize] && !g.ready.contains(&i) && !g.failed.contains_key(&i))
++    }
++
+     /// `urgent` jumps the playback queue. A background caller (waveform peaks)
+     /// passes false so the chunk waits on `low` and cannot crowd out the playhead.
+     fn push(&self, ci: u64, front: bool, urgent: bool) {
+@@ -365,6 +508,9 @@
+     }
+ 
+     fn note_window(&self, ci: u64) {
++        if ci > 0 {
++            self.focus(ci - 1);
++        }
+         let end = (ci.saturating_add(PUMP_WINDOW)).min(self.nchunks());
+         for i in ci..end {
+             self.push(i, false, true);
+@@ -404,14 +550,30 @@
+             self.note_window(ci.saturating_add(1));
+             return Ok(());
+         }
++        self.focus(ci);
+         self.push(ci, true, true);
+         self.note_window(ci.saturating_add(1));
++        self.wait_ready(ci)?;
++        self.note_window(ci.saturating_add(1));
++        Ok(())
++    }
++
++    /// Wait for `ci` without moving the playhead. A fingerprint or a container
++    /// open during import needs the head and the tail, and must not steal the
++    /// download away from whatever is playing.
++    fn fetch(&self, ci: u64) -> io::Result<()> {
++        if self.mark_ready_if_cached(ci) {
++            return Ok(());
++        }
++        self.push(ci, true, true);
++        self.wait_ready(ci)
++    }
++
++    fn wait_ready(&self, ci: u64) -> io::Result<()> {
+         let deadline = std::time::Instant::now() + PUMP_WAIT;
+         let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
+         loop {
+             if g.ready.contains(&ci) {
+-                drop(g);
+-                self.note_window(ci.saturating_add(1));
+                 return Ok(());
+             }
+             if let Some(e) = g.failed.get(&ci) {
+@@ -434,15 +596,22 @@
+             let job = {
+                 let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                 loop {
+-                    if let Some(ci) = g.high.pop_front() {
+-                        g.inflight += 1;
+-                        break PumpJob { ci, low: false };
++                    if let Some(job) = claim_job(&mut g) {
++                        break job;
+                     }
+-                    if g.low_inflight < PUMP_LOW_PARALLEL {
+-                        if let Some(ci) = g.low.pop_front() {
+-                            g.inflight += 1;
+-                            g.low_inflight += 1;
+-                            break PumpJob { ci, low: true };
++                    let high_inflight = g.inflight.saturating_sub(g.low_inflight);
++                    if high_inflight == 0 && g.high.is_empty() && g.inflight == 0 {
++                        drop(g);
++                        let seeded = self.seed_gap();
++                        let hold_far = !seeded && self.near_pending();
++                        g = self.state.lock().unwrap_or_else(|e| e.into_inner());
++                        if seeded {
++                            continue;
++                        }
++                        if !hold_far {
++                            if let Some(job) = claim_far(&mut g) {
++                                break job;
++                            }
+                         }
+                     }
+                     g = self.cv.wait(g).unwrap_or_else(|e| e.into_inner());
+@@ -544,7 +713,7 @@
+             return Ok(());
+         }
+         let end = offset.saturating_add(buf.len() as u64).min(self.len);
+-        let defer = filmcraft_media::pending::deferring();
++        let defer = filmcraft_media::pending::deferring() || filmcraft_media::cancel::background();
+         let mut pos = offset;
+         while pos < end {
+             let ci = pos / READ_AHEAD;
+@@ -557,6 +726,8 @@
+                     self.pump.push(ci, false, false);
+                     return Err(filmcraft_media::pending::would_block());
+                 }
++            } else if filmcraft_media::pending::quiet_reads() {
++                self.pump.fetch(ci)?;
+             } else {
+                 self.pump.ensure(ci)?;
+             }
+@@ -819,7 +990,13 @@
+         std::fs::create_dir_all(d)?;
+     }
+     let map_bytes = size.div_ceil(READ_AHEAD).div_ceil(8) as usize;
+-    let mut map = std::fs::read(&map_path).unwrap_or_default();
++    let gen_path = map_path.with_extension("gen");
++    let mut map = if std::fs::read(&gen_path).ok().as_deref() == Some(CHUNK_GEN) {
++        std::fs::read(&map_path).unwrap_or_default()
++    } else {
++        let _ = std::fs::write(&gen_path, CHUNK_GEN);
++        Vec::new()
++    };
+     map.resize(map_bytes, 0);
+     map.truncate(map_bytes);
+     let mut from = std::fs::File::open(src)?;
+@@ -840,7 +1017,7 @@
+         if let Some(b) = map.get_mut((i / 8) as usize) {
+             *b |= 1 << (i % 8);
+         }
+-        std::fs::write(&map_path, &map)?;
++        write_map_atomic(&map_path, &map)?;
+     }
+     let _ = std::fs::remove_file(&map_path);
+     Ok(())
+@@ -1057,13 +1234,19 @@
+             let _ = std::fs::remove_file(map);
+             return None;
+         }
++        let mem = {
++            let chunks = self.chunks.read().unwrap_or_else(|e| e.into_inner());
++            chunks.get(&rel).map(|s| {
++                let st = s.lock().unwrap_or_else(|e| e.into_inner());
++                (st.map.clone(), st.size)
++            })
++        };
++        if let Some((map, size)) = mem.filter(|(_, size)| *size > 0) {
++            return Some(filmcraft_engine::Coverage { size, ranges: ranges_from_map(&map, size) });
++        }
+         let (bin_path, map_path) = chunk_paths(&self.remote.root, &rel);
+         let map = std::fs::read(&map_path).ok()?;
+-        let size = if let Some(s) = self.chunks.read().unwrap_or_else(|e| e.into_inner()).get(&rel) {
+-            s.lock().unwrap_or_else(|e| e.into_inner()).size
+-        } else {
+-            std::fs::metadata(&bin_path).ok()?.len()
+-        };
++        let size = std::fs::metadata(&bin_path).ok()?.len();
+         Some(filmcraft_engine::Coverage { size, ranges: ranges_from_map(&map, size) })
+     }
+ 
+@@ -1330,6 +1513,65 @@
+         assert_eq!(order.len(), n as usize);
+     }
+ 
++    fn fresh_pump() -> PumpState {
++        PumpState {
++            high: VecDeque::new(),
++            low: VecDeque::new(),
++            seen: HashSet::new(),
++            ready: HashSet::new(),
++            inflight: 0,
++            low_inflight: 0,
++            anchor: 0,
++            failed: HashMap::new(),
++        }
++    }
++
++    #[test]
++    fn playhead_chunks_finish_before_the_rest_of_the_window_starts() {
++        let mut g = fresh_pump();
++        for i in 0..8 {
++            g.high.push_back(i);
++        }
++        g.low.push_back(50);
++        let mut got = Vec::new();
++        for _ in 0..8 {
++            match claim_job(&mut g) {
++                Some(job) => got.push(job.ci),
++                None => break,
++            }
++        }
++        assert_eq!(got, vec![0, 1]);
++        assert!(g.low.contains(&50));
++        g.inflight -= 1;
++        assert_eq!(claim_job(&mut g).map(|j| j.ci), Some(2));
++        assert!(g.low.contains(&50));
++    }
++
++    #[test]
++    fn scattered_chunks_wait_behind_the_playhead() {
++        let mut g = fresh_pump();
++        g.anchor = 100;
++        g.low.push_back(400);
++        g.low.push_back(108);
++        assert_eq!(claim_job(&mut g).map(|j| j.ci), Some(108));
++        assert!(claim_job(&mut g).is_none());
++        assert!(g.low.contains(&400));
++        assert_eq!(claim_far(&mut g).map(|j| j.ci), Some(400));
++    }
++
++    #[test]
++    fn background_fill_runs_only_when_the_playhead_is_idle() {
++        let mut g = fresh_pump();
++        g.low.push_back(9);
++        let job = claim_job(&mut g).unwrap();
++        assert!(job.low);
++        assert_eq!(job.ci, 9);
++        g.high.push_back(1);
++        let job = claim_job(&mut g).unwrap();
++        assert!(!job.low);
++        assert_eq!(job.ci, 1);
++    }
++
+     #[test]
+     fn prime_order_keeps_a_long_file_to_one_window() {
+         let n = 1000;
+--- a/crates/ui-egui/src/panels/timeline/waveforms.rs
++++ b/crates/ui-egui/src/panels/timeline/waveforms.rs
+@@ -168,15 +168,33 @@
+     Stop,
+ }
+ 
+-/// One 4-second window of peaks, appended to `out`. `Wait` means the bytes are still
+-/// downloading: `out` and `at` keep what was already decoded. `Stop` is the end of the
++fn window_samples(total: usize, at: usize) -> usize {
++    12_000.min(total.saturating_sub(at)).max(1)
++}
++
++/// Write this window at its own time. A hole left by a skipped download stays
++/// `(0, 0)` and draws nothing, so a later cached region does not slide left.
++fn place_peaks(out: &mut Vec<(f32, f32)>, at: usize, peaks: &[(f32, f32)]) {
++    if peaks.is_empty() {
++        return;
++    }
++    let base = at / 256;
++    let end = base + peaks.len();
++    if out.len() < end {
++        out.resize(end, (0.0, 0.0));
++    }
++    out[base..end].copy_from_slice(peaks);
++}
++
++/// One quarter-second of peaks. `Wait` means the bytes are still downloading:
++/// `out` and `at` keep what was already decoded. `Stop` is the end of the
+ /// stream or a real read error.
+ fn advance_peaks(src: &dyn filmcraft_media::MediaSource, stream: usize, total: usize, at: &mut usize, out: &mut Vec<(f32, f32)>) -> PeakStep {
+     if *at >= total {
+         return PeakStep::Stop;
+     }
+     let _ = filmcraft_media::pending::take();
+-    let n = (48_000 * 4).min(total - *at);
++    let n = window_samples(total, *at);
+     match src.audio_stream(stream, *at as i64, n, 48_000) {
+         Ok(buf) => {
+             // A preroll read can fail with the flag set while the packet itself came back.
+@@ -185,10 +203,12 @@
+                 return PeakStep::Wait;
+             }
+             let ch = buf.channels.first().cloned().unwrap_or_default();
++            let mut peaks = Vec::with_capacity(ch.len() / 256 + 1);
+             for c in ch.chunks(256) {
+                 let (lo, hi) = c.iter().fold((0f32, 0f32), |(l, h), v| (l.min(*v), h.max(*v)));
+-                out.push((lo, hi));
++                peaks.push((lo, hi));
+             }
++            place_peaks(out, *at, &peaks);
+             *at += n;
+             PeakStep::Read
+         }
+@@ -255,10 +275,37 @@
+     let run = move || {
+         #[cfg(target_arch = "wasm32")]
+         {
+-            if let Some(out) = source_peaks(&*src, stream, dur) {
+-                let at = out.len().saturating_mul(256);
++            filmcraft_media::pending::defer_missing(true);
++            let total = dur.to_units_floor(48_000).max(0).min(MAX_PEAKS.saturating_mul(256) as i64) as usize;
++            let have = peaks.lock().unwrap_or_else(|e| e.into_inner()).get(&pkey).cloned();
++            let scan = scans.lock().unwrap_or_else(|e| e.into_inner()).get(&pkey).copied();
++            let (mut at, mut out) = match (scan, have) {
++                (Some(s), Some(p)) if !s.done => (s.at, p.as_ref().clone()),
++                _ => (0, Vec::new()),
++            };
++            let mut steps = 0;
++            let mut waited = false;
++            while at < total && steps < 8 {
++                steps += 1;
++                match advance_peaks(&*src, stream, total, &mut at, &mut out) {
++                    PeakStep::Read => {}
++                    PeakStep::Wait => {
++                        at = at.saturating_add(window_samples(total, at));
++                        waited = true;
++                    }
++                    PeakStep::Stop => break,
++                }
++            }
++            filmcraft_media::pending::defer_missing(false);
++            let done = at >= total && !waited;
++            if done {
++                at = total;
++            } else if at >= total {
++                at = 0;
++            }
++            if !out.is_empty() || done {
+                 peaks.lock().unwrap_or_else(|e| e.into_inner()).insert(pkey, Arc::new(out));
+-                scans.lock().unwrap_or_else(|e| e.into_inner()).insert(pkey, super::PeakScan { at, done: true });
++                scans.lock().unwrap_or_else(|e| e.into_inner()).insert(pkey, super::PeakScan { at, done });
+             }
+         }
+         #[cfg(not(target_arch = "wasm32"))]
+@@ -279,20 +326,48 @@
+                     (Some(s), Some(p)) if !s.done => (s.at, p.as_ref().clone()),
+                     _ => (0, Vec::new()),
+                 };
++                let mut pass_wait = false;
++                let mut pass_read = false;
++                let mut streak = 0u32;
+                 loop {
++                    if at >= total {
++                        if !pass_wait {
++                            peaks.lock().unwrap_or_else(|e| e.into_inner()).insert(pkey, Arc::new(out));
++                            scans.lock().unwrap_or_else(|e| e.into_inner()).insert(pkey, super::PeakScan { at, done: true });
++                            break;
++                        }
++                        at = 0;
++                        pass_wait = false;
++                        if !pass_read {
++                            filmcraft_media::pending::defer_missing(false);
++                            std::thread::sleep(std::time::Duration::from_millis(40));
++                            filmcraft_media::pending::defer_missing(true);
++                        }
++                        pass_read = false;
++                        streak = 0;
++                        continue;
++                    }
+                     match advance_peaks(&*src, stream, total, &mut at, &mut out) {
+                         PeakStep::Read => {
++                            pass_read = true;
++                            streak = 0;
+                             peaks.lock().unwrap_or_else(|e| e.into_inner()).insert(pkey, Arc::new(out.clone()));
+                             scans.lock().unwrap_or_else(|e| e.into_inner()).insert(pkey, super::PeakScan { at, done: false });
+                         }
+                         PeakStep::Wait => {
+-                            if !out.is_empty() {
+-                                peaks.lock().unwrap_or_else(|e| e.into_inner()).insert(pkey, Arc::new(out.clone()));
++                            pass_wait = true;
++                            streak += 1;
++                            at = at.saturating_add(window_samples(total, at));
++                            if streak >= 4 {
++                                streak = 0;
++                                if !out.is_empty() {
++                                    peaks.lock().unwrap_or_else(|e| e.into_inner()).insert(pkey, Arc::new(out.clone()));
++                                }
++                                scans.lock().unwrap_or_else(|e| e.into_inner()).insert(pkey, super::PeakScan { at, done: false });
++                                filmcraft_media::pending::defer_missing(false);
++                                std::thread::sleep(std::time::Duration::from_millis(20));
++                                filmcraft_media::pending::defer_missing(true);
+                             }
+-                            scans.lock().unwrap_or_else(|e| e.into_inner()).insert(pkey, super::PeakScan { at, done: false });
+-                            filmcraft_media::pending::defer_missing(false);
+-                            std::thread::sleep(std::time::Duration::from_millis(40));
+-                            filmcraft_media::pending::defer_missing(true);
+                         }
+                         PeakStep::Stop => {
+                             peaks.lock().unwrap_or_else(|e| e.into_inner()).insert(pkey, Arc::new(out));
+@@ -402,10 +477,29 @@
+         assert!(n > 0);
+         assert!(matches!(advance_peaks(&src, 0, total, &mut at, &mut out), PeakStep::Wait));
+         assert_eq!(out.len(), n);
+-        assert_eq!(at, 48_000 * 4);
+-        src.allow.store(1, Ordering::Relaxed);
+-        assert!(matches!(advance_peaks(&src, 0, total, &mut at, &mut out), PeakStep::Read));
++        assert_eq!(at, 12_000);
++        src.allow.store(1_000, Ordering::Relaxed);
++        let mut saw_read = false;
++        loop {
++            match advance_peaks(&src, 0, total, &mut at, &mut out) {
++                PeakStep::Read => saw_read = true,
++                PeakStep::Stop => break,
++                PeakStep::Wait => panic!("read waited after the gate opened"),
++            }
++        }
++        assert!(saw_read);
+         assert!(out.len() > n);
+-        assert!(matches!(advance_peaks(&src, 0, total, &mut at, &mut out), PeakStep::Stop));
++        assert_eq!(at, total);
++    }
++
++    #[test]
++    fn a_hole_does_not_slide_later_peaks_toward_the_start() {
++        let mut out = Vec::new();
++        place_peaks(&mut out, 0, &[(0.1, 0.2)]);
++        place_peaks(&mut out, 256 * 10, &[(0.5, 0.6)]);
++        assert_eq!(out.first().copied(), Some((0.1, 0.2)));
++        assert_eq!(out.get(10).copied(), Some((0.5, 0.6)));
++        assert_eq!(out.get(1).copied(), Some((0.0, 0.0)));
++        assert_eq!(out.len(), 11);
+     }
+ }
+--- a/crates/ui-egui/src/frames.rs
++++ b/crates/ui-egui/src/frames.rs
+@@ -992,6 +992,16 @@
+         filmcraft_media::cancel::with_catch_up(job.catch_up, || {
+             filmcraft_media::cancel::with_draft(job.key.draft, || {
+                 filmcraft_media::cancel::with_background(is_background(job), || {
++                    struct StopDefer;
++                    impl Drop for StopDefer {
++                        fn drop(&mut self) {
++                            filmcraft_media::pending::defer_missing(false);
++                        }
++                    }
++                    let _stop = is_background(job).then(|| {
++                        filmcraft_media::pending::defer_missing(true);
++                        StopDefer
++                    });
+                     if let Target::SequencePlan(seq, caps) = job.key.target {
+                         let (plan, pv) = plan_job(job, seq, caps, pool, services, previews);
+                         loading = filmcraft_media::pending::take();
+--- a/crates/media/src/pending.rs
++++ b/crates/media/src/pending.rs
+@@ -10,28 +10,46 @@
+ //!
+ //! [`ByteReader`]: crate::reader::ByteReader
+ 
+-use std::cell::Cell;
++use std::cell::{Cell, RefCell};
++use std::sync::Arc;
++use std::sync::atomic::{AtomicBool, Ordering};
+ 
+ thread_local! {
+     static PENDING: Cell<bool> = const { Cell::new(false) };
+     /// Set on a thread that must not block on a missing range (waveform peaks).
+     /// Playback threads leave it clear and wait for the bytes.
+     static DEFER: Cell<bool> = const { Cell::new(false) };
++    /// Shared with a decode thread doing this thread's work. [`mark`] on that
++    /// thread sets it, and [`take`] here sees it.
++    static SHARED: RefCell<Arc<AtomicBool>> = RefCell::new(Arc::new(AtomicBool::new(false)));
++}
++
++/// The flag a decode thread should set when this thread's bytes are still loading.
++pub fn current_shared() -> Arc<AtomicBool> {
++    SHARED.with(|c| c.borrow().clone())
++}
++
++/// Point this thread's shared flag at `next`. Returns the previous one.
++pub fn bind_shared(next: Arc<AtomicBool>) -> Arc<AtomicBool> {
++    SHARED.with(|c| std::mem::replace(&mut *c.borrow_mut(), next))
+ }
+ 
+ /// Record that a read on this thread could not be served yet (its data is being fetched).
+ pub fn mark() {
+     PENDING.with(|p| p.set(true));
++    SHARED.with(|c| c.borrow().store(true, Ordering::Relaxed));
+ }
+ 
+ /// Whether a read on this thread was deferred since the last [`take`].
+ pub fn is_set() -> bool {
+-    PENDING.with(Cell::get)
++    PENDING.with(Cell::get) || SHARED.with(|c| c.borrow().load(Ordering::Relaxed))
+ }
+ 
+ /// Return and clear the flag.
+ pub fn take() -> bool {
+-    PENDING.with(|p| p.replace(false))
++    let local = PENDING.with(|p| p.replace(false));
++    let shared = SHARED.with(|c| c.borrow().swap(false, Ordering::Relaxed));
++    local || shared
+ }
+ 
+ /// The error a deferring reader returns.
+@@ -52,6 +70,29 @@
+     DEFER.with(Cell::get)
+ }
+ 
++thread_local! {
++    static QUIET: Cell<u32> = const { Cell::new(0) };
++}
++
++/// A read on this thread should fetch the bytes it needs without recentering
++/// whoever is playing. Import fingerprints the head and the tail of a file.
++pub struct QuietReads;
++
++impl Drop for QuietReads {
++    fn drop(&mut self) {
++        QUIET.with(|c| c.set(c.get().saturating_sub(1)));
++    }
++}
++
++pub fn quiet() -> QuietReads {
++    QUIET.with(|c| c.set(c.get().saturating_add(1)));
++    QuietReads
++}
++
++pub fn quiet_reads() -> bool {
++    QUIET.with(|c| c.get() > 0)
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+@@ -74,4 +115,16 @@
+         defer_missing(false);
+         assert!(!deferring());
+     }
++
++    #[test]
++    fn quiet_reads_is_per_thread_and_nests() {
++        assert!(!quiet_reads());
++        let outer = quiet();
++        assert!(quiet_reads());
++        let inner = quiet();
++        drop(outer);
++        assert!(quiet_reads());
++        drop(inner);
++        assert!(!quiet_reads());
++    }
+ }
+--- a/crates/media/src/cancel.rs
++++ b/crates/media/src/cancel.rs
+@@ -104,12 +104,19 @@
+     catch_up: Option<Tick>,
+     draft: bool,
+     background: bool,
++    pending: Arc<AtomicBool>,
+ }
+ 
+ impl Context {
+     /// This thread's hints.
+     pub fn current() -> Self {
+-        Context { cancel: CURRENT.with(|c| c.borrow().clone()), catch_up: catch_up(), draft: draft(), background: background() }
++        Context {
++            cancel: CURRENT.with(|c| c.borrow().clone()),
++            catch_up: catch_up(),
++            draft: draft(),
++            background: background(),
++            pending: crate::pending::current_shared(),
++        }
+     }
+ 
+     /// Run `f` with these hints, restoring this thread's however `f` ends (a pool thread must
+@@ -123,6 +130,7 @@
+                 CATCH_UP.with(|c| c.set(prev.catch_up));
+                 DRAFT.with(|c| c.set(prev.draft));
+                 BACKGROUND.with(|c| c.set(prev.background));
++                crate::pending::bind_shared(prev.pending);
+             }
+         }
+         let _restore = Restore(Context::current());
+@@ -130,6 +138,7 @@
+         CATCH_UP.with(|c| c.set(self.catch_up));
+         DRAFT.with(|c| c.set(self.draft));
+         BACKGROUND.with(|c| c.set(self.background));
++        crate::pending::bind_shared(self.pending.clone());
+         f()
+     }
+ }
+@@ -139,6 +148,16 @@
+     use super::*;
+ 
+     #[test]
++    fn a_decode_thread_marks_pending_for_the_caller() {
++        let ctx = Context::current();
++        std::thread::scope(|s| {
++            s.spawn(|| ctx.clone().run(|| crate::pending::mark())).join().unwrap();
++        });
++        assert!(crate::pending::take());
++        assert!(!crate::pending::is_set());
++    }
++
++    #[test]
+     fn context_carries_the_hints_to_another_thread_and_restores_its_own() {
+         let flag = Arc::new(AtomicBool::new(true));
+         let ctx = with_cancel(&flag, || with_draft(true, || with_background(true, || with_catch_up(Some(Tick(5)), Context::current))));
+--- a/crates/engine/src/media_pool.rs
++++ b/crates/engine/src/media_pool.rs
+@@ -25,7 +25,7 @@
+ use filmcraft_frame::{AudioBuffer, VideoFrame};
+ use filmcraft_media::generators::GeneratorSource;
+ use filmcraft_media::{FrameRequest, MediaError, MediaInfo, MediaSource, Opener, SharedSource};
+-use filmcraft_project::{ItemId, MediaClip, MediaRef, Project};
++use filmcraft_project::{ItemId, MediaClip, MediaIdentity, MediaRef, Project};
+ use filmcraft_render::offline::OfflineReason;
+ 
+ use crate::Services;
+@@ -62,6 +62,9 @@
+     /// Media and proxy paths that came from a document, with that document's path (see
+     /// [`Self::follow`]).
+     stored: RwLock<HashMap<String, Option<PathBuf>>>,
++    /// Opened off the UI thread, taken by the import that follows.
++    opened: RwLock<HashMap<String, (MediaIdentity, SharedSource)>>,
++    warm_bytes: RwLock<HashMap<String, Vec<u8>>>,
+ }
+ 
+ impl Default for MediaPool {
+@@ -75,6 +78,8 @@
+             failures: Arc::default(),
+             openers: RwLock::new(filmcraft_codecs::openers()),
+             stored: RwLock::default(),
++            opened: RwLock::default(),
++            warm_bytes: RwLock::default(),
+         }
+     }
+ }
+@@ -281,6 +286,22 @@
+ 
+     /// Read and open a file through `services` (through its random-access reader when the host
+     /// has one: containers then read only their index now and samples on demand).
++    pub fn store_opened(&self, path: &str, identity: MediaIdentity, src: SharedSource) {
++        self.opened.write().unwrap_or_else(PoisonError::into_inner).insert(path.to_string(), (identity, src));
++    }
++
++    pub fn take_opened(&self, path: &str) -> Option<(MediaIdentity, SharedSource)> {
++        self.opened.write().unwrap_or_else(PoisonError::into_inner).remove(path)
++    }
++
++    pub fn store_bytes(&self, path: &str, bytes: Vec<u8>) {
++        self.warm_bytes.write().unwrap_or_else(PoisonError::into_inner).insert(path.to_string(), bytes);
++    }
++
++    pub fn take_bytes(&self, path: &str) -> Option<Vec<u8>> {
++        self.warm_bytes.write().unwrap_or_else(PoisonError::into_inner).remove(path)
++    }
++
+     pub fn open_file(&self, path: &str, services: &dyn Services) -> Result<SharedSource, MediaError> {
+         let io = |e: std::io::Error| if e.kind() == std::io::ErrorKind::NotFound { MediaError::Offline(e.to_string()) } else { MediaError::Io(e.to_string()) };
+         if let Some(r) = services.reader(path) {
+--- a/crates/engine/src/commands.rs
++++ b/crates/engine/src/commands.rs
+@@ -1033,6 +1033,9 @@
+ /// only the container index is read now (web `Blob`s are never copied whole for containers).
+ pub fn import_streamed(s: &mut Session, path: &str, bin: Option<filmcraft_project::BinId>) -> Result<ItemId> {
+     let name = std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| path.to_string());
++    if let Some((identity, src)) = s.media.take_opened(path) {
++        return import_source(s, path, name, src, identity, bin);
++    }
+     let identity = crate::relink::identity_of(&*s.services, path).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
+     let src = s.media.open_file(path, &*s.services)?;
+     import_source(s, path, name, src, identity, bin)
+@@ -1846,7 +1849,7 @@
+                 }
+                 // Media files through the host's reader (no whole-file read) when it has one.
+                 let streamed = filmcraft_media::is_importable(std::path::Path::new(&path)) && s.services.reader(&path).is_some();
+-                let read = if streamed { Ok(Vec::new()) } else { s.services.read_file(&path) };
++                let read = if streamed { Ok(Vec::new()) } else { s.media.take_bytes(&path).map(Ok).unwrap_or_else(|| s.services.read_file(&path)) };
+                 match read {
+                     Ok(_) if streamed => match import_streamed(s, &path, bin) {
+                         Ok(id) => ids.push(id.0),
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -405,6 +405,16 @@
+     mobile_workspace: bool,
+     pre_mobile_dock: Option<dock::Layout>,
+     pre_mobile_workspace: Option<String>,
++    ui_ctx: Option<egui::Context>,
++    import_rx: Option<Receiver<Result<(Vec<String>, Vec<String>), String>>>,
++    import_ticket: Option<ImportTicket>,
++    import_queue: std::collections::VecDeque<ImportTicket>,
++}
++
++struct ImportTicket {
++    params: Value,
++    paths: Vec<String>,
++    place: Option<(egui::Pos2, egui::ViewportId)>,
+ }
+ 
+ pub struct GpuState {
+--- a/crates/ui-egui/src/app.rs
++++ b/crates/ui-egui/src/app.rs
+@@ -135,6 +135,10 @@
+             mobile_workspace: false,
+             pre_mobile_dock: None,
+             pre_mobile_workspace: None,
++            ui_ctx: None,
++            import_rx: None,
++            import_ticket: None,
++            import_queue: std::collections::VecDeque::new(),
+         }
+     }
+ 
+@@ -375,6 +379,7 @@
+     pub fn logic_inner(&mut self, ctx: &egui::Context) {
+         // eframe shows the window once the first frame paints; pin it hidden for sessions a
+         // host drives headless (`--control-input-only`).
++        self.ui_ctx = Some(ctx.clone());
+         if self.control_input_only {
+             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+         }
+@@ -383,6 +388,7 @@
+         self.ui_clock = self.ui_clock.max(ctx.input(|i| i.time));
+         // a native file dialog's answer first, so the panels draw what it chose (#260)
+         self.poll_native_dialog(ctx);
++        self.poll_import(ctx);
+         self.logic_theme(ctx);
+         let now = self.logic_clock(ctx);
+         self.logic_control(ctx);
+@@ -401,6 +407,7 @@
+     /// this pass's commands ran. Screenshots are offered to `capture::issue`, which issues only
+     /// on an accepted pass.
+     fn ui_inner(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
++        self.ui_ctx = Some(ui.ctx().clone());
+         if self.ui_clock_offset.is_none() {
+             let egui_time = ui.ctx().input(|input| input.time);
+             if egui_time.is_finite() {
+--- a/crates/ui-egui/src/app/files.rs
++++ b/crates/ui-egui/src/app/files.rs
+@@ -24,22 +24,7 @@
+                         return Ok(Value::Null);
+                     }
+                     let bin = bin.unwrap_or_else(|| json!(app.import_bin().0));
+-                    let r = app.session.execute("file.import", json!({"paths": paths, "bin": bin})).map_err(|e| e.to_string());
+-                    if let Ok(v) = &r {
+-                        if let Some(errs) = v.get("errors").and_then(Value::as_array)
+-                            && !errs.is_empty()
+-                        {
+-                            app.ui.status = errs.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("; ");
+-                        } else if let Some(presets) = v.get("presets").and_then(Value::as_array)
+-                            && !presets.is_empty()
+-                        {
+-                            if !app.ui.expanded_fx.contains(&"Presets".to_string()) {
+-                                app.ui.expanded_fx.push("Presets".to_string());
+-                            }
+-                            app.ui.status = tlf!("Imported {n} preset(s)", n = presets.len());
+-                        }
+-                    }
+-                    r
++                    app.schedule_import(None, "file.import", json!({"paths": paths, "bin": bin}), None)
+                 })
+             }
+             // File ▸ Import with Image Sequence: choose the first numbered still
+@@ -120,3 +105,223 @@
+         })
+     }
+ }
++
++fn import_paths(params: &Value) -> Vec<String> {
++    if let Some(list) = params.get("paths").and_then(Value::as_array) {
++        return list.iter().filter_map(|v| v.as_str().map(str::to_string)).collect();
++    }
++    params.get("path").and_then(Value::as_str).map(|p| vec![p.to_string()]).unwrap_or_default()
++}
++
++fn warm_import(
++    services: std::sync::Arc<dyn filmcraft_engine::Services>,
++    media: std::sync::Arc<filmcraft_engine::MediaPool>,
++    paths: Vec<String>,
++) -> (Vec<String>, Vec<String>) {
++    let _quiet = filmcraft_media::pending::quiet();
++    let mut ok = Vec::new();
++    let mut errors = Vec::new();
++    for path in paths {
++        let staged = match services.stage_import(&path) {
++            Ok(p) => p,
++            Err(e) => {
++                errors.push(format!("{path}: {e}"));
++                continue;
++            }
++        };
++        let streamed = filmcraft_media::is_importable(std::path::Path::new(&staged)) && services.reader(&staged).is_some();
++        if streamed {
++            match filmcraft_engine::relink::identity_of(&*services, &staged) {
++                Ok(identity) => match media.open_file(&staged, &*services) {
++                    Ok(src) => {
++                        media.store_opened(&staged, identity, src);
++                        ok.push(staged);
++                    }
++                    Err(e) => errors.push(format!("{staged}: {e}")),
++                },
++                Err(e) => errors.push(format!("{staged}: {e}")),
++            }
++        } else {
++            match services.read_file(&staged) {
++                Ok(bytes) => {
++                    media.store_bytes(&staged, bytes);
++                    ok.push(staged);
++                }
++                Err(e) => errors.push(format!("{staged}: {e}")),
++            }
++        }
++    }
++    (ok, errors)
++}
++
++impl FilmcraftApp {
++    fn import_off_thread(&self, cmd: &str, params: &Value) -> bool {
++        if cfg!(test) || cfg!(target_arch = "wasm32") {
++            return false;
++        }
++        if !matches!(cmd, "file.import" | "mediaBrowser.import") {
++            return false;
++        }
++        if params.get("replace").and_then(Value::as_bool).unwrap_or(false) {
++            return false;
++        }
++        if cmd == "mediaBrowser.import" {
++            let seq = params
++                .get("imageSequence")
++                .and_then(Value::as_bool)
++                .unwrap_or(self.session.prefs.media_browser.import_as_image_sequence);
++            if seq {
++                return false;
++            }
++        }
++        if params.get("imageSequence").and_then(Value::as_bool).unwrap_or(false) {
++            return false;
++        }
++        let paths = import_paths(params);
++        if paths.is_empty() || (self.session.prefs.media.import_image_sequences && paths.len() == 1) {
++            return false;
++        }
++        paths.iter().all(|p| !std::path::Path::new(p).is_dir())
++    }
++
++    pub(crate) fn schedule_import(
++        &mut self,
++        ctx: Option<&egui::Context>,
++        cmd: &str,
++        params: Value,
++        place: Option<(egui::Pos2, egui::ViewportId)>,
++    ) -> Result<Value, String> {
++        let ctx = ctx.cloned().or_else(|| self.ui_ctx.clone());
++        if !self.import_off_thread(cmd, &params) || ctx.is_none() {
++            let r = self.session.execute(cmd, params).map_err(|e| e.to_string());
++            self.note_import(&r, &[]);
++            if let Ok(v) = &r
++                && let Some(place) = place
++                && self.session.prefs.timeline.drop_import_to_timeline
++            {
++                self.queue_drop(v, place);
++            }
++            return r;
++        }
++        let Some(ctx) = ctx else { return Ok(Value::Null) };
++        let paths = import_paths(&params);
++        self.import_queue.push_back(crate::ImportTicket { params, paths, place });
++        self.kick_import(&ctx);
++        Ok(Value::Null)
++    }
++
++    pub(super) fn poll_import(&mut self, ctx: &egui::Context) {
++        let Some(rx) = &self.import_rx else { return };
++        let msg = match rx.try_recv() {
++            Ok(m) => m,
++            Err(std::sync::mpsc::TryRecvError::Empty) => return,
++            Err(std::sync::mpsc::TryRecvError::Disconnected) => Err("import stopped".into()),
++        };
++        self.import_rx = None;
++        if let Some(ticket) = self.import_ticket.take() {
++            self.finish_import(ticket, msg);
++        }
++        self.kick_import(ctx);
++    }
++
++    fn kick_import(&mut self, ctx: &egui::Context) {
++        if self.import_rx.is_some() {
++            return;
++        }
++        let Some(ticket) = self.import_queue.pop_front() else { return };
++        let (tx, rx) = std::sync::mpsc::channel();
++        let services = self.session.services.clone();
++        let media = self.session.media.clone();
++        let paths = ticket.paths.clone();
++        let paint = ctx.clone();
++        let spawned = std::thread::Builder::new().name("filmcraft-import".into()).spawn(move || {
++            let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| warm_import(services, media, paths)));
++            let msg = match out {
++                Ok(v) => Ok(v),
++                Err(_) => Err("import stopped".to_string()),
++            };
++            let _ = tx.send(msg);
++            paint.request_repaint();
++        });
++        if spawned.is_err() {
++            let place = ticket.place;
++            let r = self.session.execute("file.import", ticket.params).map_err(|e| e.to_string());
++            self.note_import(&r, &[]);
++            if let Ok(v) = &r
++                && let Some(place) = place
++                && self.session.prefs.timeline.drop_import_to_timeline
++            {
++                self.queue_drop(v, place);
++            }
++            return;
++        }
++        self.import_rx = Some(rx);
++        self.import_ticket = Some(ticket);
++        self.ui.status = "Importing…".into();
++    }
++
++    fn finish_import(&mut self, ticket: crate::ImportTicket, msg: Result<(Vec<String>, Vec<String>), String>) {
++        match msg {
++            Ok((paths, errors)) if !paths.is_empty() => {
++                let place = ticket.place;
++                let mut params = ticket.params;
++                if let Some(obj) = params.as_object_mut() {
++                    obj.insert("paths".into(), json!(paths));
++                }
++                let r = self.session.execute("file.import", params).map_err(|e| e.to_string());
++                self.note_import(&r, &errors);
++                if let Ok(v) = &r
++                    && let Some(place) = place
++                    && self.session.prefs.timeline.drop_import_to_timeline
++                {
++                    self.queue_drop(v, place);
++                }
++            }
++            Ok((_, errors)) => {
++                if !errors.is_empty() {
++                    self.ui.status = errors.join("; ");
++                } else if self.ui.status == "Importing…" {
++                    self.ui.status.clear();
++                }
++            }
++            Err(e) => self.ui.status = e,
++        }
++    }
++
++    fn note_import(&mut self, r: &Result<Value, String>, warm: &[String]) {
++        match r {
++            Ok(v) => {
++                let mut errs: Vec<String> = v
++                    .get("errors")
++                    .and_then(Value::as_array)
++                    .map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect())
++                    .unwrap_or_default();
++                errs.extend(warm.iter().cloned());
++                if !errs.is_empty() {
++                    self.ui.status = errs.join("; ");
++                } else if let Some(presets) = v.get("presets").and_then(Value::as_array).filter(|p| !p.is_empty()) {
++                    if !self.ui.expanded_fx.contains(&"Presets".to_string()) {
++                        self.ui.expanded_fx.push("Presets".to_string());
++                    }
++                    self.ui.status = tlf!("Imported {n} preset(s)", n = presets.len());
++                } else if self.ui.status == "Importing…" {
++                    self.ui.status.clear();
++                }
++            }
++            Err(e) => {
++                self.ui.status = if warm.is_empty() { e.clone() } else { format!("{e}; {}", warm.join("; ")) };
++            }
++        }
++    }
++
++    pub(crate) fn queue_drop(&mut self, v: &Value, place: (egui::Pos2, egui::ViewportId)) {
++        let items: Vec<filmcraft_engine::project::ItemId> = v
++            .get("items")
++            .and_then(Value::as_array)
++            .map(|a| a.iter().filter_map(|i| i.as_u64()).map(filmcraft_engine::project::ItemId).collect())
++            .unwrap_or_default();
++        if !items.is_empty() {
++            self.pending_timeline_drop = Some((items, place.0, place.1));
++        }
++    }
++}
+--- a/crates/ui-egui/src/app/input.rs
++++ b/crates/ui-egui/src/app/input.rs
+@@ -46,37 +46,31 @@
+         if paths.is_empty() {
+             return;
+         }
+-        // A dropped folder becomes a bin named after it, with its sub-folders as bins inside it
+-        // (Premiere's behaviour): `mediaBrowser.import` walks it with the Media Browser's depth and
+-        // folder budgets. Plain files import exactly as before: `imageSequence: false` keeps
+-        // `file.import`'s single-file behaviour.
+-        let imported = self.session.execute("mediaBrowser.import", json!({"paths": paths, "bin": self.import_bin().0, "imageSequence": false}));
+-        // Say why a drop did not fully import (a folder without media, an unsupported file), as the
+-        // Import dialog does.
+-        match &imported {
+-            Ok(v) => {
+-                if let Some(errs) = v["errors"].as_array().filter(|e| !e.is_empty()) {
+-                    self.ui.status = errs.iter().filter_map(|e| e.as_str()).collect::<Vec<_>>().join("; ");
+-                } else if let Some(presets) = v["presets"].as_array().filter(|p| !p.is_empty()) {
+-                    // dropped preset files land in the Presets bin: open it and say how many
+-                    if !self.ui.expanded_fx.iter().any(|k| k == "Presets") {
+-                        self.ui.expanded_fx.push("Presets".to_string());
++        let bin = self.import_bin().0;
++        let place = pointer.filter(|_| self.session.prefs.timeline.drop_import_to_timeline);
++        if paths.iter().any(|p| std::path::Path::new(p).is_dir()) {
++            let imported = self.session.execute("mediaBrowser.import", json!({"paths": paths, "bin": bin, "imageSequence": false}));
++            match &imported {
++                Ok(v) => {
++                    if let Some(errs) = v["errors"].as_array().filter(|e| !e.is_empty()) {
++                        self.ui.status = errs.iter().filter_map(|e| e.as_str()).collect::<Vec<_>>().join("; ");
++                    } else if let Some(presets) = v["presets"].as_array().filter(|p| !p.is_empty()) {
++                        if !self.ui.expanded_fx.iter().any(|k| k == "Presets") {
++                            self.ui.expanded_fx.push("Presets".to_string());
++                        }
++                        self.ui.status = tlf!("Imported {n} preset(s)", n = presets.len());
+                     }
+-                    self.ui.status = tlf!("Imported {n} preset(s)", n = presets.len());
+                 }
++                Err(e) => self.ui.status = e.to_string(),
+             }
+-            Err(e) => self.ui.status = e.to_string(),
+-        }
+-        if let Ok(v) = imported
+-            && let Some((pos, viewport)) = pointer
+-            && self.session.prefs.timeline.drop_import_to_timeline
+-        {
+-            let items: Vec<filmcraft_engine::project::ItemId> =
+-                v["items"].as_array().map(|a| a.iter().filter_map(|i| i.as_u64()).map(filmcraft_engine::project::ItemId).collect()).unwrap_or_default();
+-            if !items.is_empty() {
+-                self.pending_timeline_drop = Some((items, pos, viewport));
++            if let Ok(v) = imported
++                && let Some(place) = place
++            {
++                self.queue_drop(&v, place);
+             }
++            return;
+         }
++        let _ = self.schedule_import(Some(ctx), "file.import", json!({"paths": paths, "bin": bin, "imageSequence": false}), place);
+     }
+ 
+     /// Where files dragged in from the OS are over `viewport`. The OS reports no cursor motion during such a drag
+--- a/crates/ui-egui/src/menus.rs
++++ b/crates/ui-egui/src/menus.rs
+@@ -622,6 +622,9 @@
+     {
+         return app.file_dialog(id, &params);
+     }
++    if matches!(id, "file.import" | "mediaBrowser.import") && (params.get("paths").is_some() || params.get("path").is_some()) {
++        return app.schedule_import(Some(ctx), id, params, None);
++    }
+     let save_path = params.get("path").and_then(Value::as_str).map(str::to_string);
+     let r = app.session.execute(id, params).map_err(|e| e.to_string());
+     if let Err(e) = &r {

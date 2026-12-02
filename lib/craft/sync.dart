@@ -24,6 +24,13 @@ class SyncResult {
   final conflicts = <String>[];
 }
 
+final _streamedExt = RegExp(
+  r'\.(mp4|mov|mkv|webm|avi|mts|m2ts|mxf|mp3|wav|aac|flac|ogg|oga|m4a|opus)$',
+  caseSensitive: false,
+);
+
+bool _editorStreams(String rel) => _streamedExt.hasMatch(rel);
+
 /// A local mirror of one server project plus `.wfm/manifest.json` recording
 /// what the server tree looked like at the last sync, so diffs need no
 /// hashing.
@@ -60,9 +67,11 @@ class Checkout {
     // A torn-down checkout must not be resurrected by a late manifest write.
     if (!dir.existsSync()) return;
     await f.parent.create(recursive: true);
-    await f.writeAsString(jsonEncode({
-      'entries': {for (final e in manifest.entries) e.key: e.value.toJson()}
-    }));
+    await f.writeAsString(
+      jsonEncode({
+        'entries': {for (final e in manifest.entries) e.key: e.value.toJson()},
+      }),
+    );
   }
 
   Future<FileStat?> stat(String rel) async {
@@ -169,7 +178,7 @@ class SyncEngine {
     await checkout.load();
     final remote = {
       for (final e in await api.manifest(projectId))
-        if (!e.isDir) e.path: e
+        if (!e.isDir) e.path: e,
     };
 
     for (final rel in checkout.manifest.keys.toList()) {
@@ -229,17 +238,19 @@ class SyncEngine {
           if (!e.isDir &&
               !Checkout.docPath(e.path) &&
               !e.path.startsWith('Exports/'))
-            e
+            e,
       ];
       for (final e in remote) {
         if (closed || !checkout.dir.existsSync()) break;
-        // The range reader keeps a window around the playhead. Pulling a
-        // multi-gigabyte clip here fills the link until the bar hits 100%.
-        if (e.size > 512 * 1024 * 1024) continue;
+        // Video and audio belong to the editor's playhead reader. A whole-file
+        // pull here takes the link, so playback cannot start on the first chunks.
+        if (_editorStreams(e.path) || e.size > 32 * 1024 * 1024) continue;
         pulled += (await _enqueue(() => _prefetchOne(e))).pulled;
         if (closed || !checkout.dir.existsSync()) break;
-        await Future.delayed(prefetchGap +
-            Duration(microseconds: e.size * 1000000 ~/ prefetchRate));
+        await Future.delayed(
+          prefetchGap +
+              Duration(microseconds: e.size * 1000000 ~/ prefetchRate),
+        );
       }
       return pulled;
     } finally {
@@ -267,7 +278,10 @@ class SyncEngine {
       final st =
           await checkout.file(tmp).rename(dest.path).then((f) => f.stat());
       checkout.manifest[e.path] = SyncEntry(
-          rev: e.rev, size: st.size, mtime: st.modified.millisecondsSinceEpoch);
+        rev: e.rev,
+        size: st.size,
+        mtime: st.modified.millisecondsSinceEpoch,
+      );
       await checkout.save();
       res.pulled = 1;
     } catch (_) {
@@ -293,7 +307,10 @@ class SyncEngine {
     }
     final st = await f.stat();
     checkout.manifest[dest] = SyncEntry(
-        rev: e.rev, size: st.size, mtime: st.modified.millisecondsSinceEpoch);
+      rev: e.rev,
+      size: st.size,
+      mtime: st.modified.millisecondsSinceEpoch,
+    );
   }
 
   /// Push local changes: new files create with base "none", modified files
@@ -311,7 +328,7 @@ class SyncEngine {
     final changed = await checkout.scan();
     final remote = {
       for (final e in await api.manifest(projectId))
-        if (!e.isDir) e.path: e
+        if (!e.isDir) e.path: e,
     };
     var i = 0;
     for (final rel in changed) {
@@ -345,9 +362,10 @@ class SyncEngine {
         final st0 = await f.stat();
         if (st0.size == e.size) {
           checkout.manifest[rel] = SyncEntry(
-              rev: e.rev,
-              size: st0.size,
-              mtime: st0.modified.millisecondsSinceEpoch);
+            rev: e.rev,
+            size: st0.size,
+            mtime: st0.modified.millisecondsSinceEpoch,
+          );
           continue;
         }
         base = e.rev;
@@ -355,12 +373,15 @@ class SyncEngine {
       await _put(rel, f, base ?? 'none', res.conflicts);
       final st = await f.stat();
       checkout.manifest[rel] = SyncEntry(
-          rev: '', size: st.size, mtime: st.modified.millisecondsSinceEpoch);
+        rev: '',
+        size: st.size,
+        mtime: st.modified.millisecondsSinceEpoch,
+      );
       res.pushed++;
     }
     final remoteNow = {
       for (final e in await api.manifest(projectId))
-        if (!e.isDir) e.path: e
+        if (!e.isDir) e.path: e,
     };
     for (final e in remoteNow.values) {
       final known = checkout.manifest[e.path];
@@ -371,7 +392,11 @@ class SyncEngine {
   }
 
   Future<void> _put(
-      String rel, File f, String base, List<String> conflicts) async {
+    String rel,
+    File f,
+    String base,
+    List<String> conflicts,
+  ) async {
     try {
       return await _upload(rel, f, base);
     } on ApiException catch (e) {
@@ -383,9 +408,13 @@ class SyncEngine {
       }
       final other = checkout.conflictPath(rel, _ts());
       await _fetch(
-          FileEntry.fromJson(
-              {'name': p.posix.basename(rel), 'path': rel, 'rev': fresh}),
-          other);
+        FileEntry.fromJson({
+          'name': p.posix.basename(rel),
+          'path': rel,
+          'rev': fresh,
+        }),
+        other,
+      );
       checkout.manifest.remove(other);
       conflicts.add(rel);
       return _upload(rel, f, fresh);
@@ -395,12 +424,13 @@ class SyncEngine {
   Future<void> _upload(String rel, File f, String base) async {
     final size = await f.length();
     await api.uploadChunkedStream(
-        projectId,
-        rel,
-        size,
-        (a, b) => f.openRead(a, b),
-        (sent, total) => onFileProgress?.call(rel, sent, total),
-        clientId,
-        base);
+      projectId,
+      rel,
+      size,
+      (a, b) => f.openRead(a, b),
+      (sent, total) => onFileProgress?.call(rel, sent, total),
+      clientId,
+      base,
+    );
   }
 }

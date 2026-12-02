@@ -1,6 +1,7 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use futures::{Stream, StreamExt};
@@ -105,7 +106,7 @@ async fn file_stream(mut f: tokio::fs::File, start: u64, len: u64) -> Result<Byt
             .map_err(|e| e.to_string())?;
     }
     let limited = f.take(len);
-    let stream = tokio_util::io::ReaderStream::new(limited);
+    let stream = tokio_util::io::ReaderStream::with_capacity(limited, 1024 * 1024);
     Ok(Box::pin(stream))
 }
 
@@ -319,6 +320,7 @@ fn disk_total(_path: &std::path::Path) -> Option<u64> {
 pub struct S3Blobs {
     bucket: s3::Bucket,
     prefix: String,
+    sizes: Mutex<HashMap<String, u64>>,
 }
 
 impl S3Blobs {
@@ -342,6 +344,7 @@ impl S3Blobs {
         let b = S3Blobs {
             bucket: *bucket,
             prefix: prefix.trim_matches('/').to_string(),
+            sizes: Mutex::new(HashMap::new()),
         };
         b.ensure_bucket().await?;
         Ok(b)
@@ -396,6 +399,7 @@ impl Blobs for S3Blobs {
             .put_object_stream(reader, self.key(key))
             .await
             .map_err(s3_err)?;
+        self.sizes.lock().unwrap().remove(key);
         let _ = len;
         Ok(())
     }
@@ -427,7 +431,7 @@ impl Blobs for S3Blobs {
         let total = self.head(key).await?;
         // Bridge get_object_range_to_writer into a byte stream so large
         // ranges are not buffered in memory.
-        let (mut w, r) = tokio::io::duplex(256 * 1024);
+        let (mut w, r) = tokio::io::duplex(4 * 1024 * 1024);
         let (bucket, key) = (self.bucket.clone(), self.key(key));
         tokio::spawn(async move {
             if let Err(e) = bucket
@@ -437,11 +441,14 @@ impl Blobs for S3Blobs {
                 tracing::warn!("s3 range stream {key}: {e}");
             }
         });
-        let stream = tokio_util::io::ReaderStream::new(r);
+        let stream = tokio_util::io::ReaderStream::with_capacity(r, 1024 * 1024);
         Ok((total, end, Box::pin(stream)))
     }
 
     async fn head(&self, key: &str) -> Result<u64, String> {
+        if let Some(n) = self.sizes.lock().unwrap().get(key).copied() {
+            return Ok(n);
+        }
         let (obj, code) = self
             .bucket
             .head_object(self.key(key))
@@ -450,7 +457,9 @@ impl Blobs for S3Blobs {
         if !(200..300).contains(&code) {
             return Err(format!("not found ({code})"));
         }
-        Ok(obj.content_length.unwrap_or(0) as u64)
+        let n = obj.content_length.unwrap_or(0) as u64;
+        self.sizes.lock().unwrap().insert(key.to_string(), n);
+        Ok(n)
     }
 
     async fn list(&self, prefix: &str) -> Result<(Vec<String>, Vec<BlobObject>), String> {
@@ -510,6 +519,7 @@ impl Blobs for S3Blobs {
                 .delete_object(self.key(key))
                 .await
                 .map_err(s3_err)?;
+            self.sizes.lock().unwrap().remove(key);
             return Ok(());
         }
         self.delete_prefix(key).await
@@ -523,6 +533,7 @@ impl Blobs for S3Blobs {
                 let _ = self.bucket.delete_object(o.key).await;
             }
         }
+        self.sizes.lock().unwrap().clear();
         Ok(())
     }
 
@@ -539,6 +550,7 @@ impl Blobs for S3Blobs {
                 .delete_object(self.key(from))
                 .await
                 .map_err(s3_err)?;
+            self.sizes.lock().unwrap().clear();
             return Ok(());
         }
         let results = self
@@ -563,6 +575,7 @@ impl Blobs for S3Blobs {
             }
         }
         if moved {
+            self.sizes.lock().unwrap().clear();
             Ok(())
         } else {
             Err("not found".into())
