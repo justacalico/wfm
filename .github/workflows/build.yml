@@ -64,7 +64,7 @@ jobs:
             BUILD_ALL="true"
           fi
           if [ "$BUILD_ALL" = "true" ]; then
-            TARGETS='[{"target":"linux","os":"ubuntu-latest","arch":"x86_64"},{"target":"linux-arm64","os":"ubuntu-24.04-arm","arch":"aarch64"},{"target":"web","os":"ubuntu-latest"}]'
+            TARGETS='[{"target":"linux","os":"ubuntu-latest","arch":"x86_64"},{"target":"web","os":"ubuntu-latest"}]'
             if [[ "$GITHUB_REF" == refs/tags/v* ]] || { [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]] && [[ "${{ inputs.create_release }}" == "true" ]]; }; then
               TARGETS='[{"target":"linux","os":"ubuntu-latest","arch":"x86_64"},{"target":"linux-arm64","os":"ubuntu-24.04-arm","arch":"aarch64"},{"target":"web","os":"ubuntu-latest"},{"target":"android","os":"ubuntu-latest","arch":"x86_64"},{"target":"ios","os":"macos-latest","arch":"arm64"}]'
             fi
@@ -556,7 +556,7 @@ jobs:
   docker:
     name: Push image to GitLab registry
     needs: [verify]
-    if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
+    if: ${{ !cancelled() && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release == true)) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
