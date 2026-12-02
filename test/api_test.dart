@@ -15,6 +15,17 @@ class _DevNull implements StreamConsumer<List<int>> {
   Future<void> close() async {}
 }
 
+class _ClosedUpload extends http.BaseClient {
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final streamed = request as http.StreamedRequest;
+    final done = streamed.finalize().listen((_) {}).asFuture<void>();
+    streamed.sink.close();
+    await done;
+    return http.StreamedResponse(Stream.value(utf8.encode('{"ok":true}')), 200);
+  }
+}
+
 void main() {
   group('models', () {
     test('ApiException', () {
@@ -351,6 +362,45 @@ void main() {
       await api.uploadChunked('p1', 'b.bin', 6,
           (a, b) async => Uint8List(b - a), (s, t) => prog.add([s, t]));
       expect(prog.last, [6, 6]);
+
+      final streamed = <List<int>>[];
+      final apiS = Api(FakeClient({
+        'POST /api/projects/p1/files/upload': (_) => {'id': 'u1'},
+        'PUT /api/uploads/u1/chunk': (req) {
+          streamed.add(req.bodyBytes);
+          return {'ok': true};
+        },
+        'POST /api/uploads/u1/complete': (_) => {'ok': true},
+        'PUT /api/projects/p1/files': (req) {
+          streamed.add(req.bodyBytes);
+          return {'ok': true};
+        },
+      }));
+      apiS.chunkSize = 4;
+      final live = <int>[];
+      await apiS.uploadChunkedStream('p1', 'c.bin', 6, (a, b) async* {
+        final mid = a + 1 < b ? a + 1 : b;
+        yield Uint8List.fromList([for (var i = a; i < mid; i++) i + 1]);
+        if (mid < b) {
+          yield Uint8List.fromList([for (var i = mid; i < b; i++) i + 1]);
+        }
+      }, (s, _) => live.add(s));
+      expect(streamed, [
+        [1, 2, 3, 4],
+        [5, 6]
+      ]);
+      expect(live.first, lessThan(6));
+      expect(live.last, 6);
+      await apiS.uploadStream(
+          'p1', 'd.bin', Stream.value(Uint8List.fromList([7, 8])), 2);
+      expect(streamed.last, [7, 8]);
+    });
+
+    test('stream upload cleans up a closed request', () async {
+      await expectLater(
+          Api(_ClosedUpload()).uploadStream(
+              'p1', 'e.bin', Stream.value(Uint8List.fromList([1])), 1),
+          throwsA(isA<StateError>()));
     });
 
     test('chunked upload 413 stepdown and aborts', () async {

@@ -394,15 +394,13 @@ class SyncEngine {
 
   Future<void> _upload(String rel, File f, String base) async {
     final size = await f.length();
-    final raf = await f.open();
-    try {
-      await api.uploadChunked(projectId, rel, size, (a, b) async {
-        await raf.setPosition(a);
-        return raf.read(b - a);
-      }, (sent, total) => onFileProgress?.call(rel, sent, total), clientId,
-          base);
-    } finally {
-      await raf.close();
-    }
+    await api.uploadChunkedStream(
+        projectId,
+        rel,
+        size,
+        (a, b) => f.openRead(a, b),
+        (sent, total) => onFileProgress?.call(rel, sent, total),
+        clientId,
+        base);
   }
 }
