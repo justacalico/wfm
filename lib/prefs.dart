@@ -71,7 +71,8 @@ class Prefs {
     onLoaded?.call();
   }
 
-  Future<Map<String, Object?>> _localFor(SharedPreferences p, String uid) async {
+  Future<Map<String, Object?>> _localFor(
+      SharedPreferences p, String uid) async {
     if (uid.isNotEmpty) {
       final raw = p.getString('userPrefs:$uid');
       if (raw != null) return _decode(raw);
@@ -124,8 +125,7 @@ class Prefs {
 
   void _applyChunkSize() {
     final mb = _cache['chunkMb'];
-    Api.i.chunkSize =
-        mb is int && mb > 0 ? mb * 1048576 : 80 * 1048576;
+    Api.i.chunkSize = mb is int && mb > 0 ? mb * 1048576 : 80 * 1048576;
   }
 
   int? getInt(String key) {
