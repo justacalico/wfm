@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wfm/api.dart';
 import 'package:wfm/platform.dart';
 import 'package:wfm/main.dart';
+import 'package:wfm/prefs.dart';
 import 'package:wfm/projects.dart';
 import 'helpers.dart';
 
@@ -22,6 +23,7 @@ final p1 = Project.fromJson({
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({'server': 'http://test'});
+    Prefs.i.resetForTesting();
     openExternalForTesting = null;
     openEditorForTesting = null;
     pickFilesForTesting = null;

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'main.dart';
 import 'platform.dart';
+import 'prefs.dart';
 import 'sessions.dart';
 import 'shortcuts.dart';
 import 'util.dart';
@@ -60,12 +60,8 @@ class _SettingsPageState extends State<SettingsPage> {
       if (mounted) setState(() => _version = v);
     }).catchError((_) {});
     if (isDesktop) {
-      SharedPreferences.getInstance().then((p) {
-        if (mounted) {
-          setState(
-              () => _editorsExternal = p.getBool('editorsExternal') ?? false);
-        }
-      });
+      setState(
+          () => _editorsExternal = Prefs.i.getBool('editorsExternal') ?? false);
     }
     if (Api.i.caps.creatable.isNotEmpty) _loadAutoShares();
   }
@@ -169,7 +165,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   void _setChunkSize(int mb) {
     Api.i.chunkSize = mb * 1048576;
-    SharedPreferences.getInstance().then((p) => p.setInt('chunkMb', mb));
+    Prefs.i.set('chunkMb', mb);
     FocusManager.instance.primaryFocus?.unfocus();
   }
 
@@ -390,8 +386,7 @@ class _SettingsPageState extends State<SettingsPage> {
           value: _editorsExternal,
           onChanged: (v) {
             setState(() => _editorsExternal = v);
-            SharedPreferences.getInstance()
-                .then((p) => p.setBool('editorsExternal', v));
+            Prefs.i.set('editorsExternal', v);
           },
         ),
       if (Api.i.caps.creatable.isNotEmpty) ...[
@@ -731,7 +726,7 @@ class _ChunkSizeDialogState extends State<_ChunkSizeDialog> {
     final v = int.tryParse(_mb.text.trim());
     void submit() {
       final m = int.tryParse(_mb.text.trim());
-      if (m != null && m > 0) Navigator.pop(context, m);
+      if (m != null && m >= 1 && m <= 4096) Navigator.pop(context, m);
     }
 
     return AlertDialog(
@@ -749,7 +744,7 @@ class _ChunkSizeDialogState extends State<_ChunkSizeDialog> {
         TextButton(
             onPressed: () => Navigator.pop(context), child: Text(l10n.cancel)),
         FilledButton(
-            onPressed: v != null && v > 0 ? submit : null,
+            onPressed: v != null && v >= 1 && v <= 4096 ? submit : null,
             child: Text(l10n.save)),
       ],
     );

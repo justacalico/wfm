@@ -9,6 +9,7 @@ import 'l10n/app_localizations.dart';
 import 'main.dart';
 import 'media_preview.dart';
 import 'platform.dart';
+import 'prefs.dart';
 import 'uploads.dart';
 import 'util.dart';
 
@@ -81,16 +82,14 @@ class _ProjectsPageState extends State<ProjectsPage> {
     super.initState();
     _folderId = widget.initialFolder;
     _load();
-    SharedPreferences.getInstance().then((p) {
-      final v = p.getInt('projectsView');
-      final s = p.getInt('projectsSort');
-      if (mounted) {
-        setState(() {
-          if (v != null) _view = v;
-          if (s != null) _sort = s;
-        });
-      }
-    });
+    final v = Prefs.i.getInt('projectsView');
+    final s = Prefs.i.getInt('projectsSort');
+    if (mounted) {
+      setState(() {
+        if (v != null) _view = v;
+        if (s != null) _sort = s;
+      });
+    }
   }
 
   @override
@@ -101,12 +100,12 @@ class _ProjectsPageState extends State<ProjectsPage> {
 
   void _setView(int v) {
     setState(() => _view = v);
-    SharedPreferences.getInstance().then((p) => p.setInt('projectsView', v));
+    Prefs.i.set('projectsView', v);
   }
 
   void _setSort(int v) {
     setState(() => _sort = v);
-    SharedPreferences.getInstance().then((p) => p.setInt('projectsSort', v));
+    Prefs.i.set('projectsSort', v);
   }
 
   Future<void> _load() async {
@@ -1116,10 +1115,8 @@ class _FilesTabState extends State<FilesTab> {
   void initState() {
     super.initState();
     _path = widget.path;
-    SharedPreferences.getInstance().then((p) {
-      final v = p.getInt('filesView');
-      if (v != null && mounted) setState(() => _view = v);
-    });
+    final v = Prefs.i.getInt('filesView');
+    if (v != null && mounted) setState(() => _view = v);
     _load();
     _loadUsage();
     installDropHandler(_enqueue);
@@ -1137,7 +1134,7 @@ class _FilesTabState extends State<FilesTab> {
 
   void _setView(int v) {
     setState(() => _view = v);
-    SharedPreferences.getInstance().then((p) => p.setInt('filesView', v));
+    Prefs.i.set('filesView', v);
   }
 
   Future<void> _load() async {

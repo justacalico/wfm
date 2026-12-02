@@ -915,6 +915,15 @@ class Api {
   Future<void> saveShortcuts(Map<String, String> bindings) =>
       put('/shortcuts', {'bindings': bindings});
 
+  Future<Map<String, Object?>> getPreferences() async {
+    final v = await get('/me/preferences');
+    if (v is! Map) throw ApiException(500, 'bad preferences');
+    return v.cast<String, Object?>();
+  }
+
+  Future<void> putPreferences(Map<String, Object?> prefs) =>
+      put('/me/preferences', prefs);
+
   Future<List<Folder>> folders() async =>
       [for (final e in (await get('/folders')) as List) Folder.fromJson(e)];
 
