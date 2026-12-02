@@ -95,6 +95,9 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
+      - name: Test GitLab release sync
+        run: bash scripts/sync-gitlab-release-test.sh
+
       - name: Install cocogitto
         run: |
           curl -fsSL --retry 8 --retry-all-errors --retry-delay 3 -o /tmp/cog.tar.gz "https://github.com/cocogitto/cocogitto/releases/download/${COCOGITTO_VERSION}/cocogitto-${COCOGITTO_VERSION}-x86_64-unknown-linux-musl.tar.gz"
@@ -649,13 +652,15 @@ jobs:
   gitlab-sync:
     name: Sync release to GitLab
     runs-on: ubuntu-latest
+    timeout-minutes: 180
     needs: [release, native-release]
     if: always() && needs.release.result == 'success' && needs.native-release.result == 'success'
     steps:
-      - name: Trigger GitLab release-sync pipeline
-        run: |
-          curl -fsS --request POST \
-            --form "token=${{ secrets.GITLAB_TRIGGER_TOKEN }}" \
-            --form "ref=main" \
-            --form "variables[RELEASE_TAG]=${{ needs.release.outputs.release_tag }}" \
-            "https://gitlab.com/api/v4/projects/${{ secrets.GITLAB_PROJECT_ID }}/trigger/pipeline"
+      - uses: actions/checkout@v4
+
+      - name: Trigger GitLab release-sync and verify
+        env:
+          GITLAB_TRIGGER_TOKEN: ${{ secrets.GITLAB_TRIGGER_TOKEN }}
+          GITLAB_PROJECT_ID: ${{ secrets.GITLAB_PROJECT_ID }}
+          RELEASE_TAG: ${{ needs.release.outputs.release_tag }}
+        run: bash scripts/sync-gitlab-release.sh

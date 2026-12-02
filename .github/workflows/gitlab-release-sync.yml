@@ -1,0 +1,24 @@
+name: Sync GitLab release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'GitHub release tag to mirror onto GitLab, for example v0.62.0'
+        required: true
+        type: string
+
+jobs:
+  sync:
+    name: Sync release to GitLab
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Trigger GitLab release-sync and verify
+        env:
+          GITLAB_TRIGGER_TOKEN: ${{ secrets.GITLAB_TRIGGER_TOKEN }}
+          GITLAB_PROJECT_ID: ${{ secrets.GITLAB_PROJECT_ID }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: bash scripts/sync-gitlab-release.sh
