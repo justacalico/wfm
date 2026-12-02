@@ -2192,6 +2192,24 @@ abstract class AppLocalizations {
   /// **'File type isn\'t allowed: {names}'**
   String unsupportedUploadType(Object names);
 
+  /// No description provided for @uploadFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload from'**
+  String get uploadFrom;
+
+  /// No description provided for @photoLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo library'**
+  String get photoLibrary;
+
+  /// No description provided for @browseFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse files'**
+  String get browseFiles;
+
   /// No description provided for @assign.
   ///
   /// In en, this message translates to:

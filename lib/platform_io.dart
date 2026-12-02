@@ -17,6 +17,7 @@ import 'craft/log.dart';
 import 'craft/client_render.dart';
 import 'craft/runner.dart';
 import 'main.dart';
+import 'util.dart';
 
 class PickedFile {
   final String name;
@@ -166,6 +167,10 @@ class _NativeTitleBarState extends State<NativeTitleBar> with WindowListener {
 void Function(String url)? openExternalForTesting;
 void Function(String url)? openEditorForTesting;
 Future<List<PickedFile>> Function()? pickFilesForTesting;
+bool? picksFromPhotoLibraryForTesting;
+bool? lastPickPhotosForTesting;
+bool get picksFromPhotoLibrary =>
+    picksFromPhotoLibraryForTesting ?? Platform.isIOS;
 
 Future<void> openExternal(String url) async {
   final f = openExternalForTesting;
@@ -441,18 +446,29 @@ Future<void> _openFilmcraft(BuildContext context, Api api, String pid,
   pop();
 }
 
-Future<List<PickedFile>> pickFiles({List<String>? exts}) async {
+Future<List<PickedFile>> pickFiles(
+    {List<String>? exts, bool photos = false}) async {
+  lastPickPhotosForTesting = photos;
   final test = pickFilesForTesting;
   if (test != null) return test();
   // coverage:ignore-start
   final r = await fp.FilePicker.pickFiles(
-      type: exts == null ? fp.FileType.any : fp.FileType.custom,
-      allowedExtensions: exts);
+      type: photos
+          ? fp.FileType.media
+          : (exts == null ? fp.FileType.any : fp.FileType.custom),
+      allowedExtensions: photos ? null : exts,
+      darwinOptions: const fp.DarwinOptions(
+          assetRepresentationMode: fp.DarwinAssetRepresentationMode.current));
   final out = <PickedFile>[];
   for (final f in r) {
     final p = f.path;
     if (p != null) {
-      out.add(PickedFile(f.name, Uint8List(0),
+      var name = f.name;
+      if (extOf(name).isEmpty) {
+        final fromPath = p.split(Platform.pathSeparator).last;
+        if (extOf(fromPath).isNotEmpty) name = fromPath;
+      }
+      out.add(PickedFile(uploadName(name), Uint8List(0),
           path: p, size: await f.length() ?? 0));
     }
   }

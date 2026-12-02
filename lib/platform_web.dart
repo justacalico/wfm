@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;
 
 import 'api.dart';
+import 'util.dart';
 
 class PickedFile {
   final String name;
@@ -36,6 +37,9 @@ Widget nativeTitleBar() => const SizedBox.shrink();
 
 void Function(String url)? openExternalForTesting;
 Future<List<PickedFile>> Function()? pickFilesForTesting;
+bool? picksFromPhotoLibraryForTesting;
+bool? lastPickPhotosForTesting;
+bool get picksFromPhotoLibrary => picksFromPhotoLibraryForTesting ?? false;
 
 Future<void> openExternal(String url) async {
   final f = openExternalForTesting;
@@ -61,14 +65,20 @@ Future<void> openEditor(BuildContext context, Api api, String url,
   web.window.open(url, '_blank');
 }
 
-Future<List<PickedFile>> pickFiles({List<String>? exts}) async {
+Future<List<PickedFile>> pickFiles(
+    {List<String>? exts, bool photos = false}) async {
+  lastPickPhotosForTesting = photos;
   final test = pickFilesForTesting;
   if (test != null) return test();
   final input = web.HTMLInputElement()
     ..type = 'file'
     ..multiple = true
     ..style.display = 'none';
-  if (exts != null) input.accept = exts.map((e) => '.$e').join(',');
+  if (photos) {
+    input.accept = 'video/quicktime,video/x-quicktime,video/*,image/*,.mov';
+  } else if (exts != null) {
+    input.accept = uploadAccept(exts);
+  }
   web.document.body?.appendChild(input);
   final done = Completer<List<PickedFile>>();
   void finish(List<PickedFile> files) {
@@ -84,7 +94,7 @@ Future<List<PickedFile>> pickFiles({List<String>? exts}) async {
         final f = files.item(i)!;
         // Keep the File handle: uploadPicked sends it as a fetch() Blob body,
         // which the browser streams without buffering into JS memory.
-        out.add(PickedFile(f.name, Uint8List(0), file: f));
+        out.add(PickedFile(uploadName(f.name, f.type), Uint8List(0), file: f));
       }
     }
     finish(out);
@@ -309,7 +319,8 @@ Future<void> _walk(
     (entry as web.FileSystemFileEntry)
         .file(((web.File f) => got.complete(f)).toJS);
     final f = await got.future;
-    out.add(PickedFile('$prefix${f.name}', Uint8List(0), file: f));
+    out.add(PickedFile(uploadName('$prefix${f.name}', f.type), Uint8List(0),
+        file: f));
     return;
   }
   if (!entry.isDirectory) return;

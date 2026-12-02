@@ -49,6 +49,32 @@ void main() {
     expect(extOf('nodot'), '');
   });
 
+  test('upload accept lists quicktime before extensions', () {
+    final accept = uploadAccept(uploadExts);
+    expect(
+        accept.startsWith('video/quicktime,video/x-quicktime,video/*'), isTrue);
+    expect(accept, contains('.mov'));
+    expect(accept.indexOf('video/quicktime'), lessThan(accept.indexOf('.mov')));
+    expect(uploadAccept(const ['png']), 'image/png,.png');
+    expect(uploadAccept(const ['srt']), '.srt');
+    expect(uploadAccept(const []), '');
+    expect(uploadAccept(const ['mp4']), contains('video/*'));
+    expect(uploadAccept(const ['mp4']), isNot(contains('video/quicktime')));
+  });
+
+  test('upload name keeps mov and fills a missing extension', () {
+    expect(uploadName('IMG_0001.MOV', 'video/quicktime'), 'IMG_0001.MOV');
+    expect(uploadName('IMG_0001', 'video/quicktime'), 'IMG_0001.mov');
+    expect(uploadName('IMG_0001', 'video/quicktime;charset=binary'),
+        'IMG_0001.mov');
+    expect(uploadName('', 'video/x-quicktime'), 'clip.mov');
+    expect(uploadName('   ', 'video/quicktime'), 'clip.mov');
+    expect(uploadName('notes', 'text/plain'), 'notes');
+    expect(uploadName('notes', ''), 'notes');
+    expect(uploadName('', ''), '');
+    expect(uploadName('  x  ', ''), 'x');
+  });
+
   test('platform_io hooks', () async {
     var opened = '';
     openExternalForTesting = (u) => opened = u;

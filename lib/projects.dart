@@ -1237,7 +1237,29 @@ class _FilesTabState extends State<FilesTab> {
   Future<void> _upload() async {
     List<PickedFile> picked;
     try {
-      picked = await pickFiles(exts: uploadExts.toList());
+      var photos = false;
+      if (picksFromPhotoLibrary) {
+        final choice = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(ctx.l10n.uploadFrom),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: Text(ctx.l10n.cancel)),
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: Text(ctx.l10n.browseFiles)),
+              FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: Text(ctx.l10n.photoLibrary)),
+            ],
+          ),
+        );
+        if (choice == null || !mounted) return;
+        photos = choice;
+      }
+      picked = await pickFiles(exts: uploadExts.toList(), photos: photos);
     } catch (e) {
       if (mounted) snack(context, e);
       return;
