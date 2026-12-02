@@ -38,6 +38,7 @@ Widget nativeTitleBar() => const SizedBox.shrink();
 void Function(String url)? openExternalForTesting;
 Future<List<PickedFile>> Function()? pickFilesForTesting;
 bool? picksFromPhotoLibraryForTesting;
+bool? lastPickPhotosForTesting;
 bool get picksFromPhotoLibrary => picksFromPhotoLibraryForTesting ?? false;
 
 Future<void> openExternal(String url) async {
@@ -66,6 +67,7 @@ Future<void> openEditor(BuildContext context, Api api, String url,
 
 Future<List<PickedFile>> pickFiles(
     {List<String>? exts, bool photos = false}) async {
+  lastPickPhotosForTesting = photos;
   final test = pickFilesForTesting;
   if (test != null) return test();
   final input = web.HTMLInputElement()
