@@ -2,6 +2,15 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.62.0 - 2026-12-02
+#### Features
+- (**filmcraft**) 远程媒体按播放位置分块预取 - (a457867) - calico
+#### Bug Fixes
+- (**ci**) build mobile targets only for releases - (f08b90c) - calico
+- (**filmcraft**) 大文件未下完也能播放并显示波形 - (886d8e9) - calico
+
+- - -
+
 ## v0.61.0 - 2026-12-01
 #### Features
 - (**mobile**) 添加 Android 与 iOS 平台配置 - (9a2311f) - calico
