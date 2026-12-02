@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.63.1 - 2026-12-02
+#### Bug Fixes
+- (**upload**) 原生上传改为短读流式发送，避免卡住界面 - (64760ec) - calico
+
+- - -
+
 ## v0.63.0 - 2026-12-02
 #### Features
 - (**upload**) 各平台接受 MOV 视频 - (8214f1f) - calico
