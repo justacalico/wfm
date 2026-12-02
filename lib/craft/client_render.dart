@@ -341,24 +341,22 @@ Future<void> runClientRender(
         upReport(0);
         await api.mkdir(projectId, 'Exports').catchError((_) {});
         for (final f in produced) {
-          final raf = await f.open();
-          try {
-            final len = await raf.length();
-            if (len <= Api.i.chunkSize) {
-              await api.upload(projectId, 'Exports/${p.basename(f.path)}',
-                  await raf.read(len));
-              upReport(upSent += len);
-            } else {
-              await api.uploadChunked(
-                  projectId, 'Exports/${p.basename(f.path)}', len,
-                  (a, b) async {
-                await raf.setPosition(a);
-                return raf.read(b - a);
-              }, (s, t) => upReport(upSent + s), 'render:${job.id}', '');
-              upSent += len;
-            }
-          } finally {
-            await raf.close();
+          final len = await f.length();
+          if (len <= Api.i.chunkSize) {
+            await api.uploadStream(projectId,
+                'Exports/${p.basename(f.path)}', f.openRead(), len,
+                onBytes: (n) => upReport(upSent + n));
+            upReport(upSent += len);
+          } else {
+            await api.uploadChunkedStream(
+                projectId,
+                'Exports/${p.basename(f.path)}',
+                len,
+                (a, b) => f.openRead(a, b),
+                (s, t) => upReport(upSent + s),
+                'render:${job.id}',
+                '');
+            upSent += len;
           }
         }
         await upPosts;

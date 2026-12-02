@@ -476,8 +476,8 @@ Future<List<PickedFile>> pickFiles(
   // coverage:ignore-end
 }
 
-/// Upload a picked file. File-backed picks stream off disk through the chunked
-/// upload path instead of loading the file into memory.
+/// Upload a picked file. Disk files are read in short pieces so a chunk is
+/// never copied onto the UI isolate in one buffer.
 Future<void> uploadPicked(Api api, String pid, String path, PickedFile f,
     [void Function(int sent, int total)? onProgress]) async {
   final disk = f.path;
@@ -487,15 +487,8 @@ Future<void> uploadPicked(Api api, String pid, String path, PickedFile f,
     onProgress?.call(f.bytes.length, f.bytes.length);
     return;
   }
-  final raf = await File(disk).open();
-  try {
-    await api.uploadChunked(pid, path, f.size, (a, b) async {
-      await raf.setPosition(a);
-      return raf.read(b - a);
-    }, onProgress);
-  } finally {
-    await raf.close();
-  }
+  await api.uploadChunkedStream(
+      pid, path, f.size, (a, b) => File(disk).openRead(a, b), onProgress);
 }
 
 Future<void> uploadAvatarPicked(Api api, PickedFile f) async {

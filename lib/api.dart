@@ -628,8 +628,10 @@ class Api {
       ? const {}
       : {'authorization': 'Bearer $sessionToken'};
 
-  Future<dynamic> _go(Future<http.Response> Function() send) async {
-    final r = await send();
+  Future<dynamic> _go(Future<http.Response> Function() send) async =>
+      _read(await send());
+
+  dynamic _read(http.Response r) {
     dynamic body;
     try {
       body = r.body.isEmpty ? null : jsonDecode(r.body);
@@ -668,6 +670,36 @@ class Api {
       _go(() => _c.delete(_u(p, q), headers: _h));
   Future<dynamic> putFile(String p, Uint8List bytes, Map<String, String> q) =>
       _go(() => _c.put(_u(p, q), headers: _h, body: bytes));
+
+  // Body is pulled as the socket takes it. putFile hands the whole buffer to
+  // the UI isolate in one add, which stalls frames on a large chunk.
+  Future<dynamic> putStream(String p, Stream<List<int>> body, int length,
+      Map<String, String> q,
+      {void Function(int sent)? onBytes}) async {
+    final req = http.StreamedRequest('PUT', _u(p, q))
+      ..contentLength = length
+      ..headers.addAll(_h);
+    final pending = _c.send(req);
+    var sent = 0;
+    try {
+      await req.sink.addStream(body.map((chunk) {
+        sent += chunk.length;
+        onBytes?.call(sent);
+        return chunk;
+      }));
+      await req.sink.close();
+    } catch (_) {
+      try {
+        await req.sink.close();
+      } catch (_) {}
+      try {
+        final r = await pending;
+        await r.stream.drain<void>();
+      } catch (_) {}
+      rethrow;
+    }
+    return _read(await http.Response.fromStream(await pending));
+  }
 
   void _session(Map<String, dynamic> j) {
     csrf = j['csrf'] ?? csrf;
@@ -977,11 +1009,60 @@ class Api {
 
   Future<void> uploadAbort(String uid) => del('/uploads/$uid');
 
+  Future<void> uploadStream(String pid, String path, Stream<List<int>> body,
+          int length,
+          {String clientId = '',
+          String base = '',
+          void Function(int sent)? onBytes}) =>
+      putStream('/projects/$pid/files', body, length,
+          {'path': path, 'clientId': clientId, 'base': base},
+          onBytes: onBytes);
+
   Future<void> uploadChunked(String pid, String path, int total,
-      Future<Uint8List> Function(int start, int end) slice,
+          Future<Uint8List> Function(int start, int end) slice,
+          [void Function(int sent, int total)? onProgress,
+          String clientId = '',
+          String base = '']) =>
+      _chunks(pid, path, total, (uid, off, end) async {
+        await uploadChunk(uid, off, await slice(off, end));
+      }, onProgress, clientId, base);
+
+  // Chunk protocol as uploadChunked, but each range is a short-read stream
+  // (File.openRead yields 64KiB) instead of one buffer the size of the chunk.
+  Future<void> uploadChunkedStream(
+      String pid,
+      String path,
+      int total,
+      Stream<List<int>> Function(int start, int end) open,
       [void Function(int sent, int total)? onProgress,
       String clientId = '',
-      String base = '']) async {
+      String base = '']) {
+    var last = DateTime.fromMillisecondsSinceEpoch(0);
+    return _chunks(pid, path, total, (uid, off, end) {
+      return putStream('/uploads/$uid/chunk', open(off, end), end - off,
+          {'offset': '$off'}, onBytes: onProgress == null
+              ? null
+              : (n) {
+                  final sent = off + n;
+                  final now = DateTime.now();
+                  if (sent < total &&
+                      now.difference(last).inMilliseconds < 150) {
+                    return;
+                  }
+                  last = now;
+                  onProgress(sent, total);
+                });
+    }, onProgress, clientId, base);
+  }
+
+  Future<void> _chunks(
+      String pid,
+      String path,
+      int total,
+      Future<void> Function(String uid, int off, int end) send,
+      void Function(int sent, int total)? onProgress,
+      String clientId,
+      String base) async {
     final uid = await uploadStart(pid, path, clientId: clientId, base: base);
     var off = 0;
     var size = chunkSize;
@@ -989,7 +1070,7 @@ class Api {
       while (off < total) {
         final end = math.min(off + size, total);
         try {
-          await uploadChunk(uid, off, await slice(off, end));
+          await send(uid, off, end);
           off = end;
           onProgress?.call(off, total);
         } on ApiException catch (e) {
