@@ -146,7 +146,7 @@ android-build:
       - .flutter
       - .android-sdk
   before_script:
-    - sh scripts/retry.sh 6 sh -c 'apt-get update -qq && apt-get install -y -qq git curl unzip xz-utils openjdk-21-jdk-headless ca-certificates'
+    - sh scripts/retry.sh 6 sh -c 'apt-get update -qq && apt-get install -y -qq git curl unzip zip xz-utils openjdk-21-jdk-headless ca-certificates'
     - |
       if [ ! -x .flutter/bin/flutter ]; then
         rm -rf .flutter
@@ -196,9 +196,13 @@ github-release-sync:
   tags: [linux-truenas]
   image: alpine:3.19
   resource_group: release-sync
+  # when: always so a failed android-build does not skip the mirror.
+  # The pipeline stays red, and the GitHub job fails with the job list.
   rules:
     - if: $CI_PIPELINE_SOURCE == "trigger"
+      when: always
     - if: $CI_PIPELINE_SOURCE == "api"
+      when: always
   needs:
     - job: android-build
       optional: true

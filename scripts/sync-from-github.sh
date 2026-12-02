@@ -68,6 +68,18 @@ glab release delete "$RELEASE_TAG" -R "$CI_PROJECT_PATH" -y 2>/dev/null || true
 PKG_ID=$(glab api "projects/$CI_PROJECT_ID/packages?package_name=release-assets&package_version=$RELEASE_TAG" 2>/dev/null | jq -r '.[0].id // empty')
 if [ -n "$PKG_ID" ] && [ "$PKG_ID" != "null" ]; then
   glab api --method DELETE "projects/$CI_PROJECT_ID/packages/$PKG_ID" 2>/dev/null || true
+  LEFT="$PKG_ID"
+  for _ in 1 2 3 4 5; do
+    LEFT=$(glab api "projects/$CI_PROJECT_ID/packages?package_name=release-assets&package_version=$RELEASE_TAG" 2>/dev/null | jq -r '.[0].id // empty')
+    if [ -z "$LEFT" ] || [ "$LEFT" = "null" ]; then
+      break
+    fi
+    sleep 2
+  done
+  if [ -n "$LEFT" ] && [ "$LEFT" != "null" ]; then
+    echo "Could not remove existing package $LEFT for $RELEASE_TAG" >&2
+    exit 1
+  fi
 fi
 
 # Move the release tag to the same commit as GitHub using an SSH deploy key.
@@ -86,6 +98,15 @@ glab release create "$RELEASE_TAG" \
   --ref "$RELEASE_COMMIT" \
   --use-package-registry \
   "$PROJECT_DIR/release-assets"/*
+
+RELEASE_JSON=$(glab api "projects/$CI_PROJECT_ID/releases/$RELEASE_TAG")
+RELEASE_NAME=$(printf '%s' "$RELEASE_JSON" | jq -r '.tag_name // empty')
+RELEASE_LINKS=$(printf '%s' "$RELEASE_JSON" | jq -r '(.assets.links // []) | length')
+if [ "$RELEASE_NAME" != "$RELEASE_TAG" ] || [ "${RELEASE_LINKS:-0}" -lt 1 ]; then
+  echo "GitLab release $RELEASE_TAG is missing or has no assets" >&2
+  exit 1
+fi
+echo "GitLab release $RELEASE_TAG confirmed ($RELEASE_LINKS assets)"
 
 # Regenerate the AltStore source with the freshly released unsigned iOS IPA
 # and commit it back to main so the source URL always serves current data.
