@@ -2,6 +2,15 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.64.0 - 2026-12-02
+#### Features
+- 界面偏好跟随账号同步 - (2cc7d89) - calico
+#### Bug Fixes
+- (**filmcraft**) 修好格式检查，网页构建不再依赖桌面 deferring - (1de7ac2) - calico
+- (**filmcraft**) 播放头优先下载，视频不再整文件预取 - (e5aabfd) - calico
+
+- - -
+
 ## v0.63.2 - 2026-12-02
 #### Bug Fixes
 - (**ci**) github-sync 改用 API 轮询避免日志超限和触发限流 - (6c48f99) - calico
