@@ -104,6 +104,26 @@ void main() {
     expect(find.text('View all releases'), findsNothing);
   });
 
+  testWidgets('downloads page omits platforms without assets', (t) async {
+    installApi(extra: {
+      'GET /api/downloads': (_) => {
+            'tag': 'v9',
+            'url': 'u',
+            'assets': [
+              {'name': 'wfm-desktop-9.0-windows-x64.zip', 'url': 'u1'},
+              {'name': 'wfm-9.0-ios-unsigned.ipa', 'url': 'u2'},
+            ]
+          },
+    });
+    await pump(t);
+    expect(find.text('Windows'), findsOneWidget);
+    expect(find.text('iOS'), findsOneWidget);
+    expect(find.text('macOS'), findsNothing);
+    expect(find.text('Linux'), findsNothing);
+    expect(find.text('Android'), findsNothing);
+    expect(find.widgetWithText(FilledButton, 'Download'), findsNWidgets(2));
+  });
+
   testWidgets('downloads page error and retry', (t) async {
     var ok = false;
     installApi(extra: {
@@ -116,13 +136,12 @@ void main() {
     await t.tap(find.text('Retry'));
     await settle(t);
     expect(find.textContaining('v1'), findsOneWidget);
-    // With no assets the cards render with disabled buttons.
-    expect(
-        t
-            .widget<FilledButton>(
-                find.widgetWithText(FilledButton, 'Download').first)
-            .enabled,
-        isFalse);
+    expect(find.text('Windows'), findsNothing);
+    expect(find.text('macOS'), findsNothing);
+    expect(find.text('Linux'), findsNothing);
+    expect(find.text('Android'), findsNothing);
+    expect(find.text('iOS'), findsNothing);
+    expect(find.widgetWithText(FilledButton, 'Download'), findsNothing);
   });
 
   testWidgets('downloads open failure shows a notice', (t) async {
@@ -138,7 +157,7 @@ void main() {
           },
     });
     await pump(t);
-    await t.tap(find.widgetWithText(FilledButton, 'Download').at(2));
+    await t.tap(find.widgetWithText(FilledButton, 'Download').first);
     await settle(t);
     expect(find.textContaining('no browser'), findsWidgets);
   });

@@ -1,0 +1,224 @@
+name: Release platform builds
+run-name: platform-${{ inputs.caller_run_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'WFM version to build'
+        required: true
+        type: string
+      caller_run_id:
+        description: 'Calling build workflow run ID'
+        required: false
+        type: string
+        default: ''
+      sha:
+        description: 'Commit to build'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: "3.47.7"
+
+concurrency:
+  group: platform-build-${{ github.ref }}-${{ inputs.caller_run_id }}
+  cancel-in-progress: false
+
+jobs:
+  mobile:
+    name: Build ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: android
+            os: ubuntu-latest
+          - target: ios
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ inputs.version }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha }}
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Pub get
+        run: sh scripts/retry.sh 4 flutter pub get
+
+      - name: Build Android unsigned
+        if: matrix.target == 'android'
+        run: |
+          flutter build apk --release
+          flutter build appbundle --release
+          mkdir -p artifacts
+          cp build/app/outputs/flutter-apk/app-release.apk artifacts/android-check.apk
+          cp build/app/outputs/bundle/release/app-release.aab artifacts/android-check.aab
+          ls -la artifacts/
+
+      - name: Build iOS unsigned
+        if: matrix.target == 'ios'
+        run: |
+          flutter build ios --release --no-codesign
+          mkdir -p artifacts staging/Payload
+          cp -r build/ios/iphoneos/Runner.app staging/Payload/
+          (cd staging && zip -qr "../artifacts/wfm-${VERSION}-ios-unsigned.ipa" Payload)
+          (cd artifacts && zip -q "wfm-${VERSION}-ios.zip" "wfm-${VERSION}-ios-unsigned.ipa")
+          ls -la artifacts/
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: artifacts/
+          retention-days: 400
+
+  desktop:
+    name: Desktop app ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            os: ubuntu-latest
+            target: linux
+            triple: x86_64-unknown-linux-gnu
+            flutter_arch: x64
+          - name: linux-aarch64
+            os: ubuntu-24.04-arm
+            target: linux
+            triple: aarch64-unknown-linux-gnu
+            flutter_arch: arm64
+          - name: macos-arm64
+            os: macos-latest
+            target: macos
+            triple: aarch64-apple-darwin
+          - name: windows-x64
+            os: windows-latest
+            target: windows
+            triple: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ inputs.version }}
+      TARGET: ${{ matrix.target }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha }}
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.triple }}
+
+      - name: Linux build deps
+        if: matrix.target == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config rpm \
+            libgtk-3-dev libasound2-dev libxkbcommon-dev libwayland-dev \
+            libxcb1-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev \
+            libgl1-mesa-dev libwebkit2gtk-4.1-dev libsoup-3.0-dev
+
+      - name: Cache Flutter arm64
+        uses: actions/cache@v4
+        if: matrix.name == 'linux-aarch64'
+        with:
+          path: /opt/flutter
+          key: flutter-${{ env.FLUTTER_VERSION }}-linux-arm64
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        if: matrix.name != 'linux-aarch64'
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Setup Flutter arm64
+        if: matrix.name == 'linux-aarch64'
+        run: |
+          if [ ! -x /opt/flutter/bin/flutter ]; then
+            rm -rf /opt/flutter
+            sh scripts/retry.sh 6 bash -c 'git clone --depth 1 -b ${{ env.FLUTTER_VERSION }} https://github.com/flutter/flutter.git /opt/flutter || { rm -rf /opt/flutter; exit 1; }'
+          fi
+          echo "/opt/flutter/bin" >> "$GITHUB_PATH"
+          git config --global --add safe.directory /opt/flutter
+          /opt/flutter/bin/flutter --version
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/webview
+          key: desktop-${{ matrix.name }}
+
+      - name: Cache FilmCraft source build
+        uses: actions/cache@v4
+        with:
+          path: .cache/filmcraft
+          key: filmcraft-${{ matrix.name }}-${{ hashFiles('filmcraft/VERSION', 'filmcraft/patches/**', 'filmcraft/patches-native/**') }}
+
+      - name: Pub get
+        run: sh scripts/retry.sh 4 flutter pub get
+
+      - name: Build FilmCraft native
+        env:
+          FILMCRAFT_SRC: ${{ github.workspace }}/.cache/filmcraft
+        run: |
+          if [ ! -d .cache/filmcraft/.git ]; then
+            rm -rf .cache/filmcraft
+            sh scripts/retry.sh 6 bash -c 'git clone --depth 1 --branch "v$(cat filmcraft/VERSION)" https://github.com/storytold/filmcraft .cache/filmcraft || { rm -rf .cache/filmcraft; exit 1; }'
+          fi
+          bash scripts/build-filmcraft-native.sh --target ${{ matrix.triple }}
+
+      - name: Build webview helper
+        run: bash scripts/build-webview.sh ${{ matrix.triple }}
+
+      - name: Build desktop app
+        run: flutter build $TARGET --release
+
+      - name: Stage craft binaries
+        run: bash scripts/package-desktop.sh $TARGET ${{ matrix.flutter_arch }}
+
+      - name: Ad-hoc sign app bundle
+        if: matrix.target == 'macos'
+        run: codesign --force --deep --sign - build/macos/Build/Products/Release/wfm.app
+
+      - name: Package desktop bundle
+        run: |
+          mkdir -p artifacts
+          NAME="${{ matrix.name }}"
+          case "$TARGET" in
+            linux)
+              tar -czf "artifacts/wfm-desktop-${VERSION}-${NAME}.tar.gz" -C build/linux/${{ matrix.flutter_arch }}/release/bundle .
+              bash scripts/package-linux-pkg.sh "$VERSION" "${{ matrix.flutter_arch }}" artifacts
+              ;;
+            macos)
+              cp desktop/macos/remove-quarantine.command desktop/macos/README.txt build/macos/Build/Products/Release/
+              chmod +x build/macos/Build/Products/Release/remove-quarantine.command
+              tar -czf "artifacts/wfm-desktop-${VERSION}-${NAME}.tar.gz" -C build/macos/Build/Products/Release wfm.app remove-quarantine.command README.txt
+              ;;
+            windows)
+              (cd build/windows/x64/runner/Release && 7z a -tzip -r "../../../../../artifacts/wfm-desktop-${VERSION}-${NAME}.zip" . > /dev/null)
+              bash scripts/package-windows-setup.sh "$VERSION" artifacts
+              ;;
+          esac
+          ls -la artifacts/
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.name }}
+          path: artifacts/
+          retention-days: 400

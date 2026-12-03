@@ -27,8 +27,7 @@ String _mobileLabel(String name) =>
     RegExp(r'\.(apk|aab|ipa|zip)$').firstMatch(name)?.group(1)?.toUpperCase() ??
     name;
 
-(String, String)? _recommended(List<(String, String)> builds, String prefer) {
-  if (builds.isEmpty) return null;
+(String, String) _recommended(List<(String, String)> builds, String prefer) {
   if (prefer.isNotEmpty) {
     for (final b in builds) {
       if (b.$1.endsWith(prefer)) return b;
@@ -95,7 +94,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
               Row(children: [
                 Expanded(
                   child: FilledButton.icon(
-                    onPressed: rec == null ? null : () => _open(rec.$2),
+                    onPressed: () => _open(rec.$2),
                     icon: const Icon(Icons.download_outlined, size: 18),
                     label: Text(l10n.download),
                   ),
@@ -111,12 +110,10 @@ class _DownloadsPageState extends State<DownloadsPage> {
                     ],
                   ),
               ]),
-              if (rec != null) ...[
-                const SizedBox(height: 8),
-                Text(rec.$1,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant)),
-              ],
+              const SizedBox(height: 8),
+              Text(rec.$1,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant)),
             ]),
           ),
         ),
@@ -143,6 +140,11 @@ class _DownloadsPageState extends State<DownloadsPage> {
                 (a.$1.contains('-$os.') || a.$1.contains('-$os-')))
               (_mobileLabel(a.$1), a.$2),
         ];
+    final windows = builds('windows');
+    final macos = builds('macos');
+    final linux = builds('linux');
+    final android = mobileBuilds('android');
+    final ios = mobileBuilds('ios');
     return ListView(padding: const EdgeInsets.all(24), children: [
       Text(l10n.navDownloads, style: Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height: 8),
@@ -150,17 +152,19 @@ class _DownloadsPageState extends State<DownloadsPage> {
           style: Theme.of(context).textTheme.bodyMedium),
       const SizedBox(height: 24),
       Wrap(spacing: 16, runSpacing: 16, children: [
-        _card(context, l10n.downloadsWindows, Icons.desktop_windows,
-            builds('windows'),
-            prefer: '.exe'),
-        _card(context, l10n.downloadsMacos, Icons.apple, builds('macos')),
-        _card(context, l10n.downloadsLinux, Icons.terminal, builds('linux')),
-        _card(context, l10n.downloadsAndroid, Icons.android,
-            mobileBuilds('android'),
-            prefer: 'APK'),
-        _card(
-            context, l10n.downloadsIos, Icons.phone_iphone, mobileBuilds('ios'),
-            prefer: 'IPA'),
+        if (windows.isNotEmpty)
+          _card(context, l10n.downloadsWindows, Icons.desktop_windows, windows,
+              prefer: '.exe'),
+        if (macos.isNotEmpty)
+          _card(context, l10n.downloadsMacos, Icons.apple, macos),
+        if (linux.isNotEmpty)
+          _card(context, l10n.downloadsLinux, Icons.terminal, linux),
+        if (android.isNotEmpty)
+          _card(context, l10n.downloadsAndroid, Icons.android, android,
+              prefer: 'APK'),
+        if (ios.isNotEmpty)
+          _card(context, l10n.downloadsIos, Icons.phone_iphone, ios,
+              prefer: 'IPA'),
       ]),
       const SizedBox(height: 16),
     ]);
