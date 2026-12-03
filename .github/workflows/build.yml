@@ -27,7 +27,6 @@ on:
 
 permissions:
   contents: write
-  actions: read
 
 env:
   FLUTTER_VERSION: "3.47.7"
@@ -66,7 +65,7 @@ jobs:
           if [ "$BUILD_ALL" = "true" ]; then
             TARGETS='[{"target":"linux","os":"ubuntu-latest","arch":"x86_64"},{"target":"web","os":"ubuntu-latest"}]'
             if [[ "$GITHUB_REF" == refs/tags/v* ]] || { [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]] && [[ "${{ inputs.create_release }}" == "true" ]]; }; then
-              TARGETS='[{"target":"linux","os":"ubuntu-latest","arch":"x86_64"},{"target":"linux-arm64","os":"ubuntu-24.04-arm","arch":"aarch64"},{"target":"web","os":"ubuntu-latest"},{"target":"android","os":"ubuntu-latest","arch":"x86_64"},{"target":"ios","os":"macos-latest","arch":"arm64"}]'
+              TARGETS='[{"target":"linux","os":"ubuntu-latest","arch":"x86_64"},{"target":"linux-arm64","os":"ubuntu-24.04-arm","arch":"aarch64"},{"target":"web","os":"ubuntu-latest"}]'
             fi
           else
             TARGETS='[]'
@@ -97,6 +96,11 @@ jobs:
 
       - name: Test GitLab release sync
         run: bash scripts/sync-gitlab-release-test.sh
+
+      - name: Test release job gate
+        run: |
+          python3 scripts/check-release-jobs-test.py
+          bash scripts/platform-release-build-test.sh
 
       - name: Install cocogitto
         run: |
@@ -355,26 +359,6 @@ jobs:
           (cd build/web && zip -qr "../../artifacts/wfm-${VERSION}-web.zip" .)
           ls -la artifacts/
 
-      - name: Build Android unsigned
-        if: matrix.target == 'android'
-        run: |
-          flutter build apk --release
-          flutter build appbundle --release
-          mkdir -p artifacts
-          cp build/app/outputs/flutter-apk/app-release.apk artifacts/android-check.apk
-          cp build/app/outputs/bundle/release/app-release.aab artifacts/android-check.aab
-          ls -la artifacts/
-
-      - name: Build iOS unsigned
-        if: matrix.target == 'ios'
-        run: |
-          flutter build ios --release --no-codesign
-          mkdir -p artifacts staging/Payload
-          cp -r build/ios/iphoneos/Runner.app staging/Payload/
-          (cd staging && zip -qr "../artifacts/wfm-${VERSION}-ios-unsigned.ipa" Payload)
-          (cd artifacts && zip -q "wfm-${VERSION}-ios.zip" "wfm-${VERSION}-ios-unsigned.ipa")
-          ls -la artifacts/
-
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -382,176 +366,30 @@ jobs:
           path: artifacts/
           retention-days: 400
 
-  desktop:
-    name: Desktop app ${{ matrix.name }}
+  platform-builds:
+    name: Build mobile and desktop platforms
+    permissions:
+      actions: write
+      contents: read
     needs: [setup, verify]
-    if: ${{ !cancelled() && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release == true)) }}
-    continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: linux-x86_64
-            os: ubuntu-latest
-            target: linux
-            triple: x86_64-unknown-linux-gnu
-            flutter_arch: x64
-            ext: tar.gz
-          - name: linux-aarch64
-            os: ubuntu-24.04-arm
-            target: linux
-            triple: aarch64-unknown-linux-gnu
-            flutter_arch: arm64
-            ext: tar.gz
-          - name: macos-arm64
-            os: macos-latest
-            target: macos
-            triple: aarch64-apple-darwin
-            ext: tar.gz
-          - name: windows-x64
-            os: windows-latest
-            target: windows
-            triple: x86_64-pc-windows-msvc
-            ext: zip
-    runs-on: ${{ matrix.os }}
-    env:
-      VERSION: ${{ needs.setup.outputs.version }}
-      TARGET: ${{ matrix.target }}
-    defaults:
-      run:
-        shell: bash
+    if: ${{ !cancelled() && inputs.merge_request_id == '' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.create_release == true)) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    outputs:
+      run_id: ${{ steps.run.outputs.run_id }}
+      mobile_missing: ${{ steps.run.outputs.mobile_missing }}
+      desktop_missing: ${{ steps.run.outputs.desktop_missing }}
+      mobile_present: ${{ steps.run.outputs.mobile_present }}
+      desktop_present: ${{ steps.run.outputs.desktop_present }}
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.triple }}
-
-      - name: Linux build deps
-        if: matrix.target == 'linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config rpm \
-            libgtk-3-dev libasound2-dev libxkbcommon-dev libwayland-dev \
-            libxcb1-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev \
-            libgl1-mesa-dev libwebkit2gtk-4.1-dev libsoup-3.0-dev
-
-      - name: Cache Flutter arm64
-        uses: actions/cache@v4
-        if: matrix.name == 'linux-aarch64'
-        with:
-          path: /opt/flutter
-          key: flutter-${{ env.FLUTTER_VERSION }}-linux-arm64
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        if: matrix.name != 'linux-aarch64'
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-
-      - name: Setup Flutter arm64
-        if: matrix.name == 'linux-aarch64'
-        run: |
-          if [ ! -x /opt/flutter/bin/flutter ]; then
-            rm -rf /opt/flutter
-            sh scripts/retry.sh 6 bash -c 'git clone --depth 1 -b ${{ env.FLUTTER_VERSION }} https://github.com/flutter/flutter.git /opt/flutter || { rm -rf /opt/flutter; exit 1; }'
-          fi
-          echo "/opt/flutter/bin" >> "$GITHUB_PATH"
-          git config --global --add safe.directory /opt/flutter
-          /opt/flutter/bin/flutter --version
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: desktop/webview
-          key: desktop-${{ matrix.name }}
-
-      - name: Cache FilmCraft source build
-        uses: actions/cache@v4
-        with:
-          path: .cache/filmcraft
-          key: filmcraft-${{ matrix.name }}-${{ hashFiles('filmcraft/VERSION', 'filmcraft/patches/**', 'filmcraft/patches-native/**') }}
-
-      - name: Pub get
-        run: sh scripts/retry.sh 4 flutter pub get
-
-      - name: Build FilmCraft native
-        env:
-          FILMCRAFT_SRC: ${{ github.workspace }}/.cache/filmcraft
-        run: |
-          if [ ! -d .cache/filmcraft/.git ]; then
-            rm -rf .cache/filmcraft
-            sh scripts/retry.sh 6 bash -c 'git clone --depth 1 --branch "v$(cat filmcraft/VERSION)" https://github.com/storytold/filmcraft .cache/filmcraft || { rm -rf .cache/filmcraft; exit 1; }'
-          fi
-          bash scripts/build-filmcraft-native.sh --target ${{ matrix.triple }}
-
-      - name: Build webview helper
-        run: bash scripts/build-webview.sh ${{ matrix.triple }}
-
-      - name: Build desktop app
-        run: flutter build $TARGET --release
-
-      - name: Stage craft binaries
-        run: bash scripts/package-desktop.sh $TARGET ${{ matrix.flutter_arch }}
-
-      - name: Ad-hoc sign app bundle
-        if: matrix.target == 'macos'
-        run: codesign --force --deep --sign - build/macos/Build/Products/Release/wfm.app
-
-      - name: Package desktop bundle
-        run: |
-          mkdir -p artifacts
-          NAME="${{ matrix.name }}"
-          case "$TARGET" in
-            linux)
-              tar -czf "artifacts/wfm-desktop-${VERSION}-${NAME}.tar.gz" -C build/linux/${{ matrix.flutter_arch }}/release/bundle .
-              bash scripts/package-linux-pkg.sh "$VERSION" "${{ matrix.flutter_arch }}" artifacts
-              ;;
-            macos)
-              cp desktop/macos/remove-quarantine.command desktop/macos/README.txt build/macos/Build/Products/Release/
-              chmod +x build/macos/Build/Products/Release/remove-quarantine.command
-              tar -czf "artifacts/wfm-desktop-${VERSION}-${NAME}.tar.gz" -C build/macos/Build/Products/Release wfm.app remove-quarantine.command README.txt
-              ;;
-            windows)
-              (cd build/windows/x64/runner/Release && 7z a -tzip -r "../../../../../artifacts/wfm-desktop-${VERSION}-${NAME}.zip" . > /dev/null)
-              bash scripts/package-windows-setup.sh "$VERSION" artifacts
-              ;;
-          esac
-          ls -la artifacts/
-
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: desktop-${{ matrix.name }}
-          path: artifacts/
-          retention-days: 400
-
-  native-release:
-    name: Attach desktop binaries to release
-    needs: [desktop, release]
-    if: always() && needs.desktop.result == 'success' && needs.release.result == 'success'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Download desktop artifacts
-        uses: actions/download-artifact@v4
-        with:
-          pattern: desktop-*
-          path: release-assets
-          merge-multiple: true
-
-      - name: Attach to release
-        run: |
-          ls -la release-assets/
-          shopt -s nullglob
-          files=(release-assets/wfm-desktop-*)
-          if [ ${#files[@]} -eq 0 ]; then
-            echo "::error::no desktop artifacts found"
-            exit 1
-          fi
-          gh release upload "${{ needs.release.outputs.release_tag }}" "${files[@]}" --clobber
+      - name: Run platform builds
+        id: run
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.setup.outputs.version }}
+        run: bash scripts/platform-release-build.sh
 
   docker:
     name: Push image to GitLab registry
@@ -593,11 +431,14 @@ jobs:
 
   release:
     name: GitHub release
-    needs: [setup, verify, build]
+    permissions:
+      actions: read
+      contents: write
+    needs: [setup, verify, build, platform-builds]
     runs-on: ubuntu-latest
     outputs:
       release_tag: ${{ steps.rel.outputs.tag }}
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.setup.outputs.build_all == 'true' && inputs.merge_request_id == '' && ((github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.create_release == true || inputs.create_release == 'true')) || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))) }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.platform-builds.result == 'success' && needs.setup.outputs.build_all == 'true' && inputs.merge_request_id == '' && ((github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.create_release == true || inputs.create_release == 'true')) || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -631,6 +472,18 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Download platform artifacts
+        run: |
+          PLATFORM_RUN='${{ needs.platform-builds.outputs.run_id }}'
+          for t in $(echo '${{ needs.platform-builds.outputs.mobile_present }}' | jq -r '.[]'); do
+            sh scripts/retry.sh 5 gh run download "$PLATFORM_RUN" -R "$GITHUB_REPOSITORY" -n "$t" -D merged-artifacts
+          done
+          for t in $(echo '${{ needs.platform-builds.outputs.desktop_present }}' | jq -r '.[]'); do
+            sh scripts/retry.sh 5 gh run download "$PLATFORM_RUN" -R "$GITHUB_REPOSITORY" -n "desktop-$t" -D merged-artifacts
+          done
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Stage release assets
         run: |
           mkdir -p release-assets
@@ -653,8 +506,8 @@ jobs:
     name: Sync release to GitLab
     runs-on: ubuntu-latest
     timeout-minutes: 180
-    needs: [release, native-release]
-    if: always() && needs.release.result == 'success' && needs.native-release.result == 'success'
+    needs: [release]
+    if: always() && needs.release.result == 'success'
     steps:
       - uses: actions/checkout@v4
 
