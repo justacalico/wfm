@@ -751,6 +751,8 @@ void main() {
 
   testWidgets('auto-share list add and remove', (t) async {
     var added = false, removed = false, addFail = true;
+    final sent = <String>[];
+    final levels = <String>[];
     installApi(extra: {
       'GET /api/auto-shares': (_) => [
             {
@@ -781,7 +783,23 @@ void main() {
               'createdAt': 1
             }
           ],
-      'POST /api/auto-shares': (_) {
+      'GET /api/share-targets': (_) => [
+            {
+              'id': 'u5',
+              'username': 'bob',
+              'displayName': 'Robert',
+              'classId': 'c1'
+            },
+            {'id': 'u6', 'username': 'cat', 'classId': 'cu'}
+          ],
+      'GET /api/classes': (_) => [
+            {'id': 'c1', 'name': 'Period 1', 'members': 2, 'createdAt': 1},
+            {'id': 'cu', 'name': 'unmanaged', 'unmanaged': true, 'createdAt': 2}
+          ],
+      'POST /api/auto-shares': (req) {
+        final body = jsonDecode(req.body);
+        sent.add(body['username']);
+        levels.add(body['level']);
         if (addFail) return http.Response('{"error":"nope"}', 400);
         added = true;
         return {'ok': true};
@@ -807,10 +825,23 @@ void main() {
     expect(find.textContaining('Pending'), findsOneWidget);
     await t.tap(find.text('Add auto-share'));
     await settle(t);
-    await t.enterText(
-        find.descendant(
-            of: find.byType(AlertDialog), matching: find.byType(TextField)),
-        'dave');
+    final username = find.descendant(
+        of: find.byType(AlertDialog), matching: find.byType(TextField));
+    await t.tap(find.byType(DropdownMenu<User>));
+    await settle(t);
+    expect(find.text('cat · Unmanaged'), findsOneWidget);
+    await t.enterText(username, 'robe');
+    await settle(t);
+    expect(find.text('cat · Unmanaged'), findsNothing);
+    await t.enterText(username, '');
+    await settle(t);
+    expect(find.text('cat · Unmanaged'), findsOneWidget);
+    await t.enterText(username, 'robe');
+    await settle(t);
+    expect(find.text('Robert (bob) · Period 1'), findsOneWidget);
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await settle(t);
+    expect(t.widget<TextField>(username).controller!.text, 'bob');
     await t.tap(find.descendant(
         of: find.byType(AlertDialog),
         matching: find.byType(DropdownButtonFormField<String>)));
@@ -820,6 +851,8 @@ void main() {
     await t.tap(find.text('Send'));
     await settle(t);
     expect(added, isFalse);
+    expect(sent, ['bob']);
+    expect(levels, ['edit']);
     expect(find.byType(Notice), findsOneWidget);
     addFail = false;
     await t.tap(find.text('Add auto-share'));
@@ -831,6 +864,8 @@ void main() {
     await t.testTextInput.receiveAction(TextInputAction.done);
     await settle(t);
     expect(added, isTrue);
+    expect(sent, ['bob', 'dave']);
+    expect(levels, ['edit', 'view']);
     final secondClose = find.widgetWithIcon(ListTile, Icons.close).at(1);
     await t.ensureVisible(secondClose);
     await settle(t);
