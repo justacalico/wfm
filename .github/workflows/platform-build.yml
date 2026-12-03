@@ -160,7 +160,9 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: desktop/webview
+          workspaces: |
+            desktop/webview
+            desktop/updater
           key: desktop-${{ matrix.name }}
 
       - name: Cache FilmCraft source build
@@ -184,6 +186,9 @@ jobs:
 
       - name: Build webview helper
         run: bash scripts/build-webview.sh ${{ matrix.triple }}
+
+      - name: Build updater helper
+        run: bash scripts/build-updater.sh ${{ matrix.triple }}
 
       - name: Build desktop app
         run: flutter build $TARGET --release

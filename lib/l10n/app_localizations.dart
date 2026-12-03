@@ -2522,6 +2522,42 @@ abstract class AppLocalizations {
   /// **'This server runs WFM {server} but this app is {app}. Update the app to continue.'**
   String updateRequiredBody(Object server, Object app);
 
+  /// No description provided for @updateAutomatic.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading and checking WFM {version}. The app will close and reopen to finish the update.'**
+  String updateAutomatic(Object version);
+
+  /// No description provided for @updateWorking.
+  ///
+  /// In en, this message translates to:
+  /// **'The update is being prepared. Keep this window open.'**
+  String get updateWorking;
+
+  /// No description provided for @updateReadyRestart.
+  ///
+  /// In en, this message translates to:
+  /// **'The update is ready. WFM will close, install it, and reopen.'**
+  String get updateReadyRestart;
+
+  /// No description provided for @updateAutomaticUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic updating is not available for this installation. Download the update manually instead.'**
+  String get updateAutomaticUnavailable;
+
+  /// No description provided for @updateAutomaticFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic update failed. Download the update manually instead.'**
+  String get updateAutomaticFailed;
+
+  /// No description provided for @updateNewerClientBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This server runs WFM {server}, but this app is newer ({app}). Newer apps cannot connect to older servers. Update the server or use a different server.'**
+  String updateNewerClientBody(Object server, Object app);
+
   /// No description provided for @downloadUpdate.
   ///
   /// In en, this message translates to:

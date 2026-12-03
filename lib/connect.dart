@@ -7,6 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'main.dart';
 import 'platform.dart';
+import 'updater.dart';
+import 'version_check.dart';
 
 String? appVersionForTesting;
 Future<String> appVersion() async {
@@ -42,9 +44,11 @@ Future<(bool, String)> serverMatches(Api api) async {
       : isDesktop
           ? info.allowOutdatedDesktopClients
           : info.allowOutdatedWebClients;
+  final comparison = compareVersions(mine, info.version);
   return (
-    mine.isNotEmpty && (info.version == mine || allowOutdated),
-    info.version
+    comparison == VersionComparison.same ||
+        (comparison == VersionComparison.older && allowOutdated),
+    info.version,
   );
 }
 
@@ -93,14 +97,14 @@ class _ConnectPageState extends State<ConnectPage> {
     try {
       Api.i.baseUrl = url;
       final (ok, ver) = await serverMatches(Api.i);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('server', url);
       if (!mounted) return;
       if (!ok) {
         Navigator.of(context).pushReplacement(
             MaterialPageRoute(builder: (_) => UpdatePage(serverVersion: ver)));
         return;
       }
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('server', url);
       if (mounted) {
         Navigator.of(context)
             .pushReplacement(MaterialPageRoute(builder: (_) => const Gate()));
@@ -164,14 +168,79 @@ class UpdatePage extends StatefulWidget {
 
 class _UpdatePageState extends State<UpdatePage> {
   bool _busy = false;
+  bool _autoStarted = false;
+  bool _autoUnavailable = false;
+  bool _quitting = false;
   String _mine = '';
+  String _updateError = '';
+  DesktopUpdateStatus? _updateStatus;
+  StreamSubscription<DesktopUpdateStatus>? _updateSub;
 
   @override
   void initState() {
     super.initState();
     appVersion().then((v) {
-      if (mounted) setState(() => _mine = v);
+      if (!mounted) return;
+      setState(() => _mine = v);
+      _startAutoUpdate();
     });
+  }
+
+  @override
+  void dispose() {
+    _updateSub?.cancel();
+    super.dispose();
+  }
+
+  void _startAutoUpdate() {
+    if (_autoStarted ||
+        !isDesktop ||
+        compareVersions(_mine, widget.serverVersion) !=
+            VersionComparison.older) {
+      return;
+    }
+    _autoStarted = true;
+    unawaited(_runAutoUpdate());
+  }
+
+  Future<void> _runAutoUpdate() async {
+    try {
+      final failure = await desktopUpdateFailure(widget.serverVersion);
+      if (!mounted) return;
+      if (failure != null) {
+        setState(() {
+          _autoUnavailable = true;
+          _updateError = failure;
+        });
+        return;
+      }
+      final session = await startDesktopUpdater(widget.serverVersion);
+      if (!mounted) return;
+      if (session == null) {
+        setState(() => _autoUnavailable = true);
+        return;
+      }
+      _updateSub = session.statuses.listen((status) {
+        if (!mounted) return;
+        setState(() {
+          _updateStatus = status;
+          if (status.state == DesktopUpdateState.error) {
+            _updateError = status.message;
+          }
+        });
+        if (status.state == DesktopUpdateState.ready && !_quitting) {
+          _quitting = true;
+          unawaited(quitForDesktopUpdate());
+        }
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _autoUnavailable = true;
+          _updateError = '$e';
+        });
+      }
+    }
   }
 
   Future<void> _check() async {
@@ -195,38 +264,96 @@ class _UpdatePageState extends State<UpdatePage> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final server = widget.serverVersion.isEmpty ? '?' : widget.serverVersion;
+    final mine = _mine.isEmpty ? '?' : _mine;
+    final comparison = compareVersions(_mine, widget.serverVersion);
+    final newer = comparison == VersionComparison.newer;
+    final auto = isDesktop &&
+        !_autoUnavailable &&
+        _updateError.isEmpty &&
+        comparison == VersionComparison.older;
+    final ready = switch (_updateStatus?.state) {
+      DesktopUpdateState.ready ||
+      DesktopUpdateState.installing ||
+      DesktopUpdateState.relaunching =>
+        true,
+      _ => false,
+    };
     return Scaffold(
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.system_update_alt, size: 40),
-              const SizedBox(height: 12),
-              Text(l10n.updateRequired,
-                  style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 8),
-              Text(
-                  l10n.updateRequiredBody(
-                      widget.serverVersion.isEmpty ? '?' : widget.serverVersion,
-                      _mine.isEmpty ? '?' : _mine),
-                  textAlign: TextAlign.center),
-              const SizedBox(height: 20),
-              Wrap(spacing: 8, runSpacing: 8, children: [
-                FilledButton(
-                    onPressed: _busy
-                        ? null
-                        : () => openExternal(releaseUrl(widget.serverVersion)),
-                    child: Text(l10n.downloadUpdate)),
-                OutlinedButton(
-                    onPressed: _busy ? null : _check,
-                    child: Text(_busy ? l10n.checking : l10n.checkAgain)),
-                TextButton(
-                    onPressed: _busy ? null : () => changeServer(context),
-                    child: Text(l10n.changeServer)),
-              ]),
-            ]),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.system_update_alt, size: 40),
+                const SizedBox(height: 12),
+                Text(
+                  l10n.updateRequired,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  newer
+                      ? l10n.updateNewerClientBody(server, mine)
+                      : auto
+                          ? l10n.updateAutomatic(server)
+                          : l10n.updateRequiredBody(server, mine),
+                  textAlign: TextAlign.center,
+                ),
+                if (auto) ...[
+                  const SizedBox(height: 20),
+                  LinearProgressIndicator(
+                    value: ready
+                        ? 1
+                        : _updateStatus?.state == DesktopUpdateState.downloading
+                            ? _updateStatus?.progress
+                            : null,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    ready ? l10n.updateReadyRestart : l10n.updateWorking,
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+                if (_updateError.isNotEmpty || _autoUnavailable) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    _updateError.isEmpty
+                        ? l10n.updateAutomaticUnavailable
+                        : l10n.updateAutomaticFailed,
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+                const SizedBox(height: 20),
+                if (!auto)
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if (!newer)
+                        FilledButton(
+                          onPressed: _busy
+                              ? null
+                              : () => openExternal(
+                                    releaseUrl(widget.serverVersion),
+                                  ),
+                          child: Text(l10n.downloadUpdate),
+                        ),
+                      OutlinedButton(
+                        onPressed: _busy ? null : _check,
+                        child: Text(_busy ? l10n.checking : l10n.checkAgain),
+                      ),
+                      TextButton(
+                        onPressed: _busy ? null : () => changeServer(context),
+                        child: Text(l10n.changeServer),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
           ),
         ),
       ),

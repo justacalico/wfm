@@ -26,6 +26,18 @@ class Version implements Comparable<Version> {
   String toString() => '$major.$minor.$patch';
 }
 
+enum VersionComparison { same, older, newer, unknown }
+
+VersionComparison compareVersions(String client, String server) {
+  if (client == server && client.isNotEmpty) return VersionComparison.same;
+  final c = Version.tryParse(client);
+  final s = Version.tryParse(server);
+  if (c == null || s == null) return VersionComparison.unknown;
+  final cmp = c.compareTo(s);
+  if (cmp == 0) return VersionComparison.unknown;
+  return cmp < 0 ? VersionComparison.older : VersionComparison.newer;
+}
+
 class AppUpdate {
   final String version, tag, url;
   const AppUpdate(this.version, this.tag, this.url);

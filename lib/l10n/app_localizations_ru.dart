@@ -1372,6 +1372,32 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String updateAutomatic(Object version) {
+    return 'Идёт скачивание и проверка WFM $version. Приложение закроется и откроется снова, чтобы завершить обновление.';
+  }
+
+  @override
+  String get updateWorking =>
+      'Обновление подготавливается. Не закрывайте это окно.';
+
+  @override
+  String get updateReadyRestart =>
+      'Обновление готово. WFM закроется, установит его и откроется снова.';
+
+  @override
+  String get updateAutomaticUnavailable =>
+      'Автоматическое обновление недоступно для этой установки. Скачайте обновление вручную.';
+
+  @override
+  String get updateAutomaticFailed =>
+      'Автоматическое обновление не удалось. Скачайте обновление вручную.';
+
+  @override
+  String updateNewerClientBody(Object server, Object app) {
+    return 'На сервере установлена версия WFM $server, но приложение новее ($app). Новые приложения не могут подключаться к старым серверам. Обновите сервер или выберите другой сервер.';
+  }
+
+  @override
   String get downloadUpdate => 'Скачать обновление';
 
   @override

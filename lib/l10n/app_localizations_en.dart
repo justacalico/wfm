@@ -1368,6 +1368,32 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String updateAutomatic(Object version) {
+    return 'Downloading and checking WFM $version. The app will close and reopen to finish the update.';
+  }
+
+  @override
+  String get updateWorking =>
+      'The update is being prepared. Keep this window open.';
+
+  @override
+  String get updateReadyRestart =>
+      'The update is ready. WFM will close, install it, and reopen.';
+
+  @override
+  String get updateAutomaticUnavailable =>
+      'Automatic updating is not available for this installation. Download the update manually instead.';
+
+  @override
+  String get updateAutomaticFailed =>
+      'Automatic update failed. Download the update manually instead.';
+
+  @override
+  String updateNewerClientBody(Object server, Object app) {
+    return 'This server runs WFM $server, but this app is newer ($app). Newer apps cannot connect to older servers. Update the server or use a different server.';
+  }
+
+  @override
   String get downloadUpdate => 'Download update';
 
   @override
@@ -2345,6 +2371,32 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
   @override
   String updateRequiredBody(Object server, Object app) {
     return 'This server runs WFM $server but this app is $app. Update the app to continue.';
+  }
+
+  @override
+  String updateAutomatic(Object version) {
+    return 'Downloading and checking WFM $version. The app will close and reopen to finish the update.';
+  }
+
+  @override
+  String get updateWorking =>
+      'The update is being prepared. Keep this window open.';
+
+  @override
+  String get updateReadyRestart =>
+      'The update is ready. WFM will close, install it, and reopen.';
+
+  @override
+  String get updateAutomaticUnavailable =>
+      'Automatic updating is not available for this installation. Download the update manually instead.';
+
+  @override
+  String get updateAutomaticFailed =>
+      'Automatic update failed. Download the update manually instead.';
+
+  @override
+  String updateNewerClientBody(Object server, Object app) {
+    return 'This server runs WFM $server, but this app is newer ($app). Newer apps cannot connect to older servers. Update the server or use a different server.';
   }
 
   @override

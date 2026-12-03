@@ -12,6 +12,7 @@ import 'package:wfm/craft/runner.dart';
 import 'package:wfm/l10n/app_localizations_en.dart';
 import 'package:wfm/main.dart';
 import 'package:wfm/platform_io.dart';
+import 'package:wfm/updater.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'helpers.dart';
@@ -55,6 +56,12 @@ void main() {
     appSupportForTesting = tmp.path;
     editorsInBrowserForTesting = null;
     spawnHelperForTesting = null;
+    spawnDesktopUpdaterForTesting = null;
+    startDesktopUpdaterForTesting = null;
+    desktopUpdateFailureForTesting = (_) async => null;
+    quitForDesktopUpdateForTesting = null;
+    desktopUpdatePollIntervalForTesting = Duration.zero;
+    desktopUpdateApiForTesting = null;
     isNativeAppForTesting = null;
     isDesktopForTesting = null;
     isMobileForTesting = null;
@@ -63,6 +70,11 @@ void main() {
   tearDown(() async {
     appVersionForTesting = null;
     appSupportForTesting = null;
+    desktopUpdateFailureForTesting = null;
+    spawnDesktopUpdaterForTesting = null;
+    startDesktopUpdaterForTesting = null;
+    quitForDesktopUpdateForTesting = null;
+    desktopUpdateApiForTesting = null;
     await tmp.delete(recursive: true);
   });
 
@@ -132,6 +144,33 @@ void main() {
         isFalse);
   });
 
+  test('serverMatches never allows a newer client on an older server',
+      () async {
+    isDesktopForTesting = true;
+    isMobileForTesting = false;
+    for (final allow in [false, true]) {
+      final api = Api(FakeClient({
+        'GET /api/version': (_) => {
+              'version': '1.2.2',
+              'allowOutdatedDesktopClients': allow,
+            }
+      }))
+        ..baseUrl = 'http://x';
+      expect(await serverMatches(api), (false, '1.2.2'));
+    }
+  });
+
+  test('serverMatches only applies the allowance to older clients', () async {
+    isDesktopForTesting = true;
+    isMobileForTesting = false;
+    final api = Api(FakeClient({
+      'GET /api/version': (_) =>
+          {'version': '1.2.4', 'allowOutdatedDesktopClients': true}
+    }))
+      ..baseUrl = 'http://x';
+    expect(await serverMatches(api), (true, '1.2.4'));
+  });
+
   test('nativeGate sends unset servers to connect', () async {
     SharedPreferences.setMockInitialValues({});
     installApi();
@@ -194,6 +233,8 @@ void main() {
     await t.tap(find.widgetWithText(FilledButton, l10n.connect));
     await settle(t);
     expect(find.byType(UpdatePage), findsOneWidget);
+    expect((await SharedPreferences.getInstance()).getString('server'),
+        'http://a.b');
   });
 
   testWidgets('connect page reports a non-wfm server', (t) async {
@@ -228,6 +269,133 @@ void main() {
     await settle(t);
     expect(find.byType(ConnectPage), findsOneWidget);
     expect((await SharedPreferences.getInstance()).getString('server'), isNull);
+  });
+
+  testWidgets('update page automatically hands off to the desktop updater',
+      (t) async {
+    isDesktopForTesting = true;
+    isMobileForTesting = false;
+    final statuses = StreamController<DesktopUpdateStatus>();
+    var started = '';
+    var quit = false;
+    startDesktopUpdaterForTesting = (version) async {
+      started = version;
+      return DesktopUpdateSession(statuses.stream, Object());
+    };
+    quitForDesktopUpdateForTesting = () async => quit = true;
+    Api.i = Api(FakeClient({
+      'GET /api/version': (_) => {'version': '9.9'}
+    }));
+    await t.pumpWidget(const WfmApp());
+    await settle(t);
+    expect(started, '9.9');
+    expect(find.text(l10n.updateAutomatic('9.9')), findsOneWidget);
+    expect(find.text(l10n.downloadUpdate), findsNothing);
+    statuses.add(const DesktopUpdateStatus(DesktopUpdateState.downloading,
+        progress: 0.4, version: '9.9'));
+    await settle(t, 2);
+    expect(
+        t
+            .widget<LinearProgressIndicator>(
+                find.byType(LinearProgressIndicator))
+            .value,
+        0.4);
+    statuses.add(
+        const DesktopUpdateStatus(DesktopUpdateState.ready, version: '9.9'));
+    await settle(t, 2);
+    expect(find.text(l10n.updateReadyRestart), findsOneWidget);
+    expect(quit, isTrue);
+    await statuses.close();
+  });
+
+  testWidgets('updater errors fall back to the manual download', (t) async {
+    isDesktopForTesting = true;
+    isMobileForTesting = false;
+    final statuses = StreamController<DesktopUpdateStatus>();
+    startDesktopUpdaterForTesting =
+        (version) async => DesktopUpdateSession(statuses.stream, Object());
+    Api.i = Api(FakeClient({
+      'GET /api/version': (_) => {'version': '9.9'}
+    }));
+    await t.pumpWidget(const WfmApp());
+    await settle(t);
+    statuses.add(const DesktopUpdateStatus(DesktopUpdateState.error,
+        message: 'missing asset', version: '9.9'));
+    await settle(t, 2);
+    expect(find.text(l10n.updateAutomaticFailed), findsOneWidget);
+    expect(find.text(l10n.downloadUpdate), findsOneWidget);
+    await statuses.close();
+  });
+
+  testWidgets('updater launch failures fall back to the manual download',
+      (t) async {
+    isDesktopForTesting = true;
+    isMobileForTesting = false;
+    desktopUpdateFailureForTesting =
+        (version) async => throw StateError('cannot read updater state');
+    Api.i = Api(FakeClient({
+      'GET /api/version': (_) => {'version': '9.9'}
+    }));
+    await t.pumpWidget(const WfmApp());
+    await settle(t);
+    expect(find.text(l10n.updateAutomaticFailed), findsOneWidget);
+    expect(find.text(l10n.downloadUpdate), findsOneWidget);
+  });
+
+  testWidgets('a remembered updater failure does not retry in a loop',
+      (t) async {
+    isDesktopForTesting = true;
+    isMobileForTesting = false;
+    var started = false;
+    desktopUpdateFailureForTesting = (version) async => 'missing asset';
+    startDesktopUpdaterForTesting = (version) async {
+      started = true;
+      return null;
+    };
+    Api.i = Api(FakeClient({
+      'GET /api/version': (_) => {'version': '9.9'}
+    }));
+    await t.pumpWidget(const WfmApp());
+    await settle(t);
+    expect(started, isFalse);
+    expect(find.text(l10n.updateAutomaticFailed), findsOneWidget);
+    expect(find.text(l10n.downloadUpdate), findsOneWidget);
+  });
+
+  testWidgets('missing updater helper falls back to the manual download',
+      (t) async {
+    isDesktopForTesting = true;
+    isMobileForTesting = false;
+    craftDirForTesting = '';
+    Api.i = Api(FakeClient({
+      'GET /api/version': (_) => {'version': '9.9'}
+    }));
+    await t.pumpWidget(const WfmApp());
+    await settle(t);
+    expect(find.text(l10n.updateAutomaticUnavailable), findsOneWidget);
+    expect(find.text(l10n.downloadUpdate), findsOneWidget);
+  });
+
+  testWidgets('a newer desktop client is blocked without a downgrade',
+      (t) async {
+    isDesktopForTesting = true;
+    isMobileForTesting = false;
+    var started = false;
+    startDesktopUpdaterForTesting = (version) async {
+      started = true;
+      return null;
+    };
+    Api.i = Api(FakeClient({
+      'GET /api/version': (_) =>
+          {'version': '1.2.2', 'allowOutdatedDesktopClients': true}
+    }));
+    await t.pumpWidget(const WfmApp());
+    await settle(t);
+    expect(started, isFalse);
+    expect(find.text(l10n.updateNewerClientBody('1.2.2', '1.2.3')),
+        findsOneWidget);
+    expect(find.text(l10n.downloadUpdate), findsNothing);
+    expect(find.text(l10n.checkAgain), findsOneWidget);
   });
 
   testWidgets('update page rechecks into the gate', (t) async {
