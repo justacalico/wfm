@@ -2,6 +2,14 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.65.0 - 2026-12-03
+#### Features
+- 项目文件夹可拖放，卡片收短，桌面管理页显示本地存储 - (02cc234) - calico
+#### Bug Fixes
+- (**filmcraft**) 编辑器退出后关掉启动对话框 - (9625754) - calico
+
+- - -
+
 ## v0.64.0 - 2026-12-02
 #### Features
 - 界面偏好跟随账号同步 - (2cc7d89) - calico
