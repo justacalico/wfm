@@ -1,0 +1,222 @@
+diff --git a/crates/render/src/offline.rs b/crates/render/src/offline.rs
+index 40abec3..bec1e81 100644
+--- a/crates/render/src/offline.rs
++++ b/crates/render/src/offline.rs
+@@ -98,6 +98,70 @@ pub fn slate_rgba8(w: usize, h: usize, file_name: &str, reason: OfflineReason) -
+     slate(w, h, file_name, reason).to_rgba8()
+ }
+ 
++
++const LOAD_FIELD: [u8; 3] = [0x16, 0x2c, 0x38];
++const LOAD_STRIPE: [u8; 3] = [0x1d, 0x39, 0x49];
++const LOAD_PANEL: [f32; 4] = [0.025, 0.045, 0.06, 0.94];
++const LOAD_BLUE: [f32; 4] = [0.32, 0.68, 0.95, 1.0];
++
++/// The stand-in for media whose bytes are still arriving: a dark blue field with
++/// diagonal movement stripes, a download arrow and a short explanation. Drawn in
++/// code at the requested size, like the offline slate.
++pub fn downloading(w: usize, h: usize) -> Image {
++    let (w, h) = (w.max(1), h.max(1));
++    let field = srgb(LOAD_FIELD);
++    let stripe = srgb(LOAD_STRIPE);
++    let period = (h as f32 / 8.0).max(4.0);
++    let mut img = Image::new(w, h);
++    for y in 0..h {
++        for x in 0..w {
++            let d = ((x as f32 * 0.65 + y as f32) / period).fract();
++            let c = if d < 0.42 { stripe } else { field };
++            let i = (y * w + x) * 4;
++            img.px[i..i + 4].copy_from_slice(&c);
++        }
++    }
++    let s = h as f32;
++    let (pw, ph) = ((w as f32 * 0.72).min(s * 1.8), s * 0.42);
++    let (px0, py0) = ((w as f32 - pw) / 2.0, (s - ph) / 2.0);
++    fill_path(&mut img, &filmcraft_text::Path::rect(px0, py0, px0 + pw, py0 + ph), LOAD_PANEL);
++    let cx = w as f32 / 2.0;
++    let arrow_y = py0 + s * 0.045;
++    let arrow_h = s * 0.12;
++    let stem_w = (arrow_h * 0.20).max(1.0);
++    fill_path(&mut img, &filmcraft_text::Path::rect(cx - stem_w / 2.0, arrow_y, cx + stem_w / 2.0, arrow_y + arrow_h * 0.58), LOAD_BLUE);
++    fill_path(
++        &mut img,
++        &filmcraft_text::Path::polygon(&[
++            (cx - arrow_h * 0.38, arrow_y + arrow_h * 0.45),
++            (cx + arrow_h * 0.38, arrow_y + arrow_h * 0.45),
++            (cx, arrow_y + arrow_h),
++        ]),
++        LOAD_BLUE,
++    );
++    fill_path(
++        &mut img,
++        &filmcraft_text::Path::rect(cx - arrow_h * 0.48, arrow_y + arrow_h * 1.10, cx + arrow_h * 0.48, arrow_y + arrow_h * 1.10 + stem_w),
++        LOAD_BLUE,
++    );
++    text(&mut img, "MEDIA DOWNLOADING", "Bold", Vec2::new(cx as f64, (arrow_y + arrow_h * 1.76) as f64), s * 0.058, [1.0, 1.0, 1.0, 1.0], pw * 0.92);
++    text(
++        &mut img,
++        "This part of the file is still arriving",
++        "Regular",
++        Vec2::new(cx as f64, (arrow_y + arrow_h * 2.16) as f64),
++        s * 0.030,
++        [0.72, 0.84, 0.92, 1.0],
++        pw * 0.92,
++    );
++    img
++}
++
++/// [`downloading`] as straight sRGB RGBA8.
++pub fn downloading_rgba8(w: usize, h: usize) -> Vec<u8> {
++    downloading(w, h).to_rgba8()
++}
++
+ fn fill_path(img: &mut Image, p: &filmcraft_text::Path, color: [f32; 4]) {
+     let Some(bb) = p.bounds() else { return };
+     let (x0, y0) = (bb.0.floor() as i32, bb.1.floor() as i32);
+diff --git a/crates/render/src/tests.rs b/crates/render/src/tests.rs
+index 3730018..36c1aee 100644
+--- a/crates/render/src/tests.rs
++++ b/crates/render/src/tests.rs
+@@ -381,6 +381,17 @@ fn offline_slate_is_deterministic_and_marked() {
+     }
+ }
+ 
++#[test]
++fn downloading_stand_in_is_deterministic_and_not_dark() {
++    use crate::offline::{OfflineReason, downloading_rgba8, slate_rgba8};
++    let a = downloading_rgba8(640, 360);
++    assert_eq!(a, downloading_rgba8(640, 360));
++    assert_eq!(a.len(), 640 * 360 * 4);
++    let bright = a.as_chunks::<4>().0.iter().filter(|p| u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2]) > 120).count();
++    assert!(bright > 2_000, "the stand-in reads as a deliberate slate, not a black frame");
++    assert_ne!(a, slate_rgba8(640, 360, "a.mov", OfflineReason::Missing));
++}
++
+ /// A 320×180 4:2:0 source with smooth gradients (what decoders hand the renderer).
+ struct YuvSource(GeneratorSource);
+ 
+diff --git a/crates/ui-egui/src/panels/monitor.rs b/crates/ui-egui/src/panels/monitor.rs
+index 0bed326..0119a71 100644
+--- a/crates/ui-egui/src/panels/monitor.rs
++++ b/crates/ui-egui/src/panels/monitor.rs
+@@ -8,7 +8,7 @@
+ //! that is dragged instead of waiting for the mouse to rest.
+ 
+ use egui::{Align2, Color32, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
+-use filmcraft_project::ItemKind;
++use filmcraft_project::{ItemId, ItemKind, MediaRef};
+ use filmcraft_time::{Tick, TimeDisplay, format_time};
+ use serde_json::json;
+ 
+@@ -37,6 +37,7 @@ struct PictureCtx {
+     time_display: TimeDisplay,
+     compare: bool,
+     ref_area: Option<Rect>,
++    downloading: bool,
+     pic: Rect,
+     video_area: Rect,
+     prefix: &'static str,
+@@ -45,7 +46,7 @@ struct PictureCtx {
+ /// The picture block: schedules this frame's render request (GPU or CPU), shows the texture
+ /// that is ready, and draws the safe margins, comparison reference and display-mode label.
+ fn draw_picture(app: &mut FilmcraftApp, ui: &mut egui::Ui, which: Which, mv: &crate::state::MonitorView, pc: PictureCtx) {
+-    let PictureCtx { target, frame_size, rate, time, duration, drop_frame, time_display, compare, ref_area, pic, video_area, prefix } = pc;
++    let PictureCtx { target, frame_size, rate, time, duration, drop_frame, time_display, compare, ref_area, downloading, pic, video_area, prefix } = pc;
+     let t = app.tokens;
+     let ctx = ui.ctx().clone();
+     let display = mv.display_mode().unwrap_or(DisplayMode::Composite);
+@@ -103,7 +104,9 @@ fn draw_picture(app: &mut FilmcraftApp, ui: &mut egui::Ui, which: Which, mv: &cr
+     } else {
+         format!("monitor-{prefix}")
+     };
+-    let (shown, on_screen) = if use_gpu {
++    let (shown, on_screen) = if downloading && !app.frames.is_ready(&key) {
++        (downloading_texture(app, &ctx, prefix, key, frame_size, scale), None)
++    } else if use_gpu {
+         let found = app
+             .frames
+             .get_plan(&key)
+@@ -191,6 +194,48 @@ fn draw_picture(app: &mut FilmcraftApp, ui: &mut egui::Ui, which: Which, mv: &cr
+     }
+ }
+ 
++fn byte_covered(cov: &filmcraft_engine::Coverage, byte: u64) -> bool {
++    cov.ranges.iter().any(|(a, b)| byte >= *a && byte < *b)
++}
++
++fn coverage_missing_for_position(cov: &filmcraft_engine::Coverage, position: f64) -> bool {
++    if cov.size == 0 || cov.ranges.iter().map(|(a, b)| b.saturating_sub(*a)).sum::<u64>() >= cov.size {
++        return false;
++    }
++    let at = (position.clamp(0.0, 1.0) * cov.size.saturating_sub(1) as f64) as u64;
++    !byte_covered(cov, at) || !byte_covered(cov, 0) || !byte_covered(cov, cov.size - 1)
++}
++
++fn media_downloading(app: &FilmcraftApp, item: ItemId, media_time: Tick) -> bool {
++    let Some((_, media, _)) = app.session.project.resolve_media(item) else { return false };
++    let MediaRef::File { path } = &media.media else { return false };
++    let duration = media.info.duration.0.max(1) as f64;
++    let position = media_time.0.max(0) as f64 / duration;
++    app.session.services.coverage(path).is_some_and(|cov| coverage_missing_for_position(&cov, position))
++}
++
++fn target_media_downloading(app: &FilmcraftApp, target: Target, time: Tick) -> bool {
++    match target {
++        Target::Item(item) => media_downloading(app, item, time),
++        Target::Sequence(seq) | Target::SequenceLive(seq) | Target::SequencePlan(seq, _) => app.session.project.sequence(seq).is_some_and(|q| {
++            q.video_tracks
++                .iter()
++                .filter(|tr| tr.enabled)
++                .filter_map(|tr| tr.item_at(time))
++                .any(|clip| media_downloading(app, clip.item, clip.source_time_at(time)))
++        }),
++        Target::MulticamGrid(..) | Target::MulticamAngle(..) => false,
++    }
++}
++
++fn downloading_texture(app: &mut FilmcraftApp, ctx: &egui::Context, prefix: &str, key: FrameKey, frame_size: (u32, u32), scale: f32) -> Option<egui::TextureId> {
++    let w = ((frame_size.0 as f32 * scale).round() as usize).max(2);
++    let h = ((frame_size.1 as f32 * scale).round() as usize).max(2);
++    let px = filmcraft_render::offline::downloading_rgba8(w, h);
++    let img = crate::frames::Rgba { w, h, px };
++    Some(app.texture_for(ctx, &format!("monitor-{prefix}-downloading"), key, &img))
++}
++
+ fn drop_indicator(app: &FilmcraftApp, ui: &mut egui::Ui, video_area: Rect, which: Which, t: &Tokens) {
+     if which == Which::Program && app.playback.playing && !app.ui.fullscreen_program {
+         let c = if app.playback.meter.counts().1 > 0 { t.render_yellow } else { t.render_green };
+@@ -364,13 +409,17 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect, which: Which)
+     };
+     let saved_clip = ui.clip_rect();
+     ui.set_clip_rect(saved_clip.intersect(if mv.zoom.is_some() && !compare && !cinema { video_area } else { picture_area.expand(12.0) }));
++    let downloading = show_picture && target_media_downloading(app, target, time);
++    if downloading {
++        ctx.request_repaint_after(std::time::Duration::from_millis(150));
++    }
+     if show_picture {
+         draw_picture(
+             app,
+             ui,
+             which,
+             &mv,
+-            PictureCtx { target, frame_size, rate, time, duration, drop_frame, time_display, compare, ref_area, pic, video_area, prefix },
++            PictureCtx { target, frame_size, rate, time, duration, drop_frame, time_display, compare, ref_area, downloading, pic, video_area, prefix },
+         );
+     }
+     drop_indicator(app, ui, video_area, which, &t);
+@@ -1424,4 +1473,15 @@ mod tests {
+         assert_eq!(sample_rgb(&Rgba { w: 0, h: 0, px: vec![] }, (0.5, 0.5)), None);
+         assert_eq!(sample_rgb(&Rgba { w: 4, h: 4, px: vec![0; 10] }, (0.5, 0.5)), None);
+     }
++
++    #[test]
++    fn coverage_missing_follows_the_playhead_and_container_ends() {
++        let cov = filmcraft_engine::Coverage { size: 100, ranges: vec![(0, 10), (50, 100)] };
++        assert!(!coverage_missing_for_position(&cov, 0.6));
++        assert!(coverage_missing_for_position(&cov, 0.3));
++        let no_tail = filmcraft_engine::Coverage { size: 100, ranges: vec![(0, 60)] };
++        assert!(coverage_missing_for_position(&no_tail, 0.5));
++        let full = filmcraft_engine::Coverage { size: 100, ranges: vec![(0, 100)] };
++        assert!(!coverage_missing_for_position(&full, 0.5));
++    }
+ }
