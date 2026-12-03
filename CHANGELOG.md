@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.66.0 - 2026-12-03
+#### Features
+- 下载页跟随服务器版本并加入移动端 - (3cc846f) - calico
+
+- - -
+
 ## v0.65.0 - 2026-12-03
 #### Features
 - 项目文件夹可拖放，卡片收短，桌面管理页显示本地存储 - (02cc234) - calico
