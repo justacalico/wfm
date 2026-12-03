@@ -1732,4 +1732,31 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get search => '';
+
+  @override
+  String get localStorage => 'Локальное хранилище';
+
+  @override
+  String get localStorageEmpty =>
+      'На этом устройстве нет локальных файлов проектов.';
+
+  @override
+  String localStorageUsing(Object size) {
+    return 'Занято $size на этом устройстве';
+  }
+
+  @override
+  String get localStorageUnknown => 'Неизвестный проект';
+
+  @override
+  String deleteLocalBody(Object name) {
+    return 'Удалить локальные файлы «$name»? Проект на сервере сохранится.';
+  }
+
+  @override
+  String get clearLocalStorage => 'Очистить всё';
+
+  @override
+  String get clearLocalBody =>
+      'Удалить все локальные файлы проектов на этом устройстве? Проекты на сервере сохранятся.';
 }

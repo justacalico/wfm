@@ -804,5 +804,22 @@
   "logInfo": "Eolas",
   "logDebug": "Dífhabhtú",
   "noLogs": "Níl iontrálacha loga fós",
-  "search": "Cuardaigh"
+  "search": "Cuardaigh",
+  "localStorage": "Stóráil áitiúil",
+  "localStorageEmpty": "Níl aon chomhaid tionscadail áitiúla ar an ngléas seo.",
+  "localStorageUsing": "{size} in úsáid ar an ngléas seo",
+  "@localStorageUsing": {
+    "placeholders": {
+      "size": {}
+    }
+  },
+  "localStorageUnknown": "Tionscadal anaithnid",
+  "deleteLocalBody": "Scrios comhaid áitiúla \"{name}\"? Coimeádtar an tionscadal ar an bhfreastalaí.",
+  "@deleteLocalBody": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "clearLocalStorage": "Glan gach rud",
+  "clearLocalBody": "Scrios gach comhad tionscadail áitiúil ar an ngléas seo? Coimeádtar na tionscadail ar an bhfreastalaí."
 }

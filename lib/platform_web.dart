@@ -338,3 +338,26 @@ Future<void> _walk(
     }
   }
 }
+
+String? appSupportForTesting;
+
+class LocalUsage {
+  LocalUsage(this.projectId, this.bytes);
+  final String projectId;
+  final int bytes;
+}
+
+Future<void> Function(Api api, String projectId)? deleteLocalProjectForTesting;
+Future<void> Function(Api api)? clearLocalUsageForTesting;
+
+Future<List<LocalUsage>> localUsage(Api api) async => [];
+
+Future<void> deleteLocalProject(Api api, String projectId) async {
+  final hook = deleteLocalProjectForTesting;
+  if (hook != null) await hook(api, projectId);
+}
+
+Future<void> clearLocalUsage(Api api) async {
+  final hook = clearLocalUsageForTesting;
+  if (hook != null) await hook(api);
+}

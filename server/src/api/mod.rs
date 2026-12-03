@@ -17,12 +17,11 @@ use crate::auth::{
 use crate::files::{self, FsError};
 use crate::model::{
     self, can_manage, lineage_has, Announcement, AnnouncementComment, Assignment, AssignmentCopy,
-    AutoShare, Folder, InviteCode, Project, ProjectLink, ProjectShare, RenderJob, RenderSpec,
-    Role, User,
+    AutoShare, Folder, InviteCode, Project, ProjectLink, ProjectShare, RenderJob, RenderSpec, Role,
+    User,
 };
 use crate::render;
 use crate::store::{AuditFilter, DbError, LockOutcome};
-
 
 fn blob_key(dir: &str, rel: &str) -> String {
     format!("{}/{}", dir.trim_matches('/'), rel.trim_matches('/'))
@@ -148,6 +147,7 @@ pub fn router(state: Arc<AppState>) -> Router {
                 .delete(delete_project),
         )
         .route("/folders", get(list_folders).post(create_folder))
+        .route("/folders/order", put(reorder_folders))
         .route("/folders/{id}", patch(rename_folder).delete(delete_folder))
         .route(
             "/projects/{id}/files",
@@ -221,14 +221,13 @@ async fn health() -> Json<Value> {
 }
 
 async fn version(State(s): State<Arc<AppState>>) -> Json<Value> {
-    let allow_outdated = s
-        .db
-        .setting_get("allow_outdated_clients")
-        .await
-        .ok()
-        .flatten()
-        .as_deref()
-        == Some("true");
+    let allow_outdated =
+        s.db.setting_get("allow_outdated_clients")
+            .await
+            .ok()
+            .flatten()
+            .as_deref()
+            == Some("true");
     Json(json!({
         "version": env!("CARGO_PKG_VERSION"),
         "name": "wfm",
@@ -1919,14 +1918,13 @@ async fn storage_stats(State(s): State<Arc<AppState>>, session: Session) -> Resp
         }
     }
     pools.push(json!({"id": "database", "used": db_bytes, "total": 0}));
-    let quota_gb: f64 = s
-        .db
-        .setting_get("storage_quota_gb")
-        .await
-        .ok()
-        .flatten()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(0.0);
+    let quota_gb: f64 =
+        s.db.setting_get("storage_quota_gb")
+            .await
+            .ok()
+            .flatten()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0.0);
     Json(json!({
         "pools": pools,
         "users": users,
@@ -1950,24 +1948,22 @@ async fn storage_gate_msg(s: &Arc<AppState>) -> Option<String> {
     if mode == "off" {
         return None;
     }
-    let value: f64 = s
-        .db
-        .setting_get("storage_gate_value")
-        .await
-        .ok()??
-        .parse()
-        .ok()?;
+    let value: f64 =
+        s.db.setting_get("storage_gate_value")
+            .await
+            .ok()??
+            .parse()
+            .ok()?;
     if value <= 0.0 {
         return None;
     }
-    let quota_gb: f64 = s
-        .db
-        .setting_get("storage_quota_gb")
-        .await
-        .ok()
-        .flatten()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(0.0);
+    let quota_gb: f64 =
+        s.db.setting_get("storage_quota_gb")
+            .await
+            .ok()
+            .flatten()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0.0);
     for (name, used, total) in s.blobs.pool_stats().await.unwrap_or_default() {
         let mut total = total as f64;
         if total <= 0.0 {
@@ -2433,10 +2429,7 @@ async fn delete_auto_share(
     }
 }
 
-async fn list_auto_shares_incoming(
-    State(s): State<Arc<AppState>>,
-    session: Session,
-) -> Response {
+async fn list_auto_shares_incoming(State(s): State<Arc<AppState>>, session: Session) -> Response {
     match s.db.auto_shares_for_invitee(&session.user.id).await {
         Ok(v) => Json(json!(v)).into_response(),
         Err(e) => db_resp(e),
@@ -3502,6 +3495,22 @@ async fn delete_folder(
     }
     s.audit("project", &session.user, "delete_folder", &f.name, "", "")
         .await;
+    Json(json!({"ok": true})).into_response()
+}
+
+#[derive(Deserialize)]
+struct FolderOrderReq {
+    ids: Vec<String>,
+}
+
+async fn reorder_folders(
+    State(s): State<Arc<AppState>>,
+    session: Session,
+    Json(req): Json<FolderOrderReq>,
+) -> Response {
+    if let Err(e) = s.db.reorder_folders(&session.user.id, &req.ids).await {
+        return db_resp(e);
+    }
     Json(json!({"ok": true})).into_response()
 }
 
@@ -4963,7 +4972,12 @@ async fn upload_complete(
         "",
     )
     .await;
-    tracing::info!("upload complete project={} path={} bytes={}", u.project, u.key, u.received);
+    tracing::info!(
+        "upload complete project={} path={} bytes={}",
+        u.project,
+        u.key,
+        u.received
+    );
     Json(json!({"ok": true, "size": u.received})).into_response()
 }
 
@@ -6834,6 +6848,65 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn folder_order_is_per_owner() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let a = user(Role::Student);
+        let b = user(Role::Student);
+        let mut ids = vec![];
+        for name in ["beta", "alpha"] {
+            let r = create_folder(
+                State(s.clone()),
+                session(&a),
+                Json(FolderReq { name: name.into() }),
+            )
+            .await;
+            assert_eq!(r.status(), StatusCode::OK);
+            ids.push(body_json(r).await["id"].as_str().unwrap().to_string());
+        }
+        let listed = body_json(list_folders(State(s.clone()), session(&a)).await).await;
+        assert_eq!(listed[0]["name"], "beta");
+        assert_eq!(listed[1]["name"], "alpha");
+        let r = reorder_folders(
+            State(s.clone()),
+            session(&a),
+            Json(FolderOrderReq {
+                ids: vec!["nope".into(), ids[1].clone(), ids[0].clone()],
+            }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let listed = body_json(list_folders(State(s.clone()), session(&a)).await).await;
+        assert_eq!(listed[0]["id"], ids[1]);
+        assert_eq!(listed[1]["id"], ids[0]);
+        let r = create_folder(
+            State(s.clone()),
+            session(&b),
+            Json(FolderReq {
+                name: "other".into(),
+            }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let other = body_json(r).await["id"].as_str().unwrap().to_string();
+        let r = reorder_folders(
+            State(s.clone()),
+            session(&a),
+            Json(FolderOrderReq {
+                ids: vec![other.clone()],
+            }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let listed = body_json(list_folders(State(s.clone()), session(&a)).await).await;
+        assert_eq!(listed[0]["id"], ids[1]);
+        assert_eq!(listed[1]["id"], ids[0]);
+        let listed = body_json(list_folders(State(s.clone()), session(&b)).await).await;
+        assert_eq!(listed[0]["id"], other);
+    }
+
+    #[tokio::test]
     async fn comment_delete_is_author_or_project_owner_only() {
         let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -7366,17 +7439,14 @@ mod tests {
                 reactions_enabled: None,
             })
         };
-        let r =
-            create_announcement(State(s.clone()), session(&teacher), mk("t", "b")).await;
+        let r = create_announcement(State(s.clone()), session(&teacher), mk("t", "b")).await;
         assert_eq!(r.status(), StatusCode::FORBIDDEN);
-        let r =
-            create_announcement(State(s.clone()), session(&student), mk("t", "b")).await;
+        let r = create_announcement(State(s.clone()), session(&student), mk("t", "b")).await;
         assert_eq!(r.status(), StatusCode::FORBIDDEN);
-        let r =
-            create_announcement(State(s.clone()), session(&owner), mk("", "b")).await;
+        let r = create_announcement(State(s.clone()), session(&owner), mk("", "b")).await;
         assert_eq!(r.status(), StatusCode::BAD_REQUEST);
-        let r = create_announcement(State(s.clone()), session(&owner), mk("Term dates", "body"))
-            .await;
+        let r =
+            create_announcement(State(s.clone()), session(&owner), mk("Term dates", "body")).await;
         assert_eq!(r.status(), StatusCode::OK);
         let j = body_json(r).await;
         let aid = j["id"].as_str().unwrap().to_string();
@@ -8036,7 +8106,13 @@ async fn create_render(
             s.db.job_progress(&job.id, &job.worker, 0.0, AppState::now() + 90, "")
                 .await;
     }
-    tracing::info!("render {} mode={} project={} user={}", job.id, job.mode, id, session.user.username);
+    tracing::info!(
+        "render {} mode={} project={} user={}",
+        job.id,
+        job.mode,
+        id,
+        session.user.username
+    );
     let _ =
         s.db.lock_acquire(
             &id,
@@ -8188,7 +8264,12 @@ async fn render_progress(
     let canceled = s.cancels.lock().unwrap().contains(&id);
     if !canceled {
         let p = req["progress"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0);
-        let status = req["status"].as_str().unwrap_or("").chars().take(200).collect::<String>();
+        let status = req["status"]
+            .as_str()
+            .unwrap_or("")
+            .chars()
+            .take(200)
+            .collect::<String>();
         let _ =
             s.db.job_progress(&id, &job.worker, p, AppState::now() + 90, &status)
                 .await;
@@ -8465,14 +8546,13 @@ async fn get_settings(State(s): State<Arc<AppState>>, session: Session) -> Respo
             .collect::<Vec<_>>()
             .join(", "),
     };
-    let quota_gb: f64 = s
-        .db
-        .setting_get("storage_quota_gb")
-        .await
-        .ok()
-        .flatten()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(0.0);
+    let quota_gb: f64 =
+        s.db.setting_get("storage_quota_gb")
+            .await
+            .ok()
+            .flatten()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0.0);
     Json(json!({
         "trustedProxies": effective,
         "backupCount": backup_limit(&s).await,
@@ -8545,10 +8625,7 @@ async fn put_settings(
             "backup count must be between 1 and 20",
         );
     }
-    if req.enforce_https == Some(true)
-        && nets.is_empty()
-        && !s.enforce_https_locked()
-    {
+    if req.enforce_https == Some(true) && nets.is_empty() && !s.enforce_https_locked() {
         return err(
             StatusCode::BAD_REQUEST,
             "trusted proxies required before enforcing https",
@@ -8562,10 +8639,7 @@ async fn put_settings(
             let v = req.storage_gate_value.unwrap_or(0.0);
             match mode {
                 "percent" if v <= 0.0 || v > 99.0 => {
-                    return err(
-                        StatusCode::BAD_REQUEST,
-                        "storage gate percent must be 1-99",
-                    );
+                    return err(StatusCode::BAD_REQUEST, "storage gate percent must be 1-99");
                 }
                 "gb" if v <= 0.0 => {
                     return err(
@@ -8577,14 +8651,14 @@ async fn put_settings(
             }
             let quota = match req.storage_quota_gb {
                 Some(v) => v,
-                None => s
-                    .db
-                    .setting_get("storage_quota_gb")
-                    .await
-                    .ok()
-                    .flatten()
-                    .and_then(|v| v.parse().ok())
-                    .unwrap_or(0.0),
+                None => {
+                    s.db.setting_get("storage_quota_gb")
+                        .await
+                        .ok()
+                        .flatten()
+                        .and_then(|v| v.parse().ok())
+                        .unwrap_or(0.0)
+                }
             };
             if mode == "percent" && quota <= 0.0 {
                 let unmeasurable = s
@@ -8622,28 +8696,19 @@ async fn put_settings(
         }
     }
     if let Some(v) = req.storage_gate_value {
-        if let Err(e) = s
-            .db
-            .setting_set("storage_gate_value", &v.to_string())
-            .await
-        {
+        if let Err(e) = s.db.setting_set("storage_gate_value", &v.to_string()).await {
             return db_resp(e);
         }
     }
     if let Some(v) = req.storage_quota_gb {
-        if let Err(e) = s
-            .db
-            .setting_set("storage_quota_gb", &v.to_string())
-            .await
-        {
+        if let Err(e) = s.db.setting_set("storage_quota_gb", &v.to_string()).await {
             return db_resp(e);
         }
     }
     if let Some(v) = req.allow_outdated_clients {
-        if let Err(e) = s
-            .db
-            .setting_set("allow_outdated_clients", if v { "true" } else { "false" })
-            .await
+        if let Err(e) =
+            s.db.setting_set("allow_outdated_clients", if v { "true" } else { "false" })
+                .await
         {
             return db_resp(e);
         }

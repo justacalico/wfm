@@ -192,8 +192,23 @@ class _ProjectsPageState extends State<ProjectsPage> {
       ),
     );
     if (fid == null || fid == p.folderId || !mounted) return;
+    await _place(p, fid);
+  }
+
+  Future<void> _place(Project p, String fid) async {
     try {
       await Api.i.updateProject(p.id, folderId: fid);
+      _load();
+    } catch (e) {
+      if (mounted) snack(context, e);
+    }
+  }
+
+  Future<void> _reorderFolder(Folder dragged, Folder target) async {
+    final ids = [for (final f in _folders) f.id]..remove(dragged.id);
+    ids.insert(ids.indexOf(target.id), dragged.id);
+    try {
+      await Api.i.reorderFolders(ids);
       _load();
     } catch (e) {
       if (mounted) snack(context, e);
@@ -291,7 +306,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
           }
         },
         icon: Icon(icon, size: 16),
-        label: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
+        label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       );
 
   Widget _actions(BuildContext c, AppLocalizations l10n, Project p,
@@ -411,8 +426,9 @@ class _ProjectsPageState extends State<ProjectsPage> {
     );
   }
 
-  Widget _folderCard(Folder f) {
+  Widget _folderCard(Folder f, bool hot) {
     return Card(
+      color: hot ? Theme.of(context).colorScheme.secondaryContainer : null,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => _setFolder(f.id),
@@ -437,8 +453,9 @@ class _ProjectsPageState extends State<ProjectsPage> {
     );
   }
 
-  Widget _folderRow(Folder f) {
+  Widget _folderRow(Folder f, bool hot) {
     return Card(
+      color: hot ? Theme.of(context).colorScheme.secondaryContainer : null,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => _setFolder(f.id),
@@ -459,19 +476,63 @@ class _ProjectsPageState extends State<ProjectsPage> {
     );
   }
 
+  Widget _dragOf<T extends Object>(T data, String label, Widget child) {
+    final feedback = Material(
+      elevation: 4,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Text(label),
+      ),
+    );
+    final ghost = Opacity(opacity: 0.4, child: child);
+    if (isMobile) {
+      return LongPressDraggable<T>(
+        data: data,
+        feedback: feedback,
+        childWhenDragging: ghost,
+        child: child,
+      );
+    }
+    return Draggable<T>(
+      data: data,
+      feedback: feedback,
+      childWhenDragging: ghost,
+      child: child,
+    );
+  }
+
+  Widget _folderTarget(Folder f, Widget Function(bool hot) build) {
+    return DragTarget<Project>(
+      onWillAcceptWithDetails: (_) => true,
+      onAcceptWithDetails: (d) => unawaited(_place(d.data, f.id)),
+      builder: (context, projects, _) {
+        return DragTarget<Folder>(
+          onWillAcceptWithDetails: (d) => d.data.id != f.id,
+          onAcceptWithDetails: (d) => unawaited(_reorderFolder(d.data, f)),
+          builder: (context, incoming, _) {
+            return build(projects.isNotEmpty || incoming.isNotEmpty);
+          },
+        );
+      },
+    );
+  }
+
   Widget _cards(List<Folder> folders, List<Project> ps, AppLocalizations l10n,
       bool tight) {
     if (_view == 1) {
       return Column(children: [
-        for (final f in folders) _folderRow(f),
-        for (final p in ps) _row(context, l10n, p),
+        for (final f in folders)
+          _folderTarget(f, (hot) => _dragOf(f, f.name, _folderRow(f, hot))),
+        for (final p in ps) _dragOf(p, p.displayName, _row(context, l10n, p)),
       ]);
     }
     return LayoutBuilder(builder: (c, cons) {
       final cols = tight ? 1 : (cons.maxWidth / 300).floor();
       final cards = [
-        for (final f in folders) _folderCard(f),
-        for (final p in ps) _card(c, l10n, p),
+        for (final f in folders)
+          _folderTarget(f, (hot) => _dragOf(f, f.name, _folderCard(f, hot))),
+        for (final p in ps) _dragOf(p, p.displayName, _card(c, l10n, p)),
       ];
       return Column(children: [
         for (var i = 0; i < cards.length; i += cols) ...[
@@ -530,10 +591,27 @@ class _ProjectsPageState extends State<ProjectsPage> {
     ];
     return Scaffold(
       appBar: tight ? null : AppBar(title: Text(l10n.projects)),
-      floatingActionButton: FloatingActionButton.extended(
-          onPressed: _create,
-          icon: const Icon(Icons.add),
-          label: Text(l10n.newProject)),
+      floatingActionButton: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (open == null) ...[
+            FloatingActionButton.extended(
+              heroTag: 'new-folder',
+              onPressed: _newFolder,
+              icon: const Icon(Icons.create_new_folder_outlined),
+              label: Text(l10n.newFolder),
+            ),
+            const SizedBox(height: 12),
+          ],
+          FloatingActionButton.extended(
+            heroTag: 'new-project',
+            onPressed: _create,
+            icon: const Icon(Icons.add),
+            label: Text(l10n.newProject),
+          ),
+        ],
+      ),
       body: items == null
           ? const Center(child: CircularProgressIndicator())
           : ListView(padding: const EdgeInsets.all(16), children: [
@@ -568,18 +646,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
                 ),
               ]),
               const SizedBox(height: 8),
-              if (open != null)
-                _folderHeader(l10n, open)
-              else
-                Row(children: [
-                  const Spacer(),
-                  TextButton.icon(
-                    onPressed: _newFolder,
-                    icon:
-                        const Icon(Icons.create_new_folder_outlined, size: 18),
-                    label: Text(l10n.newFolder),
-                  ),
-                ]),
+              if (open != null) _folderHeader(l10n, open),
               const SizedBox(height: 8),
               if (items.isEmpty && _folders.isEmpty)
                 Padding(

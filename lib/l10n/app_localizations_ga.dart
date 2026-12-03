@@ -1742,4 +1742,31 @@ class AppLocalizationsGa extends AppLocalizations {
 
   @override
   String get search => 'Cuardaigh';
+
+  @override
+  String get localStorage => 'Stóráil áitiúil';
+
+  @override
+  String get localStorageEmpty =>
+      'Níl aon chomhaid tionscadail áitiúla ar an ngléas seo.';
+
+  @override
+  String localStorageUsing(Object size) {
+    return '$size in úsáid ar an ngléas seo';
+  }
+
+  @override
+  String get localStorageUnknown => 'Tionscadal anaithnid';
+
+  @override
+  String deleteLocalBody(Object name) {
+    return 'Scrios comhaid áitiúla \"$name\"? Coimeádtar an tionscadal ar an bhfreastalaí.';
+  }
+
+  @override
+  String get clearLocalStorage => 'Glan gach rud';
+
+  @override
+  String get clearLocalBody =>
+      'Scrios gach comhad tionscadail áitiúil ar an ngléas seo? Coimeádtar na tionscadail ar an bhfreastalaí.';
 }

@@ -46,6 +46,8 @@ class _Proc implements CraftProcess {
   Stream<List<int>> get stderr => p.stderr;
   @override
   void kill() => p.kill();
+  @override
+  bool get alive => processAlive(p.pid);
 }
 
 const _fmtExt = {

@@ -1095,15 +1095,18 @@ impl Db for PgDb {
     }
 
     async fn create_folder(&self, f: &Folder) -> DbResult<()> {
-        sqlx::query("INSERT INTO folders(id,owner_id,name,created_at) VALUES($1,$2,$3,$4)")
-            .bind(&f.id)
-            .bind(&f.owner_id)
-            .bind(&f.name)
-            .bind(f.created_at)
-            .execute(&self.pool)
-            .await
-            .map(|_| ())
-            .map_err(map_err)
+        sqlx::query(
+            "INSERT INTO folders(id,owner_id,name,created_at,pos) VALUES($1,$2,$3,$4,COALESCE((SELECT MAX(pos) FROM folders WHERE owner_id=$5), -1) + 1)",
+        )
+        .bind(&f.id)
+        .bind(&f.owner_id)
+        .bind(&f.name)
+        .bind(f.created_at)
+        .bind(&f.owner_id)
+        .execute(&self.pool)
+        .await
+        .map(|_| ())
+        .map_err(map_err)
     }
 
     async fn folder_by_id(&self, id: &str) -> DbResult<Folder> {
@@ -1116,7 +1119,7 @@ impl Db for PgDb {
     }
 
     async fn folders_by_owner(&self, owner_id: &str) -> DbResult<Vec<Folder>> {
-        sqlx::query("SELECT * FROM folders WHERE owner_id=$1 ORDER BY lower(name)")
+        sqlx::query("SELECT * FROM folders WHERE owner_id=$1 ORDER BY pos, lower(name)")
             .bind(owner_id)
             .fetch_all(&self.pool)
             .await
@@ -1146,6 +1149,31 @@ impl Db for PgDb {
             .execute(&mut *tx)
             .await
             .map_err(map_err)?;
+        tx.commit().await.map_err(map_err)
+    }
+
+    async fn reorder_folders(&self, owner_id: &str, ids: &[String]) -> DbResult<()> {
+        let mut tx = self.pool.begin().await.map_err(map_err)?;
+        sqlx::query("UPDATE folders SET pos = pos + $1 WHERE owner_id = $2")
+            .bind(ids.len() as i64 + 1)
+            .bind(owner_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_err)?;
+        let mut pos = 0i64;
+        for id in ids {
+            let n = sqlx::query("UPDATE folders SET pos = $1 WHERE id = $2 AND owner_id = $3")
+                .bind(pos)
+                .bind(id)
+                .bind(owner_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(map_err)?
+                .rows_affected();
+            if n == 1 {
+                pos += 1;
+            }
+        }
         tx.commit().await.map_err(map_err)
     }
 
@@ -2384,15 +2412,13 @@ impl Db for PgDb {
     }
 
     async fn notifications_purge(&self, read_before: i64, drop_before: i64) -> DbResult<()> {
-        sqlx::query(
-            "DELETE FROM notifications WHERE (read_at>0 AND read_at<$1) OR created_at<$2",
-        )
-        .bind(read_before)
-        .bind(drop_before)
-        .execute(&self.pool)
-        .await
-        .map(|_| ())
-        .map_err(map_err)
+        sqlx::query("DELETE FROM notifications WHERE (read_at>0 AND read_at<$1) OR created_at<$2")
+            .bind(read_before)
+            .bind(drop_before)
+            .execute(&self.pool)
+            .await
+            .map(|_| ())
+            .map_err(map_err)
     }
 
     async fn staff_ids(&self) -> DbResult<Vec<String>> {

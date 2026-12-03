@@ -1708,4 +1708,29 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get search => '搜索';
+
+  @override
+  String get localStorage => '本地存储';
+
+  @override
+  String get localStorageEmpty => '此设备上没有本地项目文件。';
+
+  @override
+  String localStorageUsing(Object size) {
+    return '此设备占用 $size';
+  }
+
+  @override
+  String get localStorageUnknown => '未知项目';
+
+  @override
+  String deleteLocalBody(Object name) {
+    return '删除“$name”的本地文件？服务器上的项目会保留。';
+  }
+
+  @override
+  String get clearLocalStorage => '全部清除';
+
+  @override
+  String get clearLocalBody => '删除此设备上的全部本地项目文件？服务器上的项目会保留。';
 }

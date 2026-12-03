@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -15,6 +17,10 @@ void main() {
     openExternalForTesting = null;
     openEditorForTesting = null;
     pickFilesForTesting = null;
+    isDesktopForTesting = null;
+    appSupportForTesting = null;
+    deleteLocalProjectForTesting = null;
+    clearLocalUsageForTesting = null;
   });
 
   Future<void> pump(WidgetTester t, Widget w) async {
@@ -25,6 +31,7 @@ void main() {
   group('ManagePage', () {
     testWidgets('nothing to manage for plain student', (t) async {
       installApi();
+      isDesktopForTesting = false;
       Api.i.user = User.fromJson({'role': 'student'});
       Api.i.caps = Caps.fromJson(
           {'creatable': [], 'canManage': false, 'canAudit': false});
@@ -44,6 +51,7 @@ void main() {
       expect(find.text('Accounts'), findsOneWidget);
       expect(find.text('Activity'), findsNothing);
       expect(find.text('Render nodes'), findsNothing);
+      expect(find.text('Local storage'), findsOneWidget);
     });
 
     testWidgets('all tabs for owner', (t) async {
@@ -52,6 +60,7 @@ void main() {
       expect(find.text('Accounts'), findsOneWidget);
       expect(find.text('Activity'), findsOneWidget);
       expect(find.text('Render nodes'), findsOneWidget);
+      expect(find.text('Local storage'), findsOneWidget);
     });
 
     testWidgets('narrow layout drops the duplicate title', (t) async {
@@ -1155,6 +1164,153 @@ void main() {
       await t.tap(find.text('Retry'));
       await settle(t);
       expect(find.text('Late Work'), findsOneWidget);
+    });
+  });
+
+  group('LocalStorageTab', () {
+    late Directory root;
+
+    setUp(() {
+      root = Directory.systemTemp.createTempSync('wfm-local');
+      appSupportForTesting = root.path;
+    });
+
+    tearDown(() {
+      appSupportForTesting = null;
+      deleteLocalProjectForTesting = null;
+      clearLocalUsageForTesting = null;
+      if (root.existsSync()) root.deleteSync(recursive: true);
+    });
+
+    void file(String rel, List<int> bytes) {
+      final f = File('${root.path}/$rel');
+      f.parent.createSync(recursive: true);
+      f.writeAsBytesSync(bytes);
+    }
+
+    testWidgets('empty device', (t) async {
+      installApi();
+      Api.i.baseUrl = 'http://test';
+      await pump(t, const LocalStorageTab());
+      expect(find.textContaining('Using 0 B'), findsOneWidget);
+      expect(find.textContaining('No local project files'), findsOneWidget);
+      expect(find.text('Clear all'), findsNothing);
+    });
+
+    testWidgets('lists, deletes, and clears local files', (t) async {
+      var deleted = 0;
+      installApi(extra: {
+        'GET /api/projects': (_) => [
+              {'id': 'p1', 'name': 'a', 'displayName': 'Alpha', 'createdAt': 1},
+              {'id': 'p2', 'name': 'b', 'displayName': 'Beta', 'createdAt': 1},
+              {'id': 'p3', 'name': 'c', 'displayName': 'Gamma', 'createdAt': 1},
+              {'id': 'p0', 'name': 'e', 'displayName': 'Empty', 'createdAt': 1},
+            ],
+        'DELETE *': (_) {
+          deleted++;
+          return {'ok': true};
+        },
+      });
+      Api.i.baseUrl = 'http://test';
+      const key = 'http_test';
+      file('checkouts/$key/p1/a.bin', List.filled(80, 1));
+      file('checkouts/$key/p1/sub/nested.bin', List.filled(20, 1));
+      file('checkouts/$key/notes.txt', List.filled(9, 1));
+      file('checkouts/$key/p2/c.bin', List.filled(10, 1));
+      file('craftdata/$key/p2/b.bin', List.filled(40, 1));
+      file('checkouts/$key/p3/d.bin', List.filled(50, 1));
+      Directory('${root.path}/checkouts/$key/p0').createSync(recursive: true);
+      file('checkouts/$key/zzz/e.bin', List.filled(200, 1));
+      file('checkouts/other/p1/x.bin', List.filled(30, 1));
+      await pump(t, const LocalStorageTab());
+      expect(find.textContaining('Using 400 B'), findsOneWidget);
+      expect(find.textContaining('zzz'), findsOneWidget);
+      final titles = [
+        'Unknown project',
+        'Alpha',
+        'Beta',
+        'Gamma',
+        'Empty',
+      ];
+      final tiles = find.byType(ListTile);
+      expect(tiles, findsNWidgets(5));
+      for (var i = 0; i < titles.length; i++) {
+        expect(find.descendant(of: tiles.at(i), matching: find.text(titles[i])),
+            findsOneWidget);
+      }
+
+      await t.tap(find.byIcon(Icons.delete_outline).first);
+      await settle(t);
+      await t.tap(find.text('Cancel'));
+      await settle(t);
+      expect(
+          File('${root.path}/checkouts/$key/zzz/e.bin').existsSync(), isTrue);
+
+      await t.tap(find.byIcon(Icons.delete_outline).first);
+      await settle(t);
+      await t.tap(find.text('Confirm'));
+      await settle(t);
+      expect(
+          File('${root.path}/checkouts/$key/zzz/e.bin').existsSync(), isFalse);
+      expect(find.text('Unknown project'), findsNothing);
+      expect(find.textContaining('Using 200 B'), findsOneWidget);
+      expect(deleted, 0);
+
+      await t.tap(find.text('Clear all'));
+      await settle(t);
+      await t.tap(find.text('Cancel'));
+      await settle(t);
+      expect(find.text('Alpha'), findsOneWidget);
+
+      await t.tap(find.text('Clear all'));
+      await settle(t);
+      await t.tap(find.text('Confirm'));
+      await settle(t);
+      expect(find.textContaining('No local project files'), findsOneWidget);
+      expect(
+          File('${root.path}/checkouts/other/p1/x.bin').existsSync(), isTrue);
+    });
+
+    testWidgets('load error retries', (t) async {
+      var fail = true;
+      installApi(extra: {
+        'GET /api/projects': (_) => fail
+            ? http.Response('{"error":"db down"}', 500)
+            : <Map<String, dynamic>>[],
+      });
+      Api.i.baseUrl = 'http://test';
+      await pump(t, const LocalStorageTab());
+      expect(find.text('db down'), findsOneWidget);
+      fail = false;
+      await t.tap(find.text('Retry'));
+      await settle(t);
+      expect(find.textContaining('No local project files'), findsOneWidget);
+    });
+
+    testWidgets('delete and clear failures show a snack', (t) async {
+      installApi(extra: {
+        'GET /api/projects': (_) => [
+              {'id': 'p1', 'name': 'a', 'displayName': 'Alpha', 'createdAt': 1},
+            ],
+      });
+      Api.i.baseUrl = 'http://test';
+      file('checkouts/http_test/p1/a.bin', [1, 2, 3]);
+      deleteLocalProjectForTesting = (_, __) async => throw 'disk full';
+      await pump(t, const LocalStorageTab());
+      await t.tap(find.byIcon(Icons.delete_outline));
+      await settle(t);
+      await t.tap(find.text('Confirm'));
+      await settle(t);
+      expect(find.text('disk full'), findsOneWidget);
+      expect(File('${root.path}/checkouts/http_test/p1/a.bin').existsSync(),
+          isTrue);
+
+      clearLocalUsageForTesting = (_) async => throw 'disk full';
+      await t.tap(find.text('Clear all'));
+      await settle(t);
+      await t.tap(find.text('Confirm'));
+      await settle(t);
+      expect(find.text('disk full'), findsWidgets);
     });
   });
 }

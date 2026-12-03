@@ -20,9 +20,11 @@ class ManagePage extends StatelessWidget {
       if (Api.i.caps.audit) (l10n.activity, const AuditTab()),
       if (Api.i.user?.isAdmin ?? false) (l10n.storage, const StorageTab()),
       if (Api.i.user?.isAdmin ?? false) (l10n.renderNodes, const NodesTab()),
+      if (isDesktop) (l10n.localStorage, const LocalStorageTab()),
     ];
     if (tabs.isEmpty) return Center(child: Text(l10n.nothingToManage));
-    final tabBar = TabBar(tabs: [for (final t in tabs) Tab(text: t.$1)]);
+    final tabBar = TabBar(
+        isScrollable: tight, tabs: [for (final t in tabs) Tab(text: t.$1)]);
     final PreferredSizeWidget appBar =
         tight ? tabBar : AppBar(title: Text(l10n.manage), bottom: tabBar);
     return DefaultTabController(
@@ -1481,6 +1483,101 @@ class _StorageTabState extends State<StorageTab> {
                 ),
             ]),
     );
+  }
+}
+
+class LocalStorageTab extends StatefulWidget {
+  const LocalStorageTab({super.key});
+  @override
+  State<LocalStorageTab> createState() => _LocalStorageTabState();
+}
+
+class _LocalStorageTabState extends State<LocalStorageTab> {
+  List<LocalUsage>? _rows;
+  Map<String, String> _names = {};
+  String _err = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final projects = await Api.i.projects();
+      final rows = await localUsage(Api.i);
+      setState(() {
+        _names = {for (final p in projects) p.id: p.displayName};
+        _rows = rows;
+        _err = '';
+      });
+    } catch (e) {
+      setState(() => _err = '$e');
+    }
+  }
+
+  Future<void> _delete(LocalUsage row) async {
+    final name = _names[row.projectId] ?? context.l10n.localStorageUnknown;
+    if (!await confirm(
+        context, context.l10n.delete, context.l10n.deleteLocalBody(name))) {
+      return;
+    }
+    try {
+      await deleteLocalProject(Api.i, row.projectId);
+      _load();
+    } catch (e) {
+      if (mounted) snack(context, e);
+    }
+  }
+
+  Future<void> _clear() async {
+    if (!await confirm(
+        context, context.l10n.clearLocalStorage, context.l10n.clearLocalBody)) {
+      return;
+    }
+    try {
+      await clearLocalUsage(Api.i);
+      _load();
+    } catch (e) {
+      if (mounted) snack(context, e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    if (_err.isNotEmpty) return errorView(context, _err, _load);
+    final rows = _rows;
+    if (rows == null) return const Center(child: CircularProgressIndicator());
+    final total = rows.fold<int>(0, (n, r) => n + r.bytes);
+    return ListView(padding: const EdgeInsets.all(16), children: [
+      Row(children: [
+        Expanded(child: Text(l10n.localStorageUsing(fmtBytes(total)))),
+        if (rows.isNotEmpty)
+          TextButton(onPressed: _clear, child: Text(l10n.clearLocalStorage)),
+      ]),
+      const SizedBox(height: 8),
+      if (rows.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 40),
+          child: Center(child: Text(l10n.localStorageEmpty)),
+        )
+      else
+        for (final r in rows)
+          ListTile(
+            leading: const Icon(Icons.folder_outlined),
+            title: Text(_names[r.projectId] ?? l10n.localStorageUnknown),
+            subtitle: Text(_names.containsKey(r.projectId)
+                ? fmtBytes(r.bytes)
+                : '${r.projectId}  ·  ${fmtBytes(r.bytes)}'),
+            trailing: IconButton(
+              icon: const Icon(Icons.delete_outline),
+              tooltip: l10n.delete,
+              onPressed: () => _delete(r),
+            ),
+          ),
+    ]);
   }
 }
 
