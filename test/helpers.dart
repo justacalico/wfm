@@ -9,6 +9,7 @@ import 'package:wfm/api.dart';
 import 'package:wfm/connect.dart';
 import 'package:wfm/l10n/app_localizations.dart';
 import 'package:wfm/main.dart';
+import 'package:wfm/privacy.dart';
 
 class FakeClient extends MockClient {
   FakeClient(Map<String, dynamic Function(http.Request)> routes)
@@ -229,6 +230,7 @@ Api installApi({Map<String, dynamic> extra = const {}}) {
       'canAudit': true
     });
   Api.i = api;
+  Privacy.enabled = false;
   return api;
 }
 

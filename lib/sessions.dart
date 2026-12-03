@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'main.dart';
 import 'util.dart';
+import 'privacy.dart';
 
 class SessionsPage extends StatefulWidget {
   const SessionsPage({super.key});
@@ -70,12 +71,15 @@ class _SessionsPageState extends State<SessionsPage> {
                               color: se.current
                                   ? Theme.of(context).colorScheme.primary
                                   : null),
-                          title: Text(se.ua.isEmpty ? '—' : se.ua,
+                          title: Text(
+                              se.ua.isEmpty
+                                  ? '—'
+                                  : Privacy.device(l10n, se.id, se.ua),
                               overflow: TextOverflow.ellipsis),
                           subtitle: Text(
                               [
                                 if (se.current) l10n.currentSession,
-                                if (se.ip.isNotEmpty) se.ip,
+                                if (se.ip.isNotEmpty) Privacy.text(l10n, se.ip),
                                 if (se.lastSeen > 0)
                                   l10n.sessionLastSeen(
                                       fmtAgo(l10n, se.lastSeen)),

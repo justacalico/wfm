@@ -1809,4 +1809,34 @@ class AppLocalizationsRu extends AppLocalizations {
   String teacherCascadeEnableAll(Object count) {
     return 'Включить учителя и студенческие аккаунты ($count)';
   }
+
+  @override
+  String get streamerMode => 'Режим трансляции';
+
+  @override
+  String get streamerModeHint =>
+      'Скрывать имена, аватары и личные данные при демонстрации экрана.';
+
+  @override
+  String hiddenUser(Object number) {
+    return 'Пользователь $number';
+  }
+
+  @override
+  String hiddenProject(Object number) {
+    return 'Проект $number';
+  }
+
+  @override
+  String hiddenClass(Object number) {
+    return 'Класс $number';
+  }
+
+  @override
+  String hiddenDevice(Object number) {
+    return 'Устройство $number';
+  }
+
+  @override
+  String get hiddenText => 'Скрытый текст';
 }

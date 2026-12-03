@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'l10n/app_localizations.dart';
 import 'main.dart';
+import 'privacy.dart';
 import 'util.dart';
 
 class CommentsTab extends StatefulWidget {
@@ -98,19 +99,22 @@ class _CommentsTabState extends State<CommentsTab> {
         ListTile(
           leading: CircleAvatar(
             radius: 16,
-            backgroundImage: c.avatar.isNotEmpty
+            backgroundImage: c.avatar.isNotEmpty && !Privacy.enabled
                 ? NetworkImage(Api.i.avatarUrl(c.userId, c.avatar),
                     headers: Api.i.imageHeaders)
                 : null,
-            onBackgroundImageError: c.avatar.isNotEmpty ? (_, __) {} : null,
-            child:
-                c.avatar.isNotEmpty ? null : const Icon(Icons.person_outline),
+            onBackgroundImageError:
+                c.avatar.isNotEmpty && !Privacy.enabled ? (_, __) {} : null,
+            child: c.avatar.isNotEmpty && !Privacy.enabled
+                ? null
+                : const Icon(Icons.person_outline),
           ),
-          title: Text(c.author),
+          title: Text(Privacy.user(l10n, c.userId, c.author)),
           subtitle: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(c.body, style: Theme.of(context).textTheme.bodyMedium),
+              Text(Privacy.text(l10n, c.body),
+                  style: Theme.of(context).textTheme.bodyMedium),
               Text(
                 '${fmtAgo(l10n, c.createdAt)}${c.editedAt > 0 ? '  ·  ${l10n.edited}' : ''}',
                 style: Theme.of(context).textTheme.bodySmall,
@@ -121,7 +125,7 @@ class _CommentsTabState extends State<CommentsTab> {
               ? PopupMenuButton<String>(
                   onSelected: (v) => v == 'edit' ? _edit(c) : _delete(c),
                   itemBuilder: (_) => [
-                    if (own)
+                    if (own && !Privacy.enabled)
                       PopupMenuItem(
                           value: 'edit', child: Text(l10n.editComment)),
                     PopupMenuItem(value: 'del', child: Text(l10n.delete)),
@@ -175,8 +179,11 @@ class _CommentsTabState extends State<CommentsTab> {
           padding: const EdgeInsets.fromLTRB(16, 4, 8, 0),
           child: Row(children: [
             Expanded(
-                child: Text(l10n.replyingTo(replyTo.author),
-                    maxLines: 1, overflow: TextOverflow.ellipsis)),
+                child: Text(
+                    l10n.replyingTo(
+                        Privacy.user(l10n, replyTo.userId, replyTo.author)),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis)),
             IconButton(
               icon: const Icon(Icons.close, size: 18),
               tooltip: l10n.cancel,

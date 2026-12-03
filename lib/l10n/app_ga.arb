@@ -854,5 +854,32 @@
     "placeholders": {
       "count": {}
     }
-  }
+  },
+  "streamerMode": "Mód sruthaithe",
+  "streamerModeHint": "Folaigh ainmneacha, abhatáir agus sonraí pearsanta agus do scáileán á roinnt agat.",
+  "hiddenUser": "Úsáideoir {number}",
+  "@hiddenUser": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenProject": "Tionscadal {number}",
+  "@hiddenProject": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenClass": "Rang {number}",
+  "@hiddenClass": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenDevice": "Gléas {number}",
+  "@hiddenDevice": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenText": "Téacs i bhfolach"
 }

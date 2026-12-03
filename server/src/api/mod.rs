@@ -6176,10 +6176,17 @@ mod tests {
         put_preferences(
             State(s.clone()),
             session(&u),
-            pref_body(&[("chunkMb", json!(100)), ("theme", json!(2))]),
+            pref_body(&[
+                ("chunkMb", json!(100)),
+                ("theme", json!(2)),
+                ("streamerMode", json!(true)),
+            ]),
         )
         .await;
-        assert_eq!(prefs_get(&s, &u).await, json!({"chunkMb": 100, "theme": 2}));
+        assert_eq!(
+            prefs_get(&s, &u).await,
+            json!({"chunkMb": 100, "theme": 2, "streamerMode": true})
+        );
 
         put_preferences(
             State(s.clone()),
@@ -6189,7 +6196,7 @@ mod tests {
         .await;
         assert_eq!(
             prefs_get(&s, &u).await,
-            json!({"chunkMb": 100, "theme": 2, "locale": "en_GB"})
+            json!({"chunkMb": 100, "theme": 2, "locale": "en_GB", "streamerMode": true})
         );
 
         put_preferences(
@@ -6200,7 +6207,7 @@ mod tests {
         .await;
         assert_eq!(
             prefs_get(&s, &u).await,
-            json!({"chunkMb": 100, "theme": null, "locale": "en_GB"})
+            json!({"chunkMb": 100, "theme": null, "locale": "en_GB", "streamerMode": true})
         );
     }
 
@@ -6239,6 +6246,14 @@ mod tests {
         let r = put_preferences(
             State(s.clone()),
             session(&u),
+            pref_body(&[("streamerMode", json!("yes"))]),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+
+        let r = put_preferences(
+            State(s.clone()),
+            session(&u),
             pref_body(&[("chunkMb", json!(4096))]),
         )
         .await;
@@ -6265,10 +6280,13 @@ mod tests {
         put_preferences(
             State(s.clone()),
             session(&a),
-            pref_body(&[("chunkMb", json!(64))]),
+            pref_body(&[("chunkMb", json!(64)), ("streamerMode", json!(true))]),
         )
         .await;
-        assert_eq!(prefs_get(&s, &a).await, json!({"chunkMb": 64}));
+        assert_eq!(
+            prefs_get(&s, &a).await,
+            json!({"chunkMb": 64, "streamerMode": true})
+        );
         assert_eq!(prefs_get(&s, &b).await, json!({}));
     }
 
@@ -9099,11 +9117,12 @@ fn valid_pref(k: &str, v: &Value) -> bool {
                 | "projectsView"
                 | "projectsSort"
                 | "filesView"
+                | "streamerMode"
         );
     }
     match k {
         "chunkMb" => v.as_i64().is_some_and(|n| (1..=4096).contains(&n)),
-        "editorsExternal" => v.is_boolean(),
+        "editorsExternal" | "streamerMode" => v.is_boolean(),
         "theme" => v.as_i64().is_some_and(|n| (0..=3).contains(&n)),
         "locale" => v.as_str().is_some_and(|s| !s.is_empty() && s.len() <= 16),
         "projectsView" | "projectsSort" | "filesView" => {

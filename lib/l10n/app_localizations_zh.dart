@@ -1780,4 +1780,33 @@ class AppLocalizationsZh extends AppLocalizations {
   String teacherCascadeEnableAll(Object count) {
     return '启用教师和 $count 个学生账户';
   }
+
+  @override
+  String get streamerMode => '直播模式';
+
+  @override
+  String get streamerModeHint => '共享屏幕时隐藏姓名、头像和个人信息。';
+
+  @override
+  String hiddenUser(Object number) {
+    return '用户 $number';
+  }
+
+  @override
+  String hiddenProject(Object number) {
+    return '项目 $number';
+  }
+
+  @override
+  String hiddenClass(Object number) {
+    return '班级 $number';
+  }
+
+  @override
+  String hiddenDevice(Object number) {
+    return '设备 $number';
+  }
+
+  @override
+  String get hiddenText => '已隐藏文本';
 }

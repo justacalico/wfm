@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:wfm/api.dart';
 import 'package:wfm/comments.dart';
 import 'package:wfm/main.dart';
+import 'package:wfm/privacy.dart';
 import 'helpers.dart';
 
 Map<String, Object> comment(String id,
@@ -11,13 +12,14 @@ Map<String, Object> comment(String id,
         String body = 'hi',
         int createdAt = 1,
         int editedAt = 0,
-        String avatar = ''}) =>
+        String avatar = '',
+        String displayName = ''}) =>
     {
       'id': id,
       'projectId': 'p1',
       'userId': userId,
       'username': 'u$userId',
-      'displayName': '',
+      'displayName': displayName,
       'avatar': avatar,
       'body': body,
       'createdAt': createdAt,
@@ -113,6 +115,33 @@ void main() {
     await t.tap(find.text('Confirm'));
     await settle(t);
     expect(deleted, isTrue);
+  });
+
+  testWidgets('streamer mode redacts comments and disables editing', (t) async {
+    installApi(extra: {
+      'GET /api/projects/p1/comments': (_) => [
+            comment('c1',
+                body: 'private words',
+                displayName: 'Ada Lovelace',
+                avatar: 'avatars/u1/x.png'),
+          ],
+    });
+    Privacy.enabled = true;
+    await pump(t, Scaffold(body: CommentsTab(project: p1)));
+    expect(find.text('private words'), findsNothing);
+    expect(find.text('Ada Lovelace'), findsNothing);
+    expect(find.text('Hidden text'), findsOneWidget);
+    expect(find.textContaining('User '), findsOneWidget);
+    final avatar = t.widget<CircleAvatar>(find.byType(CircleAvatar));
+    expect(avatar.backgroundImage, isNull);
+    await t.tap(find.text('Reply'));
+    await settle(t);
+    expect(find.textContaining('Replying to User '), findsOneWidget);
+    await t.tap(find.byType(PopupMenuButton<String>));
+    await settle(t);
+    expect(find.text('Edit comment'), findsNothing);
+    expect(find.text('Delete'), findsOneWidget);
+    Privacy.enabled = false;
   });
 
   testWidgets('errors: load, post, edit, delete', (t) async {

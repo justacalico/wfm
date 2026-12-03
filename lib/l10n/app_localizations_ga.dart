@@ -1818,4 +1818,34 @@ class AppLocalizationsGa extends AppLocalizations {
   String teacherCascadeEnableAll(Object count) {
     return 'Cumasaigh an múinteoir agus $count cuntas mac léinn';
   }
+
+  @override
+  String get streamerMode => 'Mód sruthaithe';
+
+  @override
+  String get streamerModeHint =>
+      'Folaigh ainmneacha, abhatáir agus sonraí pearsanta agus do scáileán á roinnt agat.';
+
+  @override
+  String hiddenUser(Object number) {
+    return 'Úsáideoir $number';
+  }
+
+  @override
+  String hiddenProject(Object number) {
+    return 'Tionscadal $number';
+  }
+
+  @override
+  String hiddenClass(Object number) {
+    return 'Rang $number';
+  }
+
+  @override
+  String hiddenDevice(Object number) {
+    return 'Gléas $number';
+  }
+
+  @override
+  String get hiddenText => 'Téacs i bhfolach';
 }

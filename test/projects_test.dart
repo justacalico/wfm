@@ -10,6 +10,7 @@ import 'package:wfm/api.dart';
 import 'package:wfm/platform.dart';
 import 'package:wfm/main.dart';
 import 'package:wfm/prefs.dart';
+import 'package:wfm/privacy.dart';
 import 'package:wfm/projects.dart';
 import 'helpers.dart';
 
@@ -71,6 +72,29 @@ void main() {
           of: find.byType(AppBar), matching: find.byIcon(Icons.arrow_back)));
       await t.pumpAndSettle();
       expect(find.byType(ProjectPage), findsNothing);
+    });
+
+    testWidgets('streamer mode redacts project and owner labels', (t) async {
+      installApi(extra: {
+        'GET /api/projects': (_) => [
+              {
+                'id': 'p1',
+                'name': 'short-film',
+                'displayName': 'Secret Project',
+                'ownerId': 'u9',
+                'ownerName': 'Ms Staff',
+                'createdAt': 1700000000,
+                'submitAllowed': true
+              },
+            ],
+      });
+      Privacy.enabled = true;
+      await pump(t, const ProjectsPage());
+      expect(find.text('Secret Project'), findsNothing);
+      expect(find.textContaining('Ms Staff'), findsNothing);
+      expect(find.textContaining('Project '), findsWidgets);
+      expect(find.textContaining('User '), findsOneWidget);
+      Privacy.enabled = false;
     });
 
     testWidgets('web filmcraft open warns once about performance', (t) async {

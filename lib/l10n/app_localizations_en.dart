@@ -1805,6 +1805,36 @@ class AppLocalizationsEn extends AppLocalizations {
   String teacherCascadeEnableAll(Object count) {
     return 'Enable teacher and $count student accounts';
   }
+
+  @override
+  String get streamerMode => 'Streamer mode';
+
+  @override
+  String get streamerModeHint =>
+      'Hide names, avatars and personal details while sharing your screen.';
+
+  @override
+  String hiddenUser(Object number) {
+    return 'User $number';
+  }
+
+  @override
+  String hiddenProject(Object number) {
+    return 'Project $number';
+  }
+
+  @override
+  String hiddenClass(Object number) {
+    return 'Class $number';
+  }
+
+  @override
+  String hiddenDevice(Object number) {
+    return 'Device $number';
+  }
+
+  @override
+  String get hiddenText => 'Hidden text';
 }
 
 /// The translations for English, as used in the United Kingdom (`en_GB`).
@@ -2729,4 +2759,34 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
   String teacherCascadeEnableAll(Object count) {
     return 'Enable teacher and $count student accounts';
   }
+
+  @override
+  String get streamerMode => 'Streamer mode';
+
+  @override
+  String get streamerModeHint =>
+      'Hide names, avatars and personal details while sharing your screen.';
+
+  @override
+  String hiddenUser(Object number) {
+    return 'User $number';
+  }
+
+  @override
+  String hiddenProject(Object number) {
+    return 'Project $number';
+  }
+
+  @override
+  String hiddenClass(Object number) {
+    return 'Class $number';
+  }
+
+  @override
+  String hiddenDevice(Object number) {
+    return 'Device $number';
+  }
+
+  @override
+  String get hiddenText => 'Hidden text';
 }

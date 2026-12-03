@@ -3277,6 +3277,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enable teacher and {count} student accounts'**
   String teacherCascadeEnableAll(Object count);
+
+  /// No description provided for @streamerMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Streamer mode'**
+  String get streamerMode;
+
+  /// No description provided for @streamerModeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide names, avatars and personal details while sharing your screen.'**
+  String get streamerModeHint;
+
+  /// No description provided for @hiddenUser.
+  ///
+  /// In en, this message translates to:
+  /// **'User {number}'**
+  String hiddenUser(Object number);
+
+  /// No description provided for @hiddenProject.
+  ///
+  /// In en, this message translates to:
+  /// **'Project {number}'**
+  String hiddenProject(Object number);
+
+  /// No description provided for @hiddenClass.
+  ///
+  /// In en, this message translates to:
+  /// **'Class {number}'**
+  String hiddenClass(Object number);
+
+  /// No description provided for @hiddenDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Device {number}'**
+  String hiddenDevice(Object number);
+
+  /// No description provided for @hiddenText.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden text'**
+  String get hiddenText;
 }
 
 class _AppLocalizationsDelegate

@@ -9,6 +9,7 @@ import 'l10n/app_localizations.dart';
 import 'main.dart';
 import 'media_preview.dart';
 import 'platform.dart';
+import 'privacy.dart';
 import 'prefs.dart';
 import 'uploads.dart';
 import 'util.dart';
@@ -226,7 +227,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
 
   Future<void> _takeOver(Project p) async {
     if (!await confirm(context, context.l10n.takeOver,
-        context.l10n.takeOverBody(p.displayName))) {
+        context.l10n.takeOverBody(Privacy.projectLabel(context.l10n, p)))) {
       return;
     }
     try {
@@ -318,11 +319,11 @@ class _ProjectsPageState extends State<ProjectsPage> {
     final theme = _theme(c);
     final buttons = [
       _openAction(c, Icons.edit_note, l10n.openScript,
-          Api.i.scriptUrl(p.id, theme: theme), p.displayName),
+          Api.i.scriptUrl(p.id, theme: theme), Privacy.projectLabel(l10n, p)),
       _openAction(c, Icons.view_carousel_outlined, l10n.openBoards,
-          Api.i.deckUrl(p.id, theme: theme), p.displayName),
+          Api.i.deckUrl(p.id, theme: theme), Privacy.projectLabel(l10n, p)),
       _openAction(c, Icons.edit_outlined, l10n.editInFilmcraft,
-          Api.i.projectUrl(p.id, theme: theme), p.displayName),
+          Api.i.projectUrl(p.id, theme: theme), Privacy.projectLabel(l10n, p)),
     ];
     if (!expand) return Row(mainAxisSize: MainAxisSize.min, children: buttons);
     return Row(children: [for (final b in buttons) Expanded(child: b)]);
@@ -347,7 +348,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Expanded(
-                child: Text(p.displayName,
+                child: Text(Privacy.projectLabel(l10n, p),
                     style: const TextStyle(
                         fontWeight: FontWeight.bold, fontSize: 16),
                     maxLines: 2,
@@ -358,7 +359,8 @@ class _ProjectsPageState extends State<ProjectsPage> {
             Text(
                 [
                   l10n.editedAgo(fmtAgo(l10n, p.lastActivity)),
-                  if (p.ownerName.isNotEmpty) l10n.ownedBy(p.ownerName),
+                  if (p.ownerName.isNotEmpty)
+                    l10n.ownedBy(Privacy.user(l10n, p.ownerId, p.ownerName)),
                 ].join('  ·  '),
                 style: Theme.of(c).textTheme.bodySmall),
             if (p.status != 'draft')
@@ -398,7 +400,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(p.displayName,
+                    Text(Privacy.projectLabel(l10n, p),
                         style: const TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 16),
                         maxLines: 2,
@@ -524,7 +526,8 @@ class _ProjectsPageState extends State<ProjectsPage> {
       return Column(children: [
         for (final f in folders)
           _folderTarget(f, (hot) => _dragOf(f, f.name, _folderRow(f, hot))),
-        for (final p in ps) _dragOf(p, p.displayName, _row(context, l10n, p)),
+        for (final p in ps)
+          _dragOf(p, Privacy.projectLabel(l10n, p), _row(context, l10n, p)),
       ]);
     }
     return LayoutBuilder(builder: (c, cons) {
@@ -532,7 +535,8 @@ class _ProjectsPageState extends State<ProjectsPage> {
       final cards = [
         for (final f in folders)
           _folderTarget(f, (hot) => _dragOf(f, f.name, _folderCard(f, hot))),
-        for (final p in ps) _dragOf(p, p.displayName, _card(c, l10n, p)),
+        for (final p in ps)
+          _dragOf(p, Privacy.projectLabel(l10n, p), _card(c, l10n, p)),
       ];
       return Column(children: [
         for (var i = 0; i < cards.length; i += cols) ...[
@@ -574,15 +578,16 @@ class _ProjectsPageState extends State<ProjectsPage> {
                 : !known.contains(p.folderId)) &&
             (q.isEmpty ||
                 p.name.toLowerCase().contains(q) ||
-                p.displayName.toLowerCase().contains(q)))
+                Privacy.projectLabel(l10n, p).toLowerCase().contains(q)))
           p,
     ]..sort((a, b) {
         if (a.pinned != b.pinned) return a.pinned ? -1 : 1;
         return switch (_sort) {
           1 => b.createdAt.compareTo(a.createdAt),
           2 => b.lastActivity.compareTo(a.lastActivity),
-          _ =>
-            a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase()),
+          _ => Privacy.projectLabel(l10n, a)
+              .toLowerCase()
+              .compareTo(Privacy.projectLabel(l10n, b).toLowerCase()),
         };
       });
     final folders = [
@@ -807,7 +812,7 @@ class _ProjectPageState extends State<ProjectPage> {
     final l10n = context.l10n;
     if (_p.status != 'submitted' &&
         !await confirm(context, l10n.submitForReview,
-            l10n.submitConfirmBody(_p.displayName))) {
+            l10n.submitConfirmBody(Privacy.projectLabel(l10n, _p)))) {
       return;
     }
     try {
@@ -847,7 +852,8 @@ class _ProjectPageState extends State<ProjectPage> {
 
   Future<void> _open(String url) async {
     try {
-      await _openCraft(context, url, projectName: widget.project.displayName);
+      await _openCraft(context, url,
+          projectName: Privacy.projectLabel(context.l10n, widget.project));
     } catch (e) {
       if (mounted) snack(context, e);
     }
@@ -891,8 +897,11 @@ class _ProjectPageState extends State<ProjectPage> {
   }
 
   Future<void> _delete() async {
-    if (!await confirm(context, context.l10n.deleteProject,
-        context.l10n.deleteProjectBody(_p.displayName))) {
+    if (!await confirm(
+        context,
+        context.l10n.deleteProject,
+        context.l10n
+            .deleteProjectBody(Privacy.projectLabel(context.l10n, _p)))) {
       return;
     }
     try {
@@ -914,7 +923,8 @@ class _ProjectPageState extends State<ProjectPage> {
             IconButton(icon: const Icon(Icons.arrow_back), onPressed: _close),
         title: Row(children: [
           Flexible(
-              child: Text(_p.displayName, overflow: TextOverflow.ellipsis)),
+              child: Text(Privacy.projectLabel(l10n, _p),
+                  overflow: TextOverflow.ellipsis)),
           if (_p.template) ...[
             const SizedBox(width: 8),
             tagChip(context, l10n.template),
@@ -1053,7 +1063,8 @@ class _ProjectPageState extends State<ProjectPage> {
               },
               itemBuilder: (_) => [
                 if (_p.mine) ...[
-                  PopupMenuItem(value: 'rename', child: Text(l10n.rename)),
+                  if (!Privacy.enabled)
+                    PopupMenuItem(value: 'rename', child: Text(l10n.rename)),
                   PopupMenuItem(value: 'dup', child: Text(l10n.duplicate)),
                   PopupMenuItem(
                       value: 'tpl',
@@ -2668,7 +2679,9 @@ class _ShareDialogState extends State<_ShareDialog> {
       if (mounted) {
         setState(() => _classNames = {
               for (final c in cs)
-                c.id: c.unmanaged ? context.l10n.unmanagedClass : c.name,
+                c.id: c.unmanaged
+                    ? context.l10n.unmanagedClass
+                    : Privacy.classLabel(context.l10n, c),
             });
       }
     } catch (_) {}
@@ -2724,7 +2737,7 @@ class _ShareDialogState extends State<_ShareDialog> {
           DropdownMenuEntry(
               value: u,
               label: [
-                u.name.isEmpty ? u.username : '${u.name} (${u.username})',
+                Privacy.personDetail(l10n, u.id, u.username, u.name),
                 if (_classNames[u.classId] != null) _classNames[u.classId]!
               ].join(' · ')),
       ],
@@ -2792,9 +2805,8 @@ class _ShareDialogState extends State<_ShareDialog> {
                 ListTile(
                   dense: true,
                   leading: const Icon(Icons.person_outline),
-                  title: Text(sh.inviteeName.isEmpty
-                      ? sh.inviteeUsername
-                      : sh.inviteeName),
+                  title: Text(Privacy.person(
+                      l10n, sh.inviteeId, sh.inviteeUsername, sh.inviteeName)),
                   subtitle: Text(
                       '${sh.level == 'edit' ? l10n.canEdit : l10n.canView}  ·  ${sh.status == 'pending' ? l10n.pending : sh.status == 'accepted' ? l10n.accepted : l10n.declined}'),
                   trailing: PopupMenuButton<String>(
@@ -3053,9 +3065,8 @@ class _AssignDialogState extends State<_AssignDialog> {
                             dense: true,
                             contentPadding: EdgeInsets.zero,
                             value: _picked.contains(u.id),
-                            title: Text(u.name.isEmpty
-                                ? u.username
-                                : '${u.name} (${u.username})'),
+                            title: Text(Privacy.personDetail(
+                                l10n, u.id, u.username, u.name)),
                             onChanged: (v) => setState(() => v == true
                                 ? _picked.add(u.id)
                                 : _picked.remove(u.id))),
@@ -3084,9 +3095,8 @@ class _AssignDialogState extends State<_AssignDialog> {
                       ListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,
-                        title: Text(s.studentName.isEmpty
-                            ? s.studentUsername
-                            : '${s.studentName} (${s.studentUsername})'),
+                        title: Text(Privacy.personDetail(l10n, s.studentId,
+                            s.studentUsername, s.studentName)),
                         subtitle: Text(a.maxSubmissions > 0
                             ? l10n.attemptsUsed(a.maxSubmissions, s.submissions)
                             : '${s.submissions}'),

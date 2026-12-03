@@ -423,5 +423,32 @@
     "placeholders": {
       "count": {}
     }
-  }
+  },
+  "streamerMode": "Streamer mode",
+  "streamerModeHint": "Hide names, avatars and personal details while sharing your screen.",
+  "hiddenUser": "User {number}",
+  "@hiddenUser": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenProject": "Project {number}",
+  "@hiddenProject": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenClass": "Class {number}",
+  "@hiddenClass": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenDevice": "Device {number}",
+  "@hiddenDevice": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenText": "Hidden text"
 }

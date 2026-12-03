@@ -854,5 +854,32 @@
     "placeholders": {
       "count": {}
     }
-  }
+  },
+  "streamerMode": "Режим трансляции",
+  "streamerModeHint": "Скрывать имена, аватары и личные данные при демонстрации экрана.",
+  "hiddenUser": "Пользователь {number}",
+  "@hiddenUser": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenProject": "Проект {number}",
+  "@hiddenProject": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenClass": "Класс {number}",
+  "@hiddenClass": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenDevice": "Устройство {number}",
+  "@hiddenDevice": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenText": "Скрытый текст"
 }

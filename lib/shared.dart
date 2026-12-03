@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'main.dart';
 import 'projects.dart';
+import 'privacy.dart';
 import 'util.dart';
 
 class SharedPage extends StatefulWidget {
@@ -141,12 +142,12 @@ class _SharedPageState extends State<SharedPage> {
                       Card(
                         child: ListTile(
                           leading: const Icon(Icons.autorenew),
-                          title: Text(a.ownerName.isEmpty
-                              ? a.ownerUsername
-                              : a.ownerName),
+                          title: Text(Privacy.person(l10n, a.ownerUsername,
+                              a.ownerUsername, a.ownerName)),
                           subtitle: Text(l10n.autoShareInviteFrom(
                               a.level == 'edit' ? l10n.canEdit : l10n.canView,
-                              a.ownerUsername)),
+                              Privacy.user(
+                                  l10n, a.ownerUsername, a.ownerUsername))),
                           trailing:
                               Row(mainAxisSize: MainAxisSize.min, children: [
                             FilledButton.tonal(
@@ -170,12 +171,16 @@ class _SharedPageState extends State<SharedPage> {
                       Card(
                         child: ListTile(
                           leading: const Icon(Icons.mail_outline),
-                          title: Text(sh.projectName.isEmpty
-                              ? sh.projectId
-                              : sh.projectName),
+                          title: Text(Privacy.project(
+                              l10n,
+                              sh.projectId,
+                              sh.projectName.isEmpty
+                                  ? sh.projectId
+                                  : sh.projectName)),
                           subtitle: Text(l10n.shareInviteFrom(
                               sh.level == 'edit' ? l10n.canEdit : l10n.canView,
-                              sh.inviterUsername)),
+                              Privacy.user(l10n, sh.inviterUsername,
+                                  sh.inviterUsername))),
                           trailing:
                               Row(mainAxisSize: MainAxisSize.min, children: [
                             FilledButton.tonal(
@@ -200,11 +205,14 @@ class _SharedPageState extends State<SharedPage> {
                       Card(
                         child: ListTile(
                           leading: const Icon(Icons.folder_shared),
-                          title: Text(sh.projectName.isEmpty
-                              ? sh.projectId
-                              : sh.projectName),
+                          title: Text(Privacy.project(
+                              l10n,
+                              sh.projectId,
+                              sh.projectName.isEmpty
+                                  ? sh.projectId
+                                  : sh.projectName)),
                           subtitle: Text(
-                              '${sh.level == 'edit' && !sh.template ? l10n.canEdit : l10n.canView}${sh.template ? '  ·  ${l10n.template}' : ''}  ·  ${sh.inviterUsername}  ·  ${fmtAgo(l10n, sh.createdAt)}'),
+                              '${sh.level == 'edit' && !sh.template ? l10n.canEdit : l10n.canView}${sh.template ? '  ·  ${l10n.template}' : ''}  ·  ${Privacy.user(l10n, sh.inviterUsername, sh.inviterUsername)}  ·  ${fmtAgo(l10n, sh.createdAt)}'),
                           trailing:
                               Row(mainAxisSize: MainAxisSize.min, children: [
                             if (sh.template)
@@ -238,12 +246,12 @@ class _SharedPageState extends State<SharedPage> {
                       Card(
                         child: ListTile(
                           leading: const Icon(Icons.autorenew),
-                          title: Text(a.ownerName.isEmpty
-                              ? a.ownerUsername
-                              : a.ownerName),
+                          title: Text(Privacy.person(l10n, a.ownerUsername,
+                              a.ownerUsername, a.ownerName)),
                           subtitle: Text(l10n.autoShareActiveHint(
                               a.level == 'edit' ? l10n.canEdit : l10n.canView,
-                              a.ownerUsername)),
+                              Privacy.user(
+                                  l10n, a.ownerUsername, a.ownerUsername))),
                           trailing: TextButton(
                               onPressed: () => _leaveAuto(a),
                               child: Text(l10n.leaveAutoShare)),

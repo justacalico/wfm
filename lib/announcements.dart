@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'api.dart';
 import 'l10n/app_localizations.dart';
 import 'main.dart';
+import 'privacy.dart';
 import 'util.dart';
 
 const _emojis = ['👍', '❤️', '😂', '🎉', '😮', '😢'];
@@ -171,7 +172,7 @@ class _AnnouncementsPageState extends State<AnnouncementsPage> {
                             children: [
                               Row(children: [
                                 Expanded(
-                                    child: Text(a.title,
+                                    child: Text(Privacy.text(l10n, a.title),
                                         style: Theme.of(context)
                                             .textTheme
                                             .titleMedium)),
@@ -181,9 +182,10 @@ class _AnnouncementsPageState extends State<AnnouncementsPage> {
                                     onSelected: (v) =>
                                         v == 'edit' ? _compose(a) : _remove(a),
                                     itemBuilder: (_) => [
-                                      PopupMenuItem(
-                                          value: 'edit',
-                                          child: Text(l10n.edit)),
+                                      if (!Privacy.enabled)
+                                        PopupMenuItem(
+                                            value: 'edit',
+                                            child: Text(l10n.edit)),
                                       PopupMenuItem(
                                           value: 'delete',
                                           child: Text(l10n.delete)),
@@ -191,11 +193,11 @@ class _AnnouncementsPageState extends State<AnnouncementsPage> {
                                   ),
                               ]),
                               Text(
-                                  '${a.authorName.isEmpty ? a.authorUsername : a.authorName}  ·  ${fmtAgo(l10n, a.createdAt)}${a.editedAt > 0 ? '  ·  ${l10n.editedMark}' : ''}',
+                                  '${Privacy.person(l10n, a.authorId, a.authorUsername, a.authorName)}  ·  ${fmtAgo(l10n, a.createdAt)}${a.editedAt > 0 ? '  ·  ${l10n.editedMark}' : ''}',
                                   style: Theme.of(context).textTheme.bodySmall),
                               const SizedBox(height: 8),
                               MarkdownBody(
-                                  data: a.body,
+                                  data: Privacy.text(l10n, a.body),
                                   onTapLink: (_, href, __) {
                                     if (href != null)
                                       launchUrl(Uri.parse(href));
@@ -333,11 +335,11 @@ class _AnnouncementPageState extends State<AnnouncementPage> {
           ? const Center(child: CircularProgressIndicator())
           : ListView(padding: const EdgeInsets.all(16), children: [
               Text(
-                  '${a.authorName.isEmpty ? a.authorUsername : a.authorName}  ·  ${fmtAgo(l10n, a.createdAt)}',
+                  '${Privacy.person(l10n, a.authorId, a.authorUsername, a.authorName)}  ·  ${fmtAgo(l10n, a.createdAt)}',
                   style: Theme.of(context).textTheme.bodySmall),
               const SizedBox(height: 8),
               MarkdownBody(
-                  data: a.body,
+                  data: Privacy.text(l10n, a.body),
                   onTapLink: (_, href, __) {
                     if (href != null) launchUrl(Uri.parse(href));
                   }),
@@ -348,9 +350,9 @@ class _AnnouncementPageState extends State<AnnouncementPage> {
               for (final c in comments)
                 Card(
                   child: ListTile(
-                    title: Text(c.body),
+                    title: Text(Privacy.text(l10n, c.body)),
                     subtitle: Text(
-                        '${c.authorName.isEmpty ? c.authorUsername : c.authorName}  ·  ${fmtAgo(l10n, c.createdAt)}${c.editedAt > 0 ? '  ·  ${l10n.editedMark}' : ''}'),
+                        '${Privacy.person(l10n, c.authorId, c.authorUsername, c.authorName)}  ·  ${fmtAgo(l10n, c.createdAt)}${c.editedAt > 0 ? '  ·  ${l10n.editedMark}' : ''}'),
                     trailing:
                         (c.authorId == me?.id || a.authorId == me?.id || mod)
                             ? PopupMenuButton<String>(
@@ -358,7 +360,7 @@ class _AnnouncementPageState extends State<AnnouncementPage> {
                                 onSelected: (v) =>
                                     v == 'edit' ? _edit(c) : _delete(c),
                                 itemBuilder: (_) => [
-                                  if (c.authorId == me?.id)
+                                  if (!Privacy.enabled && c.authorId == me?.id)
                                     PopupMenuItem(
                                         value: 'edit', child: Text(l10n.edit)),
                                   PopupMenuItem(

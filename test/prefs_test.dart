@@ -17,7 +17,8 @@ void main() {
       () async {
     final put = <String, String?>{};
     installApi(extra: {
-      'GET /api/me/preferences': (_) => {'chunkMb': 100, 'theme': 2},
+      'GET /api/me/preferences': (_) =>
+          {'chunkMb': 100, 'theme': 2, 'streamerMode': true},
       'PUT /api/me/preferences': (req) {
         put[req.body] = '';
         return {'ok': true};
@@ -31,6 +32,7 @@ void main() {
 
     expect(Prefs.i.getInt('chunkMb'), 100);
     expect(Prefs.i.getInt('theme'), 2);
+    expect(Prefs.i.getBool('streamerMode'), isTrue);
     expect(Api.i.chunkSize, 100 * 1048576);
     expect((await SharedPreferences.getInstance()).getInt('chunkMb'), 100);
   });
@@ -59,13 +61,15 @@ void main() {
       },
     });
 
+    Prefs.i.set('streamerMode', true);
     Prefs.i.set('chunkMb', 64);
+    expect(Prefs.i.getBool('streamerMode'), isTrue);
     expect(Prefs.i.getInt('chunkMb'), 64);
     expect(Api.i.chunkSize, 64 * 1048576);
     await Prefs.i.settleForTesting();
     expect((await SharedPreferences.getInstance()).getInt('chunkMb'), 64);
     expect(bodies, isNotEmpty);
-    expect(jsonDecode(bodies.last), {'chunkMb': 64});
+    expect(jsonDecode(bodies.last), {'streamerMode': true, 'chunkMb': 64});
   });
 
   test('set with null clears the key locally and remotely', () async {

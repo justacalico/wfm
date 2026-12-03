@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wfm/announcements.dart';
 import 'package:wfm/api.dart';
+import 'package:wfm/privacy.dart';
 import 'helpers.dart';
 
 void main() {
@@ -123,6 +124,28 @@ void main() {
     await t.tap(find.text('Confirm'));
     await settle(t);
     expect(deleted, 'c2');
+  });
+
+  testWidgets('streamer mode redacts announcements and disables editing',
+      (t) async {
+    installApi(extra: {
+      'GET /api/announcements': (_) => [ann('a1', count: 1)],
+      'GET /api/announcements/a1/comments': (_) => [annComment('c1')],
+    });
+    Privacy.enabled = true;
+    await pump(t, const AnnouncementsPage());
+    expect(find.text('Term dates'), findsNothing);
+    expect(find.textContaining('Ms Staff'), findsNothing);
+    expect(find.text('Hidden text'), findsWidgets);
+    await t.tap(find.text('1 comments'));
+    await settle(t);
+    expect(find.text('Writer Name'), findsNothing);
+    expect(find.text('hi'), findsNothing);
+    await t.tap(find.byType(PopupMenuButton<String>).last);
+    await settle(t);
+    expect(find.text('Edit'), findsNothing);
+    expect(find.text('Delete'), findsOneWidget);
+    Privacy.enabled = false;
   });
 
   testWidgets('compose edit and delete announcement', (t) async {

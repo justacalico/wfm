@@ -854,5 +854,32 @@
     "placeholders": {
       "count": {}
     }
-  }
+  },
+  "streamerMode": "直播模式",
+  "streamerModeHint": "共享屏幕时隐藏姓名、头像和个人信息。",
+  "hiddenUser": "用户 {number}",
+  "@hiddenUser": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenProject": "项目 {number}",
+  "@hiddenProject": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenClass": "班级 {number}",
+  "@hiddenClass": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenDevice": "设备 {number}",
+  "@hiddenDevice": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenText": "已隐藏文本"
 }
