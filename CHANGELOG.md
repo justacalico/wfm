@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.66.1 - 2026-12-03
+#### Bug Fixes
+- (**filmcraft**) 原生播放缺少媒体块时不再卡死 - (c7eb044) - calico
+
+- - -
+
 ## v0.66.0 - 2026-12-03
 #### Features
 - 下载页跟随服务器版本并加入移动端 - (3cc846f) - calico

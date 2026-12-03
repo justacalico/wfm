@@ -2696,7 +2696,7 @@ dependencies = [
 
 [[package]]
 name = "wfm"
-version = "0.66.0"
+version = "0.66.1"
 dependencies = [
  "argon2",
  "async-stream",
