@@ -493,7 +493,15 @@ class AppLocalizationsRu extends AppLocalizations {
       'Заблокировано конфигурацией сервера (WFM_ENFORCE_HTTPS).';
 
   @override
-  String get allowOutdatedClients => 'Разрешить устаревшие клиенты';
+  String get allowOutdatedWebClients => 'Разрешить устаревшие веб-клиенты';
+
+  @override
+  String get allowOutdatedDesktopClients =>
+      'Разрешить устаревшие настольные клиенты';
+
+  @override
+  String get allowOutdatedMobileClients =>
+      'Разрешить устаревшие мобильные клиенты';
 
   @override
   String get allowOutdatedClientsHint =>

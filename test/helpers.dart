@@ -67,8 +67,18 @@ FakeClient sessionClient({Map<String, dynamic> extra = const {}}) =>
             'canManage': true,
             'canAudit': true
           },
-      'GET /api/version': (_) => {'version': '1.2.3'},
-      'GET /api/settings': (_) => {'trustedProxies': '10.0.0.0/8, 172.16.0.1'},
+      'GET /api/version': (_) => {
+            'version': '1.2.3',
+            'allowOutdatedWebClients': false,
+            'allowOutdatedDesktopClients': false,
+            'allowOutdatedMobileClients': true,
+          },
+      'GET /api/settings': (_) => {
+            'trustedProxies': '10.0.0.0/8, 172.16.0.1',
+            'allowOutdatedWebClients': false,
+            'allowOutdatedDesktopClients': false,
+            'allowOutdatedMobileClients': true,
+          },
       'PUT /api/settings': (_) => {'ok': true},
       'GET /api/projects': (_) => [
             {

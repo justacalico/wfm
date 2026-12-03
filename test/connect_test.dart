@@ -56,6 +56,8 @@ void main() {
     editorsInBrowserForTesting = null;
     spawnHelperForTesting = null;
     isNativeAppForTesting = null;
+    isDesktopForTesting = null;
+    isMobileForTesting = null;
   });
 
   tearDown(() async {
@@ -71,9 +73,9 @@ void main() {
     expect(normalizeServerUrl('https://x/'), 'https://x');
   });
 
-  test('releaseUrl points at the mirror tag', () {
+  test('releaseUrl points at the GitLab tag', () {
     expect(releaseUrl('1.2.3'),
-        'https://github.com/justacalico/wfm/releases/tag/v1.2.3');
+        'https://gitlab.com/HttpAnimations/wfm/-/releases/v1.2.3');
   });
 
   test('serverMatches compares exact versions', () async {
@@ -86,13 +88,48 @@ void main() {
     expect(await serverMatches(bad), (false, '9.9'));
   });
 
-  test('serverMatches lets outdated clients in when the server does', () async {
-    final api = Api(FakeClient({
-      'GET /api/version': (_) =>
-          {'version': '9.9', 'allowOutdatedClients': true}
-    }))
-      ..baseUrl = 'http://x';
-    expect(await serverMatches(api), (true, '9.9'));
+  test('serverMatches applies the allowance for each client class', () async {
+    Future<bool> allows(Map<String, dynamic> body) async {
+      final api = Api(FakeClient({'GET /api/version': (_) => body}))
+        ..baseUrl = 'http://x';
+      return (await serverMatches(api)).$1;
+    }
+
+    isMobileForTesting = false;
+    isDesktopForTesting = false;
+    expect(await allows({'version': '9.9', 'allowOutdatedWebClients': true}),
+        isTrue);
+    expect(
+        await allows({
+          'version': '9.9',
+          'allowOutdatedDesktopClients': true,
+          'allowOutdatedMobileClients': true,
+        }),
+        isFalse);
+
+    isDesktopForTesting = true;
+    expect(
+        await allows({'version': '9.9', 'allowOutdatedDesktopClients': true}),
+        isTrue);
+    expect(
+        await allows({
+          'version': '9.9',
+          'allowOutdatedWebClients': true,
+          'allowOutdatedMobileClients': true,
+        }),
+        isFalse);
+
+    isDesktopForTesting = null;
+    isMobileForTesting = true;
+    expect(await allows({'version': '9.9', 'allowOutdatedMobileClients': true}),
+        isTrue);
+    expect(
+        await allows({
+          'version': '9.9',
+          'allowOutdatedWebClients': true,
+          'allowOutdatedDesktopClients': true,
+        }),
+        isFalse);
   });
 
   test('nativeGate sends unset servers to connect', () async {
@@ -115,7 +152,7 @@ void main() {
       () async {
     final api = Api(FakeClient({
       'GET /api/version': (_) =>
-          {'version': '9.9', 'allowOutdatedClients': true}
+          {'version': '9.9', 'allowOutdatedDesktopClients': true}
     }))
       ..baseUrl = 'http://x';
     expect(await nativeGate(api), isNull);
@@ -241,11 +278,44 @@ void main() {
     expect(find.byType(UpdatePage), findsOneWidget);
   });
 
+  testWidgets('web clients use the web allowance in the version gate',
+      (t) async {
+    isNativeAppForTesting = false;
+    isDesktopForTesting = false;
+    isMobileForTesting = false;
+    Api.i = Api(FakeClient({
+      'GET /api/version': (_) => {
+            'version': '9.9',
+            'allowOutdatedWebClients': false,
+            'allowOutdatedDesktopClients': true,
+            'allowOutdatedMobileClients': true,
+          }
+    }))
+      ..baseUrl = 'http://test';
+    await t.pumpWidget(const WfmApp());
+    await settle(t);
+    expect(find.byType(UpdatePage), findsOneWidget);
+
+    installApi(extra: {
+      'GET /api/version': (_) => {
+            'version': '9.9',
+            'allowOutdatedWebClients': true,
+            'allowOutdatedDesktopClients': false,
+            'allowOutdatedMobileClients': false,
+          }
+    })
+      ..baseUrl = 'http://test';
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(const WfmApp());
+    await settle(t, 20);
+    expect(find.byType(UpdatePage), findsNothing);
+  });
+
   testWidgets('the app boots past a mismatch when outdated clients are allowed',
       (t) async {
     installApi(extra: {
       'GET /api/version': (_) =>
-          {'version': '9.9', 'allowOutdatedClients': true}
+          {'version': '9.9', 'allowOutdatedDesktopClients': true}
     });
     await t.pumpWidget(const WfmApp());
     await settle(t, 20);

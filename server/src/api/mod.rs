@@ -21,7 +21,7 @@ use crate::model::{
     User,
 };
 use crate::render;
-use crate::store::{AuditFilter, DbError, LockOutcome};
+use crate::store::{AuditFilter, Db, DbError, LockOutcome};
 
 fn blob_key(dir: &str, rel: &str) -> String {
     format!("{}/{}", dir.trim_matches('/'), rel.trim_matches('/'))
@@ -220,18 +220,31 @@ async fn health() -> Json<Value> {
     Json(json!({"ok": true}))
 }
 
+async fn setting_bool(db: &Arc<dyn Db>, key: &str, default: bool) -> bool {
+    match db.setting_get(key).await {
+        Ok(Some(v)) => v == "true",
+        Ok(None) => default,
+        Err(_) => false,
+    }
+}
+
+async fn outdated_client_settings(db: &Arc<dyn Db>) -> (bool, bool, bool) {
+    (
+        setting_bool(db, "allow_outdated_web_clients", false).await,
+        setting_bool(db, "allow_outdated_desktop_clients", false).await,
+        setting_bool(db, "allow_outdated_mobile_clients", true).await,
+    )
+}
+
 async fn version(State(s): State<Arc<AppState>>) -> Json<Value> {
-    let allow_outdated =
-        s.db.setting_get("allow_outdated_clients")
-            .await
-            .ok()
-            .flatten()
-            .as_deref()
-            == Some("true");
+    let (web, desktop, mobile) = outdated_client_settings(&s.db).await;
     Json(json!({
         "version": env!("CARGO_PKG_VERSION"),
         "name": "wfm",
-        "allowOutdatedClients": allow_outdated,
+        "allowOutdatedClients": web && desktop && mobile,
+        "allowOutdatedWebClients": web,
+        "allowOutdatedDesktopClients": desktop,
+        "allowOutdatedMobileClients": mobile,
     }))
 }
 
@@ -7686,6 +7699,9 @@ mod tests {
             storage_gate_value: None,
             storage_quota_gb: None,
             allow_outdated_clients: None,
+            allow_outdated_web_clients: None,
+            allow_outdated_desktop_clients: None,
+            allow_outdated_mobile_clients: None,
         })
     }
 
@@ -7707,6 +7723,9 @@ mod tests {
                 storage_gate_value: None,
                 storage_quota_gb: None,
                 allow_outdated_clients: None,
+                allow_outdated_web_clients: None,
+                allow_outdated_desktop_clients: None,
+                allow_outdated_mobile_clients: None,
             }),
         )
         .await;
@@ -7725,6 +7744,9 @@ mod tests {
                 storage_gate_value: None,
                 storage_quota_gb: None,
                 allow_outdated_clients: None,
+                allow_outdated_web_clients: None,
+                allow_outdated_desktop_clients: None,
+                allow_outdated_mobile_clients: None,
             }),
         )
         .await;
@@ -7798,35 +7820,73 @@ mod tests {
         let teacher = user(Role::Teacher);
 
         let v = body_json(version(State(s.clone())).await.into_response()).await;
+        assert_eq!(v["allowOutdatedWebClients"], json!(false));
+        assert_eq!(v["allowOutdatedDesktopClients"], json!(false));
+        assert_eq!(v["allowOutdatedMobileClients"], json!(true));
         assert_eq!(v["allowOutdatedClients"], json!(false));
+        let v = body_json(get_settings(State(s.clone()), session(&owner)).await).await;
+        assert_eq!(v["allowOutdatedWebClients"], json!(false));
+        assert_eq!(v["allowOutdatedDesktopClients"], json!(false));
+        assert_eq!(v["allowOutdatedMobileClients"], json!(true));
 
         let mut body = settings_body(None);
-        body.allow_outdated_clients = Some(true);
+        body.allow_outdated_web_clients = Some(true);
         let r = put_settings(State(s.clone()), session(&teacher), body).await;
         assert_eq!(r.status(), StatusCode::FORBIDDEN);
 
         let mut body = settings_body(None);
-        body.allow_outdated_clients = Some(true);
+        body.allow_outdated_web_clients = Some(true);
         let r = put_settings(State(s.clone()), session(&owner), body).await;
         assert_eq!(r.status(), StatusCode::OK);
         assert_eq!(
-            s.db.setting_get("allow_outdated_clients")
+            s.db.setting_get("allow_outdated_web_clients")
                 .await
                 .unwrap()
                 .as_deref(),
             Some("true")
         );
-        let v = body_json(get_settings(State(s.clone()), session(&owner)).await).await;
-        assert_eq!(v["allowOutdatedClients"], json!(true));
+        assert_eq!(
+            s.db.setting_get("allow_outdated_desktop_clients")
+                .await
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            s.db.setting_get("allow_outdated_mobile_clients")
+                .await
+                .unwrap(),
+            None
+        );
         let v = body_json(version(State(s.clone())).await.into_response()).await;
-        assert_eq!(v["allowOutdatedClients"], json!(true));
+        assert_eq!(v["allowOutdatedWebClients"], json!(true));
+        assert_eq!(v["allowOutdatedDesktopClients"], json!(false));
+        assert_eq!(v["allowOutdatedMobileClients"], json!(true));
+        assert_eq!(v["allowOutdatedClients"], json!(false));
 
         let mut body = settings_body(None);
-        body.allow_outdated_clients = Some(false);
+        body.allow_outdated_desktop_clients = Some(true);
+        body.allow_outdated_mobile_clients = Some(false);
+        let r = put_settings(State(s.clone()), session(&owner), body).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let v = body_json(get_settings(State(s.clone()), session(&owner)).await).await;
+        assert_eq!(v["allowOutdatedWebClients"], json!(true));
+        assert_eq!(v["allowOutdatedDesktopClients"], json!(true));
+        assert_eq!(v["allowOutdatedMobileClients"], json!(false));
+        let v = body_json(version(State(s.clone())).await.into_response()).await;
+        assert_eq!(v["allowOutdatedWebClients"], json!(true));
+        assert_eq!(v["allowOutdatedDesktopClients"], json!(true));
+        assert_eq!(v["allowOutdatedMobileClients"], json!(false));
+        assert_eq!(v["allowOutdatedClients"], json!(false));
+
+        let mut body = settings_body(None);
+        body.allow_outdated_clients = Some(true);
         let r = put_settings(State(s.clone()), session(&owner), body).await;
         assert_eq!(r.status(), StatusCode::OK);
         let v = body_json(version(State(s.clone())).await.into_response()).await;
-        assert_eq!(v["allowOutdatedClients"], json!(false));
+        assert_eq!(v["allowOutdatedWebClients"], json!(true));
+        assert_eq!(v["allowOutdatedDesktopClients"], json!(true));
+        assert_eq!(v["allowOutdatedMobileClients"], json!(true));
+        assert_eq!(v["allowOutdatedClients"], json!(true));
     }
 }
 
@@ -8545,6 +8605,7 @@ async fn get_settings(State(s): State<Arc<AppState>>, session: Session) -> Respo
             .flatten()
             .and_then(|v| v.parse().ok())
             .unwrap_or(0.0);
+    let (allow_web, allow_desktop, allow_mobile) = outdated_client_settings(&s.db).await;
     Json(json!({
         "trustedProxies": effective,
         "backupCount": backup_limit(&s).await,
@@ -8553,7 +8614,10 @@ async fn get_settings(State(s): State<Arc<AppState>>, session: Session) -> Respo
         "storageGateMode": s.db.setting_get("storage_gate_mode").await.ok().flatten().unwrap_or_else(|| "off".into()),
         "storageGateValue": s.db.setting_get("storage_gate_value").await.ok().flatten().and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0),
         "storageQuotaGb": quota_gb,
-        "allowOutdatedClients": s.db.setting_get("allow_outdated_clients").await.ok().flatten().as_deref() == Some("true"),
+        "allowOutdatedClients": allow_web && allow_desktop && allow_mobile,
+        "allowOutdatedWebClients": allow_web,
+        "allowOutdatedDesktopClients": allow_desktop,
+        "allowOutdatedMobileClients": allow_mobile,
     }))
     .into_response()
 }
@@ -8568,6 +8632,9 @@ struct SettingsReq {
     storage_gate_value: Option<f64>,
     storage_quota_gb: Option<f64>,
     allow_outdated_clients: Option<bool>,
+    allow_outdated_web_clients: Option<bool>,
+    allow_outdated_desktop_clients: Option<bool>,
+    allow_outdated_mobile_clients: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -8698,11 +8765,38 @@ async fn put_settings(
         }
     }
     if let Some(v) = req.allow_outdated_clients {
-        if let Err(e) =
-            s.db.setting_set("allow_outdated_clients", if v { "true" } else { "false" })
-                .await
-        {
-            return db_resp(e);
+        for key in [
+            "allow_outdated_clients",
+            "allow_outdated_web_clients",
+            "allow_outdated_desktop_clients",
+            "allow_outdated_mobile_clients",
+        ] {
+            if let Err(e) =
+                s.db.setting_set(key, if v { "true" } else { "false" })
+                    .await
+            {
+                return db_resp(e);
+            }
+        }
+    }
+    for (value, key) in [
+        (req.allow_outdated_web_clients, "allow_outdated_web_clients"),
+        (
+            req.allow_outdated_desktop_clients,
+            "allow_outdated_desktop_clients",
+        ),
+        (
+            req.allow_outdated_mobile_clients,
+            "allow_outdated_mobile_clients",
+        ),
+    ] {
+        if let Some(v) = value {
+            if let Err(e) =
+                s.db.setting_set(key, if v { "true" } else { "false" })
+                    .await
+            {
+                return db_resp(e);
+            }
         }
     }
     if let Some(v) = req.enforce_https {
