@@ -2607,6 +2607,8 @@ impl Db for PgDb {
 mod tests {
     use super::*;
 
+    static PG_TEST_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
     // Only runs when WFM_TEST_PG points at a real Postgres (CI service).
     #[tokio::test]
     async fn migrations_and_case_insensitive_users() {
@@ -2614,6 +2616,7 @@ mod tests {
             Ok(u) if !u.is_empty() => u,
             _ => return,
         };
+        let _guard = PG_TEST_LOCK.lock().await;
         let db = connect(&url).await.unwrap();
         // Migrations are idempotent; a second connect must succeed.
         connect(&url).await.unwrap();
@@ -2665,6 +2668,7 @@ mod tests {
             Ok(u) if !u.is_empty() => u,
             _ => return,
         };
+        let _guard = PG_TEST_LOCK.lock().await;
         let db = connect(&url).await.unwrap();
         let suffix = &crate::model::new_id()[..8];
         let id = |n: &str| format!("{n}-{suffix}");
