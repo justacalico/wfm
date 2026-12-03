@@ -1566,7 +1566,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String downloadsIntro(Object tag) {
-    return 'Скачайте настольное приложение WFM ($tag). Редакторы и вспомогательные утилиты уже в комплекте.';
+    return 'Скачайте приложения WFM ($tag). Настольная версия уже включает редакторы и вспомогательные утилиты.';
   }
 
   @override
@@ -1577,6 +1577,12 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get downloadsWindows => 'Windows';
+
+  @override
+  String get downloadsAndroid => 'Android';
+
+  @override
+  String get downloadsIos => 'iOS';
 
   @override
   String get downloadsChooseBuild => 'Выбрать сборку';

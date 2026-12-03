@@ -30,9 +30,16 @@ void main() {
               {'name': 'wfm-desktop-9.0-linuxbeta', 'url': 'u7'},
               {'name': 'wfm-desktop-9.0-macos-arm64.tar.gz', 'url': 'u8'},
               {'name': 'wfm-desktop-9.0-windows-x64.zip', 'url': 'u9'},
-              {'name': 'wfm-9.0-linux-x86_64.zip', 'url': 'u10'},
-              {'name': 'source.tar.gz', 'url': 'u11'},
-              {'name': 'SHA256SUMS.txt', 'url': 'u12'},
+              {'name': 'wfm-desktop-9.0-windows-x64-setup.exe', 'url': 'u10'},
+              {'name': 'wfm-9.0-android.zip', 'url': 'u11'},
+              {'name': 'wfm-9.0-android.apk', 'url': 'u12'},
+              {'name': 'wfm-9.0-android.aab', 'url': 'u13'},
+              {'name': 'wfm-9.0-android-beta', 'url': 'u14'},
+              {'name': 'wfm-9.0-ios.zip', 'url': 'u15'},
+              {'name': 'wfm-9.0-ios-unsigned.ipa', 'url': 'u16'},
+              {'name': 'wfm-9.0-linux-x86_64.zip', 'url': 'u17'},
+              {'name': 'source.tar.gz', 'url': 'u18'},
+              {'name': 'SHA256SUMS.txt', 'url': 'u19'},
             ]
           },
     });
@@ -42,26 +49,34 @@ void main() {
     expect(find.text('Windows'), findsOneWidget);
     expect(find.text('macOS'), findsOneWidget);
     expect(find.text('Linux'), findsOneWidget);
+    expect(find.text('Android'), findsOneWidget);
+    expect(find.text('iOS'), findsOneWidget);
     expect(find.text('Server and other files'), findsNothing);
     expect(find.text('wfm-9.0-linux-x86_64.zip'), findsNothing);
     expect(find.text('wfm-desktop-9.0-linux-x86_64.tar.gz'), findsNothing);
     expect(find.text('SHA256SUMS.txt'), findsNothing);
     expect(find.text('source.tar.gz'), findsNothing);
-    expect(find.text('x64 · .zip'), findsOneWidget);
+    expect(find.text('x64 · .exe'), findsOneWidget);
     expect(find.text('Arm64 · .tar.gz'), findsOneWidget);
     expect(find.text('x64 · .tar.gz'), findsOneWidget);
+    expect(find.text('APK'), findsOneWidget);
+    expect(find.text('IPA'), findsOneWidget);
 
-    // The recommended (x64) build is what the Download button grabs.
+    // The recommended build is what the Download button grabs.
     final buttons = find.widgetWithText(FilledButton, 'Download');
     await t.tap(buttons.at(0));
-    expect(opened, ['u9']);
+    expect(opened, ['u10']);
     await t.tap(buttons.at(1));
-    expect(opened, ['u9', 'u8']);
+    expect(opened, ['u10', 'u8']);
     await t.tap(buttons.at(2));
-    expect(opened, ['u9', 'u8', 'u2']);
+    expect(opened, ['u10', 'u8', 'u2']);
+    await t.tap(buttons.at(3));
+    expect(opened, ['u10', 'u8', 'u2', 'u12']);
+    await t.tap(buttons.at(4));
+    expect(opened, ['u10', 'u8', 'u2', 'u12', 'u16']);
 
     // The Linux dropdown lists every build with friendly labels.
-    await t.tap(find.byType(PopupMenuButton<String>));
+    await t.tap(find.byType(PopupMenuButton<String>).at(1));
     await settle(t);
     for (final label in [
       'Arm64 · .tar.gz',
@@ -77,6 +92,15 @@ void main() {
     await t.tap(find.text('Arm64 · .tar.gz').last);
     await settle(t);
     expect(opened.last, 'u1');
+
+    await t.tap(find.byType(PopupMenuButton<String>).at(2));
+    await settle(t);
+    for (final label in ['ZIP', 'APK', 'AAB', 'wfm-9.0-android-beta']) {
+      expect(find.text(label), findsWidgets);
+    }
+    await t.tap(find.text('AAB').last);
+    await settle(t);
+    expect(opened.last, 'u13');
     expect(find.text('View all releases'), findsNothing);
   });
 

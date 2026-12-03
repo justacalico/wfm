@@ -306,7 +306,10 @@ async fn fetch_downloads() -> Result<Value, String> {
         .build()
         .map_err(|e| e.to_string())?;
     let r = client
-        .get("https://gitlab.com/api/v4/projects/HttpAnimations%2Fwfm/releases?per_page=20&order_by=released_at&sort=desc")
+        .get(format!(
+            "https://gitlab.com/api/v4/projects/HttpAnimations%2Fwfm/releases/v{}",
+            env!("CARGO_PKG_VERSION")
+        ))
         .header(reqwest::header::USER_AGENT, "wfm")
         .send()
         .await
@@ -314,18 +317,7 @@ async fn fetch_downloads() -> Result<Value, String> {
     if !r.status().is_success() {
         return Err(format!("releases: {}", r.status()));
     }
-    let items: Vec<Value> = r.json().await.map_err(|e| e.to_string())?;
-    let mut best: Option<((u64, u64, u64), &Value)> = None;
-    for e in &items {
-        if let Some(v) = parse_semver(e["tag_name"].as_str().unwrap_or("")) {
-            if best.as_ref().is_none_or(|(b, _)| v > *b) {
-                best = Some((v, e));
-            }
-        }
-    }
-    let Some((_, e)) = best else {
-        return Err("no releases".to_string());
-    };
+    let e: Value = r.json().await.map_err(|e| e.to_string())?;
     let tag = e["tag_name"].as_str().unwrap_or("").to_string();
     let assets: Vec<Value> = e["assets"]["links"]
         .as_array()

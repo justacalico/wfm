@@ -344,7 +344,14 @@ void main() {
                 {'name': 'wfm-desktop-0.54.1-linux-aarch64.deb', 'url': 'u6'},
                 {'name': 'wfm-desktop-0.54.1-macos-arm64.tar.gz', 'url': 'u7'},
                 {'name': 'wfm-desktop-0.54.1-windows-x64.zip', 'url': 'u8'},
-                {'name': 'wfm-0.54.1-web.zip', 'url': 'u9'},
+                {
+                  'name': 'wfm-desktop-0.54.1-windows-x64-setup.exe',
+                  'url': 'u9'
+                },
+                {'name': 'wfm-0.54.1-android.apk', 'url': 'u10'},
+                {'name': 'wfm-0.54.1-android.aab', 'url': 'u11'},
+                {'name': 'wfm-0.54.1-ios-unsigned.ipa', 'url': 'u12'},
+                {'name': 'wfm-0.54.1-web.zip', 'url': 'u13'},
               ]
             },
       });

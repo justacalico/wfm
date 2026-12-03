@@ -1546,7 +1546,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String downloadsIntro(Object tag) {
-    return '下载 WFM 桌面应用($tag),编辑器和辅助工具已打包在内。';
+    return '下载 WFM 应用($tag)。桌面版已打包编辑器和辅助工具。';
   }
 
   @override
@@ -1557,6 +1557,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get downloadsWindows => 'Windows';
+
+  @override
+  String get downloadsAndroid => 'Android';
+
+  @override
+  String get downloadsIos => 'iOS';
 
   @override
   String get downloadsChooseBuild => '选择构建版本';

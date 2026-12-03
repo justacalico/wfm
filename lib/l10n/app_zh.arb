@@ -724,7 +724,7 @@
   "preferencesSection": "偏好",
   "aboutSection": "关于",
   "navDownloads": "下载",
-  "downloadsIntro": "下载 WFM 桌面应用({tag}),编辑器和辅助工具已打包在内。",
+  "downloadsIntro": "下载 WFM 应用({tag})。桌面版已打包编辑器和辅助工具。",
   "@downloadsIntro": {
     "placeholders": {
       "tag": {}
@@ -733,6 +733,8 @@
   "downloadsLinux": "Linux",
   "downloadsMacos": "macOS",
   "downloadsWindows": "Windows",
+  "downloadsAndroid": "Android",
+  "downloadsIos": "iOS",
   "downloadsChooseBuild": "选择构建版本",
   "renderWeb": "网页渲染",
   "unstable": "不稳定",
