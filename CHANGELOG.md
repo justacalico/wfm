@@ -2,6 +2,17 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.69.0 - 2026-12-03
+#### Features
+- 增加跨设备直播隐私模式 - (2f84f98) - calico, *Devin*
+- 支持教师账户级联停用 - (a98e857) - calico, *Devin*
+#### Bug Fixes
+- 串行化 Postgres 存储测试 - (4512147) - calico, *Devin*
+- 降低例行请求日志级别 - (9dbc3ba) - calico, *Devin*
+- 改进评论和账号表单显示 - (9257b38) - calico, *Devin*
+
+- - -
+
 ## v0.68.0 - 2026-12-03
 #### Features
 - 自动共享用户名支持补全 - (7bb2129) - calico
