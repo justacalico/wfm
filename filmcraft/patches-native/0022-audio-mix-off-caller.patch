@@ -1,0 +1,71 @@
+diff --git a/crates/ui-egui/src/play_ahead.rs b/crates/ui-egui/src/play_ahead.rs
+index b3243cb..38c5c96 100644
+--- a/crates/ui-egui/src/play_ahead.rs
++++ b/crates/ui-egui/src/play_ahead.rs
+@@ -121,8 +121,9 @@ impl Drop for StopOnDrop {
+ 
+ /// Mixes `mix(cursor, buf, channels)` (interleaved frames from device frame `cursor`) on its own
+ /// thread, from `start`, and returns the device callback that plays it (`fill(buf, channels)`).
+-/// The first block is mixed before this returns, so playback starts with sound. The thread runs
+-/// until the returned callback is dropped.
++/// The first block mixes on that thread too: a byte source still downloading must never stall
++/// the caller (playback starts on the UI thread). Until sound lands, the callback's underrun skip
++/// keeps playback in time. The thread runs until the returned callback is dropped.
+ pub fn spawn<M>(mut mix: M, start: i64, sample_rate: u32, channels: usize, stats: Arc<AudioStats>) -> Box<dyn FnMut(&mut [f32], usize) + Send>
+ where
+     M: FnMut(i64, &mut [f32], usize) + Send + 'static,
+@@ -132,15 +133,13 @@ where
+     let lead = ((sample_rate as f64 * LEAD_S) as usize).max(BLOCK_FRAMES * 2);
+     let ring = Arc::new(Ring::new(lead * ch));
+     let mut block = vec![0.0; BLOCK_FRAMES * ch];
+-    mix(start, &mut block, ch);
+-    ring.push(&block);
+     // Frames the callback played as silence that the mixer has not skipped yet.
+     let skip = Arc::new(AtomicU64::new(0));
+     let stop = Arc::new(AtomicBool::new(false));
+     {
+         let (ring, skip, stop) = (ring.clone(), skip.clone(), stop.clone());
+         let body = move || {
+-            let mut cursor = start + BLOCK_FRAMES as i64;
++            let mut cursor = start;
+             while !stop.load(Ordering::Acquire) {
+                 if ring.len() + block.len() > lead * ch {
+                     std::thread::sleep(Duration::from_millis(2));
+diff --git a/crates/ui-egui/tests/play_ahead.rs b/crates/ui-egui/tests/play_ahead.rs
+index f14a04d..72c480f 100644
+--- a/crates/ui-egui/tests/play_ahead.rs
++++ b/crates/ui-egui/tests/play_ahead.rs
+@@ -39,6 +39,17 @@ fn play(fill: &mut Box<dyn FnMut(&mut [f32], usize) + Send>, ch: usize, callback
+     out
+ }
+ 
++#[test]
++fn spawn_returns_while_the_first_block_is_still_mixing() {
++    let mix = move |_cursor: i64, buf: &mut [f32], _ch: usize| {
++        std::thread::sleep(Duration::from_millis(250));
++        buf.fill(1.0);
++    };
++    let started = Instant::now();
++    let _fill = spawn(mix, 0, SR, 2, Arc::default());
++    assert!(started.elapsed() < Duration::from_millis(100), "spawn blocked for {:?}", started.elapsed());
++}
++
+ #[test]
+ fn plays_every_frame_in_order_from_the_start() {
+     let stats = Arc::new(AudioStats::default());
+@@ -57,6 +68,7 @@ fn a_mixer_slower_than_the_device_plays_silence_and_stays_in_time() {
+     // each 1024-frame block takes 40 ms to mix, about twice its 21 ms of sound
+     let stats = Arc::new(AudioStats::default());
+     let mut fill = spawn(frame_numbers(Duration::from_millis(40), Arc::default()), 1, SR, 2, stats.clone());
++    std::thread::sleep(Duration::from_millis(100));
+     let out = play(&mut fill, 2, 120);
+     assert!(stats.underruns.load(Ordering::Relaxed) > 0);
+     assert!(stats.missing_frames.load(Ordering::Relaxed) > 0);
+@@ -84,6 +96,7 @@ fn a_mixer_that_panics_leaves_silence_not_a_crash() {
+         frame_numbers(Duration::ZERO, Arc::default())(cursor, buf, ch);
+     };
+     let mut fill = spawn(mix, 1, SR, 2, stats.clone());
++    std::thread::sleep(Duration::from_millis(10));
+     let out = play(&mut fill, 2, 20);
+     assert!(out.iter().all(|x| x.is_finite()));
+     assert_eq!(out.get(..2), Some(&[1.0, 1.0][..]), "the block mixed before the panic plays");
