@@ -178,6 +178,32 @@ void main() {
       }
     });
 
+    test('server version applies platform defaults and legacy allowance', () {
+      final defaults = ServerVersionInfo.fromJson({
+        'version': '2.0',
+        'allowOutdatedWebClients': false,
+        'allowOutdatedDesktopClients': false,
+        'allowOutdatedMobileClients': true,
+      });
+      expect(defaults.allowOutdatedWebClients, isFalse);
+      expect(defaults.allowOutdatedDesktopClients, isFalse);
+      expect(defaults.allowOutdatedMobileClients, isTrue);
+      final info = ServerVersionInfo.fromJson(
+          {'version': '2.0', 'allowOutdatedClients': true});
+      expect(info.version, '2.0');
+      expect(info.allowOutdatedWebClients, isTrue);
+      expect(info.allowOutdatedDesktopClients, isTrue);
+      expect(info.allowOutdatedMobileClients, isTrue);
+      final split = ServerVersionInfo.fromJson({
+        'version': '2.0',
+        'allowOutdatedClients': true,
+        'allowOutdatedDesktopClients': false,
+      });
+      expect(split.allowOutdatedWebClients, isTrue);
+      expect(split.allowOutdatedDesktopClients, isFalse);
+      expect(split.allowOutdatedMobileClients, isTrue);
+    });
+
     test('roles/serverSettings/saveSettings', () async {
       final api = Api(client({
         'GET /api/roles': {
@@ -188,7 +214,9 @@ void main() {
         'GET /api/settings': {
           'trustedProxies': '10.0.0.0/8',
           'backupCount': 6,
-          'allowOutdatedClients': true,
+          'allowOutdatedWebClients': false,
+          'allowOutdatedDesktopClients': false,
+          'allowOutdatedMobileClients': true,
         },
         'PUT /api/settings': {'ok': true},
       }));
@@ -200,7 +228,9 @@ void main() {
       expect(settings.backupCount, 6);
       expect(settings.enforceHttps, isFalse);
       expect(settings.enforceHttpsLocked, isFalse);
-      expect(settings.allowOutdatedClients, isTrue);
+      expect(settings.allowOutdatedWebClients, isFalse);
+      expect(settings.allowOutdatedDesktopClients, isFalse);
+      expect(settings.allowOutdatedMobileClients, isTrue);
       await api.saveSettings('192.168.0.1');
       expect(jsonDecode(lastRequest!.body)['trustedProxies'], '192.168.0.1');
       expect(lastRequest!.headers['x-csrf-token'], isNull);
@@ -218,10 +248,20 @@ void main() {
         'trustedProxies': '10.0.0.0/8',
         'enforceHttps': true,
       });
-      await api.saveAllowOutdatedClients(false);
+      await api.saveAllowOutdatedClients(web: true);
       expect(jsonDecode(lastRequest!.body), {
         'trustedProxies': '10.0.0.0/8',
-        'allowOutdatedClients': false,
+        'allowOutdatedWebClients': true,
+      });
+      await api.saveAllowOutdatedClients(desktop: true);
+      expect(jsonDecode(lastRequest!.body), {
+        'trustedProxies': '10.0.0.0/8',
+        'allowOutdatedDesktopClients': true,
+      });
+      await api.saveAllowOutdatedClients(mobile: false);
+      expect(jsonDecode(lastRequest!.body), {
+        'trustedProxies': '10.0.0.0/8',
+        'allowOutdatedMobileClients': false,
       });
     });
 

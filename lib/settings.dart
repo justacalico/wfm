@@ -136,10 +136,18 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
-  Future<void> _saveAllowOutdated(bool v) async {
+  Future<void> _saveAllowOutdated(
+      {bool? web, bool? desktop, bool? mobile}) async {
     try {
-      await Api.i.saveAllowOutdatedClients(v);
-      if (mounted) setState(() => _server!.allowOutdatedClients = v);
+      await Api.i
+          .saveAllowOutdatedClients(web: web, desktop: desktop, mobile: mobile);
+      if (mounted) {
+        setState(() {
+          if (web != null) _server!.allowOutdatedWebClients = web;
+          if (desktop != null) _server!.allowOutdatedDesktopClients = desktop;
+          if (mobile != null) _server!.allowOutdatedMobileClients = mobile;
+        });
+      }
     } catch (e) {
       if (mounted) snack(context, e);
     }
@@ -440,11 +448,29 @@ class _SettingsPageState extends State<SettingsPage> {
         SwitchListTile(
           dense: true,
           contentPadding: EdgeInsets.zero,
-          secondary: const Icon(Icons.system_update_alt, size: 18),
-          title: Text(l10n.allowOutdatedClients),
+          secondary: const Icon(Icons.language, size: 18),
+          title: Text(l10n.allowOutdatedWebClients),
           subtitle: Text(l10n.allowOutdatedClientsHint),
-          value: _server!.allowOutdatedClients,
-          onChanged: _saveAllowOutdated,
+          value: _server!.allowOutdatedWebClients,
+          onChanged: (v) => _saveAllowOutdated(web: v),
+        ),
+        SwitchListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          secondary: const Icon(Icons.computer, size: 18),
+          title: Text(l10n.allowOutdatedDesktopClients),
+          subtitle: Text(l10n.allowOutdatedClientsHint),
+          value: _server!.allowOutdatedDesktopClients,
+          onChanged: (v) => _saveAllowOutdated(desktop: v),
+        ),
+        SwitchListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          secondary: const Icon(Icons.phone_iphone, size: 18),
+          title: Text(l10n.allowOutdatedMobileClients),
+          subtitle: Text(l10n.allowOutdatedClientsHint),
+          value: _server!.allowOutdatedMobileClients,
+          onChanged: (v) => _saveAllowOutdated(mobile: v),
         ),
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(

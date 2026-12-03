@@ -470,6 +470,10 @@ class Invite {
   bool pending(int now) => usedBy.isEmpty && !revoked && expiresAt > now;
 }
 
+bool _outdatedJsonBool(Map<String, dynamic> j, String key) =>
+    j[key] == true ||
+    (!j.containsKey(key) && j['allowOutdatedClients'] == true);
+
 class ServerSettings {
   final String trustedProxies;
   final int backupCount;
@@ -478,7 +482,9 @@ class ServerSettings {
   final String storageGateMode;
   final double storageGateValue;
   final double storageQuotaGb;
-  bool allowOutdatedClients;
+  bool allowOutdatedWebClients;
+  bool allowOutdatedDesktopClients;
+  bool allowOutdatedMobileClients;
   ServerSettings.fromJson(Map<String, dynamic> j)
       : trustedProxies = j['trustedProxies'] ?? '',
         backupCount = j['backupCount'] as int? ?? 5,
@@ -487,7 +493,27 @@ class ServerSettings {
         storageGateMode = j['storageGateMode'] ?? 'off',
         storageGateValue = (j['storageGateValue'] as num?)?.toDouble() ?? 0,
         storageQuotaGb = (j['storageQuotaGb'] as num?)?.toDouble() ?? 0,
-        allowOutdatedClients = j['allowOutdatedClients'] == true;
+        allowOutdatedWebClients =
+            _outdatedJsonBool(j, 'allowOutdatedWebClients'),
+        allowOutdatedDesktopClients =
+            _outdatedJsonBool(j, 'allowOutdatedDesktopClients'),
+        allowOutdatedMobileClients =
+            _outdatedJsonBool(j, 'allowOutdatedMobileClients');
+}
+
+class ServerVersionInfo {
+  final String version;
+  final bool allowOutdatedWebClients;
+  final bool allowOutdatedDesktopClients;
+  final bool allowOutdatedMobileClients;
+  ServerVersionInfo.fromJson(Map<String, dynamic> j)
+      : version = '${j['version'] ?? ''}',
+        allowOutdatedWebClients =
+            _outdatedJsonBool(j, 'allowOutdatedWebClients'),
+        allowOutdatedDesktopClients =
+            _outdatedJsonBool(j, 'allowOutdatedDesktopClients'),
+        allowOutdatedMobileClients =
+            _outdatedJsonBool(j, 'allowOutdatedMobileClients');
 }
 
 class StoragePool {
@@ -761,13 +787,10 @@ class Api {
 
   Future<void> revokeSession(String id) => del('/sessions/$id');
 
-  /// (version, allowOutdatedClients) reported by the server.
-  Future<(String, bool)> serverInfo() async {
-    final j = await get('/version');
-    return ('${j['version'] ?? ''}', j['allowOutdatedClients'] == true);
-  }
+  Future<ServerVersionInfo> serverInfo() async =>
+      ServerVersionInfo.fromJson(await get('/version'));
 
-  Future<String> serverVersion() async => (await serverInfo()).$1;
+  Future<String> serverVersion() async => (await serverInfo()).version;
 
   Future<ReleaseAssets> downloads() async =>
       ReleaseAssets.fromJson(await get('/downloads'));
@@ -786,11 +809,14 @@ class Api {
     });
   }
 
-  Future<void> saveAllowOutdatedClients(bool allow) async {
+  Future<void> saveAllowOutdatedClients(
+      {bool? web, bool? desktop, bool? mobile}) async {
     final s = await serverSettings();
     await put('/settings', {
       'trustedProxies': s.trustedProxies,
-      'allowOutdatedClients': allow,
+      if (web != null) 'allowOutdatedWebClients': web,
+      if (desktop != null) 'allowOutdatedDesktopClients': desktop,
+      if (mobile != null) 'allowOutdatedMobileClients': mobile,
     });
   }
 

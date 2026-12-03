@@ -1,5 +1,8 @@
 {
   "@@locale": "en_GB",
+  "allowOutdatedWebClients": "Allow outdated web clients",
+  "allowOutdatedDesktopClients": "Allow outdated desktop clients",
+  "allowOutdatedMobileClients": "Allow outdated mobile clients",
   "deleteAccountBody": "Delete \"{name}\"? This cannot be undone.",
   "@deleteAccountBody": {
     "placeholders": {

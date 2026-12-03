@@ -487,7 +487,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get enforceHttpsLocked => '由服务器配置锁定（WFM_ENFORCE_HTTPS）。';
 
   @override
-  String get allowOutdatedClients => '允许旧版本客户端';
+  String get allowOutdatedWebClients => '允许旧版本网页客户端';
+
+  @override
+  String get allowOutdatedDesktopClients => '允许旧版本桌面客户端';
+
+  @override
+  String get allowOutdatedMobileClients => '允许旧版本移动客户端';
 
   @override
   String get allowOutdatedClientsHint => '允许运行旧版本的应用连接。所有人更新完成后请关闭此选项。';

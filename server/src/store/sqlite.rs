@@ -3894,4 +3894,59 @@ mod tests {
         assert!(db.class_teachers("c2").await.unwrap().is_empty());
         assert!(!db.shares_taught_class(&co, &teacher).await.unwrap());
     }
+
+    async fn migrated_legacy_outdated_db(value: &str) -> SqliteDb {
+        let conn = Connection::open(":memory:").await.unwrap();
+        let value = value.to_string();
+        conn.call(move |c| {
+            (|| -> rusqlite::Result<()> {
+                c.execute_batch(
+                    "CREATE TABLE wfm_migrations(
+                       name TEXT PRIMARY KEY,
+                       applied_at INTEGER NOT NULL)",
+                )?;
+                for file in migration_files("sqlite") {
+                    if file == "sqlite/0028_outdated_client_platforms.sql" {
+                        break;
+                    }
+                    c.execute_batch(&migration_sql(&file).unwrap())?;
+                    c.execute(
+                        "INSERT INTO wfm_migrations(name, applied_at) VALUES(?, strftime('%s','now'))",
+                        [file],
+                    )?;
+                }
+                c.execute(
+                    "INSERT INTO wfm_settings(k,v) VALUES('allow_outdated_clients',?)",
+                    [value],
+                )?;
+                Ok(())
+            })()
+            .map_err(tokio_rusqlite::Error::from)
+        })
+        .await
+        .unwrap();
+        run_migrations(&conn).await.unwrap();
+        SqliteDb { conn }
+    }
+
+    #[tokio::test]
+    async fn outdated_client_migration_copies_legacy_value() {
+        let db = migrated_legacy_outdated_db("true").await;
+        for key in [
+            "allow_outdated_web_clients",
+            "allow_outdated_desktop_clients",
+            "allow_outdated_mobile_clients",
+        ] {
+            assert_eq!(db.setting_get(key).await.unwrap().as_deref(), Some("true"));
+        }
+
+        let db = migrated_legacy_outdated_db("false").await;
+        for key in [
+            "allow_outdated_web_clients",
+            "allow_outdated_desktop_clients",
+            "allow_outdated_mobile_clients",
+        ] {
+            assert_eq!(db.setting_get(key).await.unwrap().as_deref(), Some("false"));
+        }
+    }
 }

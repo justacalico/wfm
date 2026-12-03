@@ -496,7 +496,14 @@ class AppLocalizationsGa extends AppLocalizations {
       'Faoi ghlas ag cumraíocht an fhreastalaí (WFM_ENFORCE_HTTPS).';
 
   @override
-  String get allowOutdatedClients => 'Ceadaigh cliaint as dáta';
+  String get allowOutdatedWebClients => 'Ceadaigh cliaint ghréasáin as dáta';
+
+  @override
+  String get allowOutdatedDesktopClients => 'Ceadaigh cliaint deisce as dáta';
+
+  @override
+  String get allowOutdatedMobileClients =>
+      'Ceadaigh cliaint shoghluaiste as dáta';
 
   @override
   String get allowOutdatedClientsHint =>

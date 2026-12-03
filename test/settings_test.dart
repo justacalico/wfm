@@ -410,7 +410,8 @@ void main() {
     expect(t.widget<SwitchListTile>(tile).value, isTrue);
   });
 
-  testWidgets('owner toggles outdated clients and errors revert it', (t) async {
+  testWidgets('owner toggles each outdated client class and errors revert',
+      (t) async {
     String? body;
     var fail = false;
     installApi(extra: {
@@ -421,21 +422,41 @@ void main() {
       },
       'GET *': (_) => [],
     });
-    t.view.physicalSize = const Size(800, 1400);
+    t.view.physicalSize = const Size(800, 1500);
     t.view.devicePixelRatio = 1.0;
     addTearDown(t.view.reset);
     await goSettings(t);
-    final tile = find.widgetWithText(SwitchListTile, 'Allow outdated clients');
-    await t.ensureVisible(tile);
-    await t.tap(tile);
+
+    final webTile =
+        find.widgetWithText(SwitchListTile, 'Allow outdated web clients');
+    await t.ensureVisible(webTile);
+    await t.tap(webTile);
     await settle(t);
-    expect(jsonDecode(body!)['allowOutdatedClients'], true);
-    expect(t.widget<SwitchListTile>(tile).value, isTrue);
+    expect(jsonDecode(body!)['allowOutdatedWebClients'], true);
+    expect(t.widget<SwitchListTile>(webTile).value, isTrue);
+
+    final desktopTile =
+        find.widgetWithText(SwitchListTile, 'Allow outdated desktop clients');
+    await t.ensureVisible(desktopTile);
+    await t.tap(desktopTile);
+    await settle(t);
+    expect(jsonDecode(body!)['allowOutdatedDesktopClients'], true);
+    expect(t.widget<SwitchListTile>(desktopTile).value, isTrue);
+
+    final mobileTile =
+        find.widgetWithText(SwitchListTile, 'Allow outdated mobile clients');
+    await t.ensureVisible(mobileTile);
+    expect(t.widget<SwitchListTile>(mobileTile).value, isTrue);
+    await t.tap(mobileTile);
+    await settle(t);
+    expect(jsonDecode(body!)['allowOutdatedMobileClients'], false);
+    expect(t.widget<SwitchListTile>(mobileTile).value, isFalse);
+
     fail = true;
-    await t.tap(tile);
+    await t.tap(mobileTile);
     await settle(t);
     expect(find.byType(Notice), findsWidgets);
-    expect(t.widget<SwitchListTile>(tile).value, isTrue);
+    expect(t.widget<SwitchListTile>(mobileTile).value, isFalse);
   });
 
   testWidgets('storage gate mode and thresholds save', (t) async {
@@ -772,7 +793,7 @@ void main() {
       'DELETE /api/auto-shares/a2': (_) =>
           http.Response('{"error":"nope"}', 400),
     });
-    await t.binding.setSurfaceSize(const Size(1000, 1000));
+    await t.binding.setSurfaceSize(const Size(1000, 1400));
     addTearDown(() => t.binding.setSurfaceSize(null));
     await goSettings(t);
     await scrollTo(t, find.text('Auto-share'));
@@ -810,9 +831,11 @@ void main() {
     await t.testTextInput.receiveAction(TextInputAction.done);
     await settle(t);
     expect(added, isTrue);
-    await t.tap(find.descendant(
-        of: find.widgetWithIcon(ListTile, Icons.close).at(1),
-        matching: find.byIcon(Icons.close)));
+    final secondClose = find.widgetWithIcon(ListTile, Icons.close).at(1);
+    await t.ensureVisible(secondClose);
+    await settle(t);
+    await t.tap(
+        find.descendant(of: secondClose, matching: find.byIcon(Icons.close)));
     await settle(t);
     expect(find.byType(Notice), findsWidgets);
     await t.ensureVisible(find.widgetWithIcon(ListTile, Icons.close).first);

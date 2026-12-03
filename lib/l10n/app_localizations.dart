@@ -974,11 +974,23 @@ abstract class AppLocalizations {
   /// **'Locked by the server configuration (WFM_ENFORCE_HTTPS).'**
   String get enforceHttpsLocked;
 
-  /// No description provided for @allowOutdatedClients.
+  /// No description provided for @allowOutdatedWebClients.
   ///
   /// In en, this message translates to:
-  /// **'Allow outdated clients'**
-  String get allowOutdatedClients;
+  /// **'Allow outdated web clients'**
+  String get allowOutdatedWebClients;
+
+  /// No description provided for @allowOutdatedDesktopClients.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow outdated desktop clients'**
+  String get allowOutdatedDesktopClients;
+
+  /// No description provided for @allowOutdatedMobileClients.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow outdated mobile clients'**
+  String get allowOutdatedMobileClients;
 
   /// No description provided for @allowOutdatedClientsHint.
   ///

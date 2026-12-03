@@ -17,9 +17,9 @@ Future<String> appVersion() async {
   // coverage:ignore-end
 }
 
-/// Where updates live: the GitHub mirror's releases, tagged v{server}.
+/// Where updates live: the GitLab releases, tagged v{server}.
 String releaseUrl(String version) =>
-    'https://github.com/justacalico/wfm/releases/tag/v$version';
+    'https://gitlab.com/HttpAnimations/wfm/-/releases/v$version';
 
 String normalizeServerUrl(String raw) {
   var u = raw.trim();
@@ -31,13 +31,21 @@ String normalizeServerUrl(String raw) {
   return u;
 }
 
-/// (allowed, server version). The native app may only run the same release
+/// (allowed, server version). The client may only run the same release
 /// as the server it talks to, unless the owner opted to let outdated
 /// clients in.
 Future<(bool, String)> serverMatches(Api api) async {
-  final (server, allowOutdated) = await api.serverInfo();
+  final info = await api.serverInfo();
   final mine = await appVersion();
-  return (mine.isNotEmpty && (server == mine || allowOutdated), server);
+  final allowOutdated = isMobile
+      ? info.allowOutdatedMobileClients
+      : isDesktop
+          ? info.allowOutdatedDesktopClients
+          : info.allowOutdatedWebClients;
+  return (
+    mine.isNotEmpty && (info.version == mine || allowOutdated),
+    info.version
+  );
 }
 
 /// The native-only part of the gate: resolves the saved server and session,

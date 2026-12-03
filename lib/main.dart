@@ -470,6 +470,9 @@ Future<Widget> homeGate() async {
     if (isNativeApp) {
       final gate = await nativeGate(Api.i);
       if (gate != null) return gate;
+    } else {
+      final (ok, ver) = await serverMatches(Api.i);
+      if (!ok) return UpdatePage(serverVersion: ver);
     }
     if (await Api.i.needsSetup()) return const SetupPage();
     final u = await Api.i.me();

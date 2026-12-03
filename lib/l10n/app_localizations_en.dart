@@ -492,7 +492,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Locked by the server configuration (WFM_ENFORCE_HTTPS).';
 
   @override
-  String get allowOutdatedClients => 'Allow outdated clients';
+  String get allowOutdatedWebClients => 'Allow outdated web clients';
+
+  @override
+  String get allowOutdatedDesktopClients => 'Allow outdated desktop clients';
+
+  @override
+  String get allowOutdatedMobileClients => 'Allow outdated mobile clients';
 
   @override
   String get allowOutdatedClientsHint =>
@@ -1800,6 +1806,15 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get noAccounts => 'No accounts';
+
+  @override
+  String get allowOutdatedWebClients => 'Allow outdated web clients';
+
+  @override
+  String get allowOutdatedDesktopClients => 'Allow outdated desktop clients';
+
+  @override
+  String get allowOutdatedMobileClients => 'Allow outdated mobile clients';
 
   @override
   String get license => 'Licence';
