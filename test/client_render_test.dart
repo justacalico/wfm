@@ -15,6 +15,7 @@ import 'helpers.dart';
 class _Proc implements CraftProcess {
   final done = Completer<int>();
   bool killed = false;
+  bool running = true;
   @override
   int get pid => 777;
   @override
@@ -26,8 +27,12 @@ class _Proc implements CraftProcess {
   @override
   void kill() {
     killed = true;
+    running = false;
     if (!done.isCompleted) done.complete(0);
   }
+
+  @override
+  bool get alive => running;
 }
 
 class _CtlError {
@@ -350,10 +355,14 @@ void main() {
   test('default spawn wraps a real process', () async {
     final p = await ClientRenderHooks().spawn('/bin/cat', const []);
     expect(p.pid, greaterThan(0));
+    expect(p.alive, isTrue);
+    expect(processAlive(0), isFalse);
+    expect(processAlive(1 << 30), isFalse);
     unawaited(p.stdout.drain());
     unawaited(p.stderr.drain());
     p.kill();
     expect(await p.exit, isNotNull);
+    expect(p.alive, isFalse);
   });
 
   test('ControlClient close errors pending calls', () async {

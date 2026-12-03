@@ -435,6 +435,10 @@ Future<void> _openFilmcraft(BuildContext context, Api api, String pid,
             });
   } on CraftOpenException catch (e) {
     log.add('failed: ${e.kind}');
+    if (e.kind == 'exited') {
+      pop();
+      return;
+    }
     failed.value = status.value = switch (e.kind) {
       'alreadyOpen' => l10n.editAlreadyOpen,
       'declined' || 'locked' => l10n.editDeclined,

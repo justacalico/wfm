@@ -11,7 +11,7 @@ import 'sync.dart';
 
 class CraftOpenException implements Exception {
   CraftOpenException(this.kind);
-  final String kind; // alreadyOpen | declined | locked | missing
+  final String kind; // alreadyOpen | declined | locked | missing | exited
 }
 
 String newRunId() => List.generate(16,
@@ -26,6 +26,7 @@ abstract class CraftProcess {
   Stream<List<int>> get stdout;
   Stream<List<int>> get stderr;
   void kill();
+  bool get alive;
 }
 
 class _SpawnedProcess implements CraftProcess {
@@ -41,6 +42,20 @@ class _SpawnedProcess implements CraftProcess {
   Stream<List<int>> get stderr => p.stderr;
   @override
   void kill() => p.kill();
+  @override
+  bool get alive => processAlive(p.pid);
+}
+
+bool processAlive(int pid) {
+  if (pid <= 0) return false;
+  if (Platform.isWindows) {
+    // coverage:ignore-start
+    final r = Process.runSync('tasklist', ['/FI', 'PID eq $pid', '/NH']);
+    return r.exitCode == 0 && '${r.stdout}'.contains('$pid');
+    // coverage:ignore-end
+  }
+  final r = Process.runSync('kill', ['-0', '$pid']);
+  return r.exitCode == 0;
 }
 
 typedef CraftSpawn = Future<CraftProcess> Function(
@@ -350,12 +365,18 @@ class CraftRunner {
       var up = 'ready';
       if (!readyFile.existsSync()) {
         final gate = Completer<String>();
-        final poll = Zone.root
-            .createPeriodicTimer(const Duration(milliseconds: 250), (_) {
-          if (!gate.isCompleted && readyFile.existsSync()) {
+        void tick() {
+          if (gate.isCompleted) return;
+          if (readyFile.existsSync()) {
             gate.complete('ready');
+          } else if (!proc.alive) {
+            gate.complete('dead');
           }
-        });
+        }
+
+        tick();
+        final poll = Zone.root.createPeriodicTimer(
+            const Duration(milliseconds: 250), (_) => tick());
         final timer = Zone.root.createTimer(readyTimeout, () {
           if (!gate.isCompleted) gate.complete('timeout');
         });
@@ -365,11 +386,14 @@ class CraftRunner {
         timer.cancel();
       }
       if (up != 'ready') {
-        final why = up == 'timeout'
+        log.add(up == 'timeout'
             ? 'editor did not open in ${readyTimeout.inSeconds}s'
-            : 'editor exited during startup ($up)';
-        if (up == 'timeout') proc.kill();
-        throw StateError(why);
+            : 'editor exited during startup ($up)');
+        if (up == 'timeout') {
+          proc.kill();
+          throw StateError('editor did not open in ${readyTimeout.inSeconds}s');
+        }
+        throw CraftOpenException('exited');
       }
       log.add('editor window up');
       if (!pullMedia) {

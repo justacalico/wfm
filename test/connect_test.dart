@@ -19,6 +19,7 @@ import 'helpers.dart';
 class _Proc implements CraftProcess {
   final done = Completer<int>();
   bool killed = false;
+  bool running = true;
   @override
   int get pid => 4242;
   @override
@@ -30,8 +31,12 @@ class _Proc implements CraftProcess {
   @override
   void kill() {
     killed = true;
+    running = false;
     if (!done.isCompleted) done.complete(0);
   }
+
+  @override
+  bool get alive => running;
 }
 
 void main() {
@@ -694,6 +699,28 @@ void main() {
         i++) {
       await drainIo(t, 1);
     }
+  });
+
+  testWidgets('filmcraft launch dialog closes when the editor exits',
+      (t) async {
+    final proc = _Proc();
+    final api = installApi(extra: {
+      'POST /api/projects/p1/locks': (_) => {'acquired': true},
+      'DELETE /api/projects/p1/locks': (_) => {'ok': true},
+      'GET /api/projects/p1/manifest': (_) => [],
+    });
+    File('${tmp.path}/wfm-filmcraft').createSync();
+    craftDirForTesting = tmp.path;
+    craftRunnerForTesting =
+        CraftRunner(api, spawn: (e, a, {workingDirectory, env}) async {
+      proc.done.complete(1);
+      return proc;
+    }, readyTimeout: const Duration(seconds: 30));
+    await t.pumpWidget(launcher((ctx) =>
+        openEditor(ctx, api, '${api.baseUrl}/filmcraft/wfm.html?project=p1')));
+    await tapGo(t);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('go'), findsOneWidget);
   });
 
   testWidgets('filmcraft unknown open failure reports missing', (t) async {

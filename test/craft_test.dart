@@ -121,6 +121,7 @@ class _Proc implements CraftProcess {
   final out = StreamController<List<int>>();
   final err = StreamController<List<int>>();
   bool killed = false;
+  bool running = true;
   @override
   int get pid => 4242;
   @override
@@ -132,8 +133,12 @@ class _Proc implements CraftProcess {
   @override
   void kill() {
     killed = true;
+    running = false;
     if (!done.isCompleted) done.complete(0);
   }
+
+  @override
+  bool get alive => running;
 }
 
 Directory _tmp() => Directory.systemTemp.createTempSync('craft_test');
@@ -1129,9 +1134,66 @@ void main() {
           takeOver: (_) async => false,
           lockLost: (_) {},
         ),
-        throwsStateError,
+        throwsA(
+            isA<CraftOpenException>().having((e) => e.kind, 'kind', 'exited')),
       );
       expect(releases, 1);
+      expect(r2.runs, isEmpty);
+    });
+
+    test('a dead editor is noticed when its exit future never completes',
+        () async {
+      var releases = 0;
+      final api2 = Api(
+        FakeClient({
+          'POST /api/projects/p1/locks': (_) => {'acquired': true},
+          'DELETE /api/projects/p1/locks': (_) {
+            releases++;
+            return {'ok': true};
+          },
+          'GET /api/projects/p1/manifest': (_) => [],
+        }),
+      )..baseUrl = 'http://test';
+      final hung = _Proc()..running = false;
+      final r2 = CraftRunner(
+        api2,
+        spawn: (e, a, {workingDirectory, env}) async => hung,
+        readyTimeout: const Duration(seconds: 30),
+      );
+      await expectLater(
+        r2.open(
+          'filmcraft',
+          pid,
+          dir,
+          exe.path,
+          takeOver: (_) async => false,
+          lockLost: (_) {},
+        ),
+        throwsA(
+            isA<CraftOpenException>().having((e) => e.kind, 'kind', 'exited')),
+      );
+      expect(hung.killed, isFalse);
+      expect(releases, 1);
+      expect(r2.runs, isEmpty);
+    });
+
+    test('a real editor process that never readies is killed', () async {
+      final script = File('${dir.path}/stay-open');
+      script.writeAsStringSync('#!/bin/sh\nsleep 30\n');
+      Process.runSync('chmod', ['755', script.path]);
+      final r2 =
+          CraftRunner(api, readyTimeout: const Duration(milliseconds: 80));
+      await expectLater(
+        r2.open(
+          'filmcraft',
+          pid,
+          dir,
+          script.path,
+          takeOver: (_) async => false,
+          lockLost: (_) {},
+        ),
+        throwsStateError,
+      );
       expect(r2.runs, isEmpty);
     });
 
