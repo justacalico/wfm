@@ -821,5 +821,22 @@
   "logInfo": "Info",
   "logDebug": "Debug",
   "noLogs": "No log entries yet",
-  "search": "Search"
+  "search": "Search",
+  "localStorage": "Local storage",
+  "localStorageEmpty": "No local project files on this device.",
+  "localStorageUsing": "Using {size} on this device",
+  "@localStorageUsing": {
+    "placeholders": {
+      "size": {}
+    }
+  },
+  "localStorageUnknown": "Unknown project",
+  "deleteLocalBody": "Delete local files for \"{name}\"? The project on the server is kept.",
+  "@deleteLocalBody": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "clearLocalStorage": "Clear all",
+  "clearLocalBody": "Delete all local project files on this device? Projects on the server are kept."
 }

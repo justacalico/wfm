@@ -763,7 +763,10 @@ class ShellState extends State<Shell> {
     if (mounted && n != _unread) setState(() => _unread = n);
   }
 
+  bool get _showManage => Api.i.caps.manage || Api.i.caps.audit || isDesktop;
+
   void go(int i) => setState(() {
+        if (i != 1) _projectsFolder = '';
         _page = i;
         _open = null;
         _openUser = null;
@@ -860,7 +863,7 @@ class ShellState extends State<Shell> {
   Widget _navColumn(AppLocalizations l10n, {VoidCallback? onTap}) {
     final u = Api.i.user;
     if (u == null) return const SizedBox.shrink();
-    final items = _items(l10n, Api.i.caps.manage || Api.i.caps.audit);
+    final items = _items(l10n, _showManage);
     final pinned = isNativeApp ? 1 : 2;
     final initials = u.name.trim().isEmpty
         ? u.username.substring(0, 1).toUpperCase()
@@ -936,7 +939,7 @@ class ShellState extends State<Shell> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final showManage = Api.i.caps.manage || Api.i.caps.audit;
+    final showManage = _showManage;
     final pages = _pages(showManage);
     if (_page >= pages.length) _page = 0;
     return LayoutBuilder(builder: (context, box) {

@@ -1193,8 +1193,8 @@ impl Db for SqliteDb {
         let f = f.clone();
         self.q(move |c| {
             c.execute(
-                "INSERT INTO folders(id,owner_id,name,created_at) VALUES(?,?,?,?)",
-                params![f.id, f.owner_id, f.name, f.created_at],
+                "INSERT INTO folders(id,owner_id,name,created_at,pos) VALUES(?,?,?,?,COALESCE((SELECT MAX(pos) FROM folders WHERE owner_id=?), -1) + 1)",
+                params![f.id, f.owner_id, f.name, f.created_at, f.owner_id],
             )
         })
         .await
@@ -1218,14 +1218,14 @@ impl Db for SqliteDb {
     async fn folders_by_owner(&self, owner_id: &str) -> DbResult<Vec<Folder>> {
         let oid = owner_id.to_string();
         self.q(move |c| {
-                let mut st = c.prepare(
-                    "SELECT id,owner_id,name,created_at FROM folders WHERE owner_id=? ORDER BY name COLLATE NOCASE",
-                )?;
-                let rows = st.query_map([oid], map_folder)?;
-                rows.collect::<rusqlite::Result<Vec<_>>>()
-            })
-            .await
-            .map_err(dberr)
+            let mut st = c.prepare(
+                "SELECT id,owner_id,name,created_at FROM folders WHERE owner_id=? ORDER BY pos, name COLLATE NOCASE",
+            )?;
+            let rows = st.query_map([oid], map_folder)?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .await
+        .map_err(dberr)
     }
 
     async fn rename_folder(&self, id: &str, name: &str) -> DbResult<()> {
@@ -1245,6 +1245,32 @@ impl Db for SqliteDb {
             tx.commit()
         })
         .await
+        .map_err(dberr)
+    }
+
+    async fn reorder_folders(&self, owner_id: &str, ids: &[String]) -> DbResult<()> {
+        let owner = owner_id.to_string();
+        let ids = ids.to_vec();
+        self.q(move |c| {
+            let tx = c.transaction()?;
+            tx.execute(
+                "UPDATE folders SET pos = pos + ? WHERE owner_id = ?",
+                params![ids.len() as i64 + 1, &owner],
+            )?;
+            let mut pos = 0i64;
+            for id in &ids {
+                let n = tx.execute(
+                    "UPDATE folders SET pos = ? WHERE id = ? AND owner_id = ?",
+                    params![pos, id, &owner],
+                )?;
+                if n == 1 {
+                    pos += 1;
+                }
+            }
+            tx.commit()
+        })
+        .await
+        .map(|_| ())
         .map_err(dberr)
     }
 
@@ -1459,11 +1485,7 @@ impl Db for SqliteDb {
         lease_until: i64,
         status_text: &str,
     ) -> DbResult<bool> {
-        let (id, w, st) = (
-            id.to_string(),
-            worker.to_string(),
-            status_text.to_string(),
-        );
+        let (id, w, st) = (id.to_string(), worker.to_string(), status_text.to_string());
         self.q(move |c| {
                 c.execute(
                     "UPDATE render_jobs SET progress=?, lease_until=?, status_text=? WHERE id=? AND worker=? AND status='running'",
@@ -2014,14 +2036,14 @@ impl Db for SqliteDb {
     async fn auto_share_by_id(&self, id: &str) -> DbResult<AutoShare> {
         let id = id.to_string();
         self.q(move |c| {
-                c.query_row(
-                    "SELECT id,owner_id,invitee_id,level,status,created_at FROM auto_shares WHERE id=?",
-                    params![id],
-                    map_auto_share,
-                )
-            })
-            .await
-            .map_err(dberr)
+            c.query_row(
+                "SELECT id,owner_id,invitee_id,level,status,created_at FROM auto_shares WHERE id=?",
+                params![id],
+                map_auto_share,
+            )
+        })
+        .await
+        .map_err(dberr)
     }
 
     async fn auto_share_respond(&self, id: &str, invitee: &str, status: &str) -> DbResult<bool> {
@@ -2029,14 +2051,14 @@ impl Db for SqliteDb {
         let invitee = invitee.to_string();
         let status = status.to_string();
         self.q(move |c| {
-                c.execute(
-                    "UPDATE auto_shares SET status=? WHERE id=? AND invitee_id=? AND status='pending'",
-                    params![status, id, invitee],
-                )
-            })
-            .await
-            .map(|n| n > 0)
-            .map_err(dberr)
+            c.execute(
+                "UPDATE auto_shares SET status=? WHERE id=? AND invitee_id=? AND status='pending'",
+                params![status, id, invitee],
+            )
+        })
+        .await
+        .map(|n| n > 0)
+        .map_err(dberr)
     }
 
     async fn auto_share_delete_any(&self, id: &str, user: &str) -> DbResult<bool> {
@@ -2055,8 +2077,9 @@ impl Db for SqliteDb {
 
     async fn auto_shares_all(&self) -> DbResult<Vec<AutoShare>> {
         self.q(move |c| {
-            let mut st =
-                c.prepare("SELECT id,owner_id,invitee_id,level,status,created_at FROM auto_shares")?;
+            let mut st = c.prepare(
+                "SELECT id,owner_id,invitee_id,level,status,created_at FROM auto_shares",
+            )?;
             let rows = st.query_map([], map_auto_share)?;
             rows.collect::<rusqlite::Result<Vec<_>>>()
         })
@@ -2141,13 +2164,19 @@ impl Db for SqliteDb {
         let id2 = id.clone();
         let id3 = id.clone();
         self.q(move |c| {
-                c.execute("DELETE FROM announcement_reactions WHERE announcement_id=?", params![id2])?;
-                c.execute("DELETE FROM announcement_comments WHERE announcement_id=?", params![id3])?;
-                c.execute("DELETE FROM announcements WHERE id=?", params![id])
-            })
-            .await
-            .map(|n| n > 0)
-            .map_err(dberr)
+            c.execute(
+                "DELETE FROM announcement_reactions WHERE announcement_id=?",
+                params![id2],
+            )?;
+            c.execute(
+                "DELETE FROM announcement_comments WHERE announcement_id=?",
+                params![id3],
+            )?;
+            c.execute("DELETE FROM announcements WHERE id=?", params![id])
+        })
+        .await
+        .map(|n| n > 0)
+        .map_err(dberr)
     }
 
     async fn announcements_list(
@@ -2235,10 +2264,7 @@ impl Db for SqliteDb {
         before: i64,
         limit: i64,
     ) -> DbResult<Vec<AnnouncementComment>> {
-        let (aid, before) = (
-            aid.to_string(),
-            if before <= 0 { i64::MAX } else { before },
-        );
+        let (aid, before) = (aid.to_string(), if before <= 0 { i64::MAX } else { before });
         self.q(move |c| {
                 let mut st = c.prepare(
                     "SELECT c.id,c.announcement_id,c.author_id,u.username,u.display_name,c.body,c.created_at,c.edited_at FROM announcement_comments c JOIN users u ON u.id=c.author_id WHERE c.announcement_id=? AND c.created_at<? ORDER BY c.created_at DESC LIMIT ?"
@@ -2309,34 +2335,32 @@ impl Db for SqliteDb {
         let author = author.to_string();
         let body = body.to_string();
         self.q(move |c| {
-                c.execute(
-                    "UPDATE announcement_comments SET body=?,edited_at=? WHERE id=? AND author_id=?",
-                    params![body, ts, id, author],
-                )
-            })
-            .await
-            .map(|n| n > 0)
-            .map_err(dberr)
-    }
-
-    async fn ann_comment_delete(&self, id: &str) -> DbResult<bool> {
-        let id = id.to_string();
-        self.q(move |c| {
-            c.execute("DELETE FROM announcement_comments WHERE id=?", params![id])
+            c.execute(
+                "UPDATE announcement_comments SET body=?,edited_at=? WHERE id=? AND author_id=?",
+                params![body, ts, id, author],
+            )
         })
         .await
         .map(|n| n > 0)
         .map_err(dberr)
     }
 
+    async fn ann_comment_delete(&self, id: &str) -> DbResult<bool> {
+        let id = id.to_string();
+        self.q(move |c| c.execute("DELETE FROM announcement_comments WHERE id=?", params![id]))
+            .await
+            .map(|n| n > 0)
+            .map_err(dberr)
+    }
+
     async fn user_ids_all(&self) -> DbResult<Vec<String>> {
         self.q(move |c| {
-                let mut st = c.prepare("SELECT id FROM users WHERE disabled=0")?;
-                let rows = st.query_map([], |r| r.get::<_, String>(0))?;
-                rows.collect::<rusqlite::Result<Vec<_>>>()
-            })
-            .await
-            .map_err(dberr)
+            let mut st = c.prepare("SELECT id FROM users WHERE disabled=0")?;
+            let rows = st.query_map([], |r| r.get::<_, String>(0))?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .await
+        .map_err(dberr)
     }
 
     async fn share_by_id(&self, id: &str) -> DbResult<ProjectShare> {
@@ -2858,11 +2882,10 @@ mod tests {
         assert_eq!(db.job_fail_stale(100).await.unwrap(), 0);
         assert_eq!(db.job_by_id("j").await.unwrap().status, "running");
 
-        assert!(
-            db.job_progress("j", "", 0.1, 50, "rendering")
-                .await
-                .unwrap()
-        );
+        assert!(db
+            .job_progress("j", "", 0.1, 50, "rendering")
+            .await
+            .unwrap());
         assert_eq!(db.job_requeue_stale(100).await.unwrap(), 1);
         assert_eq!(db.job_by_id("j").await.unwrap().status, "queued");
     }
@@ -3316,7 +3339,10 @@ mod tests {
         assert!(l
             .iter()
             .any(|e| e.invitee_id == "a2" && e.status == "accepted"));
-        assert_eq!(db.auto_share_by_id(&a2t1.id).await.unwrap().status, "accepted");
+        assert_eq!(
+            db.auto_share_by_id(&a2t1.id).await.unwrap().status,
+            "accepted"
+        );
         db.auto_share_upsert("t1", "a1", "view").await.unwrap();
         let l = db.auto_shares_list("t1").await.unwrap();
         assert_eq!(l.len(), 2);
@@ -3404,7 +3430,10 @@ mod tests {
         assert!(db.ann_comment_update("c1", "v1", "nicer", 7).await.unwrap());
         assert!(!db.ann_comment_update("c1", "t1", "x", 7).await.unwrap());
         assert_eq!(db.ann_comment_by_id("c1").await.unwrap().body, "nicer");
-        assert_eq!(db.announcements_list("v1", 0, 10).await.unwrap()[0].comment_count, 1);
+        assert_eq!(
+            db.announcements_list("v1", 0, 10).await.unwrap()[0].comment_count,
+            1
+        );
         assert!(!db.ann_comment_delete("zz").await.unwrap());
         assert!(db.ann_comment_delete("c1").await.unwrap());
         assert!(db.ann_comments("a1", 0, 10).await.unwrap().is_empty());

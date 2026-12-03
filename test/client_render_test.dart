@@ -314,7 +314,7 @@ void main() {
 
   test('launchClientRender resolves the bundled binary and dirs', () async {
     craftDirForTesting = dir.path;
-    appSupportForTesting = dir;
+    appSupportForTesting = dir.path;
     addTearDown(() {
       craftDirForTesting = null;
       appSupportForTesting = null;

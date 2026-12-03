@@ -804,5 +804,22 @@
   "logInfo": "",
   "logDebug": "",
   "noLogs": "   ",
-  "search": ""
+  "search": "",
+  "localStorage": "Локальное хранилище",
+  "localStorageEmpty": "На этом устройстве нет локальных файлов проектов.",
+  "localStorageUsing": "Занято {size} на этом устройстве",
+  "@localStorageUsing": {
+    "placeholders": {
+      "size": {}
+    }
+  },
+  "localStorageUnknown": "Неизвестный проект",
+  "deleteLocalBody": "Удалить локальные файлы «{name}»? Проект на сервере сохранится.",
+  "@deleteLocalBody": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "clearLocalStorage": "Очистить всё",
+  "clearLocalBody": "Удалить все локальные файлы проектов на этом устройстве? Проекты на сервере сохранятся."
 }

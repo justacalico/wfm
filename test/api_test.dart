@@ -270,6 +270,9 @@ void main() {
       expect(f2.id, 'f2');
       await api.renameFolder('f1', 'Renamed');
       expect(jsonDecode(lastRequest!.body)['name'], 'Renamed');
+      await api.reorderFolders(['f2', 'f1']);
+      expect(lastRequest!.url.path, '/api/folders/order');
+      expect(jsonDecode(lastRequest!.body)['ids'], ['f2', 'f1']);
       await api.deleteFolder('f1');
       await api.deleteProject('p1');
       final fs = await api.files('p1', 'Raw');

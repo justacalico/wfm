@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,6 +28,7 @@ void main() {
     openExternalForTesting = null;
     openEditorForTesting = null;
     pickFilesForTesting = null;
+    isMobileForTesting = null;
     picksFromPhotoLibraryForTesting = null;
     lastPickPhotosForTesting = null;
     mediaPlayerForTesting = null;
@@ -553,19 +555,19 @@ void main() {
         },
       });
       await pump(t, const ProjectsPage());
-      await t.tap(find.byType(FloatingActionButton));
+      await t.tap(find.widgetWithText(FloatingActionButton, 'New project'));
       await settle(t);
       expect(find.byType(AlertDialog), findsOneWidget);
       await t.tap(find.text('Cancel'));
       await settle(t);
       expect(created, 0);
-      await t.tap(find.byType(FloatingActionButton));
+      await t.tap(find.widgetWithText(FloatingActionButton, 'New project'));
       await settle(t);
       await t.enterText(find.byType(TextField).last, '   ');
       await t.tap(find.text('OK'));
       await settle(t);
       expect(created, 0);
-      await t.tap(find.byType(FloatingActionButton));
+      await t.tap(find.widgetWithText(FloatingActionButton, 'New project'));
       await settle(t);
       await t.enterText(find.byType(TextField).last, 'New Film');
       await t.testTextInput.receiveAction(TextInputAction.done);
@@ -581,7 +583,7 @@ void main() {
         'POST /api/projects': (_) => http.Response('{"error":"nope"}', 409),
       });
       await pump(t, const ProjectsPage());
-      await t.tap(find.byType(FloatingActionButton));
+      await t.tap(find.widgetWithText(FloatingActionButton, 'New project'));
       await settle(t);
       await t.enterText(find.byType(TextField).last, 'x');
       await t.tap(find.text('OK'));
@@ -624,6 +626,10 @@ void main() {
       final projectCard =
           find.ancestor(of: find.text('Beta'), matching: find.byType(Card));
       expect(t.getSize(folderCard).height, t.getSize(projectCard).height);
+      final edit = find.descendant(
+          of: projectCard, matching: find.widgetWithText(TextButton, 'Edit'));
+      expect(
+          t.getRect(projectCard).bottom - t.getRect(edit).bottom, lessThan(28));
       await openFolder(t, 'Class A');
       expect(find.text('Alpha'), findsOneWidget);
       expect(find.text('Beta'), findsNothing);
@@ -791,6 +797,160 @@ void main() {
       expect(patched.single, contains('"folderId":"f1"'));
     });
 
+    Future<void> dragFrom(WidgetTester t, Offset from, Offset to,
+        {bool longPress = false}) async {
+      final g = await t.startGesture(from);
+      if (longPress) {
+        await t.pump(kLongPressTimeout);
+      } else {
+        await t.pump();
+        await g.moveBy(const Offset(0, -40));
+      }
+      await t.pump();
+      await g.moveTo(to);
+      await t.pump();
+      await g.up();
+      await settle(t);
+    }
+
+    testWidgets('drag a project onto a folder moves it', (t) async {
+      var body = '';
+      installApi(extra: {
+        'GET /api/projects': (_) => [proj('p1', 'Alpha')],
+        'GET /api/folders': (_) => [
+              {'id': 'f1', 'name': 'Class A'}
+            ],
+        'PATCH /api/projects/p1': (req) {
+          body = req.body;
+          return {'ok': true};
+        },
+      });
+      await pump(t, const ProjectsPage());
+      final from = t.getCenter(find.text('Alpha'));
+      final to = t.getCenter(find.text('Class A'));
+      final g = await t.startGesture(from);
+      await t.pump();
+      await g.moveBy(const Offset(0, -40));
+      await t.pump();
+      await g.moveTo(to);
+      await t.pump();
+      final card = t.widget<Card>(find
+          .ancestor(of: find.text('Class A'), matching: find.byType(Card))
+          .first);
+      expect(card.color, isNotNull);
+      await g.up();
+      await settle(t);
+      expect(body, contains('"folderId":"f1"'));
+    });
+
+    testWidgets('drag a folder onto another folder reorders them', (t) async {
+      String? body;
+      installApi(extra: {
+        'GET /api/projects': (_) => [],
+        'GET /api/folders': (_) => [
+              {'id': 'f1', 'name': 'Class A'},
+              {'id': 'f2', 'name': 'Class B'},
+            ],
+        'PUT /api/folders/order': (req) {
+          body = req.body;
+          return {'ok': true};
+        },
+      });
+      await pump(t, const ProjectsPage());
+      await dragFrom(t, t.getCenter(find.text('Class B')),
+          t.getCenter(find.text('Class A')));
+      expect(jsonDecode(body!)['ids'], ['f2', 'f1']);
+    });
+
+    testWidgets('dropping a folder on itself does nothing', (t) async {
+      var orders = 0;
+      installApi(extra: {
+        'GET /api/projects': (_) => [],
+        'GET /api/folders': (_) => [
+              {'id': 'f1', 'name': 'Class A'},
+              {'id': 'f2', 'name': 'Class B'},
+            ],
+        'PUT /api/folders/order': (_) {
+          orders++;
+          return {'ok': true};
+        },
+      });
+      await pump(t, const ProjectsPage());
+      final c = t.getCenter(find.text('Class A'));
+      final g = await t.startGesture(c);
+      await t.pump();
+      await g.moveBy(const Offset(0, -80));
+      await t.pump();
+      await g.moveTo(c);
+      await t.pump();
+      await g.up();
+      await settle(t);
+      expect(orders, 0);
+    });
+
+    testWidgets('list view drag moves a project', (t) async {
+      var body = '';
+      installApi(extra: {
+        'GET /api/projects': (_) => [proj('p1', 'Alpha')],
+        'GET /api/folders': (_) => [
+              {'id': 'f1', 'name': 'Class A'}
+            ],
+        'PATCH /api/projects/p1': (req) {
+          body = req.body;
+          return {'ok': true};
+        },
+      });
+      await pump(t, const ProjectsPage());
+      await t.tap(find.byIcon(Icons.view_list));
+      await settle(t);
+      await dragFrom(t, t.getCenter(find.text('Alpha')),
+          t.getCenter(find.text('Class A')));
+      expect(body, contains('"folderId":"f1"'));
+    });
+
+    testWidgets('long press drag moves a project on touch', (t) async {
+      isMobileForTesting = true;
+      addTearDown(() => isMobileForTesting = null);
+      var body = '';
+      installApi(extra: {
+        'GET /api/projects': (_) => [proj('p1', 'Alpha')],
+        'GET /api/folders': (_) => [
+              {'id': 'f1', 'name': 'Class A'}
+            ],
+        'PATCH /api/projects/p1': (req) {
+          body = req.body;
+          return {'ok': true};
+        },
+      });
+      await pump(t, const ProjectsPage());
+      await dragFrom(
+          t, t.getCenter(find.text('Alpha')), t.getCenter(find.text('Class A')),
+          longPress: true);
+      expect(body, contains('"folderId":"f1"'));
+    });
+
+    testWidgets('drag errors show a snack', (t) async {
+      installApi(extra: {
+        'GET /api/projects': (_) => [proj('p1', 'Alpha')],
+        'GET /api/folders': (_) => [
+              {'id': 'f1', 'name': 'Class A'},
+              {'id': 'f2', 'name': 'Class B'},
+            ],
+        'PATCH *': (_) => http.Response('{"error":"nope"}', 500),
+        'PUT /api/folders/order': (_) => http.Response('{"error":"nope"}', 500),
+      });
+      await pump(t, const ProjectsPage());
+      await dragFrom(t, t.getCenter(find.text('Alpha')),
+          t.getCenter(find.text('Class A')));
+      expect(find.byType(Notice), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+
+      await pump(t, const ProjectsPage());
+      await dragFrom(t, t.getCenter(find.text('Class B')),
+          t.getCenter(find.text('Class A')));
+      expect(find.byType(Notice), findsOneWidget);
+    });
+
     testWidgets('project created inside a folder lands in it', (t) async {
       var body = '';
       installApi(extra: {
@@ -803,8 +963,12 @@ void main() {
         },
       });
       await pump(t, const ProjectsPage());
+      expect(find.widgetWithText(FloatingActionButton, 'New folder'),
+          findsOneWidget);
       await openFolder(t, 'Class A');
-      await t.tap(find.byType(FloatingActionButton));
+      expect(find.widgetWithText(FloatingActionButton, 'New folder'),
+          findsNothing);
+      await t.tap(find.widgetWithText(FloatingActionButton, 'New project'));
       await settle(t);
       await t.enterText(find.byType(TextField).last, 'x');
       await t.tap(find.text('OK'));

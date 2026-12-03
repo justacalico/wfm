@@ -804,5 +804,22 @@
   "logInfo": "信息",
   "logDebug": "调试",
   "noLogs": "暂无日志",
-  "search": "搜索"
+  "search": "搜索",
+  "localStorage": "本地存储",
+  "localStorageEmpty": "此设备上没有本地项目文件。",
+  "localStorageUsing": "此设备占用 {size}",
+  "@localStorageUsing": {
+    "placeholders": {
+      "size": {}
+    }
+  },
+  "localStorageUnknown": "未知项目",
+  "deleteLocalBody": "删除“{name}”的本地文件？服务器上的项目会保留。",
+  "@deleteLocalBody": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "clearLocalStorage": "全部清除",
+  "clearLocalBody": "删除此设备上的全部本地项目文件？服务器上的项目会保留。"
 }

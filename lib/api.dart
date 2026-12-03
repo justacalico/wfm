@@ -937,6 +937,9 @@ class Api {
 
   Future<void> deleteFolder(String id) => del('/folders/$id');
 
+  Future<void> reorderFolders(List<String> ids) =>
+      put('/folders/order', {'ids': ids});
+
   Future<void> deleteProject(String id) => del('/projects/$id');
 
   /// (acquired, holder): holder names whoever holds the lock when it is not

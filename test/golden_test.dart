@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -31,6 +33,12 @@ void main() {
     openExternalForTesting = null;
     openEditorForTesting = null;
     pickFilesForTesting = null;
+    final support = Directory.systemTemp.createTempSync('wfm-golden-support');
+    appSupportForTesting = support.path;
+    addTearDown(() {
+      appSupportForTesting = null;
+      if (support.existsSync()) support.deleteSync(recursive: true);
+    });
     final prev = goldenFileComparator;
     if (prev is LocalFileComparator) {
       goldenFileComparator = _TolerantComparator(prev.basedir);

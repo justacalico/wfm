@@ -3157,6 +3157,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Search'**
   String get search;
+
+  /// No description provided for @localStorage.
+  ///
+  /// In en, this message translates to:
+  /// **'Local storage'**
+  String get localStorage;
+
+  /// No description provided for @localStorageEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No local project files on this device.'**
+  String get localStorageEmpty;
+
+  /// No description provided for @localStorageUsing.
+  ///
+  /// In en, this message translates to:
+  /// **'Using {size} on this device'**
+  String localStorageUsing(Object size);
+
+  /// No description provided for @localStorageUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown project'**
+  String get localStorageUnknown;
+
+  /// No description provided for @deleteLocalBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete local files for \"{name}\"? The project on the server is kept.'**
+  String deleteLocalBody(Object name);
+
+  /// No description provided for @clearLocalStorage.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all'**
+  String get clearLocalStorage;
+
+  /// No description provided for @clearLocalBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete all local project files on this device? Projects on the server are kept.'**
+  String get clearLocalBody;
 }
 
 class _AppLocalizationsDelegate

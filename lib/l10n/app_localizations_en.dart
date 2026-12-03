@@ -1731,6 +1731,32 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get search => 'Search';
+
+  @override
+  String get localStorage => 'Local storage';
+
+  @override
+  String get localStorageEmpty => 'No local project files on this device.';
+
+  @override
+  String localStorageUsing(Object size) {
+    return 'Using $size on this device';
+  }
+
+  @override
+  String get localStorageUnknown => 'Unknown project';
+
+  @override
+  String deleteLocalBody(Object name) {
+    return 'Delete local files for \"$name\"? The project on the server is kept.';
+  }
+
+  @override
+  String get clearLocalStorage => 'Clear all';
+
+  @override
+  String get clearLocalBody =>
+      'Delete all local project files on this device? Projects on the server are kept.';
 }
 
 /// The translations for English, as used in the United Kingdom (`en_GB`).

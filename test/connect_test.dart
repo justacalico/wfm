@@ -52,7 +52,7 @@ void main() {
     openEditorForTesting = null;
     craftRunnerForTesting = null;
     craftDirForTesting = '';
-    appSupportForTesting = tmp;
+    appSupportForTesting = tmp.path;
     editorsInBrowserForTesting = null;
     spawnHelperForTesting = null;
     isNativeAppForTesting = null;

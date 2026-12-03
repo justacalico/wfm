@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +21,7 @@ void main() {
     openExternalForTesting = null;
     openEditorForTesting = null;
     pickFilesForTesting = null;
+    isDesktopForTesting = null;
   });
 
   Future<void> pumpWfm(WidgetTester t) async {
@@ -217,7 +220,7 @@ void main() {
     expect(find.byType(Shell), findsOneWidget);
     await tapNav(t, 'Projects');
     expect(find.byType(ProjectsPage), findsOneWidget);
-    await t.tap(find.byType(FloatingActionButton));
+    await t.tap(find.widgetWithText(FloatingActionButton, 'New project'));
     await settle(t);
     await t.enterText(find.byType(TextField).last, 'New Film');
     await t.tap(find.text('OK'));
@@ -363,6 +366,35 @@ void main() {
     expect(find.text('Beta'), findsNothing);
   });
 
+  testWidgets('leaving projects returns to the root', (t) async {
+    installApi(extra: {
+      'GET /api/projects': (_) => [
+            {
+              'id': 'p1',
+              'name': 'alpha',
+              'displayName': 'Alpha',
+              'folderId': 'f1',
+              'createdAt': 1
+            },
+            {'id': 'p2', 'name': 'beta', 'displayName': 'Beta', 'createdAt': 1},
+          ],
+      'GET /api/folders': (_) => [
+            {'id': 'f1', 'name': 'Class A'}
+          ],
+      'GET *': (_) => [],
+    });
+    await pumpWfm(t);
+    await tapNav(t, 'Projects');
+    await t.tap(find.text('Class A'));
+    await settle(t);
+    expect(find.text('Alpha'), findsOneWidget);
+    await tapNav(t, 'Settings');
+    await tapNav(t, 'Projects');
+    expect(find.text('Beta'), findsOneWidget);
+    expect(find.text('Alpha'), findsNothing);
+    expect(find.text('Class A'), findsOneWidget);
+  });
+
   testWidgets('narrow layout uses drawer', (t) async {
     installApi(extra: {'GET *': (_) => []});
     await t.binding.setSurfaceSize(const Size(500, 800));
@@ -393,11 +425,44 @@ void main() {
       'GET /api/version': (_) => {'version': '1.2.3'},
       'GET *': (_) => [],
     }));
+    isDesktopForTesting = false;
+    addTearDown(() => isDesktopForTesting = null);
     await pumpWfm(t);
     expect(find.byType(Shell), findsOneWidget);
     expect(find.text('Manage'), findsNothing);
     await tapNav(t, 'Settings');
     expect(find.byType(SettingsPage), findsOneWidget);
+  });
+
+  testWidgets('desktop student still gets manage for local storage', (t) async {
+    Api.i = Api(FakeClient({
+      'GET /api/setup': (_) => {'needsSetup': false},
+      'GET /api/me': (_) => {
+            'csrf': 'c',
+            'user': {
+              'id': 'u9',
+              'username': 'stu',
+              'role': 'student',
+              'displayName': ''
+            }
+          },
+      'GET /api/roles': (_) =>
+          {'creatable': [], 'canManage': false, 'canAudit': false},
+      'GET /api/version': (_) => {'version': '1.2.3'},
+      'GET *': (_) => [],
+    }));
+    final support = Directory.systemTemp.createTempSync('wfm-student-local');
+    appSupportForTesting = support.path;
+    addTearDown(() {
+      appSupportForTesting = null;
+      support.deleteSync(recursive: true);
+    });
+    await pumpWfm(t);
+    expect(find.text('Manage'), findsOneWidget);
+    await tapNav(t, 'Manage');
+    expect(find.text('Local storage'), findsOneWidget);
+    expect(find.text('Accounts'), findsNothing);
+    expect(find.textContaining('No local project files'), findsOneWidget);
   });
 
   testWidgets('theme and locale persist', (t) async {

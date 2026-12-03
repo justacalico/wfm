@@ -219,9 +219,10 @@ Future<String> craftBinary(String name) async {
   return dir == null ? '' : p.join(dir.path, exe);
 }
 
-Directory? appSupportForTesting;
+String? appSupportForTesting;
 Future<Directory> appSupport() async {
-  if (appSupportForTesting != null) return appSupportForTesting!;
+  final test = appSupportForTesting;
+  if (test != null) return Directory(test);
   // coverage:ignore-start
   return getApplicationSupportDirectory();
   // coverage:ignore-end
@@ -236,6 +237,70 @@ Future<Directory> checkoutDirFor(Api api, String pid) async => Directory(p.join(
 
 Future<Directory> craftDataDirFor(Api api, String pid) async => Directory(p
     .join((await appSupport()).path, 'craftdata', serverKey(api.baseUrl), pid));
+
+class LocalUsage {
+  LocalUsage(this.projectId, this.bytes);
+  final String projectId;
+  final int bytes;
+}
+
+Future<void> Function(Api api, String projectId)? deleteLocalProjectForTesting;
+Future<void> Function(Api api)? clearLocalUsageForTesting;
+
+Future<List<LocalUsage>> localUsage(Api api) async {
+  final root = (await appSupport()).path;
+  final key = serverKey(api.baseUrl);
+  final totals = <String, int>{};
+  for (final kind in ['checkouts', 'craftdata']) {
+    final dir = Directory(p.join(root, kind, key));
+    if (!dir.existsSync()) continue;
+    for (final ent in dir.listSync(followLinks: false)) {
+      if (ent is! Directory) continue;
+      var n = 0;
+      for (final f in Directory(ent.path)
+          .listSync(recursive: true, followLinks: false)) {
+        if (f is! File) continue;
+        n += f.lengthSync();
+      }
+      final id = p.basename(ent.path);
+      totals[id] = (totals[id] ?? 0) + n;
+    }
+  }
+  final rows = [for (final e in totals.entries) LocalUsage(e.key, e.value)];
+  rows.sort((a, b) {
+    final bySize = b.bytes.compareTo(a.bytes);
+    return bySize != 0 ? bySize : a.projectId.compareTo(b.projectId);
+  });
+  return rows;
+}
+
+Future<void> deleteLocalProject(Api api, String projectId) async {
+  final hook = deleteLocalProjectForTesting;
+  if (hook != null) {
+    await hook(api, projectId);
+    return;
+  }
+  final root = (await appSupport()).path;
+  final key = serverKey(api.baseUrl);
+  for (final kind in ['checkouts', 'craftdata']) {
+    final dir = Directory(p.join(root, kind, key, projectId));
+    if (dir.existsSync()) dir.deleteSync(recursive: true);
+  }
+}
+
+Future<void> clearLocalUsage(Api api) async {
+  final hook = clearLocalUsageForTesting;
+  if (hook != null) {
+    await hook(api);
+    return;
+  }
+  final root = (await appSupport()).path;
+  final key = serverKey(api.baseUrl);
+  for (final kind in ['checkouts', 'craftdata']) {
+    final dir = Directory(p.join(root, kind, key));
+    if (dir.existsSync()) dir.deleteSync(recursive: true);
+  }
+}
 
 Future<void> launchClientRender(Api api, String pid, RenderJob job) async {
   final exe = await craftBinary('wfm-filmcraft');
