@@ -7,6 +7,8 @@ import 'dart:typed_data';
 import 'package:wfm/api.dart';
 import 'package:wfm/main.dart';
 import 'package:wfm/platform.dart';
+import 'package:wfm/privacy.dart';
+import 'package:wfm/sessions.dart';
 import 'package:wfm/settings.dart';
 import 'package:wfm/version_check.dart';
 import 'helpers.dart';
@@ -192,6 +194,82 @@ void main() {
     await settle(t);
     final p = await SharedPreferences.getInstance();
     expect(p.getInt('theme'), AppTheme.light.index);
+  });
+
+  testWidgets('streamer mode switch persists and redacts the profile',
+      (t) async {
+    final bodies = <String>[];
+    installApi(extra: {
+      'GET /api/me/preferences': (_) => {'streamerMode': false},
+      'PUT /api/me/preferences': (req) {
+        bodies.add(req.body);
+        return {'ok': true};
+      },
+      'GET *': (_) => [],
+    });
+    await t.binding.setSurfaceSize(const Size(1000, 1100));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await goSettings(t);
+    final tile = find.widgetWithText(SwitchListTile, 'Streamer mode');
+    await scrollTo(t, tile);
+    expect(t.widget<SwitchListTile>(tile).value, isFalse);
+    await t.tap(tile);
+    await settle(t);
+    expect(t.widget<SwitchListTile>(tile).value, isTrue);
+    expect(
+        bodies.map((b) => jsonDecode(b)).any((b) => b['streamerMode'] == true),
+        isTrue);
+    expect(find.text('Ada Lovelace'), findsNothing);
+    expect(find.textContaining('@ada'), findsNothing);
+    expect(find.textContaining('S42'), findsNothing);
+    expect(find.textContaining('User '), findsWidgets);
+
+    await t.tap(tile);
+    await settle(t);
+    expect(Privacy.enabled, isFalse);
+    expect(find.text('Ada Lovelace'), findsOneWidget);
+    expect(
+        bodies.map((b) => jsonDecode(b)).any((b) => b['streamerMode'] == false),
+        isTrue);
+  });
+
+  testWidgets('streamer mode is available to a student', (t) async {
+    final student = {...userJson, 'role': 'student', 'createdBy': 't1'};
+    installApi(extra: {
+      'GET /api/me': (_) => {'csrf': 'tok', 'user': student},
+      'GET /api/roles': (_) => {'creatable': <String>[]},
+      'GET *': (_) => [],
+    });
+    Api.i.user = User.fromJson(student);
+    Api.i.caps = Caps.fromJson({'creatable': <String>[]});
+    await goSettings(t);
+    await scrollTo(t, find.widgetWithText(SwitchListTile, 'Streamer mode'));
+    expect(
+        find.widgetWithText(SwitchListTile, 'Streamer mode'), findsOneWidget);
+  });
+
+  testWidgets('streamer mode hides session addresses and agents', (t) async {
+    installApi(extra: {
+      'GET /api/sessions': (_) => [
+            {
+              'id': 'a1',
+              'ip': '10.0.0.2',
+              'ua': 'Agent/1.0',
+              'createdAt': 100,
+              'expiresAt': 999,
+              'lastSeen': 0,
+              'current': true,
+            },
+          ],
+    });
+    Privacy.enabled = true;
+    await t.pumpWidget(testApp(const SessionsPage()));
+    await settle(t);
+    expect(find.textContaining('10.0.0.2'), findsNothing);
+    expect(find.textContaining('Agent/1.0'), findsNothing);
+    expect(find.textContaining('Device '), findsOneWidget);
+    expect(find.textContaining('Hidden text'), findsOneWidget);
+    Privacy.enabled = false;
   });
 
   testWidgets('lists sessions and revokes them', (t) async {
@@ -913,7 +991,8 @@ void main() {
     await t.binding.setSurfaceSize(const Size(1000, 900));
     addTearDown(() => t.binding.setSurfaceSize(null));
     await goSettings(t);
-    final tile = find.byType(SwitchListTile);
+    final tile =
+        find.widgetWithText(SwitchListTile, 'Open editors in the browser');
     await t.scrollUntilVisible(tile, 200,
         scrollable: find
             .descendant(

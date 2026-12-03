@@ -140,6 +140,9 @@ const CLASS_COLS: &str =
 const USER_COLS: &str =
     "id,username,display_name,pass_hash,role,student_id,note,disabled,avatar,created_by,lineage,created_at,last_login,quota_bytes,class_id";
 
+const TEACHER_STUDENT_SCOPE: &str =
+    "role=? AND (lineage LIKE ? OR class_id IN (SELECT c.id FROM classes c WHERE c.owner_id=? OR EXISTS(SELECT 1 FROM class_teachers ct WHERE ct.class_id=c.id AND ct.teacher_id=?)))";
+
 const PROJECT_COLS: &str = "id,owner_id,name,display_name,dir,folder_id,created_at,last_activity,pinned,template,status,submitted_at,reviewed_by,submit_allowed";
 
 fn map_project(r: &rusqlite::Row<'_>) -> rusqlite::Result<Project> {
@@ -476,12 +479,91 @@ impl Db for SqliteDb {
         let id = id.to_string();
         self.q(move |c| {
             c.execute(
-                "UPDATE users SET disabled=? WHERE id=?",
+                "UPDATE users SET disabled=?, cascade_disabled_by='' WHERE id=?",
                 params![disabled as i64, id],
             )
         })
         .await
         .map(|_| ())
+        .map_err(dberr)
+    }
+
+    async fn teacher_cascade_count(&self, teacher_id: &str, disabled: bool) -> DbResult<i64> {
+        let id = teacher_id.to_string();
+        self.q(move |c| {
+            if disabled {
+                let like = format!("%/{id}/%");
+                c.query_row(
+                    &format!("SELECT COUNT(*) FROM users WHERE disabled=0 AND {TEACHER_STUDENT_SCOPE}"),
+                    params![Role::Student as i64, like, id, id],
+                    |r| r.get(0),
+                )
+            } else {
+                c.query_row(
+                    "SELECT COUNT(*) FROM users WHERE role=? AND disabled=1 AND cascade_disabled_by=?",
+                    params![Role::Student as i64, id],
+                    |r| r.get(0),
+                )
+            }
+        })
+        .await
+        .map_err(dberr)
+    }
+
+    async fn set_teacher_disabled(
+        &self,
+        teacher_id: &str,
+        disabled: bool,
+        cascade: bool,
+    ) -> DbResult<Vec<User>> {
+        let id = teacher_id.to_string();
+        self.q(move |c| {
+            let tx = c.transaction()?;
+            tx.execute(
+                "UPDATE users SET disabled=? WHERE id=?",
+                params![disabled as i64, &id],
+            )?;
+            if disabled {
+                tx.execute("DELETE FROM sessions WHERE user_id=?", [&id])?;
+            }
+            let mut changed = Vec::new();
+            if cascade {
+                if disabled {
+                    let like = format!("%/{id}/%");
+                    let mut st = tx.prepare(&format!(
+                        "SELECT {USER_COLS} FROM users WHERE disabled=0 AND {TEACHER_STUDENT_SCOPE}"
+                    ))?;
+                    changed = st
+                        .query_map(params![Role::Student as i64, like, &id, &id], map_user)?
+                        .collect::<rusqlite::Result<Vec<_>>>()?;
+                    drop(st);
+                    for u in &changed {
+                        tx.execute(
+                            "UPDATE users SET disabled=1, cascade_disabled_by=? WHERE id=?",
+                            params![&id, &u.id],
+                        )?;
+                        tx.execute("DELETE FROM sessions WHERE user_id=?", [&u.id])?;
+                    }
+                } else {
+                    let mut st = tx.prepare(&format!(
+                        "SELECT {USER_COLS} FROM users WHERE role=? AND disabled=1 AND cascade_disabled_by=?"
+                    ))?;
+                    changed = st
+                        .query_map(params![Role::Student as i64, &id], map_user)?
+                        .collect::<rusqlite::Result<Vec<_>>>()?;
+                    drop(st);
+                    for u in &changed {
+                        tx.execute(
+                            "UPDATE users SET disabled=0, cascade_disabled_by='' WHERE id=?",
+                            [&u.id],
+                        )?;
+                    }
+                }
+            }
+            tx.commit()?;
+            Ok(changed)
+        })
+        .await
         .map_err(dberr)
     }
 
@@ -3031,6 +3113,89 @@ mod tests {
         db.delete_user("u").await.unwrap();
         assert!(db.user_by_id("u").await.is_err());
         assert!(db.session_user("t", 1).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn teacher_cascade_tracks_provenance_and_sessions() {
+        let db = connect(":memory:").await.unwrap();
+        let user = |id: &str, role: Role, lineage: &str, class_id: &str| User {
+            id: id.into(),
+            username: format!("u{id}"),
+            display_name: String::new(),
+            role,
+            role_name: role.as_str().into(),
+            student_id: String::new(),
+            note: String::new(),
+            disabled: false,
+            avatar: String::new(),
+            quota_bytes: 0,
+            created_by: String::new(),
+            class_id: class_id.into(),
+            lineage: lineage.into(),
+            created_at: 1,
+            last_login: 0,
+        };
+        let class = |id: &str, owner: &str| Class {
+            id: id.into(),
+            owner_id: owner.into(),
+            name: id.into(),
+            unmanaged: false,
+            members: 0,
+            teachers: 0,
+            created_at: 1,
+        };
+        db.create_user(&user("t", Role::Teacher, "/o/", ""), "h").await.unwrap();
+        db.create_user(&user("ot", Role::Teacher, "/o/", ""), "h").await.unwrap();
+        db.create_class(&class("c1", "t")).await.unwrap();
+        db.create_class(&class("c2", "ot")).await.unwrap();
+        db.class_teacher_add("c2", "t", 1).await.unwrap();
+        db.create_user(&user("tree", Role::Student, "/o/t/", ""), "h").await.unwrap();
+        db.create_user(&user("class", Role::Student, "/o/ot/", "c1"), "h").await.unwrap();
+        db.create_user(&user("co", Role::Student, "/o/ot/", "c2"), "h").await.unwrap();
+        db.create_user(&user("ind", Role::Student, "/o/t/", ""), "h").await.unwrap();
+        db.create_user(&user("peer", Role::Teacher, "/o/t/", ""), "h").await.unwrap();
+        db.create_user(&user("out", Role::Student, "/o/ot/", ""), "h").await.unwrap();
+        db.set_user_disabled("ind", true).await.unwrap();
+        for (token, uid) in [("ts", "tree"), ("cs", "class"), ("is", "ind"), ("tt", "t")] {
+            db.create_session(token, uid, "c", 99, "", "").await.unwrap();
+        }
+
+        assert_eq!(db.teacher_cascade_count("t", true).await.unwrap(), 3);
+        let changed = db.set_teacher_disabled("t", true, false).await.unwrap();
+        assert!(changed.is_empty());
+        assert!(db.user_by_id("t").await.unwrap().disabled);
+        assert!(!db.user_by_id("tree").await.unwrap().disabled);
+        assert!(!db.user_by_id("class").await.unwrap().disabled);
+        assert!(db.session_user("tt", 1).await.is_err());
+        assert!(db.session_user("ts", 1).await.is_ok());
+        db.set_teacher_disabled("t", false, false).await.unwrap();
+
+        db.create_session("tt", "t", "c", 99, "", "").await.unwrap();
+        let changed = db.set_teacher_disabled("t", true, true).await.unwrap();
+        assert_eq!(changed.len(), 3);
+        for id in ["tree", "class", "co"] {
+            assert!(db.user_by_id(id).await.unwrap().disabled);
+        }
+        for id in ["peer", "out"] {
+            assert!(!db.user_by_id(id).await.unwrap().disabled);
+        }
+        assert!(db.user_by_id("ind").await.unwrap().disabled);
+        assert!(db.session_user("tt", 1).await.is_err());
+        assert!(db.session_user("ts", 1).await.is_err());
+        assert!(db.session_user("cs", 1).await.is_err());
+        assert_eq!(db.teacher_cascade_count("t", false).await.unwrap(), 3);
+
+        db.set_teacher_disabled("t", false, false).await.unwrap();
+        assert!(db.user_by_id("tree").await.unwrap().disabled);
+        let changed = db.set_teacher_disabled("t", false, true).await.unwrap();
+        assert_eq!(changed.len(), 3);
+        for id in ["tree", "class", "co"] {
+            assert!(!db.user_by_id(id).await.unwrap().disabled);
+        }
+        assert!(db.user_by_id("ind").await.unwrap().disabled);
+        assert!(!db.user_by_id("peer").await.unwrap().disabled);
+        assert!(!db.user_by_id("out").await.unwrap().disabled);
+        assert_eq!(db.teacher_cascade_count("t", false).await.unwrap(), 0);
     }
 
     #[tokio::test]

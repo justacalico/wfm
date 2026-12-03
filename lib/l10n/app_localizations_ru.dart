@@ -352,7 +352,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get role => 'Роль';
 
   @override
-  String get studentIdOptional => 'ID студента (необязательно)';
+  String get studentIdOptional => 'ID (необязательно)';
 
   @override
   String get noteOptional => 'Заметка (до 20 символов)';
@@ -1548,6 +1548,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get deleteCommentConfirm => 'Удалить этот комментарий?';
 
   @override
+  String get confirmDeleteComment =>
+      'Вы уверены, что хотите удалить этот комментарий?';
+
+  @override
   String get edit => 'Изменить';
 
   @override
@@ -1773,4 +1777,66 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get clearLocalBody =>
       'Удалить все локальные файлы проектов на этом устройстве? Проекты на сервере сохранятся.';
+
+  @override
+  String get teacherCascadeDisableTitle => 'Отключить учителя?';
+
+  @override
+  String get teacherCascadeEnableTitle => 'Включить учителя?';
+
+  @override
+  String teacherCascadeDisableBody(Object count) {
+    return 'С этим учителем связано студенческих аккаунтов: $count.';
+  }
+
+  @override
+  String teacherCascadeEnableBody(Object count) {
+    return 'Студенческих аккаунтов, отключённых вместе с этим учителем: $count.';
+  }
+
+  @override
+  String get teacherCascadeDisableOnly => 'Отключить только учителя';
+
+  @override
+  String get teacherCascadeEnableOnly => 'Включить только учителя';
+
+  @override
+  String teacherCascadeDisableAll(Object count) {
+    return 'Отключить учителя и студенческие аккаунты ($count)';
+  }
+
+  @override
+  String teacherCascadeEnableAll(Object count) {
+    return 'Включить учителя и студенческие аккаунты ($count)';
+  }
+
+  @override
+  String get streamerMode => 'Режим трансляции';
+
+  @override
+  String get streamerModeHint =>
+      'Скрывать имена, аватары и личные данные при демонстрации экрана.';
+
+  @override
+  String hiddenUser(Object number) {
+    return 'Пользователь $number';
+  }
+
+  @override
+  String hiddenProject(Object number) {
+    return 'Проект $number';
+  }
+
+  @override
+  String hiddenClass(Object number) {
+    return 'Класс $number';
+  }
+
+  @override
+  String hiddenDevice(Object number) {
+    return 'Устройство $number';
+  }
+
+  @override
+  String get hiddenText => 'Скрытый текст';
 }

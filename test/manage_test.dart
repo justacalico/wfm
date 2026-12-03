@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wfm/api.dart';
 import 'package:wfm/manage.dart';
+import 'package:wfm/privacy.dart';
 import 'package:wfm/main.dart';
 import 'package:wfm/platform.dart';
 import 'package:wfm/projects.dart';
@@ -102,6 +104,99 @@ void main() {
       await settle(t);
       await t.tap(find.text('Cancel'));
       await settle(t);
+    });
+
+    testWidgets('teacher status prompt choices and cancellation', (t) async {
+      var teacherDisabled = false;
+      final posts = <String>[];
+      Map<String, dynamic> teacher() => {
+            'id': 't1',
+            'username': 'teach',
+            'role': 'teacher',
+            'disabled': teacherDisabled,
+            'createdBy': 'u1'
+          };
+      installApi(extra: {
+        'GET /api/accounts': (_) => [teacher()],
+        'GET /api/accounts/t1/cascade-count': (_) => {'count': 3},
+        'POST /api/accounts/t1/status': (req) {
+          posts.add(req.body);
+          teacherDisabled = req.body.contains('"disabled":true');
+          return {'ok': true};
+        },
+      });
+      await pump(t, const AccountsTab());
+      await t.tap(find.byIcon(Icons.block));
+      await settle(t);
+      expect(find.text('Disable teacher?'), findsOneWidget);
+      expect(find.text('3 student accounts are linked to this teacher.'),
+          findsOneWidget);
+      expect(
+          find.text('Disable teacher and 3 student accounts'), findsOneWidget);
+      await t.tap(find.text('Cancel'));
+      await settle(t);
+      expect(posts, isEmpty);
+
+      await t.tap(find.byIcon(Icons.block));
+      await settle(t);
+      await t.tap(find.text('Disable teacher only'));
+      await settle(t);
+      expect(posts.last, contains('"cascade":false'));
+      expect(teacherDisabled, isTrue);
+
+      await t.tap(find.byIcon(Icons.play_circle_outline));
+      await settle(t);
+      expect(find.text('Enable teacher?'), findsOneWidget);
+      expect(find.text('3 student accounts were disabled with this teacher.'),
+          findsOneWidget);
+      await t.tap(find.text('Enable teacher only'));
+      await settle(t);
+      expect(posts.last, contains('"cascade":false'));
+      expect(teacherDisabled, isFalse);
+
+      await t.tap(find.byIcon(Icons.block));
+      await settle(t);
+      await t.tap(find.text('Disable teacher and 3 student accounts'));
+      await settle(t);
+      expect(posts.last, contains('"cascade":true'));
+      expect(teacherDisabled, isTrue);
+
+      await t.tap(find.byIcon(Icons.play_circle_outline));
+      await settle(t);
+      await t.tap(find.text('Enable teacher and 3 student accounts'));
+      await settle(t);
+      expect(posts.last, contains('"cascade":true'));
+      expect(teacherDisabled, isFalse);
+    });
+
+    testWidgets('teacher cascade errors leave accounts unchanged', (t) async {
+      var failCount = true;
+      installApi(extra: {
+        'GET /api/accounts': (_) => [
+              {
+                'id': 't1',
+                'username': 'teach',
+                'role': 'teacher',
+                'createdBy': 'u1'
+              }
+            ],
+        'GET /api/accounts/t1/cascade-count': (_) => failCount
+            ? http.Response('{"error":"count failed"}', 500)
+            : {'count': 2},
+        'POST /api/accounts/t1/status': (_) =>
+            http.Response('{"error":"status failed"}', 500),
+      });
+      await pump(t, const AccountsTab());
+      await t.tap(find.byIcon(Icons.block));
+      await settle(t);
+      expect(find.text('count failed'), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
+      failCount = false;
+      await t.tap(find.byIcon(Icons.block));
+      await settle(t);
+      await t.tap(find.text('Disable teacher and 2 student accounts'));
+      await settle(t);
+      expect(find.text('status failed'), findsOneWidget);
     });
 
     testWidgets('empty list shows placeholder and keeps FAB', (t) async {
@@ -380,6 +475,8 @@ void main() {
       await t.tap(find.byIcon(Icons.edit_outlined).first);
       await settle(t);
       expect(find.text('Edit account'), findsOneWidget);
+      expect(find.text('ID (optional)'), findsOneWidget);
+      expect(find.text('Student ID (optional)'), findsNothing);
       await t.enterText(find.byType(TextField).at(0), 'Ada L');
       await t.enterText(find.byType(TextField).at(1), 'ada2');
       await t.tap(find.byType(DropdownButtonFormField<String>));
@@ -395,6 +492,42 @@ void main() {
       expect(body, contains('"role":"mod"'));
       expect(body, contains('S99'));
       expect(body, contains('"quotaBytes":104857600'));
+    });
+
+    testWidgets('streamer mode edit omits identity fields', (t) async {
+      String? body;
+      installApi(extra: {
+        'PATCH /api/accounts/u1': (req) {
+          body = req.body;
+          return userJson;
+        },
+        'GET /api/accounts/u1/usage': (_) => {'bytes': 1048576},
+        'GET /api/accounts': (_) => [
+              {...userJson, 'note': 'private note', 'quotaBytes': 104857600}
+            ],
+      });
+      Privacy.enabled = true;
+      await pump(t, const AccountsTab());
+      expect(find.text('Ada Lovelace'), findsNothing);
+      expect(find.text('private note'), findsNothing);
+      expect(find.textContaining('S42'), findsNothing);
+      await t.tap(find.byIcon(Icons.edit_outlined).first);
+      await settle(t);
+      expect(find.text('Edit account'), findsOneWidget);
+      expect(find.text('ID (optional)'), findsNothing);
+      expect(find.text('Username'), findsNothing);
+      expect(find.text('Ada Lovelace'), findsNothing);
+      expect(find.text('ada'), findsNothing);
+      await t.tap(find.text('Save'));
+      await settle(t);
+      final sent = jsonDecode(body!) as Map<String, dynamic>;
+      expect(sent.containsKey('username'), isFalse);
+      expect(sent.containsKey('name'), isFalse);
+      expect(sent.containsKey('studentId'), isFalse);
+      expect(sent.containsKey('note'), isFalse);
+      expect(sent['role'], 'owner');
+      expect(sent['quotaBytes'], 104857600);
+      Privacy.enabled = false;
     });
 
     testWidgets('edit account cancel, error, and hidden role', (t) async {
@@ -898,6 +1031,29 @@ void main() {
       expect(scopes, contains('project'));
       await t.tap(find.byIcon(Icons.refresh));
       await settle(t);
+    });
+
+    testWidgets('streamer mode redacts audit people targets and details',
+        (t) async {
+      installApi(extra: {
+        'GET /api/audit': (_) => [
+              {
+                'ts': 1700000000,
+                'actorName': 'Ada',
+                'action': 'login',
+                'target': 'secret-student',
+                'detail': 'teacher Ada moved secret-student'
+              },
+            ],
+      });
+      Privacy.enabled = true;
+      await pump(t, const AuditTab());
+      expect(find.textContaining('Ada'), findsNothing);
+      expect(find.textContaining('secret-student'), findsNothing);
+      expect(find.textContaining('login'), findsOneWidget);
+      expect(find.textContaining('User '), findsOneWidget);
+      expect(find.textContaining('Hidden text'), findsWidgets);
+      Privacy.enabled = false;
     });
 
     testWidgets('empty and error states', (t) async {

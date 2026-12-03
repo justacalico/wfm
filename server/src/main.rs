@@ -102,7 +102,7 @@ async fn main() {
                 .make_span_with(tower_http::trace::DefaultMakeSpan::new()
                     .level(tracing::Level::INFO))
                 .on_response(tower_http::trace::DefaultOnResponse::new()
-                    .level(tracing::Level::INFO)),
+                    .level(tracing::Level::DEBUG)),
         )
         .layer(cors);
 

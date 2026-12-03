@@ -5,6 +5,7 @@ import 'l10n/app_localizations.dart';
 import 'main.dart';
 import 'platform.dart';
 import 'projects.dart';
+import 'privacy.dart';
 import 'util.dart';
 
 class ManagePage extends StatelessWidget {
@@ -145,7 +146,8 @@ class _AccountsTabState extends State<AccountsTab> {
   Future<void> _reset(User u) async {
     final pw = await promptText(
         context,
-        context.l10n.resetPasswordTitle(u.username),
+        context.l10n
+            .resetPasswordTitle(Privacy.user(context.l10n, u.id, u.username)),
         context.l10n.newPassword,
         '',
         validPassword);
@@ -158,9 +160,60 @@ class _AccountsTabState extends State<AccountsTab> {
     }
   }
 
+  Future<void> _setDisabled(User u) async {
+    final disabled = !u.disabled;
+    var cascade = false;
+    if (u.role == 'teacher') {
+      final int count;
+      try {
+        count = await Api.i.cascadeCount(u.id, disabled);
+      } catch (e) {
+        if (mounted) snack(context, e);
+        return;
+      }
+      if (!mounted) return;
+      final l10n = context.l10n;
+      final choice = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(disabled
+              ? l10n.teacherCascadeDisableTitle
+              : l10n.teacherCascadeEnableTitle),
+          content: Text(disabled
+              ? l10n.teacherCascadeDisableBody(count)
+              : l10n.teacherCascadeEnableBody(count)),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx), child: Text(l10n.cancel)),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(disabled
+                  ? l10n.teacherCascadeDisableOnly
+                  : l10n.teacherCascadeEnableOnly),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(disabled
+                  ? l10n.teacherCascadeDisableAll(count)
+                  : l10n.teacherCascadeEnableAll(count)),
+            ),
+          ],
+        ),
+      );
+      if (choice == null) return;
+      cascade = choice;
+    }
+    try {
+      await Api.i.setDisabled(u.id, disabled, cascade: cascade);
+      _load();
+    } catch (e) {
+      if (mounted) snack(context, e);
+    }
+  }
+
   Future<void> _delete(User u) async {
-    if (!await confirm(
-        context, context.l10n.delete, context.l10n.deleteAccountBody(u.name))) {
+    if (!await confirm(context, context.l10n.delete,
+        context.l10n.deleteAccountBody(Privacy.userLabel(context.l10n, u)))) {
       return;
     }
     try {
@@ -212,16 +265,19 @@ class _AccountsTabState extends State<AccountsTab> {
                         final now =
                             DateTime.now().millisecondsSinceEpoch ~/ 1000;
                         final status = inv.usedBy.isNotEmpty
-                            ? l10n.inviteUsedBy(inv.usedByName.isNotEmpty
-                                ? inv.usedByName
-                                : inv.usedBy)
+                            ? l10n.inviteUsedBy(Privacy.user(
+                                l10n,
+                                inv.usedBy,
+                                inv.usedByName.isNotEmpty
+                                    ? inv.usedByName
+                                    : inv.usedBy))
                             : inv.expired(now)
                                 ? l10n.expired
                                 : l10n.pending;
                         return ListTile(
                           leading: const Icon(Icons.link),
                           title: Text(
-                              '${inv.role}${inv.presetUsername.isNotEmpty ? "  ·  ${inv.presetUsername}" : ""}'),
+                              '${inv.role}${inv.presetUsername.isNotEmpty ? "  ·  ${Privacy.user(l10n, 'invite-${inv.id}', inv.presetUsername)}" : ""}'),
                           subtitle: Text(
                               '$status  ·  ${fmtTime(l10n, inv.expiresAt)}'),
                           trailing: inv.pending(now)
@@ -234,6 +290,13 @@ class _AccountsTabState extends State<AccountsTab> {
                       }
                       final (u, depth) = rows[i];
                       final nk = kids[u.id] ?? 0;
+                      final shown = Privacy.userLabel(l10n, u);
+                      final meta = [
+                        Privacy.user(l10n, u.id, u.username),
+                        if (u.studentId.isNotEmpty)
+                          Privacy.text(l10n, u.studentId),
+                        if (u.note.isNotEmpty) Privacy.text(l10n, u.note),
+                      ].join(' · ');
                       final actions =
                           Row(mainAxisSize: MainAxisSize.min, children: [
                         IconButton(
@@ -249,14 +312,7 @@ class _AccountsTabState extends State<AccountsTab> {
                               ? Icons.play_circle_outline
                               : Icons.block),
                           tooltip: u.disabled ? l10n.enable : l10n.disable,
-                          onPressed: () async {
-                            try {
-                              await Api.i.setDisabled(u.id, !u.disabled);
-                              _load();
-                            } catch (e) {
-                              if (context.mounted) snack(context, e);
-                            }
-                          },
+                          onPressed: () => _setDisabled(u),
                         ),
                         IconButton(
                             icon: const Icon(Icons.delete_outline),
@@ -285,14 +341,14 @@ class _AccountsTabState extends State<AccountsTab> {
                           Opacity(
                             opacity: u.disabled ? 0.5 : 1,
                             child: CircleAvatar(
-                                child: Text(
-                                    u.username.substring(0, 1).toUpperCase())),
+                                child:
+                                    Text(shown.substring(0, 1).toUpperCase())),
                           ),
                         ]),
                         title: Opacity(
                           opacity: u.disabled ? 0.5 : 1,
                           child: Text(
-                              '${u.name.isEmpty ? u.username : u.name}  ·  ${u.role}${u.disabled ? l10n.disabledSuffix : ""}'),
+                              '$shown  ·  ${u.role}${u.disabled ? l10n.disabledSuffix : ""}'),
                         ),
                         subtitle: Opacity(
                           opacity: u.disabled ? 0.5 : 1,
@@ -301,13 +357,11 @@ class _AccountsTabState extends State<AccountsTab> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                       Text(l10n.userLine(
-                                          '${u.username}${u.studentId.isNotEmpty ? " · ${u.studentId}" : ""}${u.note.isNotEmpty ? " · ${u.note}" : ""}',
-                                          fmtAgo(l10n, u.lastLogin))),
+                                          meta, fmtAgo(l10n, u.lastLogin))),
                                       actions,
                                     ])
                               : Text(l10n.userLine(
-                                  '${u.username}${u.studentId.isNotEmpty ? " · ${u.studentId}" : ""}${u.note.isNotEmpty ? " · ${u.note}" : ""}',
-                                  fmtAgo(l10n, u.lastLogin))),
+                                  meta, fmtAgo(l10n, u.lastLogin))),
                         ),
                         trailing: tight ? null : actions,
                         onTap: () {
@@ -360,8 +414,9 @@ class _ClassesTabState extends State<ClassesTab> {
     }
   }
 
-  String _name(SchoolClass c) =>
-      c.unmanaged ? context.l10n.unmanagedClass : c.name;
+  String _name(SchoolClass c) => c.unmanaged
+      ? context.l10n.unmanagedClass
+      : Privacy.classLabel(context.l10n, c);
 
   bool _canManage(SchoolClass c) =>
       c.ownerId == Api.i.user?.id || (Api.i.user?.isAdmin ?? false);
@@ -448,10 +503,12 @@ class _ClassesTabState extends State<ClassesTab> {
                       children: [
                         if (_canManage(c) && !c.unmanaged)
                           OverflowBar(children: [
-                            TextButton.icon(
-                                onPressed: () => _rename(c),
-                                icon: const Icon(Icons.edit_outlined, size: 18),
-                                label: Text(l10n.rename)),
+                            if (!Privacy.enabled)
+                              TextButton.icon(
+                                  onPressed: () => _rename(c),
+                                  icon:
+                                      const Icon(Icons.edit_outlined, size: 18),
+                                  label: Text(l10n.rename)),
                             TextButton.icon(
                                 onPressed: () => _delete(c),
                                 icon:
@@ -462,8 +519,9 @@ class _ClassesTabState extends State<ClassesTab> {
                           if (u.classId == c.id)
                             ListTile(
                               dense: true,
-                              title: Text(u.name.isEmpty ? u.username : u.name),
-                              subtitle: Text('${u.username} · ${u.role}'),
+                              title: Text(Privacy.userLabel(l10n, u)),
+                              subtitle: Text(
+                                  '${Privacy.user(l10n, u.id, u.username)} · ${u.role}'),
                               trailing: _canManage(c)
                                   ? PopupMenuButton<String>(
                                       icon: const Icon(
@@ -537,7 +595,7 @@ class _CoTeachersState extends State<_CoTeachers> {
   Future<void> _remove(User t) async {
     final l10n = context.l10n;
     if (!await confirm(context, l10n.remove,
-        l10n.removeCoTeacherBody(t.name.isEmpty ? t.username : t.name))) {
+        l10n.removeCoTeacherBody(Privacy.userLabel(l10n, t)))) {
       return;
     }
     try {
@@ -558,8 +616,8 @@ class _CoTeachersState extends State<_CoTeachers> {
         ListTile(
           dense: true,
           leading: const Icon(Icons.co_present_outlined, size: 20),
-          title: Text(t.name.isEmpty ? t.username : t.name),
-          subtitle: Text(t.username),
+          title: Text(Privacy.userLabel(l10n, t)),
+          subtitle: Text(Privacy.user(l10n, t.id, t.username)),
           trailing: widget.canManage
               ? IconButton(
                   icon: const Icon(Icons.person_remove_outlined, size: 20),
@@ -713,7 +771,7 @@ class _UserProjectsPageState extends State<UserProjectsPage> {
 
   Future<void> _takeOver(Project p) async {
     if (!await confirm(context, context.l10n.takeOver,
-        context.l10n.takeOverBody(p.displayName))) {
+        context.l10n.takeOverBody(Privacy.projectLabel(context.l10n, p)))) {
       return;
     }
     try {
@@ -740,7 +798,7 @@ class _UserProjectsPageState extends State<UserProjectsPage> {
                       Card(
                         clipBehavior: Clip.antiAlias,
                         child: ListTile(
-                          title: Text(p.displayName),
+                          title: Text(Privacy.projectLabel(l10n, p)),
                           subtitle: Text([
                             l10n.editedAgo(fmtAgo(l10n, p.lastActivity)),
                             if (p.status == 'submitted')
@@ -772,7 +830,7 @@ class _UserProjectsPageState extends State<UserProjectsPage> {
           child: Row(children: [
             IconButton(
                 icon: const Icon(Icons.arrow_back), onPressed: widget.onBack),
-            Text(l10n.userProjects(u.name.isEmpty ? u.username : u.name),
+            Text(l10n.userProjects(Privacy.userLabel(l10n, u)),
                 style: Theme.of(context).textTheme.titleLarge),
           ]),
         ),
@@ -780,8 +838,8 @@ class _UserProjectsPageState extends State<UserProjectsPage> {
       ]);
     }
     return Scaffold(
-      appBar: AppBar(
-          title: Text(l10n.userProjects(u.name.isEmpty ? u.username : u.name))),
+      appBar:
+          AppBar(title: Text(l10n.userProjects(Privacy.userLabel(l10n, u)))),
       body: body,
     );
   }
@@ -847,12 +905,15 @@ class _AccountDialogState extends State<_AccountDialog> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final editing = widget.existing != null;
-    final valid = _invite
-        ? (_user.text.trim().isEmpty || validUsername(_user.text.trim())) &&
-            (_name.text.isEmpty || validDisplayName(_name.text))
-        : validDisplayName(_name.text) &&
-            validUsername(_user.text.trim()) &&
-            (editing || validPassword(_pass.text));
+    final hideIdentity = editing && Privacy.enabled;
+    final valid = hideIdentity
+        ? true
+        : _invite
+            ? (_user.text.trim().isEmpty || validUsername(_user.text.trim())) &&
+                (_name.text.isEmpty || validDisplayName(_name.text))
+            : validDisplayName(_name.text) &&
+                validUsername(_user.text.trim()) &&
+                (editing || validPassword(_pass.text));
     return AlertDialog(
       scrollable: true,
       title: Text(editing
@@ -874,15 +935,18 @@ class _AccountDialogState extends State<_AccountDialog> {
             ),
             const SizedBox(height: 8),
           ],
-          TextField(
-              controller: _name,
-              decoration: dec(_invite ? l10n.nameOptional : l10n.name),
-              onChanged: (_) => setState(() {})),
-          const SizedBox(height: 8),
-          TextField(
-              controller: _user,
-              decoration: dec(_invite ? l10n.usernameOptional : l10n.username),
-              onChanged: (_) => setState(() {})),
+          if (!hideIdentity) ...[
+            TextField(
+                controller: _name,
+                decoration: dec(_invite ? l10n.nameOptional : l10n.name),
+                onChanged: (_) => setState(() {})),
+            const SizedBox(height: 8),
+            TextField(
+                controller: _user,
+                decoration:
+                    dec(_invite ? l10n.usernameOptional : l10n.username),
+                onChanged: (_) => setState(() {})),
+          ],
           if (!editing && !_invite) ...[
             const SizedBox(height: 8),
             TextField(
@@ -917,7 +981,9 @@ class _AccountDialogState extends State<_AccountDialog> {
                 for (final c in _classes)
                   DropdownMenuItem(
                       value: c.id,
-                      child: Text(c.unmanaged ? l10n.unmanagedClass : c.name)),
+                      child: Text(c.unmanaged
+                          ? l10n.unmanagedClass
+                          : Privacy.classLabel(l10n, c))),
                 if (_classId.isNotEmpty &&
                     !_classes.any((c) => c.id == _classId))
                   DropdownMenuItem(value: _classId, child: Text(_classId)),
@@ -925,7 +991,7 @@ class _AccountDialogState extends State<_AccountDialog> {
               onChanged: (v) => setState(() => _classId = v!),
             ),
           ],
-          if (!_invite) ...[
+          if (!_invite && !hideIdentity) ...[
             const SizedBox(height: 8),
             TextField(
                 controller: _sid, decoration: dec(l10n.studentIdOptional)),
@@ -959,11 +1025,13 @@ class _AccountDialogState extends State<_AccountDialog> {
             onPressed: valid
                 ? () => Navigator.pop(context, <String, dynamic>{
                       if (_invite) 'invite': '1',
-                      'username': _user.text.trim(),
-                      'name': _name.text.trim(),
+                      if (!hideIdentity) ...{
+                        'username': _user.text.trim(),
+                        'name': _name.text.trim(),
+                        'studentId': _sid.text.trim(),
+                        'note': _note.text.trim(),
+                      },
                       'role': _role,
-                      'studentId': _sid.text.trim(),
-                      'note': _note.text.trim(),
                       'quotaMb': _quota.text.trim(),
                       if (_role == 'student' && _classId.isNotEmpty)
                         'classId': _classId,
@@ -1161,10 +1229,10 @@ class _AuditTabState extends State<AuditTab> {
                           return ListTile(
                             dense: true,
                             title: Text(
-                                '${e.actor}  ·  ${e.action}${e.target.isNotEmpty ? '  ·  ${e.target}' : ''}'),
+                                '${Privacy.user(l10n, e.actor, e.actor)}  ·  ${e.action}${e.target.isNotEmpty ? '  ·  ${Privacy.text(l10n, e.target)}' : ''}'),
                             subtitle: e.detail.isEmpty
                                 ? null
-                                : Text(e.detail,
+                                : Text(Privacy.text(l10n, e.detail),
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis),
                             trailing: Text(fmtTime(l10n, e.ts),
@@ -1405,7 +1473,8 @@ class _StorageTabState extends State<StorageTab> {
                     ListTile(
                       dense: true,
                       leading: const Icon(Icons.person_outline),
-                      title: Text(u.name.isEmpty ? u.username : u.name),
+                      title:
+                          Text(Privacy.person(l10n, u.id, u.username, u.name)),
                       trailing: Text(fmtBytes(u.bytes)),
                     ),
                 ]),
@@ -1508,7 +1577,9 @@ class _LocalStorageTabState extends State<LocalStorageTab> {
       final projects = await Api.i.projects();
       final rows = await localUsage(Api.i);
       setState(() {
-        _names = {for (final p in projects) p.id: p.displayName};
+        _names = {
+          for (final p in projects) p.id: Privacy.projectLabel(context.l10n, p)
+        };
         _rows = rows;
         _err = '';
       });

@@ -67,6 +67,13 @@ pub trait Db: Send + Sync {
     async fn update_user(&self, u: &User) -> DbResult<()>;
     async fn set_user_avatar(&self, id: &str, key: &str) -> DbResult<()>;
     async fn set_user_disabled(&self, id: &str, disabled: bool) -> DbResult<()>;
+    async fn teacher_cascade_count(&self, teacher_id: &str, disabled: bool) -> DbResult<i64>;
+    async fn set_teacher_disabled(
+        &self,
+        teacher_id: &str,
+        disabled: bool,
+        cascade: bool,
+    ) -> DbResult<Vec<User>>;
     async fn delete_user(&self, id: &str) -> DbResult<()>;
     async fn touch_login(&self, id: &str, ts: i64) -> DbResult<()>;
     async fn owner_count(&self) -> DbResult<i64>;

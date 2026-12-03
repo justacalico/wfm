@@ -351,7 +351,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get role => 'Role';
 
   @override
-  String get studentIdOptional => 'Student ID (optional)';
+  String get studentIdOptional => 'ID (optional)';
 
   @override
   String get noteOptional => 'Note (max 20 chars)';
@@ -1543,6 +1543,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get deleteCommentConfirm => 'Delete this comment?';
 
   @override
+  String get confirmDeleteComment =>
+      'Are you sure you would like to delete this comment?';
+
+  @override
   String get edit => 'Edit';
 
   @override
@@ -1769,6 +1773,68 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get clearLocalBody =>
       'Delete all local project files on this device? Projects on the server are kept.';
+
+  @override
+  String get teacherCascadeDisableTitle => 'Disable teacher?';
+
+  @override
+  String get teacherCascadeEnableTitle => 'Enable teacher?';
+
+  @override
+  String teacherCascadeDisableBody(Object count) {
+    return '$count student accounts are linked to this teacher.';
+  }
+
+  @override
+  String teacherCascadeEnableBody(Object count) {
+    return '$count student accounts were disabled with this teacher.';
+  }
+
+  @override
+  String get teacherCascadeDisableOnly => 'Disable teacher only';
+
+  @override
+  String get teacherCascadeEnableOnly => 'Enable teacher only';
+
+  @override
+  String teacherCascadeDisableAll(Object count) {
+    return 'Disable teacher and $count student accounts';
+  }
+
+  @override
+  String teacherCascadeEnableAll(Object count) {
+    return 'Enable teacher and $count student accounts';
+  }
+
+  @override
+  String get streamerMode => 'Streamer mode';
+
+  @override
+  String get streamerModeHint =>
+      'Hide names, avatars and personal details while sharing your screen.';
+
+  @override
+  String hiddenUser(Object number) {
+    return 'User $number';
+  }
+
+  @override
+  String hiddenProject(Object number) {
+    return 'Project $number';
+  }
+
+  @override
+  String hiddenClass(Object number) {
+    return 'Class $number';
+  }
+
+  @override
+  String hiddenDevice(Object number) {
+    return 'Device $number';
+  }
+
+  @override
+  String get hiddenText => 'Hidden text';
 }
 
 /// The translations for English, as used in the United Kingdom (`en_GB`).
@@ -2457,6 +2523,10 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
   String get deleteCommentConfirm => 'Delete this comment?';
 
   @override
+  String get confirmDeleteComment =>
+      'Are you sure you would like to delete this comment?';
+
+  @override
   String get edit => 'Edit';
 
   @override
@@ -2657,4 +2727,66 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get search => 'Search';
+
+  @override
+  String get teacherCascadeDisableTitle => 'Disable teacher?';
+
+  @override
+  String get teacherCascadeEnableTitle => 'Enable teacher?';
+
+  @override
+  String teacherCascadeDisableBody(Object count) {
+    return '$count student accounts are linked to this teacher.';
+  }
+
+  @override
+  String teacherCascadeEnableBody(Object count) {
+    return '$count student accounts were disabled with this teacher.';
+  }
+
+  @override
+  String get teacherCascadeDisableOnly => 'Disable teacher only';
+
+  @override
+  String get teacherCascadeEnableOnly => 'Enable teacher only';
+
+  @override
+  String teacherCascadeDisableAll(Object count) {
+    return 'Disable teacher and $count student accounts';
+  }
+
+  @override
+  String teacherCascadeEnableAll(Object count) {
+    return 'Enable teacher and $count student accounts';
+  }
+
+  @override
+  String get streamerMode => 'Streamer mode';
+
+  @override
+  String get streamerModeHint =>
+      'Hide names, avatars and personal details while sharing your screen.';
+
+  @override
+  String hiddenUser(Object number) {
+    return 'User $number';
+  }
+
+  @override
+  String hiddenProject(Object number) {
+    return 'Project $number';
+  }
+
+  @override
+  String hiddenClass(Object number) {
+    return 'Class $number';
+  }
+
+  @override
+  String hiddenDevice(Object number) {
+    return 'Device $number';
+  }
+
+  @override
+  String get hiddenText => 'Hidden text';
 }

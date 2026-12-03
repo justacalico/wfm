@@ -4,6 +4,7 @@ import 'api.dart';
 import 'main.dart';
 import 'platform.dart';
 import 'prefs.dart';
+import 'privacy.dart';
 import 'sessions.dart';
 import 'shortcuts.dart';
 import 'util.dart';
@@ -252,18 +253,21 @@ class _SettingsPageState extends State<SettingsPage> {
             onTap: _changeAvatar,
             child: CircleAvatar(
               radius: 20,
-              backgroundImage: u.hasAvatar
+              backgroundImage: u.hasAvatar && !Privacy.enabled
                   ? NetworkImage(Api.i.avatarUrl(u.id, u.avatar),
                       headers: Api.i.imageHeaders)
                   : null,
-              onBackgroundImageError: u.hasAvatar ? (_, __) {} : null,
-              child: u.hasAvatar ? null : const Icon(Icons.person_outline),
+              onBackgroundImageError:
+                  u.hasAvatar && !Privacy.enabled ? (_, __) {} : null,
+              child: u.hasAvatar && !Privacy.enabled
+                  ? null
+                  : const Icon(Icons.person_outline),
             ),
           ),
         ),
-        title: Text(u.name.isEmpty ? u.username : u.name),
+        title: Text(Privacy.userLabel(l10n, u)),
         subtitle: Text(
-            '@${u.username}${u.studentId.isNotEmpty ? '  ·  ${u.studentId}' : ''}  ·  ${u.role}'),
+            '@${Privacy.user(l10n, u.id, u.username)}${u.studentId.isNotEmpty ? '  ·  ${Privacy.text(l10n, u.studentId)}' : ''}  ·  ${u.role}'),
         trailing: tight
             ? null
             : TextButton.icon(
@@ -291,6 +295,15 @@ class _SettingsPageState extends State<SettingsPage> {
             .push(MaterialPageRoute(builder: (_) => const SessionsPage())),
       ),
       section(l10n.preferencesSection),
+      SwitchListTile(
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        secondary: const Icon(Icons.privacy_tip_outlined, size: 18),
+        title: Text(l10n.streamerMode),
+        subtitle: Text(l10n.streamerModeHint),
+        value: Privacy.enabled,
+        onChanged: app.setStreamerMode,
+      ),
       AnimatedBuilder(
         animation: Listenable.merge([app.themeCtl, app.localeCtl]),
         builder: (context, _) => Column(children: [
@@ -404,8 +417,8 @@ class _SettingsPageState extends State<SettingsPage> {
             dense: true,
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.person_add_outlined, size: 18),
-            title:
-                Text(a.inviteeName.isEmpty ? a.inviteeUsername : a.inviteeName),
+            title: Text(Privacy.person(
+                l10n, a.inviteeId, a.inviteeUsername, a.inviteeName)),
             subtitle: Text(
                 '${a.level == 'edit' ? l10n.canEdit : l10n.canView}  ·  ${switch (a.status) {
               'accepted' => l10n.autoShareAccepted,
@@ -692,7 +705,9 @@ class _AutoShareDialogState extends State<_AutoShareDialog> {
       if (mounted) {
         setState(() => _classNames = {
               for (final c in v)
-                c.id: c.unmanaged ? context.l10n.unmanagedClass : c.name,
+                c.id: c.unmanaged
+                    ? context.l10n.unmanagedClass
+                    : Privacy.classLabel(context.l10n, c),
             });
       }
     }).catchError((_) {});
@@ -707,16 +722,25 @@ class _AutoShareDialogState extends State<_AutoShareDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    void submit() {
-      if (_name.text.trim().isNotEmpty) {
-        Navigator.pop(context, (_name.text.trim(), _level));
-      }
-    }
-
     String targetLabel(User u) => [
-          u.name.isEmpty ? u.username : '${u.name} (${u.username})',
+          Privacy.personDetail(l10n, u.id, u.username, u.name),
           if (_classNames[u.classId] != null) _classNames[u.classId]!
         ].join(' · ');
+
+    String submittedUsername() {
+      final typed = _name.text.trim();
+      for (final u in _targets) {
+        if (Privacy.user(l10n, u.id, u.username) == typed) return u.username;
+      }
+      return typed;
+    }
+
+    void submit() {
+      final username = submittedUsername();
+      if (username.isNotEmpty) {
+        Navigator.pop(context, (username, _level));
+      }
+    }
 
     return AlertDialog(
       title: Text(l10n.autoShareAdd),
@@ -734,7 +758,7 @@ class _AutoShareDialogState extends State<_AutoShareDialog> {
               for (final u in _targets)
                 DropdownMenuEntry(
                   value: u,
-                  label: u.username,
+                  label: Privacy.user(l10n, u.id, u.username),
                   labelWidget: Text(targetLabel(u)),
                 ),
             ],

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'main.dart';
 import 'projects.dart';
+import 'privacy.dart';
 import 'l10n/app_localizations.dart';
 import 'announcements.dart';
 import 'shared.dart';
@@ -253,9 +254,11 @@ class _NotificationsPageState extends State<NotificationsPage> {
 
 String notifText(AppLocalizations l10n, AppNotification n) {
   final p = n.payload;
-  final from = '${p['from'] ?? ''}';
-  final project = '${p['projectName'] ?? ''}';
-  final name = '${p['name'] ?? ''}';
+  final rawFrom = '${p['from'] ?? ''}';
+  final rawProject = '${p['projectName'] ?? ''}';
+  final from = Privacy.user(l10n, rawFrom, rawFrom);
+  final project = Privacy.project(l10n, rawProject, rawProject);
+  final name = Privacy.text(l10n, '${p['name'] ?? ''}');
   switch (n.kind) {
     case 'share_invite':
       return l10n.notifShareInvite(from, project);
@@ -284,7 +287,10 @@ String notifText(AppLocalizations l10n, AppNotification n) {
     case 'node_offline':
       return l10n.notifNodeOffline(name);
     case 'co_teacher':
-      return l10n.notifCoTeacher(from, '${p['className'] ?? ''}');
+      return l10n.notifCoTeacher(
+          from,
+          Privacy.schoolClass(
+              l10n, '${p['className'] ?? ''}', '${p['className'] ?? ''}'));
     case 'comment':
       return l10n.notifComment(from, project);
     case 'reply':

@@ -174,7 +174,7 @@
   "editAccount": "Edit account",
   "name": "Name",
   "role": "Role",
-  "studentIdOptional": "Student ID (optional)",
+  "studentIdOptional": "ID (optional)",
   "noteOptional": "Note (max 20 chars)",
   "resetPassword": "Reset password",
   "resetPasswordTitle": "Reset password: {username}",
@@ -724,6 +724,7 @@
   "editedMark": "edited",
   "deleteComment": "Delete comment",
   "deleteCommentConfirm": "Delete this comment?",
+  "confirmDeleteComment": "Are you sure you would like to delete this comment?",
   "edit": "Edit",
   "post": "Post",
   "notifAnnouncement": "{from} posted an announcement: {name}",
@@ -842,5 +843,60 @@
     }
   },
   "clearLocalStorage": "Clear all",
-  "clearLocalBody": "Delete all local project files on this device? Projects on the server are kept."
+  "clearLocalBody": "Delete all local project files on this device? Projects on the server are kept.",
+  "teacherCascadeDisableTitle": "Disable teacher?",
+  "teacherCascadeEnableTitle": "Enable teacher?",
+  "teacherCascadeDisableBody": "{count} student accounts are linked to this teacher.",
+  "@teacherCascadeDisableBody": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "teacherCascadeEnableBody": "{count} student accounts were disabled with this teacher.",
+  "@teacherCascadeEnableBody": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "teacherCascadeDisableOnly": "Disable teacher only",
+  "teacherCascadeEnableOnly": "Enable teacher only",
+  "teacherCascadeDisableAll": "Disable teacher and {count} student accounts",
+  "@teacherCascadeDisableAll": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "teacherCascadeEnableAll": "Enable teacher and {count} student accounts",
+  "@teacherCascadeEnableAll": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "streamerMode": "Streamer mode",
+  "streamerModeHint": "Hide names, avatars and personal details while sharing your screen.",
+  "hiddenUser": "User {number}",
+  "@hiddenUser": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenProject": "Project {number}",
+  "@hiddenProject": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenClass": "Class {number}",
+  "@hiddenClass": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenDevice": "Device {number}",
+  "@hiddenDevice": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenText": "Hidden text"
 }

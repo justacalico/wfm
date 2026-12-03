@@ -1284,8 +1284,13 @@ class Api {
   Future<void> resetPassword(String id, String password) =>
       post('/accounts/$id/password', {'password': password});
 
-  Future<void> setDisabled(String id, bool disabled) =>
-      post('/accounts/$id/status', {'disabled': disabled});
+  Future<int> cascadeCount(String id, bool disabled) async =>
+      (await get(
+          '/accounts/$id/cascade-count', {'disabled': '$disabled'}))['count'] ??
+      0;
+
+  Future<void> setDisabled(String id, bool disabled, {bool cascade = false}) =>
+      post('/accounts/$id/status', {'disabled': disabled, 'cascade': cascade});
 
   Future<void> changePassword(String current, String next) =>
       post('/me/password', {'current': current, 'next': next});

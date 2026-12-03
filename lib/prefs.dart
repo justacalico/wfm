@@ -15,6 +15,7 @@ class Prefs {
     'projectsView',
     'projectsSort',
     'filesView',
+    'streamerMode',
   };
 
   final _pending = <String, Object?>{};

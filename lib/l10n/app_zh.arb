@@ -174,7 +174,7 @@
   "editAccount": "编辑账户",
   "name": "姓名",
   "role": "角色",
-  "studentIdOptional": "学号（可选）",
+  "studentIdOptional": "ID（可选）",
   "noteOptional": "备注（最多 20 个字符）",
   "resetPassword": "重置密码",
   "resetPasswordTitle": "重置密码：{username}",
@@ -707,6 +707,7 @@
   "editedMark": "已编辑",
   "deleteComment": "删除评论",
   "deleteCommentConfirm": "删除此评论？",
+  "confirmDeleteComment": "确定要删除此评论吗？",
   "edit": "编辑",
   "post": "发布",
   "notifAnnouncement": "{from} 发布了公告：{name}",
@@ -825,5 +826,60 @@
     }
   },
   "clearLocalStorage": "全部清除",
-  "clearLocalBody": "删除此设备上的全部本地项目文件？服务器上的项目会保留。"
+  "clearLocalBody": "删除此设备上的全部本地项目文件？服务器上的项目会保留。",
+  "teacherCascadeDisableTitle": "禁用教师？",
+  "teacherCascadeEnableTitle": "启用教师？",
+  "teacherCascadeDisableBody": "该教师关联 {count} 个学生账户。",
+  "@teacherCascadeDisableBody": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "teacherCascadeEnableBody": "有 {count} 个学生账户是随该教师一起禁用的。",
+  "@teacherCascadeEnableBody": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "teacherCascadeDisableOnly": "仅禁用教师",
+  "teacherCascadeEnableOnly": "仅启用教师",
+  "teacherCascadeDisableAll": "禁用教师和 {count} 个学生账户",
+  "@teacherCascadeDisableAll": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "teacherCascadeEnableAll": "启用教师和 {count} 个学生账户",
+  "@teacherCascadeEnableAll": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "streamerMode": "直播模式",
+  "streamerModeHint": "共享屏幕时隐藏姓名、头像和个人信息。",
+  "hiddenUser": "用户 {number}",
+  "@hiddenUser": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenProject": "项目 {number}",
+  "@hiddenProject": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenClass": "班级 {number}",
+  "@hiddenClass": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenDevice": "设备 {number}",
+  "@hiddenDevice": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenText": "已隐藏文本"
 }

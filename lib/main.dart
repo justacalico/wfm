@@ -11,6 +11,7 @@ import 'notifications.dart';
 import 'ops.dart';
 import 'platform.dart';
 import 'prefs.dart';
+import 'privacy.dart';
 import 'projects.dart';
 import 'shared.dart';
 import 'invite.dart';
@@ -87,6 +88,7 @@ class WfmAppState extends State<WfmApp> {
             AppTheme.values[p.getInt('theme') ?? AppTheme.system.index];
         final mb = p.getInt('chunkMb');
         if (mb != null && mb > 0) Api.i.chunkSize = mb * 1048576;
+        Privacy.enabled = p.getBool('streamerMode') ?? false;
         final code = p.getString('locale');
         if (code != null && code.isNotEmpty) {
           final parts = code.split('_');
@@ -100,6 +102,7 @@ class WfmAppState extends State<WfmApp> {
   void _applyServerPrefs() {
     if (!mounted) return;
     _prefsReady = true;
+    Privacy.enabled = Prefs.i.getBool('streamerMode') ?? false;
     final theme = Prefs.i.getInt('theme');
     themeCtl.value =
         theme != null && theme >= 0 && theme < AppTheme.values.length
@@ -164,6 +167,11 @@ class WfmAppState extends State<WfmApp> {
             : l.countryCode == null
                 ? l.languageCode
                 : '${l.languageCode}_${l.countryCode}');
+  }
+
+  void setStreamerMode(bool enabled) {
+    setState(() => Privacy.enabled = enabled);
+    Prefs.i.set('streamerMode', enabled);
   }
 }
 
@@ -786,18 +794,23 @@ class ShellState extends State<Shell> {
 
   void closeUser() => setState(() => _openUser = null);
 
-  Widget _body(List<Widget> pages) {
-    final Widget page;
-    if (_open != null) {
-      page = ProjectPage(
-          project: _open!, onBack: closeProject, initialTab: _openTab);
-    } else if (_openUser != null) {
-      page = UserProjectsPage(user: _openUser!, onBack: closeUser);
-    } else {
-      page = pages[_page];
+  Widget _body(bool showManage) {
+    Widget page() {
+      if (_open != null) {
+        return ProjectPage(
+            project: _open!, onBack: closeProject, initialTab: _openTab);
+      }
+      if (_openUser != null) {
+        return UserProjectsPage(user: _openUser!, onBack: closeUser);
+      }
+      return _pages(showManage)[_page];
     }
-    return Column(
-        children: [Expanded(child: page), opsBar(context, Api.i.ops)]);
+
+    return ValueListenableBuilder<bool>(
+      valueListenable: streamerModeCtl,
+      builder: (context, _, __) => Column(
+          children: [Expanded(child: page()), opsBar(context, Api.i.ops)]),
+    );
   }
 
   List<(IconData, String)> _items(AppLocalizations l10n, bool showManage) => [
@@ -813,17 +826,17 @@ class ShellState extends State<Shell> {
       ];
 
   List<Widget> _pages(bool showManage) => [
-        const HomePage(),
+        HomePage(),
         ProjectsPage(
             initialFolder: _projectsFolder,
             onFolder: (id) => _projectsFolder = id),
-        const SharedPage(),
-        const NotificationsPage(),
-        const AnnouncementsPage(),
-        if (showManage) const ManagePage(),
-        if (Api.i.user?.role == 'owner') const ServerLogsPage(),
-        if (!isNativeApp) const DownloadsPage(),
-        const SettingsPage(),
+        SharedPage(),
+        NotificationsPage(),
+        AnnouncementsPage(),
+        if (showManage) ManagePage(),
+        if (Api.i.user?.role == 'owner') ServerLogsPage(),
+        if (!isNativeApp) DownloadsPage(),
+        SettingsPage(),
       ];
 
   Widget _navItem(List<(IconData, String)> items, int i,
@@ -868,15 +881,6 @@ class ShellState extends State<Shell> {
     if (u == null) return const SizedBox.shrink();
     final items = _items(l10n, _showManage);
     final pinned = isNativeApp ? 1 : 2;
-    final initials = u.name.trim().isEmpty
-        ? u.username.substring(0, 1).toUpperCase()
-        : (u.name
-            .trim()
-            .split(RegExp(r'\s+'))
-            .map((w) => w[0])
-            .take(2)
-            .join()
-            .toUpperCase());
     return Column(children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
@@ -902,39 +906,55 @@ class ShellState extends State<Shell> {
         ]),
       ),
       const Divider(height: 1),
-      ListTile(
-        leading: ValueListenableBuilder(
-            valueListenable:
-                context.findAncestorStateOfType<WfmAppState>()!.userCtl,
-            builder: (c, v, w) {
-              final me = Api.i.user;
-              return CircleAvatar(
-                  radius: 16,
-                  backgroundImage: me != null && me.hasAvatar
-                      ? NetworkImage(Api.i.avatarUrl(me.id, me.avatar),
-                          headers: Api.i.imageHeaders)
-                      : null,
-                  onBackgroundImageError:
-                      me != null && me.hasAvatar ? (_, __) {} : null,
-                  child: me != null && me.hasAvatar
-                      ? null
-                      : Text(initials, style: const TextStyle(fontSize: 12)));
-            }),
-        title: Text(u.name.isEmpty ? u.username : u.name,
-            overflow: TextOverflow.ellipsis),
-        subtitle: Text(u.role, style: const TextStyle(fontSize: 11)),
-        trailing: IconButton(
-          icon: const Icon(Icons.logout, size: 18),
-          tooltip: l10n.logout,
-          onPressed: () async {
-            Prefs.i.dropPending();
-            await Api.i.logout();
-            if (mounted) {
-              Navigator.of(context).pushReplacement(
-                  MaterialPageRoute(builder: (_) => const Gate()));
-            }
-          },
-        ),
+      ValueListenableBuilder<bool>(
+        valueListenable: streamerModeCtl,
+        builder: (context, _, __) {
+          final shownUser = Privacy.userLabel(l10n, u);
+          final initials = shownUser
+              .trim()
+              .split(RegExp(r'\s+'))
+              .map((w) => w[0])
+              .take(2)
+              .join()
+              .toUpperCase();
+          return ListTile(
+            leading: ValueListenableBuilder(
+                valueListenable:
+                    context.findAncestorStateOfType<WfmAppState>()!.userCtl,
+                builder: (c, v, w) {
+                  final me = Api.i.user;
+                  return CircleAvatar(
+                      radius: 16,
+                      backgroundImage:
+                          me != null && me.hasAvatar && !Privacy.enabled
+                              ? NetworkImage(Api.i.avatarUrl(me.id, me.avatar),
+                                  headers: Api.i.imageHeaders)
+                              : null,
+                      onBackgroundImageError:
+                          me != null && me.hasAvatar && !Privacy.enabled
+                              ? (_, __) {}
+                              : null,
+                      child: me != null && me.hasAvatar && !Privacy.enabled
+                          ? null
+                          : Text(initials,
+                              style: const TextStyle(fontSize: 12)));
+                }),
+            title: Text(shownUser, overflow: TextOverflow.ellipsis),
+            subtitle: Text(u.role, style: const TextStyle(fontSize: 11)),
+            trailing: IconButton(
+              icon: const Icon(Icons.logout, size: 18),
+              tooltip: l10n.logout,
+              onPressed: () async {
+                Prefs.i.dropPending();
+                await Api.i.logout();
+                if (mounted) {
+                  Navigator.of(context).pushReplacement(
+                      MaterialPageRoute(builder: (_) => const Gate()));
+                }
+              },
+            ),
+          );
+        },
       ),
     ]);
   }
@@ -955,14 +975,14 @@ class ShellState extends State<Shell> {
               child: SafeArea(
                   child: _navColumn(l10n,
                       onTap: () => Navigator.of(context).pop()))),
-          body: _body(pages),
+          body: _body(showManage),
         );
       }
       return Scaffold(
         body: Row(children: [
           SizedBox(width: 240, child: SafeArea(child: _navColumn(l10n))),
           const VerticalDivider(width: 1),
-          Expanded(child: _body(pages)),
+          Expanded(child: _body(showManage)),
         ]),
       );
     });
@@ -1035,7 +1055,7 @@ class _HomePageState extends State<HomePage> {
         return b.assignment.createdAt.compareTo(a.assignment.createdAt);
       });
     return ListView(padding: const EdgeInsets.all(24), children: [
-      Text(l10n.greeting(u.name.isEmpty ? u.username : u.name),
+      Text(l10n.greeting(Privacy.userLabel(l10n, u)),
           style: Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height: 16),
       if (mine.isNotEmpty) ...[
@@ -1057,7 +1077,7 @@ class _HomePageState extends State<HomePage> {
             margin: const EdgeInsets.only(bottom: 8),
             child: ListTile(
               leading: const Icon(Icons.movie_outlined),
-              title: Text(p.displayName),
+              title: Text(Privacy.projectLabel(l10n, p)),
               subtitle: Text(l10n.editedAgo(fmtAgo(l10n, p.lastActivity))),
               onTap: () {
                 final shell = context.findAncestorStateOfType<ShellState>();
@@ -1104,9 +1124,10 @@ class _HomePageState extends State<HomePage> {
         leading: Icon(a.assignment.locked
             ? Icons.lock_outline
             : Icons.assignment_outlined),
-        title: Text(a.projectName),
+        title: Text(Privacy.project(l10n, a.copy.projectId, a.projectName)),
         subtitle: Text([
-          if (a.teacherName.isNotEmpty) a.teacherName,
+          if (a.teacherName.isNotEmpty)
+            Privacy.user(l10n, a.assignment.teacherId, a.teacherName),
           if (due > 0)
             overdue ? l10n.overdue : '${l10n.dueDate}: ${fmtIn(l10n, due)}',
         ].join(' · ')),

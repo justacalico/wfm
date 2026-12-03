@@ -355,7 +355,7 @@ class AppLocalizationsGa extends AppLocalizations {
   String get role => 'Ról';
 
   @override
-  String get studentIdOptional => 'ID mac léinn (roghnach)';
+  String get studentIdOptional => 'ID (roghnach)';
 
   @override
   String get noteOptional => 'Nóta (20 carachtar ar a mhéad)';
@@ -1555,6 +1555,10 @@ class AppLocalizationsGa extends AppLocalizations {
   String get deleteCommentConfirm => 'Scrios an tuairim seo?';
 
   @override
+  String get confirmDeleteComment =>
+      'An bhfuil tú cinnte gur mhaith leat an tuairim seo a scrios?';
+
+  @override
   String get edit => 'Cuir in eagar';
 
   @override
@@ -1782,4 +1786,66 @@ class AppLocalizationsGa extends AppLocalizations {
   @override
   String get clearLocalBody =>
       'Scrios gach comhad tionscadail áitiúil ar an ngléas seo? Coimeádtar na tionscadail ar an bhfreastalaí.';
+
+  @override
+  String get teacherCascadeDisableTitle => 'An múinteoir a dhíchumasú?';
+
+  @override
+  String get teacherCascadeEnableTitle => 'An múinteoir a chumasú?';
+
+  @override
+  String teacherCascadeDisableBody(Object count) {
+    return 'Tá $count cuntas mac léinn nasctha leis an múinteoir seo.';
+  }
+
+  @override
+  String teacherCascadeEnableBody(Object count) {
+    return 'Díchumasaíodh $count cuntas mac léinn leis an múinteoir seo.';
+  }
+
+  @override
+  String get teacherCascadeDisableOnly => 'Díchumasaigh an múinteoir amháin';
+
+  @override
+  String get teacherCascadeEnableOnly => 'Cumasaigh an múinteoir amháin';
+
+  @override
+  String teacherCascadeDisableAll(Object count) {
+    return 'Díchumasaigh an múinteoir agus $count cuntas mac léinn';
+  }
+
+  @override
+  String teacherCascadeEnableAll(Object count) {
+    return 'Cumasaigh an múinteoir agus $count cuntas mac léinn';
+  }
+
+  @override
+  String get streamerMode => 'Mód sruthaithe';
+
+  @override
+  String get streamerModeHint =>
+      'Folaigh ainmneacha, abhatáir agus sonraí pearsanta agus do scáileán á roinnt agat.';
+
+  @override
+  String hiddenUser(Object number) {
+    return 'Úsáideoir $number';
+  }
+
+  @override
+  String hiddenProject(Object number) {
+    return 'Tionscadal $number';
+  }
+
+  @override
+  String hiddenClass(Object number) {
+    return 'Rang $number';
+  }
+
+  @override
+  String hiddenDevice(Object number) {
+    return 'Gléas $number';
+  }
+
+  @override
+  String get hiddenText => 'Téacs i bhfolach';
 }

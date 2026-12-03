@@ -60,6 +60,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         )
         .route("/accounts/{id}/password", post(reset_password))
         .route("/accounts/{id}/status", post(set_status))
+        .route("/accounts/{id}/cascade-count", get(cascade_count))
         .route("/accounts/{id}/projects", get(account_projects))
         .route("/share-targets", get(share_targets))
         .route("/classes", get(list_classes).post(create_class))
@@ -1654,8 +1655,34 @@ async fn delete_account(
 }
 
 #[derive(Deserialize)]
+struct CascadeCountQuery {
+    disabled: bool,
+}
+
+async fn cascade_count(
+    State(s): State<Arc<AppState>>,
+    session: Session,
+    Path(id): Path<String>,
+    Query(q): Query<CascadeCountQuery>,
+) -> Response {
+    let target = match require_manager(&s, &session, &id).await {
+        Ok(t) => t,
+        Err(r) => return r,
+    };
+    if target.role != Role::Teacher {
+        return err(StatusCode::BAD_REQUEST, "not a teacher");
+    }
+    match s.db.teacher_cascade_count(&id, q.disabled).await {
+        Ok(count) => Json(json!({"count": count})).into_response(),
+        Err(e) => db_resp(e),
+    }
+}
+
+#[derive(Deserialize)]
 struct StatusReq {
     disabled: bool,
+    #[serde(default)]
+    cascade: bool,
 }
 
 async fn set_status(
@@ -1668,21 +1695,60 @@ async fn set_status(
         Ok(t) => t,
         Err(r) => return r,
     };
-    if let Err(e) = s.db.set_user_disabled(&id, req.disabled).await {
-        return db_resp(e);
+    if req.cascade && target.role != Role::Teacher {
+        return err(StatusCode::BAD_REQUEST, "cascade is only valid for teachers");
     }
-    if req.disabled {
-        let _ = s.db.delete_user_sessions(&id).await;
+    let mut cascaded = Vec::new();
+    if target.role == Role::Teacher {
+        match s
+            .db
+            .set_teacher_disabled(&id, req.disabled, req.cascade)
+            .await
+        {
+            Ok(v) => cascaded = v,
+            Err(e) => return db_resp(e),
+        }
+    } else {
+        if let Err(e) = s.db.set_user_disabled(&id, req.disabled).await {
+            return db_resp(e);
+        }
+        if req.disabled {
+            let _ = s.db.delete_user_sessions(&id).await;
+        }
     }
+    let detail = if target.role == Role::Teacher {
+        if req.cascade {
+            format!("cascade {} student accounts", cascaded.len())
+        } else {
+            "teacher only".into()
+        }
+    } else {
+        String::new()
+    };
     s.audit(
         "account",
         &session.user,
         if req.disabled { "disable" } else { "enable" },
         &target.username,
-        "",
+        &detail,
         &target.lineage,
     )
     .await;
+    for student in cascaded {
+        s.audit(
+            "account",
+            &session.user,
+            if req.disabled {
+                "disable_cascade"
+            } else {
+                "enable_cascade"
+            },
+            &student.username,
+            &format!("teacher {}", target.username),
+            &student.lineage,
+        )
+        .await;
+    }
     Json(json!({"ok": true})).into_response()
 }
 
@@ -6110,10 +6176,17 @@ mod tests {
         put_preferences(
             State(s.clone()),
             session(&u),
-            pref_body(&[("chunkMb", json!(100)), ("theme", json!(2))]),
+            pref_body(&[
+                ("chunkMb", json!(100)),
+                ("theme", json!(2)),
+                ("streamerMode", json!(true)),
+            ]),
         )
         .await;
-        assert_eq!(prefs_get(&s, &u).await, json!({"chunkMb": 100, "theme": 2}));
+        assert_eq!(
+            prefs_get(&s, &u).await,
+            json!({"chunkMb": 100, "theme": 2, "streamerMode": true})
+        );
 
         put_preferences(
             State(s.clone()),
@@ -6123,7 +6196,7 @@ mod tests {
         .await;
         assert_eq!(
             prefs_get(&s, &u).await,
-            json!({"chunkMb": 100, "theme": 2, "locale": "en_GB"})
+            json!({"chunkMb": 100, "theme": 2, "locale": "en_GB", "streamerMode": true})
         );
 
         put_preferences(
@@ -6134,7 +6207,7 @@ mod tests {
         .await;
         assert_eq!(
             prefs_get(&s, &u).await,
-            json!({"chunkMb": 100, "theme": null, "locale": "en_GB"})
+            json!({"chunkMb": 100, "theme": null, "locale": "en_GB", "streamerMode": true})
         );
     }
 
@@ -6173,6 +6246,14 @@ mod tests {
         let r = put_preferences(
             State(s.clone()),
             session(&u),
+            pref_body(&[("streamerMode", json!("yes"))]),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+
+        let r = put_preferences(
+            State(s.clone()),
+            session(&u),
             pref_body(&[("chunkMb", json!(4096))]),
         )
         .await;
@@ -6199,10 +6280,13 @@ mod tests {
         put_preferences(
             State(s.clone()),
             session(&a),
-            pref_body(&[("chunkMb", json!(64))]),
+            pref_body(&[("chunkMb", json!(64)), ("streamerMode", json!(true))]),
         )
         .await;
-        assert_eq!(prefs_get(&s, &a).await, json!({"chunkMb": 64}));
+        assert_eq!(
+            prefs_get(&s, &a).await,
+            json!({"chunkMb": 64, "streamerMode": true})
+        );
         assert_eq!(prefs_get(&s, &b).await, json!({}));
     }
 
@@ -6234,6 +6318,129 @@ mod tests {
             futures::executor::block_on(s.db.create_user(u, "h")).unwrap();
         }
         (owner, teacher, teacher2, student, classmate, outsider)
+    }
+
+    #[tokio::test]
+    async fn teacher_status_cascade_is_permission_checked() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let (owner, teacher, teacher2, student, classmate, _outsider) = school(&s);
+        for (token, uid) in [
+            ("teacher-session", teacher.id.as_str()),
+            ("student-session", student.id.as_str()),
+        ] {
+            s.db.create_session(token, uid, "csrf", 99, "", "").await.unwrap();
+        }
+
+        let r = cascade_count(
+            State(s.clone()),
+            session(&teacher2),
+            Path(teacher.id.clone()),
+            Query(CascadeCountQuery { disabled: true }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::FORBIDDEN);
+        let r = cascade_count(
+            State(s.clone()),
+            session(&owner),
+            Path(student.id.clone()),
+            Query(CascadeCountQuery { disabled: true }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+        let r = cascade_count(
+            State(s.clone()),
+            session(&owner),
+            Path(teacher.id.clone()),
+            Query(CascadeCountQuery { disabled: true }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert!(body(r).await.contains("\"count\":2"));
+
+        let r = set_status(
+            State(s.clone()),
+            session(&owner),
+            Path(student.id.clone()),
+            Json(StatusReq {
+                disabled: true,
+                cascade: true,
+            }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+        assert!(!s.db.user_by_id(&student.id).await.unwrap().disabled);
+
+        let r = set_status(
+            State(s.clone()),
+            session(&owner),
+            Path(teacher.id.clone()),
+            Json(StatusReq {
+                disabled: true,
+                cascade: false,
+            }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert!(!s.db.user_by_id(&student.id).await.unwrap().disabled);
+        assert!(!s.db.user_by_id(&classmate.id).await.unwrap().disabled);
+
+        let r = set_status(
+            State(s.clone()),
+            session(&owner),
+            Path(teacher.id.clone()),
+            Json(StatusReq {
+                disabled: true,
+                cascade: true,
+            }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert!(s.db.user_by_id(&teacher.id).await.unwrap().disabled);
+        assert!(s.db.user_by_id(&student.id).await.unwrap().disabled);
+        assert!(s.db.user_by_id(&classmate.id).await.unwrap().disabled);
+        assert!(s.db.session_user("teacher-session", 1).await.is_err());
+        assert!(s.db.session_user("student-session", 1).await.is_err());
+
+        let r = cascade_count(
+            State(s.clone()),
+            session(&owner),
+            Path(teacher.id.clone()),
+            Query(CascadeCountQuery { disabled: false }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert!(body(r).await.contains("\"count\":2"));
+        let r = set_status(
+            State(s.clone()),
+            session(&owner),
+            Path(teacher.id.clone()),
+            Json(StatusReq {
+                disabled: false,
+                cascade: true,
+            }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert!(!s.db.user_by_id(&teacher.id).await.unwrap().disabled);
+        assert!(!s.db.user_by_id(&student.id).await.unwrap().disabled);
+        assert!(!s.db.user_by_id(&classmate.id).await.unwrap().disabled);
+
+        let rows = s
+            .db
+            .audit_list(
+                "account",
+                None,
+                &AuditFilter {
+                    limit: 100,
+                    ..AuditFilter::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert!(rows.iter().any(|r| r.action == "disable_cascade" && r.target == student.username));
+        assert!(rows.iter().any(|r| r.action == "enable_cascade" && r.target == classmate.username));
     }
 
     #[tokio::test]
@@ -8910,11 +9117,12 @@ fn valid_pref(k: &str, v: &Value) -> bool {
                 | "projectsView"
                 | "projectsSort"
                 | "filesView"
+                | "streamerMode"
         );
     }
     match k {
         "chunkMb" => v.as_i64().is_some_and(|n| (1..=4096).contains(&n)),
-        "editorsExternal" => v.is_boolean(),
+        "editorsExternal" | "streamerMode" => v.is_boolean(),
         "theme" => v.as_i64().is_some_and(|n| (0..=3).contains(&n)),
         "locale" => v.as_str().is_some_and(|s| !s.is_empty() && s.len() <= 16),
         "projectsView" | "projectsSort" | "filesView" => {

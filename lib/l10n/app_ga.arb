@@ -174,7 +174,7 @@
   "editAccount": "Cuir an cuntas in eagar",
   "name": "Ainm",
   "role": "Ról",
-  "studentIdOptional": "ID mac léinn (roghnach)",
+  "studentIdOptional": "ID (roghnach)",
   "noteOptional": "Nóta (20 carachtar ar a mhéad)",
   "resetPassword": "Athshocraigh pasfhocal",
   "resetPasswordTitle": "Athshocraigh pasfhocal: {username}",
@@ -707,6 +707,7 @@
   "editedMark": "curtha in eagar",
   "deleteComment": "Scrios an tuairim",
   "deleteCommentConfirm": "Scrios an tuairim seo?",
+  "confirmDeleteComment": "An bhfuil tú cinnte gur mhaith leat an tuairim seo a scrios?",
   "edit": "Cuir in eagar",
   "post": "Postáil",
   "notifAnnouncement": "D'fhoilsigh {from} fógra: {name}",
@@ -825,5 +826,60 @@
     }
   },
   "clearLocalStorage": "Glan gach rud",
-  "clearLocalBody": "Scrios gach comhad tionscadail áitiúil ar an ngléas seo? Coimeádtar na tionscadail ar an bhfreastalaí."
+  "clearLocalBody": "Scrios gach comhad tionscadail áitiúil ar an ngléas seo? Coimeádtar na tionscadail ar an bhfreastalaí.",
+  "teacherCascadeDisableTitle": "An múinteoir a dhíchumasú?",
+  "teacherCascadeEnableTitle": "An múinteoir a chumasú?",
+  "teacherCascadeDisableBody": "Tá {count} cuntas mac léinn nasctha leis an múinteoir seo.",
+  "@teacherCascadeDisableBody": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "teacherCascadeEnableBody": "Díchumasaíodh {count} cuntas mac léinn leis an múinteoir seo.",
+  "@teacherCascadeEnableBody": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "teacherCascadeDisableOnly": "Díchumasaigh an múinteoir amháin",
+  "teacherCascadeEnableOnly": "Cumasaigh an múinteoir amháin",
+  "teacherCascadeDisableAll": "Díchumasaigh an múinteoir agus {count} cuntas mac léinn",
+  "@teacherCascadeDisableAll": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "teacherCascadeEnableAll": "Cumasaigh an múinteoir agus {count} cuntas mac léinn",
+  "@teacherCascadeEnableAll": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "streamerMode": "Mód sruthaithe",
+  "streamerModeHint": "Folaigh ainmneacha, abhatáir agus sonraí pearsanta agus do scáileán á roinnt agat.",
+  "hiddenUser": "Úsáideoir {number}",
+  "@hiddenUser": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenProject": "Tionscadal {number}",
+  "@hiddenProject": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenClass": "Rang {number}",
+  "@hiddenClass": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenDevice": "Gléas {number}",
+  "@hiddenDevice": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenText": "Téacs i bhfolach"
 }

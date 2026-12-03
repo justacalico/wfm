@@ -725,7 +725,7 @@ abstract class AppLocalizations {
   /// No description provided for @studentIdOptional.
   ///
   /// In en, this message translates to:
-  /// **'Student ID (optional)'**
+  /// **'ID (optional)'**
   String get studentIdOptional;
 
   /// No description provided for @noteOptional.
@@ -2822,6 +2822,12 @@ abstract class AppLocalizations {
   /// **'Delete this comment?'**
   String get deleteCommentConfirm;
 
+  /// No description provided for @confirmDeleteComment.
+  ///
+  /// In en, this message translates to:
+  /// **'Are you sure you would like to delete this comment?'**
+  String get confirmDeleteComment;
+
   /// No description provided for @edit.
   ///
   /// In en, this message translates to:
@@ -3223,6 +3229,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Delete all local project files on this device? Projects on the server are kept.'**
   String get clearLocalBody;
+
+  /// No description provided for @teacherCascadeDisableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Disable teacher?'**
+  String get teacherCascadeDisableTitle;
+
+  /// No description provided for @teacherCascadeEnableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable teacher?'**
+  String get teacherCascadeEnableTitle;
+
+  /// No description provided for @teacherCascadeDisableBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} student accounts are linked to this teacher.'**
+  String teacherCascadeDisableBody(Object count);
+
+  /// No description provided for @teacherCascadeEnableBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} student accounts were disabled with this teacher.'**
+  String teacherCascadeEnableBody(Object count);
+
+  /// No description provided for @teacherCascadeDisableOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Disable teacher only'**
+  String get teacherCascadeDisableOnly;
+
+  /// No description provided for @teacherCascadeEnableOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable teacher only'**
+  String get teacherCascadeEnableOnly;
+
+  /// No description provided for @teacherCascadeDisableAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Disable teacher and {count} student accounts'**
+  String teacherCascadeDisableAll(Object count);
+
+  /// No description provided for @teacherCascadeEnableAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable teacher and {count} student accounts'**
+  String teacherCascadeEnableAll(Object count);
+
+  /// No description provided for @streamerMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Streamer mode'**
+  String get streamerMode;
+
+  /// No description provided for @streamerModeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide names, avatars and personal details while sharing your screen.'**
+  String get streamerModeHint;
+
+  /// No description provided for @hiddenUser.
+  ///
+  /// In en, this message translates to:
+  /// **'User {number}'**
+  String hiddenUser(Object number);
+
+  /// No description provided for @hiddenProject.
+  ///
+  /// In en, this message translates to:
+  /// **'Project {number}'**
+  String hiddenProject(Object number);
+
+  /// No description provided for @hiddenClass.
+  ///
+  /// In en, this message translates to:
+  /// **'Class {number}'**
+  String hiddenClass(Object number);
+
+  /// No description provided for @hiddenDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Device {number}'**
+  String hiddenDevice(Object number);
+
+  /// No description provided for @hiddenText.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden text'**
+  String get hiddenText;
 }
 
 class _AppLocalizationsDelegate

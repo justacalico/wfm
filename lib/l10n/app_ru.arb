@@ -174,7 +174,7 @@
   "editAccount": "Изменить учётную запись",
   "name": "Имя",
   "role": "Роль",
-  "studentIdOptional": "ID студента (необязательно)",
+  "studentIdOptional": "ID (необязательно)",
   "noteOptional": "Заметка (до 20 символов)",
   "resetPassword": "Сбросить пароль",
   "resetPasswordTitle": "Сброс пароля: {username}",
@@ -707,6 +707,7 @@
   "editedMark": "изменено",
   "deleteComment": "Удалить комментарий",
   "deleteCommentConfirm": "Удалить этот комментарий?",
+  "confirmDeleteComment": "Вы уверены, что хотите удалить этот комментарий?",
   "edit": "Изменить",
   "post": "Опубликовать",
   "notifAnnouncement": "{from} опубликовал(а) объявление: {name}",
@@ -825,5 +826,60 @@
     }
   },
   "clearLocalStorage": "Очистить всё",
-  "clearLocalBody": "Удалить все локальные файлы проектов на этом устройстве? Проекты на сервере сохранятся."
+  "clearLocalBody": "Удалить все локальные файлы проектов на этом устройстве? Проекты на сервере сохранятся.",
+  "teacherCascadeDisableTitle": "Отключить учителя?",
+  "teacherCascadeEnableTitle": "Включить учителя?",
+  "teacherCascadeDisableBody": "С этим учителем связано студенческих аккаунтов: {count}.",
+  "@teacherCascadeDisableBody": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "teacherCascadeEnableBody": "Студенческих аккаунтов, отключённых вместе с этим учителем: {count}.",
+  "@teacherCascadeEnableBody": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "teacherCascadeDisableOnly": "Отключить только учителя",
+  "teacherCascadeEnableOnly": "Включить только учителя",
+  "teacherCascadeDisableAll": "Отключить учителя и студенческие аккаунты ({count})",
+  "@teacherCascadeDisableAll": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "teacherCascadeEnableAll": "Включить учителя и студенческие аккаунты ({count})",
+  "@teacherCascadeEnableAll": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "streamerMode": "Режим трансляции",
+  "streamerModeHint": "Скрывать имена, аватары и личные данные при демонстрации экрана.",
+  "hiddenUser": "Пользователь {number}",
+  "@hiddenUser": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenProject": "Проект {number}",
+  "@hiddenProject": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenClass": "Класс {number}",
+  "@hiddenClass": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenDevice": "Устройство {number}",
+  "@hiddenDevice": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "hiddenText": "Скрытый текст"
 }
