@@ -7,7 +7,6 @@ import 'dart:typed_data';
 import 'package:wfm/api.dart';
 import 'package:wfm/main.dart';
 import 'package:wfm/platform.dart';
-import 'package:wfm/prefs.dart';
 import 'package:wfm/privacy.dart';
 import 'package:wfm/sessions.dart';
 import 'package:wfm/settings.dart';
