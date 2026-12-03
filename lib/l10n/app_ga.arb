@@ -724,7 +724,7 @@
   "preferencesSection": "Sainroghanna",
   "aboutSection": "Faoi",
   "navDownloads": "Íoslódálacha",
-  "downloadsIntro": "Íoslódáil aip deisce WFM ({tag}). Tá na heagarthóirí agus na huirlisí cúnta cuimshithe ann.",
+  "downloadsIntro": "Íoslódáil aipeanna WFM ({tag}). Tá na heagarthóirí agus na huirlisí cúnta cuimshithe sa leagan deisce.",
   "@downloadsIntro": {
     "placeholders": {
       "tag": {}
@@ -733,6 +733,8 @@
   "downloadsLinux": "Linux",
   "downloadsMacos": "macOS",
   "downloadsWindows": "Windows",
+  "downloadsAndroid": "Android",
+  "downloadsIos": "iOS",
   "downloadsChooseBuild": "Roghnaigh leagan",
   "renderWeb": "Rindreáil gréasáin",
   "unstable": "éagobhsaí",

@@ -724,7 +724,7 @@
   "preferencesSection": "Предпочтения",
   "aboutSection": "О программе",
   "navDownloads": "Загрузки",
-  "downloadsIntro": "Скачайте настольное приложение WFM ({tag}). Редакторы и вспомогательные утилиты уже в комплекте.",
+  "downloadsIntro": "Скачайте приложения WFM ({tag}). Настольная версия уже включает редакторы и вспомогательные утилиты.",
   "@downloadsIntro": {
     "placeholders": {
       "tag": {}
@@ -733,6 +733,8 @@
   "downloadsLinux": "Linux",
   "downloadsMacos": "macOS",
   "downloadsWindows": "Windows",
+  "downloadsAndroid": "Android",
+  "downloadsIos": "iOS",
   "downloadsChooseBuild": "Выбрать сборку",
   "renderWeb": "Веб-рендер",
   "unstable": "нестабильно",

@@ -13,14 +13,31 @@ class DownloadsPage extends StatefulWidget {
 String _buildLabel(String os, String name) {
   final m = RegExp('-$os-([^.]+)(\\..*)?\$').firstMatch(name);
   if (m == null) return name;
-  final arch = switch (m.group(1)) {
+  final arch = switch ((m.group(1) ?? '').replaceAll('-setup', '')) {
     'x86_64' || 'x64' || 'amd64' => 'x64',
     'aarch64' || 'arm64' => 'Arm64',
     'armv7' || 'arm32' => 'Arm32',
-    final a => a ?? '',
+    final a => a,
   };
   final ext = m.group(2) ?? '';
   return ext.isEmpty ? arch : '$arch · $ext';
+}
+
+String _mobileLabel(String name) =>
+    RegExp(r'\.(apk|aab|ipa|zip)$').firstMatch(name)?.group(1)?.toUpperCase() ??
+    name;
+
+(String, String)? _recommended(List<(String, String)> builds, String prefer) {
+  if (builds.isEmpty) return null;
+  if (prefer.isNotEmpty) {
+    for (final b in builds) {
+      if (b.$1.endsWith(prefer)) return b;
+    }
+  }
+  for (final b in builds) {
+    if (b.$1.startsWith('x64')) return b;
+  }
+  return builds.first;
 }
 
 class _DownloadsPageState extends State<DownloadsPage> {
@@ -56,12 +73,10 @@ class _DownloadsPageState extends State<DownloadsPage> {
   }
 
   Widget _card(BuildContext context, String title, IconData icon,
-      List<(String, String)> builds) {
+      List<(String, String)> builds,
+      {String prefer = ''}) {
     final l10n = context.l10n;
-    final rec = builds.isEmpty
-        ? null
-        : builds.firstWhere((b) => b.$1.startsWith('x64'),
-            orElse: () => builds.first);
+    final rec = _recommended(builds, prefer);
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 300),
       child: SizedBox(
@@ -122,6 +137,12 @@ class _DownloadsPageState extends State<DownloadsPage> {
             if (a.$1.startsWith('wfm-desktop-') && a.$1.contains(os))
               (_buildLabel(os, a.$1), a.$2),
         ];
+    List<(String, String)> mobileBuilds(String os) => [
+          for (final a in rel.assets)
+            if (a.$1.startsWith('wfm-') &&
+                (a.$1.contains('-$os.') || a.$1.contains('-$os-')))
+              (_mobileLabel(a.$1), a.$2),
+        ];
     return ListView(padding: const EdgeInsets.all(24), children: [
       Text(l10n.navDownloads, style: Theme.of(context).textTheme.headlineSmall),
       const SizedBox(height: 8),
@@ -130,9 +151,16 @@ class _DownloadsPageState extends State<DownloadsPage> {
       const SizedBox(height: 24),
       Wrap(spacing: 16, runSpacing: 16, children: [
         _card(context, l10n.downloadsWindows, Icons.desktop_windows,
-            builds('windows')),
+            builds('windows'),
+            prefer: '.exe'),
         _card(context, l10n.downloadsMacos, Icons.apple, builds('macos')),
         _card(context, l10n.downloadsLinux, Icons.terminal, builds('linux')),
+        _card(context, l10n.downloadsAndroid, Icons.android,
+            mobileBuilds('android'),
+            prefer: 'APK'),
+        _card(
+            context, l10n.downloadsIos, Icons.phone_iphone, mobileBuilds('ios'),
+            prefer: 'IPA'),
       ]),
       const SizedBox(height: 16),
     ]);

@@ -1563,7 +1563,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String downloadsIntro(Object tag) {
-    return 'Get the WFM desktop app ($tag). The craft editors and helper tools are bundled inside.';
+    return 'Get the WFM apps ($tag). Desktop downloads include the craft editors and helper tools.';
   }
 
   @override
@@ -1574,6 +1574,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get downloadsWindows => 'Windows';
+
+  @override
+  String get downloadsAndroid => 'Android';
+
+  @override
+  String get downloadsIos => 'iOS';
 
   @override
   String get downloadsChooseBuild => 'Choose a build';
@@ -2462,7 +2468,7 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String downloadsIntro(Object tag) {
-    return 'Get the WFM desktop app ($tag). The craft editors and helper tools are bundled inside.';
+    return 'Get the WFM apps ($tag). Desktop downloads include the craft editors and helper tools.';
   }
 
   @override
@@ -2473,6 +2479,12 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get downloadsWindows => 'Windows';
+
+  @override
+  String get downloadsAndroid => 'Android';
+
+  @override
+  String get downloadsIos => 'iOS';
 
   @override
   String get downloadsChooseBuild => 'Choose a build';

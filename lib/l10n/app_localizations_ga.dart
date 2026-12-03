@@ -1574,7 +1574,7 @@ class AppLocalizationsGa extends AppLocalizations {
 
   @override
   String downloadsIntro(Object tag) {
-    return 'Íoslódáil aip deisce WFM ($tag). Tá na heagarthóirí agus na huirlisí cúnta cuimshithe ann.';
+    return 'Íoslódáil aipeanna WFM ($tag). Tá na heagarthóirí agus na huirlisí cúnta cuimshithe sa leagan deisce.';
   }
 
   @override
@@ -1585,6 +1585,12 @@ class AppLocalizationsGa extends AppLocalizations {
 
   @override
   String get downloadsWindows => 'Windows';
+
+  @override
+  String get downloadsAndroid => 'Android';
+
+  @override
+  String get downloadsIos => 'iOS';
 
   @override
   String get downloadsChooseBuild => 'Roghnaigh leagan';

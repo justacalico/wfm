@@ -2855,7 +2855,7 @@ abstract class AppLocalizations {
   /// No description provided for @downloadsIntro.
   ///
   /// In en, this message translates to:
-  /// **'Get the WFM desktop app ({tag}). The craft editors and helper tools are bundled inside.'**
+  /// **'Get the WFM apps ({tag}). Desktop downloads include the craft editors and helper tools.'**
   String downloadsIntro(Object tag);
 
   /// No description provided for @downloadsLinux.
@@ -2875,6 +2875,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Windows'**
   String get downloadsWindows;
+
+  /// No description provided for @downloadsAndroid.
+  ///
+  /// In en, this message translates to:
+  /// **'Android'**
+  String get downloadsAndroid;
+
+  /// No description provided for @downloadsIos.
+  ///
+  /// In en, this message translates to:
+  /// **'iOS'**
+  String get downloadsIos;
 
   /// No description provided for @downloadsChooseBuild.
   ///
