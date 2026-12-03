@@ -2,6 +2,14 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.68.0 - 2026-12-03
+#### Features
+- 自动共享用户名支持补全 - (7bb2129) - calico
+#### Bug Fixes
+- 支持缺失构建平台的发布 - (f8d8d5c) - calico
+
+- - -
+
 ## v0.67.0 - 2026-12-03
 #### Features
 - 按平台管理过时客户端 - (19f2a14) - calico
