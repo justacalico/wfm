@@ -2,6 +2,7 @@
 
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -355,7 +356,7 @@ class AppLocalizationsGa extends AppLocalizations {
   String get role => 'Ról';
 
   @override
-  String get studentIdOptional => 'ID mac léinn (roghnach)';
+  String get studentIdOptional => 'ID (roghnach)';
 
   @override
   String get noteOptional => 'Nóta (20 carachtar ar a mhéad)';
@@ -1553,6 +1554,10 @@ class AppLocalizationsGa extends AppLocalizations {
 
   @override
   String get deleteCommentConfirm => 'Scrios an tuairim seo?';
+
+  @override
+  String get confirmDeleteComment =>
+      'An bhfuil tú cinnte gur mhaith leat an tuairim seo a scrios?';
 
   @override
   String get edit => 'Cuir in eagar';

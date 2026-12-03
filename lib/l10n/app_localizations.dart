@@ -101,7 +101,7 @@ abstract class AppLocalizations {
     Locale('en', 'GB'),
     Locale('ga'),
     Locale('ru'),
-    Locale('zh')
+    Locale('zh'),
   ];
 
   /// No description provided for @appTitle.
@@ -725,7 +725,7 @@ abstract class AppLocalizations {
   /// No description provided for @studentIdOptional.
   ///
   /// In en, this message translates to:
-  /// **'Student ID (optional)'**
+  /// **'ID (optional)'**
   String get studentIdOptional;
 
   /// No description provided for @noteOptional.
@@ -2822,6 +2822,12 @@ abstract class AppLocalizations {
   /// **'Delete this comment?'**
   String get deleteCommentConfirm;
 
+  /// No description provided for @confirmDeleteComment.
+  ///
+  /// In en, this message translates to:
+  /// **'Are you sure you would like to delete this comment?'**
+  String get confirmDeleteComment;
+
   /// No description provided for @edit.
   ///
   /// In en, this message translates to:
@@ -3268,8 +3274,9 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
   }
 
   throw FlutterError(
-      'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
-      'an issue with the localizations generation tool. Please file an issue '
-      'on GitHub with a reproducible sample app and the gen-l10n configuration '
-      'that was used.');
+    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+    'an issue with the localizations generation tool. Please file an issue '
+    'on GitHub with a reproducible sample app and the gen-l10n configuration '
+    'that was used.',
+  );
 }

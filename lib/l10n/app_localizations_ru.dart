@@ -2,6 +2,7 @@
 
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -352,7 +353,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get role => 'Роль';
 
   @override
-  String get studentIdOptional => 'ID студента (необязательно)';
+  String get studentIdOptional => 'ID (необязательно)';
 
   @override
   String get noteOptional => 'Заметка (до 20 символов)';
@@ -1546,6 +1547,10 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get deleteCommentConfirm => 'Удалить этот комментарий?';
+
+  @override
+  String get confirmDeleteComment =>
+      'Вы уверены, что хотите удалить этот комментарий?';
 
   @override
   String get edit => 'Изменить';

@@ -380,6 +380,8 @@ void main() {
       await t.tap(find.byIcon(Icons.edit_outlined).first);
       await settle(t);
       expect(find.text('Edit account'), findsOneWidget);
+      expect(find.text('ID (optional)'), findsOneWidget);
+      expect(find.text('Student ID (optional)'), findsNothing);
       await t.enterText(find.byType(TextField).at(0), 'Ada L');
       await t.enterText(find.byType(TextField).at(1), 'ada2');
       await t.tap(find.byType(DropdownButtonFormField<String>));

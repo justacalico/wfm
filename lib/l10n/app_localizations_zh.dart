@@ -2,6 +2,7 @@
 
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -349,7 +350,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get role => '角色';
 
   @override
-  String get studentIdOptional => '学号（可选）';
+  String get studentIdOptional => 'ID（可选）';
 
   @override
   String get noteOptional => '备注（最多 20 个字符）';
@@ -1524,6 +1525,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get deleteCommentConfirm => '删除此评论？';
+
+  @override
+  String get confirmDeleteComment => '确定要删除此评论吗？';
 
   @override
   String get edit => '编辑';

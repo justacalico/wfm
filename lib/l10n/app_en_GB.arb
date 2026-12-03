@@ -293,6 +293,7 @@
   "editedMark": "edited",
   "deleteComment": "Delete comment",
   "deleteCommentConfirm": "Delete this comment?",
+  "confirmDeleteComment": "Are you sure you would like to delete this comment?",
   "edit": "Edit",
   "post": "Post",
   "notifAnnouncement": "{from} posted an announcement: {name}",

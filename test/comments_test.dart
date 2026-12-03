@@ -52,7 +52,13 @@ void main() {
     expect(find.text('first'), findsOneWidget);
     expect(find.text('teacher note'), findsOneWidget);
     expect(find.textContaining('edited'), findsOneWidget);
-    expect(find.text('first'), findsOneWidget);
+    expect(find.text('uu1'), findsOneWidget);
+    expect(t.getTopLeft(find.text('uu1')).dy,
+        lessThan(t.getTopLeft(find.text('first')).dy));
+    expect(t.getTopLeft(find.text('uu2')).dy,
+        lessThan(t.getTopLeft(find.text('teacher note')).dy));
+    expect(t.getTopLeft(find.text('teacher note')).dy,
+        lessThan(t.getTopLeft(find.textContaining('edited')).dy));
     await t.enterText(find.byType(TextField), 'looks good');
     await t.tap(find.byIcon(Icons.send));
     await settle(t);
@@ -94,6 +100,16 @@ void main() {
     expect(find.text('Edit comment'), findsNothing);
     await t.tap(find.text('Delete'));
     await settle(t);
+    expect(
+        find.descendant(
+            of: find.byType(AlertDialog), matching: find.text('theirs')),
+        findsNothing);
+    expect(
+        find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find
+                .text('Are you sure you would like to delete this comment?')),
+        findsOneWidget);
     await t.tap(find.text('Confirm'));
     await settle(t);
     expect(deleted, isTrue);

@@ -78,7 +78,10 @@ class _CommentsTabState extends State<CommentsTab> {
   }
 
   Future<void> _delete(ProjectComment c) async {
-    if (!await confirm(context, context.l10n.delete, c.body)) return;
+    if (!await confirm(
+        context, context.l10n.delete, context.l10n.confirmDeleteComment)) {
+      return;
+    }
     try {
       await Api.i.deleteComment(widget.project.id, c.id);
       _load();
@@ -103,9 +106,17 @@ class _CommentsTabState extends State<CommentsTab> {
             child:
                 c.avatar.isNotEmpty ? null : const Icon(Icons.person_outline),
           ),
-          title: Text(c.body),
-          subtitle: Text(
-              '${c.author}  ·  ${fmtAgo(l10n, c.createdAt)}${c.editedAt > 0 ? '  ·  ${l10n.edited}' : ''}'),
+          title: Text(c.author),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(c.body, style: Theme.of(context).textTheme.bodyMedium),
+              Text(
+                '${fmtAgo(l10n, c.createdAt)}${c.editedAt > 0 ? '  ·  ${l10n.edited}' : ''}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
           trailing: (own || canDel)
               ? PopupMenuButton<String>(
                   onSelected: (v) => v == 'edit' ? _edit(c) : _delete(c),
