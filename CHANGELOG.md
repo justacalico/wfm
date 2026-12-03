@@ -2,6 +2,14 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.67.0 - 2026-12-03
+#### Features
+- 按平台管理过时客户端 - (19f2a14) - calico
+#### Bug Fixes
+- (**filmcraft**) 下载媒体显示占位画面 - (5af678c) - calico
+
+- - -
+
 ## v0.66.1 - 2026-12-03
 #### Bug Fixes
 - (**filmcraft**) 原生播放缺少媒体块时不再卡死 - (c7eb044) - calico
