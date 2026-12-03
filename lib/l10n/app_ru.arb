@@ -826,5 +826,33 @@
     }
   },
   "clearLocalStorage": "Очистить всё",
-  "clearLocalBody": "Удалить все локальные файлы проектов на этом устройстве? Проекты на сервере сохранятся."
+  "clearLocalBody": "Удалить все локальные файлы проектов на этом устройстве? Проекты на сервере сохранятся.",
+  "teacherCascadeDisableTitle": "Отключить учителя?",
+  "teacherCascadeEnableTitle": "Включить учителя?",
+  "teacherCascadeDisableBody": "С этим учителем связано студенческих аккаунтов: {count}.",
+  "@teacherCascadeDisableBody": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "teacherCascadeEnableBody": "Студенческих аккаунтов, отключённых вместе с этим учителем: {count}.",
+  "@teacherCascadeEnableBody": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "teacherCascadeDisableOnly": "Отключить только учителя",
+  "teacherCascadeEnableOnly": "Включить только учителя",
+  "teacherCascadeDisableAll": "Отключить учителя и студенческие аккаунты ({count})",
+  "@teacherCascadeDisableAll": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "teacherCascadeEnableAll": "Включить учителя и студенческие аккаунты ({count})",
+  "@teacherCascadeEnableAll": {
+    "placeholders": {
+      "count": {}
+    }
+  }
 }

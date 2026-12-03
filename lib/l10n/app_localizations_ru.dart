@@ -2,7 +2,6 @@
 
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1778,4 +1777,36 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get clearLocalBody =>
       'Удалить все локальные файлы проектов на этом устройстве? Проекты на сервере сохранятся.';
+
+  @override
+  String get teacherCascadeDisableTitle => 'Отключить учителя?';
+
+  @override
+  String get teacherCascadeEnableTitle => 'Включить учителя?';
+
+  @override
+  String teacherCascadeDisableBody(Object count) {
+    return 'С этим учителем связано студенческих аккаунтов: $count.';
+  }
+
+  @override
+  String teacherCascadeEnableBody(Object count) {
+    return 'Студенческих аккаунтов, отключённых вместе с этим учителем: $count.';
+  }
+
+  @override
+  String get teacherCascadeDisableOnly => 'Отключить только учителя';
+
+  @override
+  String get teacherCascadeEnableOnly => 'Включить только учителя';
+
+  @override
+  String teacherCascadeDisableAll(Object count) {
+    return 'Отключить учителя и студенческие аккаунты ($count)';
+  }
+
+  @override
+  String teacherCascadeEnableAll(Object count) {
+    return 'Включить учителя и студенческие аккаунты ($count)';
+  }
 }

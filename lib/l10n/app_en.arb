@@ -843,5 +843,33 @@
     }
   },
   "clearLocalStorage": "Clear all",
-  "clearLocalBody": "Delete all local project files on this device? Projects on the server are kept."
+  "clearLocalBody": "Delete all local project files on this device? Projects on the server are kept.",
+  "teacherCascadeDisableTitle": "Disable teacher?",
+  "teacherCascadeEnableTitle": "Enable teacher?",
+  "teacherCascadeDisableBody": "{count} student accounts are linked to this teacher.",
+  "@teacherCascadeDisableBody": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "teacherCascadeEnableBody": "{count} student accounts were disabled with this teacher.",
+  "@teacherCascadeEnableBody": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "teacherCascadeDisableOnly": "Disable teacher only",
+  "teacherCascadeEnableOnly": "Enable teacher only",
+  "teacherCascadeDisableAll": "Disable teacher and {count} student accounts",
+  "@teacherCascadeDisableAll": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "teacherCascadeEnableAll": "Enable teacher and {count} student accounts",
+  "@teacherCascadeEnableAll": {
+    "placeholders": {
+      "count": {}
+    }
+  }
 }

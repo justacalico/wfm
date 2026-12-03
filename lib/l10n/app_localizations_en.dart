@@ -2,7 +2,6 @@
 
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1774,6 +1773,38 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get clearLocalBody =>
       'Delete all local project files on this device? Projects on the server are kept.';
+
+  @override
+  String get teacherCascadeDisableTitle => 'Disable teacher?';
+
+  @override
+  String get teacherCascadeEnableTitle => 'Enable teacher?';
+
+  @override
+  String teacherCascadeDisableBody(Object count) {
+    return '$count student accounts are linked to this teacher.';
+  }
+
+  @override
+  String teacherCascadeEnableBody(Object count) {
+    return '$count student accounts were disabled with this teacher.';
+  }
+
+  @override
+  String get teacherCascadeDisableOnly => 'Disable teacher only';
+
+  @override
+  String get teacherCascadeEnableOnly => 'Enable teacher only';
+
+  @override
+  String teacherCascadeDisableAll(Object count) {
+    return 'Disable teacher and $count student accounts';
+  }
+
+  @override
+  String teacherCascadeEnableAll(Object count) {
+    return 'Enable teacher and $count student accounts';
+  }
 }
 
 /// The translations for English, as used in the United Kingdom (`en_GB`).
@@ -2666,4 +2697,36 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get search => 'Search';
+
+  @override
+  String get teacherCascadeDisableTitle => 'Disable teacher?';
+
+  @override
+  String get teacherCascadeEnableTitle => 'Enable teacher?';
+
+  @override
+  String teacherCascadeDisableBody(Object count) {
+    return '$count student accounts are linked to this teacher.';
+  }
+
+  @override
+  String teacherCascadeEnableBody(Object count) {
+    return '$count student accounts were disabled with this teacher.';
+  }
+
+  @override
+  String get teacherCascadeDisableOnly => 'Disable teacher only';
+
+  @override
+  String get teacherCascadeEnableOnly => 'Enable teacher only';
+
+  @override
+  String teacherCascadeDisableAll(Object count) {
+    return 'Disable teacher and $count student accounts';
+  }
+
+  @override
+  String teacherCascadeEnableAll(Object count) {
+    return 'Enable teacher and $count student accounts';
+  }
 }

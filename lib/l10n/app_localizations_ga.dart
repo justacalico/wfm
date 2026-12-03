@@ -2,7 +2,6 @@
 
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1787,4 +1786,36 @@ class AppLocalizationsGa extends AppLocalizations {
   @override
   String get clearLocalBody =>
       'Scrios gach comhad tionscadail áitiúil ar an ngléas seo? Coimeádtar na tionscadail ar an bhfreastalaí.';
+
+  @override
+  String get teacherCascadeDisableTitle => 'An múinteoir a dhíchumasú?';
+
+  @override
+  String get teacherCascadeEnableTitle => 'An múinteoir a chumasú?';
+
+  @override
+  String teacherCascadeDisableBody(Object count) {
+    return 'Tá $count cuntas mac léinn nasctha leis an múinteoir seo.';
+  }
+
+  @override
+  String teacherCascadeEnableBody(Object count) {
+    return 'Díchumasaíodh $count cuntas mac léinn leis an múinteoir seo.';
+  }
+
+  @override
+  String get teacherCascadeDisableOnly => 'Díchumasaigh an múinteoir amháin';
+
+  @override
+  String get teacherCascadeEnableOnly => 'Cumasaigh an múinteoir amháin';
+
+  @override
+  String teacherCascadeDisableAll(Object count) {
+    return 'Díchumasaigh an múinteoir agus $count cuntas mac léinn';
+  }
+
+  @override
+  String teacherCascadeEnableAll(Object count) {
+    return 'Cumasaigh an múinteoir agus $count cuntas mac léinn';
+  }
 }

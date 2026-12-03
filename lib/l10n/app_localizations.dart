@@ -101,7 +101,7 @@ abstract class AppLocalizations {
     Locale('en', 'GB'),
     Locale('ga'),
     Locale('ru'),
-    Locale('zh'),
+    Locale('zh')
   ];
 
   /// No description provided for @appTitle.
@@ -3229,6 +3229,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Delete all local project files on this device? Projects on the server are kept.'**
   String get clearLocalBody;
+
+  /// No description provided for @teacherCascadeDisableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Disable teacher?'**
+  String get teacherCascadeDisableTitle;
+
+  /// No description provided for @teacherCascadeEnableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable teacher?'**
+  String get teacherCascadeEnableTitle;
+
+  /// No description provided for @teacherCascadeDisableBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} student accounts are linked to this teacher.'**
+  String teacherCascadeDisableBody(Object count);
+
+  /// No description provided for @teacherCascadeEnableBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} student accounts were disabled with this teacher.'**
+  String teacherCascadeEnableBody(Object count);
+
+  /// No description provided for @teacherCascadeDisableOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Disable teacher only'**
+  String get teacherCascadeDisableOnly;
+
+  /// No description provided for @teacherCascadeEnableOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable teacher only'**
+  String get teacherCascadeEnableOnly;
+
+  /// No description provided for @teacherCascadeDisableAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Disable teacher and {count} student accounts'**
+  String teacherCascadeDisableAll(Object count);
+
+  /// No description provided for @teacherCascadeEnableAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable teacher and {count} student accounts'**
+  String teacherCascadeEnableAll(Object count);
 }
 
 class _AppLocalizationsDelegate
@@ -3274,9 +3322,8 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
   }
 
   throw FlutterError(
-    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
-    'an issue with the localizations generation tool. Please file an issue '
-    'on GitHub with a reproducible sample app and the gen-l10n configuration '
-    'that was used.',
-  );
+      'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+      'an issue with the localizations generation tool. Please file an issue '
+      'on GitHub with a reproducible sample app and the gen-l10n configuration '
+      'that was used.');
 }

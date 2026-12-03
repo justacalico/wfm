@@ -450,13 +450,105 @@ impl Db for PgDb {
     }
 
     async fn set_user_disabled(&self, id: &str, disabled: bool) -> DbResult<()> {
-        sqlx::query("UPDATE users SET disabled=$1 WHERE id=$2")
+        sqlx::query("UPDATE users SET disabled=$1, cascade_disabled_by='' WHERE id=$2")
             .bind(disabled as i32)
             .bind(id)
             .execute(&self.pool)
             .await
             .map(|_| ())
             .map_err(map_err)
+    }
+
+    async fn teacher_cascade_count(&self, teacher_id: &str, disabled: bool) -> DbResult<i64> {
+        if disabled {
+            sqlx::query_scalar(
+                "SELECT COUNT(*) FROM users WHERE disabled=0 AND role=$1 AND (lineage LIKE $2 OR class_id IN (SELECT c.id FROM classes c WHERE c.owner_id=$3 OR EXISTS(SELECT 1 FROM class_teachers ct WHERE ct.class_id=c.id AND ct.teacher_id=$3)))",
+            )
+            .bind(Role::Student as i32)
+            .bind(format!("%/{teacher_id}/%"))
+            .bind(teacher_id)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(map_err)
+        } else {
+            sqlx::query_scalar(
+                "SELECT COUNT(*) FROM users WHERE role=$1 AND disabled=1 AND cascade_disabled_by=$2",
+            )
+            .bind(Role::Student as i32)
+            .bind(teacher_id)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(map_err)
+        }
+    }
+
+    async fn set_teacher_disabled(
+        &self,
+        teacher_id: &str,
+        disabled: bool,
+        cascade: bool,
+    ) -> DbResult<Vec<User>> {
+        let mut tx = self.pool.begin().await.map_err(map_err)?;
+        sqlx::query("UPDATE users SET disabled=$1 WHERE id=$2")
+            .bind(disabled as i32)
+            .bind(teacher_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_err)?;
+        if disabled {
+            sqlx::query("DELETE FROM sessions WHERE user_id=$1")
+                .bind(teacher_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(map_err)?;
+        }
+        let mut changed = Vec::new();
+        if cascade {
+            if disabled {
+                let rows = sqlx::query(
+                    "SELECT * FROM users WHERE disabled=0 AND role=$1 AND (lineage LIKE $2 OR class_id IN (SELECT c.id FROM classes c WHERE c.owner_id=$3 OR EXISTS(SELECT 1 FROM class_teachers ct WHERE ct.class_id=c.id AND ct.teacher_id=$3)))",
+                )
+                .bind(Role::Student as i32)
+                .bind(format!("%/{teacher_id}/%"))
+                .bind(teacher_id)
+                .fetch_all(&mut *tx)
+                .await
+                .map_err(map_err)?;
+                changed = rows.into_iter().map(row_user).collect::<Vec<_>>();
+                for u in &changed {
+                    sqlx::query("UPDATE users SET disabled=1, cascade_disabled_by=$1 WHERE id=$2")
+                        .bind(teacher_id)
+                        .bind(&u.id)
+                        .execute(&mut *tx)
+                        .await
+                        .map_err(map_err)?;
+                    sqlx::query("DELETE FROM sessions WHERE user_id=$1")
+                        .bind(&u.id)
+                        .execute(&mut *tx)
+                        .await
+                        .map_err(map_err)?;
+                }
+            } else {
+                let rows = sqlx::query(
+                    "SELECT * FROM users WHERE role=$1 AND disabled=1 AND cascade_disabled_by=$2",
+                )
+                .bind(Role::Student as i32)
+                .bind(teacher_id)
+                .fetch_all(&mut *tx)
+                .await
+                .map_err(map_err)?;
+                changed = rows.into_iter().map(row_user).collect::<Vec<_>>();
+                for u in &changed {
+                    sqlx::query("UPDATE users SET disabled=0, cascade_disabled_by='' WHERE id=$1")
+                        .bind(&u.id)
+                        .execute(&mut *tx)
+                        .await
+                        .map_err(map_err)?;
+                }
+            }
+        }
+        tx.commit().await.map_err(map_err)?;
+        Ok(changed)
     }
 
     async fn delete_user(&self, id: &str) -> DbResult<()> {
@@ -2565,5 +2657,84 @@ mod tests {
         db.node_create(&node(&nname), "h1").await.unwrap();
         let dup = db.node_create(&node(&nname.to_lowercase()), "h2").await;
         assert!(matches!(dup, Err(DbError::Conflict)));
+    }
+
+    #[tokio::test]
+    async fn teacher_cascade_tracks_provenance_and_sessions() {
+        let url = match std::env::var("WFM_TEST_PG") {
+            Ok(u) if !u.is_empty() => u,
+            _ => return,
+        };
+        let db = connect(&url).await.unwrap();
+        let suffix = &crate::model::new_id()[..8];
+        let id = |n: &str| format!("{n}-{suffix}");
+        let user = |n: &str, role: Role, lineage: String, class_id: String| User {
+            id: id(n),
+            username: id(n),
+            display_name: "n".into(),
+            role,
+            role_name: role.as_str().into(),
+            student_id: String::new(),
+            note: String::new(),
+            disabled: false,
+            avatar: String::new(),
+            quota_bytes: 0,
+            created_by: String::new(),
+            class_id,
+            lineage,
+            created_at: 1,
+            last_login: 0,
+        };
+        let teacher = id("t");
+        let other = id("ot");
+        db.create_user(&user("t", Role::Teacher, "/o/".into(), String::new()), "h").await.unwrap();
+        db.create_user(&user("ot", Role::Teacher, "/o/".into(), String::new()), "h").await.unwrap();
+        for (cid, owner) in [(id("c1"), teacher.clone()), (id("c2"), other.clone())] {
+            db.create_class(&Class {
+                id: cid,
+                owner_id: owner,
+                name: "c".into(),
+                unmanaged: false,
+                members: 0,
+                teachers: 0,
+                created_at: 1,
+            })
+            .await
+            .unwrap();
+        }
+        db.class_teacher_add(&id("c2"), &teacher, 1).await.unwrap();
+        db.create_user(&user("tree", Role::Student, format!("/o/{teacher}/"), String::new()), "h").await.unwrap();
+        db.create_user(&user("class", Role::Student, "/o/ot/".into(), id("c1")), "h").await.unwrap();
+        db.create_user(&user("co", Role::Student, "/o/ot/".into(), id("c2")), "h").await.unwrap();
+        db.create_user(&user("ind", Role::Student, format!("/o/{teacher}/"), String::new()), "h").await.unwrap();
+        db.create_user(&user("peer", Role::Teacher, format!("/o/{teacher}/"), String::new()), "h").await.unwrap();
+        db.set_user_disabled(&id("ind"), true).await.unwrap();
+        for (token, uid) in [
+            (id("ts"), id("tree")),
+            (id("cs"), id("class")),
+            (id("tt"), teacher.clone()),
+        ] {
+            db.create_session(&token, &uid, "c", 99, "", "").await.unwrap();
+        }
+
+        assert_eq!(db.teacher_cascade_count(&teacher, true).await.unwrap(), 3);
+        let changed = db.set_teacher_disabled(&teacher, true, true).await.unwrap();
+        assert_eq!(changed.len(), 3);
+        for n in ["tree", "class", "co"] {
+            assert!(db.user_by_id(&id(n)).await.unwrap().disabled);
+        }
+        assert!(db.user_by_id(&id("ind")).await.unwrap().disabled);
+        assert!(!db.user_by_id(&id("peer")).await.unwrap().disabled);
+        assert!(db.session_user(&id("ts"), 1).await.is_err());
+        assert!(db.session_user(&id("cs"), 1).await.is_err());
+        assert!(db.session_user(&id("tt"), 1).await.is_err());
+        assert_eq!(db.teacher_cascade_count(&teacher, false).await.unwrap(), 3);
+        let changed = db.set_teacher_disabled(&teacher, false, true).await.unwrap();
+        assert_eq!(changed.len(), 3);
+        for n in ["tree", "class", "co"] {
+            assert!(!db.user_by_id(&id(n)).await.unwrap().disabled);
+        }
+        assert!(db.user_by_id(&id("ind")).await.unwrap().disabled);
+        assert!(!db.user_by_id(&id("peer")).await.unwrap().disabled);
     }
 }

@@ -826,5 +826,33 @@
     }
   },
   "clearLocalStorage": "全部清除",
-  "clearLocalBody": "删除此设备上的全部本地项目文件？服务器上的项目会保留。"
+  "clearLocalBody": "删除此设备上的全部本地项目文件？服务器上的项目会保留。",
+  "teacherCascadeDisableTitle": "禁用教师？",
+  "teacherCascadeEnableTitle": "启用教师？",
+  "teacherCascadeDisableBody": "该教师关联 {count} 个学生账户。",
+  "@teacherCascadeDisableBody": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "teacherCascadeEnableBody": "有 {count} 个学生账户是随该教师一起禁用的。",
+  "@teacherCascadeEnableBody": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "teacherCascadeDisableOnly": "仅禁用教师",
+  "teacherCascadeEnableOnly": "仅启用教师",
+  "teacherCascadeDisableAll": "禁用教师和 {count} 个学生账户",
+  "@teacherCascadeDisableAll": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "teacherCascadeEnableAll": "启用教师和 {count} 个学生账户",
+  "@teacherCascadeEnableAll": {
+    "placeholders": {
+      "count": {}
+    }
+  }
 }

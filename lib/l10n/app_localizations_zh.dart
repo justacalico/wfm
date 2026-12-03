@@ -2,7 +2,6 @@
 
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1749,4 +1748,36 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get clearLocalBody => '删除此设备上的全部本地项目文件？服务器上的项目会保留。';
+
+  @override
+  String get teacherCascadeDisableTitle => '禁用教师？';
+
+  @override
+  String get teacherCascadeEnableTitle => '启用教师？';
+
+  @override
+  String teacherCascadeDisableBody(Object count) {
+    return '该教师关联 $count 个学生账户。';
+  }
+
+  @override
+  String teacherCascadeEnableBody(Object count) {
+    return '有 $count 个学生账户是随该教师一起禁用的。';
+  }
+
+  @override
+  String get teacherCascadeDisableOnly => '仅禁用教师';
+
+  @override
+  String get teacherCascadeEnableOnly => '仅启用教师';
+
+  @override
+  String teacherCascadeDisableAll(Object count) {
+    return '禁用教师和 $count 个学生账户';
+  }
+
+  @override
+  String teacherCascadeEnableAll(Object count) {
+    return '启用教师和 $count 个学生账户';
+  }
 }

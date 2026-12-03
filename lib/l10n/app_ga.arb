@@ -826,5 +826,33 @@
     }
   },
   "clearLocalStorage": "Glan gach rud",
-  "clearLocalBody": "Scrios gach comhad tionscadail áitiúil ar an ngléas seo? Coimeádtar na tionscadail ar an bhfreastalaí."
+  "clearLocalBody": "Scrios gach comhad tionscadail áitiúil ar an ngléas seo? Coimeádtar na tionscadail ar an bhfreastalaí.",
+  "teacherCascadeDisableTitle": "An múinteoir a dhíchumasú?",
+  "teacherCascadeEnableTitle": "An múinteoir a chumasú?",
+  "teacherCascadeDisableBody": "Tá {count} cuntas mac léinn nasctha leis an múinteoir seo.",
+  "@teacherCascadeDisableBody": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "teacherCascadeEnableBody": "Díchumasaíodh {count} cuntas mac léinn leis an múinteoir seo.",
+  "@teacherCascadeEnableBody": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "teacherCascadeDisableOnly": "Díchumasaigh an múinteoir amháin",
+  "teacherCascadeEnableOnly": "Cumasaigh an múinteoir amháin",
+  "teacherCascadeDisableAll": "Díchumasaigh an múinteoir agus {count} cuntas mac léinn",
+  "@teacherCascadeDisableAll": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "teacherCascadeEnableAll": "Cumasaigh an múinteoir agus {count} cuntas mac léinn",
+  "@teacherCascadeEnableAll": {
+    "placeholders": {
+      "count": {}
+    }
+  }
 }

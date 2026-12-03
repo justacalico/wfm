@@ -158,6 +158,57 @@ class _AccountsTabState extends State<AccountsTab> {
     }
   }
 
+  Future<void> _setDisabled(User u) async {
+    final disabled = !u.disabled;
+    var cascade = false;
+    if (u.role == 'teacher') {
+      final int count;
+      try {
+        count = await Api.i.cascadeCount(u.id, disabled);
+      } catch (e) {
+        if (mounted) snack(context, e);
+        return;
+      }
+      if (!mounted) return;
+      final l10n = context.l10n;
+      final choice = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(disabled
+              ? l10n.teacherCascadeDisableTitle
+              : l10n.teacherCascadeEnableTitle),
+          content: Text(disabled
+              ? l10n.teacherCascadeDisableBody(count)
+              : l10n.teacherCascadeEnableBody(count)),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx), child: Text(l10n.cancel)),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(disabled
+                  ? l10n.teacherCascadeDisableOnly
+                  : l10n.teacherCascadeEnableOnly),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(disabled
+                  ? l10n.teacherCascadeDisableAll(count)
+                  : l10n.teacherCascadeEnableAll(count)),
+            ),
+          ],
+        ),
+      );
+      if (choice == null) return;
+      cascade = choice;
+    }
+    try {
+      await Api.i.setDisabled(u.id, disabled, cascade: cascade);
+      _load();
+    } catch (e) {
+      if (mounted) snack(context, e);
+    }
+  }
+
   Future<void> _delete(User u) async {
     if (!await confirm(
         context, context.l10n.delete, context.l10n.deleteAccountBody(u.name))) {
@@ -249,14 +300,7 @@ class _AccountsTabState extends State<AccountsTab> {
                               ? Icons.play_circle_outline
                               : Icons.block),
                           tooltip: u.disabled ? l10n.enable : l10n.disable,
-                          onPressed: () async {
-                            try {
-                              await Api.i.setDisabled(u.id, !u.disabled);
-                              _load();
-                            } catch (e) {
-                              if (context.mounted) snack(context, e);
-                            }
-                          },
+                          onPressed: () => _setDisabled(u),
                         ),
                         IconButton(
                             icon: const Icon(Icons.delete_outline),
