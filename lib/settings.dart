@@ -679,6 +679,24 @@ class _AutoShareDialog extends StatefulWidget {
 class _AutoShareDialogState extends State<_AutoShareDialog> {
   final _name = TextEditingController();
   String _level = 'view';
+  List<User> _targets = const [];
+  Map<String, String> _classNames = {};
+
+  @override
+  void initState() {
+    super.initState();
+    Api.i.shareTargets().then((v) {
+      if (mounted) setState(() => _targets = v);
+    }).catchError((_) {});
+    Api.i.classes().then((v) {
+      if (mounted) {
+        setState(() => _classNames = {
+              for (final c in v)
+                c.id: c.unmanaged ? context.l10n.unmanagedClass : c.name,
+            });
+      }
+    }).catchError((_) {});
+  }
 
   @override
   void dispose() {
@@ -695,16 +713,50 @@ class _AutoShareDialogState extends State<_AutoShareDialog> {
       }
     }
 
+    String targetLabel(User u) => [
+          u.name.isEmpty ? u.username : '${u.name} (${u.username})',
+          if (_classNames[u.classId] != null) _classNames[u.classId]!
+        ].join(' · ');
+
     return AlertDialog(
       title: Text(l10n.autoShareAdd),
       content: SizedBox(
         width: 320,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(
-              controller: _name,
-              decoration: dec(l10n.username),
-              onChanged: (_) => setState(() {}),
-              onSubmitted: (_) => submit()),
+          DropdownMenu<User>(
+            controller: _name,
+            label: Text(l10n.username),
+            enableFilter: true,
+            requestFocusOnTap: true,
+            menuHeight: 320,
+            expandedInsets: EdgeInsets.zero,
+            dropdownMenuEntries: [
+              for (final u in _targets)
+                DropdownMenuEntry(
+                  value: u,
+                  label: u.username,
+                  labelWidget: Text(targetLabel(u)),
+                ),
+            ],
+            filterCallback: (entries, filter) {
+              final q = filter.trim().toLowerCase();
+              if (q.isEmpty) return entries;
+              return [
+                for (final e in entries)
+                  if (targetLabel(e.value).toLowerCase().contains(q)) e
+              ];
+            },
+            searchCallback: (entries, query) {
+              final q = query.trim().toLowerCase();
+              if (q.isEmpty) return null;
+              final i = entries.indexWhere(
+                  (e) => targetLabel(e.value).toLowerCase().contains(q));
+              return i < 0 ? null : i;
+            },
+            onSelected: (u) {
+              if (u == null) submit();
+            },
+          ),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
             isExpanded: true,
@@ -723,9 +775,12 @@ class _AutoShareDialogState extends State<_AutoShareDialog> {
       actions: [
         TextButton(
             onPressed: () => Navigator.pop(context), child: Text(l10n.cancel)),
-        FilledButton(
-            onPressed: _name.text.trim().isNotEmpty ? submit : null,
-            child: Text(l10n.send)),
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: _name,
+          builder: (context, value, _) => FilledButton(
+              onPressed: value.text.trim().isNotEmpty ? submit : null,
+              child: Text(l10n.send)),
+        ),
       ],
     );
   }
