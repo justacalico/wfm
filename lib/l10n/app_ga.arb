@@ -214,7 +214,9 @@
     }
   },
   "nodeTokenNote": "Sábháil an eochair API seo, ní thaispeánfar í ach uair amháin. Toscaigh an nód le:",
-  "noNodes": "Níl aon nód rindreála ann. Rithfidh oibrithe áitiúla ar an bhfreastalaí i gcónaí.",
+  "internalNodeName": "An freastalaí seo",
+  "internalNodeSubtitle": "Ritheann sé ar an bhfreastalaí seo",
+  "noNodes": "Níl aon nód rindreála ann.",
   "@lastSeen": {
     "placeholders": {
       "when": {}

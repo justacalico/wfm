@@ -235,6 +235,7 @@ pub trait Db: Send + Sync {
     // render nodes
     async fn node_create(&self, n: &RenderNode, token_hash: &str) -> DbResult<()>;
     async fn node_by_token(&self, token_hash: &str) -> DbResult<RenderNode>;
+    async fn node_by_id(&self, id: &str) -> DbResult<RenderNode>;
     async fn node_list(&self) -> DbResult<Vec<RenderNode>>;
     async fn node_touch(&self, id: &str, ts: i64) -> DbResult<()>;
     async fn node_set_disabled(&self, id: &str, disabled: bool) -> DbResult<()>;

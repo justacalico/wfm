@@ -84,6 +84,8 @@ void main() {
       expect(RenderJob.fromJson({}).active, isFalse);
       expect(r.progress, 1.0);
       expect(RenderNode.fromJson({}).name, '');
+      expect(RenderNode.fromJson({}).internal, isFalse);
+      expect(RenderNode.fromJson({'internal': true}).internal, isTrue);
       final a = AuditEntry.fromJson({
         'ts': 1,
         'actorName': 'x',

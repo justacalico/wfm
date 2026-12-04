@@ -431,8 +431,13 @@ class AppLocalizationsRu extends AppLocalizations {
       'Сохраните этот ключ API, он показывается один раз. Запустите узел командой:';
 
   @override
-  String get noNodes =>
-      'Узлов рендера нет. Локальные воркеры на сервере продолжат работу.';
+  String get internalNodeName => 'Этот сервер';
+
+  @override
+  String get internalNodeSubtitle => 'Работает на этом сервере';
+
+  @override
+  String get noNodes => 'Узлов рендера нет.';
 
   @override
   String lastSeen(Object when) {

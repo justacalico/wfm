@@ -214,7 +214,9 @@
     }
   },
   "nodeTokenNote": "Save this API key, it is shown once. Start the node with:",
-  "noNodes": "No render nodes. Local workers on the server still run.",
+  "internalNodeName": "This server",
+  "internalNodeSubtitle": "Runs on this server",
+  "noNodes": "No render nodes.",
   "lastSeen": "last seen {when}",
   "@lastSeen": {
     "placeholders": {

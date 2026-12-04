@@ -6100,6 +6100,29 @@ mod tests {
         assert!(!reserved_worker_name("device-2"));
     }
 
+    #[tokio::test]
+    async fn internal_node_capacity_and_delete_protection() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+
+        assert!(!server_render_capacity(&s).await);
+        s.db.node_set_disabled(model::INTERNAL_NODE_ID, false)
+            .await
+            .unwrap();
+        assert!(server_render_capacity(&s).await);
+
+        let admin = user(Role::Admin);
+        let r = delete_node(
+            State(s.clone()),
+            session(&admin),
+            Path(model::INTERNAL_NODE_ID.to_string()),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+        assert!(s.db.node_by_id(model::INTERNAL_NODE_ID).await.unwrap().internal);
+    }
+
     #[test]
     fn lock_kinds() {
         for k in ["edit", "render", "docs", "script", "deck"] {
@@ -8245,13 +8268,15 @@ fn mode_server() -> String {
     "server".into()
 }
 
-/// True when a render node has checked in recently; the web server itself
-/// never runs renders.
+/// True when the built-in node is enabled or a remote node has checked in recently.
 async fn server_render_capacity(s: &Arc<AppState>) -> bool {
     let fresh = AppState::now() - 120;
     s.db.node_list()
         .await
-        .map(|ns| ns.iter().any(|n| !n.disabled && n.last_seen > fresh))
+        .map(|ns| {
+            ns.iter()
+                .any(|n| !n.disabled && (n.internal || n.last_seen > fresh))
+        })
         .unwrap_or(false)
 }
 
@@ -9224,6 +9249,7 @@ async fn create_node(
         disabled: false,
         created_at: AppState::now(),
         last_seen: 0,
+        internal: false,
     };
     if let Err(e) = s.db.node_create(&node, &model::token_hash(&token)).await {
         if matches!(e, DbError::Conflict) {
@@ -9276,10 +9302,16 @@ async fn delete_node(
     if session.user.role < Role::Admin {
         return err(StatusCode::FORBIDDEN, "admin only");
     }
-    let name = node_name(&s, &id).await;
+    let node = match s.db.node_by_id(&id).await {
+        Ok(n) => n,
+        Err(e) => return db_resp(e),
+    };
+    if node.internal {
+        return err(StatusCode::BAD_REQUEST, "built-in node cannot be deleted");
+    }
     match s.db.node_delete(&id).await {
         Ok(()) => {
-            s.audit("account", &session.user, "delete_node", &name, "", "")
+            s.audit("account", &session.user, "delete_node", &node.name, "", "")
                 .await;
             Json(json!({"ok": true})).into_response()
         }
@@ -9289,11 +9321,10 @@ async fn delete_node(
 
 /// Best-effort node name for audit entries; falls back to the id.
 async fn node_name(s: &Arc<AppState>, id: &str) -> String {
-    s.db.node_list()
+    s.db.node_by_id(id)
         .await
-        .ok()
-        .and_then(|ns| ns.into_iter().find(|n| n.id == id).map(|n| n.name))
-        .unwrap_or_else(|| id.to_string())
+        .map(|n| n.name)
+        .unwrap_or_else(|_| id.to_string())
 }
 
 // ---------- worker (remote render nodes) ----------

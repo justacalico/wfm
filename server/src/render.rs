@@ -7,10 +7,13 @@ use futures::StreamExt;
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
+use tokio_util::io::InspectReader;
 
 use crate::auth::AppState;
 use crate::files;
-use crate::model::{RenderSpec, RenderStageFile};
+use crate::model::{
+    RenderJob, RenderSpec, RenderStageFile, INTERNAL_NODE_ID, INTERNAL_WORKER_NAME,
+};
 
 const JOB_LEASE: i64 = 90;
 /// Give up on a command_run that produces no output for two lease periods;
@@ -31,10 +34,12 @@ pub async fn check_cli(cli: &str) {
         .stderr(std::process::Stdio::null())
         .output()
         .await;
-    let ver = out
-        .ok()
-        .filter(|o| o.status.success())
-        .and_then(|o| String::from_utf8_lossy(&o.stdout).split_whitespace().nth(1).map(str::to_owned));
+    let ver = out.ok().filter(|o| o.status.success()).and_then(|o| {
+        String::from_utf8_lossy(&o.stdout)
+            .split_whitespace()
+            .nth(1)
+            .map(str::to_owned)
+    });
     match ver.as_deref() {
         Some(v) if v == FILMCRAFT_VERSION.trim() => {}
         Some(v) => tracing::warn!(
@@ -519,11 +524,627 @@ pub async fn render_with_cli(
     Ok(produced)
 }
 
+pub fn spawn_internal_worker(state: Arc<AppState>) {
+    tokio::spawn(async move { internal_worker_loop(state).await });
+}
 
+async fn internal_worker_loop(state: Arc<AppState>) {
+    loop {
+        let enabled = state
+            .db
+            .node_by_id(INTERNAL_NODE_ID)
+            .await
+            .map(|n| !n.disabled)
+            .unwrap_or(false);
+        if !enabled {
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            continue;
+        }
+        let _ = state.db.node_touch(INTERNAL_NODE_ID, AppState::now()).await;
+        let job = match state.db.job_next_queued().await {
+            Ok(Some(j)) => j,
+            _ => {
+                tokio::time::sleep(Duration::from_secs(3)).await;
+                continue;
+            }
+        };
+        let lease = AppState::now() + JOB_LEASE;
+        match state
+            .db
+            .job_claim(&job.id, INTERNAL_WORKER_NAME, lease)
+            .await
+        {
+            Ok(true) => run_internal_job(&state, &job).await,
+            _ => continue,
+        }
+    }
+}
+
+async fn internal_progress(
+    state: &Arc<AppState>,
+    job_id: &str,
+    progress: f64,
+    status: &str,
+) -> bool {
+    let mine = state
+        .db
+        .job_progress(
+            job_id,
+            INTERNAL_WORKER_NAME,
+            progress.clamp(0.0, 1.0),
+            AppState::now() + JOB_LEASE,
+            status,
+        )
+        .await
+        .unwrap_or(false);
+    if mine {
+        let _ = state.db.node_touch(INTERNAL_NODE_ID, AppState::now()).await;
+    }
+    mine
+}
+
+async fn internal_job_active(state: &Arc<AppState>, job_id: &str) -> bool {
+    state
+        .db
+        .job_by_id(job_id)
+        .await
+        .map(|j| j.status == "running" && j.worker == INTERNAL_WORKER_NAME)
+        .unwrap_or(false)
+}
+
+async fn fail_internal_job(state: &Arc<AppState>, job: &RenderJob, error: String) {
+    if !internal_job_active(state, &job.id).await {
+        state.cancels.lock().unwrap().remove(&job.id);
+        return;
+    }
+    let _ = state
+        .db
+        .job_finish(
+            &job.id,
+            INTERNAL_WORKER_NAME,
+            "failed",
+            &error,
+            AppState::now(),
+        )
+        .await;
+    let _ = state
+        .db
+        .lock_release(&job.project_id, "render", &job.id)
+        .await;
+    state.cancels.lock().unwrap().remove(&job.id);
+    let project_name = state
+        .db
+        .project_by_id(&job.project_id)
+        .await
+        .map(|p| p.display_name)
+        .unwrap_or_default();
+    state
+        .notify(
+            &job.user_id,
+            "render_failed",
+            json!({
+                "project": job.project_id,
+                "projectName": project_name,
+                "name": job.output_name,
+                "error": error,
+            }),
+        )
+        .await;
+}
+
+async fn render_output_valid(path: &Path, name: &str) -> Result<bool, String> {
+    use tokio::io::AsyncReadExt;
+    let mut f = tokio::fs::File::open(path)
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut head = [0u8; 512];
+    let mut n = 0;
+    while n < head.len() {
+        match f.read(&mut head[n..]).await {
+            Ok(0) => break,
+            Ok(m) => n += m,
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    Ok(files::sniff_ok(&format!("Exports/{name}"), &head[..n]))
+}
+
+async fn run_internal_job(state: &Arc<AppState>, job: &RenderJob) {
+    let project = match state.db.project_by_id(&job.project_id).await {
+        Ok(p) => p,
+        Err(_) => {
+            fail_internal_job(state, job, "project gone".into()).await;
+            return;
+        }
+    };
+    let spec: RenderSpec = match serde_json::from_str(&job.spec) {
+        Ok(s) => s,
+        Err(e) => {
+            fail_internal_job(state, job, format!("bad spec: {e}")).await;
+            return;
+        }
+    };
+    let stage = state.cfg.data_dir.join("render").join(&job.id);
+    let _ = std::fs::remove_dir_all(&stage);
+    if let Err(e) = std::fs::create_dir_all(stage.join("files")) {
+        fail_internal_job(state, job, e.to_string()).await;
+        return;
+    }
+
+    if !internal_progress(state, &job.id, 0.0, "staging project").await {
+        let _ = std::fs::remove_dir_all(&stage);
+        state.cancels.lock().unwrap().remove(&job.id);
+        return;
+    }
+    let project_file = stage.join(files::PROJECT_FILE);
+    if blob_download(
+        &state.blobs,
+        &format!("{}/{}", project.dir, files::PROJECT_FILE),
+        &project_file,
+    )
+    .await
+    .is_err()
+    {
+        let _ = std::fs::remove_dir_all(&stage);
+        fail_internal_job(
+            state,
+            job,
+            "no saved FilmCraft project: open it in the editor once".into(),
+        )
+        .await;
+        return;
+    }
+    let media_total = spec.media.len();
+    for (i, media) in spec.media.iter().enumerate() {
+        let status = format!("staging file {}/{}", i + 1, media_total);
+        if !internal_progress(state, &job.id, 0.0, &status).await {
+            let _ = std::fs::remove_dir_all(&stage);
+            state.cancels.lock().unwrap().remove(&job.id);
+            return;
+        }
+        let dest = stage.join("files").join(&media.name);
+        if let Some(parent) = dest.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Err(e) = blob_download(
+            &state.blobs,
+            &format!("{}/{}", project.dir, media.path),
+            &dest,
+        )
+        .await
+        {
+            let _ = std::fs::remove_dir_all(&stage);
+            fail_internal_job(state, job, e).await;
+            return;
+        }
+    }
+
+    let alive = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let (state2, job_id, alive2) = (state.clone(), job.id.clone(), alive.clone());
+    let mut last_report = std::time::Instant::now();
+    let (state3, cancel_id) = (state.clone(), job.id.clone());
+    let result = render_with_cli(
+        &state.cfg.filmcraft_cli,
+        &stage,
+        &spec,
+        move |progress, status| {
+            if last_report.elapsed().as_secs() < 2 {
+                return;
+            }
+            last_report = std::time::Instant::now();
+            let (state, job_id, alive, status) = (
+                state2.clone(),
+                job_id.clone(),
+                alive2.clone(),
+                status.to_string(),
+            );
+            tokio::spawn(async move {
+                let mine = internal_progress(&state, &job_id, progress, &status).await;
+                alive.store(mine, std::sync::atomic::Ordering::Relaxed);
+            });
+        },
+        move || {
+            !alive.load(std::sync::atomic::Ordering::Relaxed)
+                || state3.cancels.lock().unwrap().contains(&cancel_id)
+        },
+    )
+    .await;
+    let produced = match result {
+        Ok(p) => p,
+        Err(e) => {
+            let _ = std::fs::remove_dir_all(&stage);
+            fail_internal_job(state, job, e).await;
+            return;
+        }
+    };
+    if !internal_job_active(state, &job.id).await {
+        let _ = std::fs::remove_dir_all(&stage);
+        state.cancels.lock().unwrap().remove(&job.id);
+        return;
+    }
+
+    let mut upload_total = 0u64;
+    for file in &produced {
+        match tokio::fs::metadata(file).await {
+            Ok(m) => upload_total += m.len(),
+            Err(e) => {
+                let _ = std::fs::remove_dir_all(&stage);
+                fail_internal_job(state, job, e.to_string()).await;
+                return;
+            }
+        }
+    }
+    let upload_sent = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let upload_last = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let upload_start = std::time::Instant::now();
+    let status = upload_status(0, upload_total, upload_start);
+    if !internal_progress(state, &job.id, 0.0, &status).await {
+        let _ = std::fs::remove_dir_all(&stage);
+        state.cancels.lock().unwrap().remove(&job.id);
+        return;
+    }
+
+    let out_name =
+        files::valid_project_name_or_err(&job.output_name).unwrap_or_else(|_| "export".into());
+    let multi = produced.len() > 1;
+    let mut uploaded = Vec::new();
+    for file in &produced {
+        let ext = file
+            .extension()
+            .map(|e| format!(".{}", e.to_string_lossy()))
+            .unwrap_or_default();
+        let base = file
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let name = if multi {
+            base
+        } else {
+            format!("{out_name}{ext}")
+        };
+        let len = match tokio::fs::metadata(file).await {
+            Ok(m) => m.len(),
+            Err(e) => {
+                let _ = std::fs::remove_dir_all(&stage);
+                fail_internal_job(state, job, e.to_string()).await;
+                return;
+            }
+        };
+        match render_output_valid(file, &name).await {
+            Ok(true) => {}
+            Ok(false) => {
+                let _ = std::fs::remove_dir_all(&stage);
+                fail_internal_job(
+                    state,
+                    job,
+                    files::type_reject_message(&format!("Exports/{name}")).into(),
+                )
+                .await;
+                return;
+            }
+            Err(e) => {
+                let _ = std::fs::remove_dir_all(&stage);
+                fail_internal_job(state, job, e).await;
+                return;
+            }
+        }
+        let input = match tokio::fs::File::open(file).await {
+            Ok(f) => f,
+            Err(e) => {
+                let _ = std::fs::remove_dir_all(&stage);
+                fail_internal_job(state, job, e.to_string()).await;
+                return;
+            }
+        };
+        let (state2, job_id, sent, last) = (
+            state.clone(),
+            job.id.clone(),
+            upload_sent.clone(),
+            upload_last.clone(),
+        );
+        let mut reader = InspectReader::new(input, move |bytes| {
+            if bytes.is_empty() {
+                return;
+            }
+            let sent_now = sent.fetch_add(bytes.len() as u64, std::sync::atomic::Ordering::Relaxed)
+                + bytes.len() as u64;
+            let now = now_ms();
+            if sent_now < upload_total
+                && now.saturating_sub(last.load(std::sync::atomic::Ordering::Relaxed)) < 2000
+            {
+                return;
+            }
+            last.store(now, std::sync::atomic::Ordering::Relaxed);
+            let (state, job_id) = (state2.clone(), job_id.clone());
+            tokio::spawn(async move {
+                let progress = if upload_total == 0 {
+                    1.0
+                } else {
+                    sent_now as f64 / upload_total as f64
+                };
+                let status = upload_status(sent_now, upload_total, upload_start);
+                internal_progress(&state, &job_id, progress, &status).await;
+            });
+        });
+        let put = state
+            .blobs
+            .put(&format!("{}/Exports/{name}", project.dir), len, &mut reader)
+            .await;
+        if let Err(e) = put {
+            let _ = std::fs::remove_dir_all(&stage);
+            fail_internal_job(state, job, format!("publish: {e}")).await;
+            return;
+        }
+        uploaded.push(name);
+    }
+
+    let _ = std::fs::remove_dir_all(&stage);
+    if !internal_job_active(state, &job.id).await {
+        state.cancels.lock().unwrap().remove(&job.id);
+        return;
+    }
+    let _ = state
+        .db
+        .job_finish(&job.id, INTERNAL_WORKER_NAME, "done", "", AppState::now())
+        .await;
+    let _ = state
+        .db
+        .lock_release(&job.project_id, "render", &job.id)
+        .await;
+    state.cancels.lock().unwrap().remove(&job.id);
+    let output_names = uploaded.join(", ");
+    if let Ok(u) = state.db.user_by_id(&job.user_id).await {
+        state
+            .audit(
+                "project",
+                &u,
+                "render_done",
+                &project.display_name,
+                &output_names,
+                "",
+            )
+            .await;
+    }
+    state
+        .notify(
+            &job.user_id,
+            "render_done",
+            json!({
+                "project": project.id,
+                "projectName": project.display_name,
+                "name": output_names,
+            }),
+        )
+        .await;
+}
+
+pub(crate) fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
+fn fmt_bytes(n: u64) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut v = n as f64;
+    let mut i = 0;
+    while v >= 1024.0 && i < UNITS.len() - 1 {
+        v /= 1024.0;
+        i += 1;
+    }
+    if i == 0 {
+        format!("{v} {}", UNITS[i])
+    } else {
+        format!("{v:.1} {}", UNITS[i])
+    }
+}
+
+fn fmt_dur(secs: u64) -> String {
+    if secs < 60 {
+        format!("{secs}s")
+    } else if secs < 3600 {
+        format!("{}m", secs / 60)
+    } else {
+        format!("{}h{}m", secs / 3600, secs % 3600 / 60)
+    }
+}
+
+pub(crate) fn upload_status(sent: u64, total: u64, start: std::time::Instant) -> String {
+    let mut s = format!(
+        "uploading output · {} / {}",
+        fmt_bytes(sent),
+        fmt_bytes(total)
+    );
+    if sent > 0 && sent < total {
+        let left = (start.elapsed().as_secs_f64() * (total - sent) as f64 / sent as f64) as u64;
+        s = format!("{s} · ~{} left", fmt_dur(left));
+    }
+    s
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn internal_worker_renders_and_publishes_output() {
+        use std::collections::{HashMap, HashSet};
+        use std::os::unix::fs::PermissionsExt;
+        use std::sync::{Mutex, RwLock};
+
+        let root = std::env::temp_dir().join(format!("wfm-internal-{}", crate::model::new_id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let cli = root.join("fake-filmcraft-cli");
+        std::fs::write(
+            &cli,
+            r#"#!/bin/sh
+project=""
+while [ $# -gt 0 ]; do
+  if [ "$1" = "--project" ]; then
+    project="$2"
+    shift 2
+  else
+    shift
+  fi
+done
+reply() {
+  printf '{"jsonrpc":"2.0","id":%s,"result":{"content":[{"type":"text","text":"{}"}]}}\n' "$1"
+}
+while IFS= read -r line; do
+  case "$line" in
+    *file.exportMedia*)
+      id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
+      out="$(dirname "$project")/out/export.mp4"
+      mkdir -p "$(dirname "$out")"
+      printf '\000\000\000\030ftypisom' > "$out"
+      reply "$id"
+      ;;
+    *'"method":"initialize"'*)
+      id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
+      reply "$id"
+      ;;
+    *'"method":"tools/call"'*)
+      id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
+      reply "$id"
+      ;;
+  esac
+done
+"#,
+        )
+        .unwrap();
+        let mut perms = std::fs::metadata(&cli).unwrap().permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&cli, perms).unwrap();
+
+        let state = Arc::new(AppState {
+            cfg: crate::config::Config {
+                addr: String::new(),
+                data_dir: root.clone(),
+                web_dir: None,
+                filmcraft_dir: None,
+                scriptcraft_dir: None,
+                deckcraft_dir: None,
+                max_upload: u64::MAX,
+                secure_cookies: false,
+                enforce_https: None,
+                cors_origins: vec![],
+                filmcraft_cli: cli.to_string_lossy().into_owned(),
+                ffmpeg: String::new(),
+                db_url: None,
+                session_ttl: 86400,
+                audit_days: 0,
+                lock_ttl: 45,
+                worker: None,
+                media_kind: "local".into(),
+                media_path: None,
+                s3_endpoint: String::new(),
+                s3_region: String::new(),
+                s3_bucket: String::new(),
+                s3_access: String::new(),
+                s3_secret: String::new(),
+                s3_prefix: String::new(),
+                trusted_proxies: vec![],
+                media_nodes: vec![],
+                media_mode: "spread".into(),
+            },
+            db: crate::store::sqlite::connect(":memory:").await.unwrap(),
+            blobs: Arc::new(crate::blobs::LocalBlobs::new(root.join("blobs"))),
+            logins: Mutex::new(HashMap::new()),
+            link_hits: Mutex::new(HashMap::new()),
+            cancels: Mutex::new(HashSet::new()),
+            inspect_cache: Mutex::new(HashMap::new()),
+            chunk_uploads: Mutex::new(HashMap::new()),
+            handoffs: Mutex::new(HashMap::new()),
+            update_check: Mutex::new(None),
+            downloads: Mutex::new(None),
+            trusted: RwLock::new(vec![]),
+            enforce_https: std::sync::atomic::AtomicBool::new(false),
+        });
+
+        let user = crate::model::User {
+            id: "u".into(),
+            username: "u".into(),
+            display_name: "u".into(),
+            role: crate::model::Role::Owner,
+            role_name: "owner".into(),
+            student_id: String::new(),
+            note: String::new(),
+            disabled: false,
+            avatar: String::new(),
+            quota_bytes: 0,
+            created_by: String::new(),
+            class_id: String::new(),
+            lineage: "/".into(),
+            created_at: 1,
+            last_login: 0,
+        };
+        state.db.create_user(&user, "h").await.unwrap();
+        let project = crate::model::Project {
+            id: "p".into(),
+            owner_id: "u".into(),
+            name: "p".into(),
+            display_name: "p".into(),
+            dir: "d/p".into(),
+            folder_id: String::new(),
+            created_at: 1,
+            last_activity: 1,
+            pinned: false,
+            template: false,
+            status: "draft".into(),
+            submitted_at: 0,
+            reviewed_by: String::new(),
+            submit_allowed: false,
+        };
+        state.db.create_project(&project).await.unwrap();
+        let mut project_bytes: &[u8] = b"{}";
+        state
+            .blobs
+            .put("d/p/project.fcproj", 2, &mut project_bytes)
+            .await
+            .unwrap();
+
+        let spec = RenderSpec {
+            sequence: 0,
+            output: "final".into(),
+            params: json!({}),
+            media: vec![],
+        };
+        let job = RenderJob {
+            id: "j".into(),
+            project_id: "p".into(),
+            user_id: "u".into(),
+            status: "queued".into(),
+            status_text: String::new(),
+            mode: "server".into(),
+            spec: serde_json::to_string(&spec).unwrap(),
+            output_name: "final".into(),
+            progress: 0.0,
+            error: String::new(),
+            worker: String::new(),
+            attempts: 0,
+            created_at: 1,
+            finished_at: 0,
+        };
+        state.db.job_create(&job).await.unwrap();
+        assert!(state
+            .db
+            .job_claim("j", INTERNAL_WORKER_NAME, AppState::now() + JOB_LEASE)
+            .await
+            .unwrap());
+
+        run_internal_job(&state, &job).await;
+
+        let done = state.db.job_by_id("j").await.unwrap();
+        assert_eq!(done.status, "done");
+        assert_eq!(done.progress, 1.0);
+        let (len, _stream) = state.blobs.get("d/p/Exports/final.mp4").await.unwrap();
+        assert_eq!(len, 12);
+        let notes = state.db.notifications_for("u", 0, 10).await.unwrap();
+        assert!(notes.iter().any(|n| n.kind == "render_done"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[tokio::test]
     async fn sweep_removes_stale_and_keeps_fresh() {

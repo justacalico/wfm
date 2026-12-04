@@ -866,10 +866,22 @@ abstract class AppLocalizations {
   /// **'Save this API key, it is shown once. Start the node with:'**
   String get nodeTokenNote;
 
+  /// No description provided for @internalNodeName.
+  ///
+  /// In en, this message translates to:
+  /// **'This server'**
+  String get internalNodeName;
+
+  /// No description provided for @internalNodeSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Runs on this server'**
+  String get internalNodeSubtitle;
+
   /// No description provided for @noNodes.
   ///
   /// In en, this message translates to:
-  /// **'No render nodes. Local workers on the server still run.'**
+  /// **'No render nodes.'**
   String get noNodes;
 
   /// No description provided for @lastSeen.

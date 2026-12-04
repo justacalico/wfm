@@ -210,7 +210,11 @@ pub struct RenderNode {
     pub created_at: i64,
     #[serde(rename = "lastSeen")]
     pub last_seen: i64,
+    pub internal: bool,
 }
+
+pub const INTERNAL_NODE_ID: &str = "internal";
+pub const INTERNAL_WORKER_NAME: &str = "local-0";
 
 #[derive(Clone, Serialize)]
 pub struct InviteCode {

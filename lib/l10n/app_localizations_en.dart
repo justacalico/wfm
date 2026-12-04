@@ -430,8 +430,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'Save this API key, it is shown once. Start the node with:';
 
   @override
-  String get noNodes =>
-      'No render nodes. Local workers on the server still run.';
+  String get internalNodeName => 'This server';
+
+  @override
+  String get internalNodeSubtitle => 'Runs on this server';
+
+  @override
+  String get noNodes => 'No render nodes.';
 
   @override
   String lastSeen(Object when) {
