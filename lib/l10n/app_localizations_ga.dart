@@ -434,8 +434,13 @@ class AppLocalizationsGa extends AppLocalizations {
       'Sábháil an eochair API seo, ní thaispeánfar í ach uair amháin. Toscaigh an nód le:';
 
   @override
-  String get noNodes =>
-      'Níl aon nód rindreála ann. Rithfidh oibrithe áitiúla ar an bhfreastalaí i gcónaí.';
+  String get internalNodeName => 'An freastalaí seo';
+
+  @override
+  String get internalNodeSubtitle => 'Ritheann sé ar an bhfreastalaí seo';
+
+  @override
+  String get noNodes => 'Níl aon nód rindreála ann.';
 
   @override
   String lastSeen(Object when) {

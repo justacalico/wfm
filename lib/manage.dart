@@ -1347,7 +1347,9 @@ class _NodesTabState extends State<NodesTab> {
                   itemCount: nodes.length,
                   itemBuilder: (c, i) {
                     final n = nodes[i];
-                    final stale =
+                    final displayName =
+                        n.internal ? l10n.internalNodeName : n.name;
+                    final stale = !n.internal &&
                         DateTime.now().millisecondsSinceEpoch ~/ 1000 -
                                 n.lastSeen >
                             120;
@@ -1366,11 +1368,13 @@ class _NodesTabState extends State<NodesTab> {
                       title: Opacity(
                         opacity: n.disabled ? 0.5 : 1,
                         child: Text(
-                            '${n.name}${n.disabled ? l10n.disabledSuffix : ""}'),
+                            '$displayName${n.disabled ? l10n.disabledSuffix : ""}'),
                       ),
                       subtitle: Opacity(
                         opacity: n.disabled ? 0.5 : 1,
-                        child: Text(l10n.lastSeen(fmtAgo(l10n, n.lastSeen))),
+                        child: Text(n.internal
+                            ? l10n.internalNodeSubtitle
+                            : l10n.lastSeen(fmtAgo(l10n, n.lastSeen))),
                       ),
                       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                         IconButton(
@@ -1387,20 +1391,23 @@ class _NodesTabState extends State<NodesTab> {
                             }
                           },
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.delete_outline),
-                          tooltip: l10n.delete,
-                          onPressed: () async {
-                            if (!await confirm(context, l10n.deleteNode,
-                                l10n.deleteNodeBody(n.name))) return;
-                            try {
-                              await Api.i.deleteNode(n.id);
-                              _load();
-                            } catch (e) {
-                              if (context.mounted) snack(context, e);
-                            }
-                          },
-                        ),
+                        if (!n.internal)
+                          IconButton(
+                            icon: const Icon(Icons.delete_outline),
+                            tooltip: l10n.delete,
+                            onPressed: () async {
+                              if (!await confirm(context, l10n.deleteNode,
+                                  l10n.deleteNodeBody(displayName))) {
+                                return;
+                              }
+                              try {
+                                await Api.i.deleteNode(n.id);
+                                _load();
+                              } catch (e) {
+                                if (context.mounted) snack(context, e);
+                              }
+                            },
+                          ),
                       ]),
                     );
                   },

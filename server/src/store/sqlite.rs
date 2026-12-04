@@ -201,6 +201,7 @@ fn map_node(r: &rusqlite::Row<'_>) -> rusqlite::Result<RenderNode> {
         disabled: r.get::<_, i64>(2)? != 0,
         created_at: r.get(3)?,
         last_seen: r.get(4)?,
+        internal: r.get::<_, i64>(5)? != 0,
     })
 }
 
@@ -1655,8 +1656,21 @@ impl Db for SqliteDb {
         let th = token_hash.to_string();
         self.q(move |c| {
                 c.query_row(
-                    "SELECT id,name,disabled,created_at,last_seen FROM render_nodes WHERE token_hash=? AND disabled=0",
+                    "SELECT id,name,disabled,created_at,last_seen,internal FROM render_nodes WHERE token_hash=? AND disabled=0 AND internal=0",
                     [th],
+                    map_node,
+                )
+            })
+            .await
+            .map_err(dberr)
+    }
+
+    async fn node_by_id(&self, id: &str) -> DbResult<RenderNode> {
+        let id = id.to_string();
+        self.q(move |c| {
+                c.query_row(
+                    "SELECT id,name,disabled,created_at,last_seen,internal FROM render_nodes WHERE id=?",
+                    [id],
                     map_node,
                 )
             })
@@ -1667,7 +1681,7 @@ impl Db for SqliteDb {
     async fn node_list(&self) -> DbResult<Vec<RenderNode>> {
         self.q(|c| {
                 let mut st = c.prepare(
-                    "SELECT id,name,disabled,created_at,last_seen FROM render_nodes ORDER BY created_at",
+                    "SELECT id,name,disabled,created_at,last_seen,internal FROM render_nodes ORDER BY created_at",
                 )?;
                 let rows = st.query_map([], map_node)?;
                 rows.collect::<rusqlite::Result<Vec<_>>>()
@@ -1710,7 +1724,7 @@ impl Db for SqliteDb {
 
     async fn node_delete(&self, id: &str) -> DbResult<()> {
         let id = id.to_string();
-        self.q(move |c| c.execute("DELETE FROM render_nodes WHERE id=?", [id]))
+        self.q(move |c| c.execute("DELETE FROM render_nodes WHERE id=? AND internal=0", [id]))
             .await
             .map_err(dberr)
             .and_then(|rows| {
@@ -2750,7 +2764,7 @@ impl Db for SqliteDb {
     async fn nodes_newly_offline(&self, stale_before: i64) -> DbResult<Vec<RenderNode>> {
         self.q(move |c| {
                 let mut st = c.prepare(
-                    "SELECT id,name,disabled,created_at,last_seen FROM render_nodes WHERE disabled=0 AND last_seen>0 AND last_seen<? AND offline_notified=0"
+                    "SELECT id,name,disabled,created_at,last_seen,internal FROM render_nodes WHERE disabled=0 AND internal=0 AND last_seen>0 AND last_seen<? AND offline_notified=0"
                 )?;
                 let nodes = st
                     .query_map(params![stale_before], map_node)?
@@ -2988,6 +3002,7 @@ mod tests {
             disabled: false,
             created_at: 1,
             last_seen: 0,
+            internal: false,
         }
     }
 
@@ -2998,7 +3013,25 @@ mod tests {
         let dup = db.node_create(&node("farm-1"), "h2").await;
         assert!(matches!(dup, Err(DbError::Conflict)));
         db.node_create(&node("farm-2"), "h3").await.unwrap();
-        assert_eq!(db.node_list().await.unwrap().len(), 2);
+        assert_eq!(db.node_list().await.unwrap().len(), 3);
+    }
+
+    #[tokio::test]
+    async fn internal_node_is_seeded_disabled_and_never_offline() {
+        let db = connect(":memory:").await.unwrap();
+        let n = db.node_by_id(crate::model::INTERNAL_NODE_ID).await.unwrap();
+        assert!(n.internal);
+        assert!(n.disabled);
+        assert!(matches!(
+            db.node_delete(crate::model::INTERNAL_NODE_ID).await,
+            Err(DbError::NotFound)
+        ));
+
+        db.node_set_disabled(crate::model::INTERNAL_NODE_ID, false)
+            .await
+            .unwrap();
+        db.node_touch(crate::model::INTERNAL_NODE_ID, 10).await.unwrap();
+        assert!(db.nodes_newly_offline(100).await.unwrap().is_empty());
     }
 
     #[tokio::test]

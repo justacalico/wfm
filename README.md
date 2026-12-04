@@ -129,10 +129,12 @@ silently filled. Object stores report no capacity, so the percentage mode
 needs a notional pool quota entered next to it (or use the GB mode against
 local pools).
 
-### Remote render nodes
+### Render nodes
 
-The server never renders itself; every server render runs on a render node.
-Create a node under Manage > Render nodes, then on the worker machine:
+A built-in node for the server machine is listed under Manage > Render nodes.
+It runs inside the server without an API key and is disabled by default; enable
+it there to render on the same machine. To render on another machine, create a
+render API key there and run:
 
 ```sh
 WFM_WORKER_TOKEN=<token> wfm --worker http://<wfm-host>:8080 <name>
@@ -141,7 +143,7 @@ WFM_WORKER_TOKEN=<token> wfm --worker http://<wfm-host>:8080 <name>
 (Passing the token positionally still works — `wfm --worker <url> <token> <name>` —
 but puts it in `ps` output and shell history.)
 
-The node polls for jobs, downloads inputs, runs ffmpeg, and uploads the export.
+Remote nodes poll for jobs, download inputs, run FilmCraft, and upload the export.
 
 ## Roles
 

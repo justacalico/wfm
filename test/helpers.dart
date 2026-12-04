@@ -192,6 +192,14 @@ FakeClient sessionClient({Map<String, dynamic> extra = const {}}) =>
           ],
       'GET /api/nodes': (_) => [
             {
+              'id': 'internal',
+              'name': 'local-0',
+              'disabled': true,
+              'createdAt': 0,
+              'lastSeen': 0,
+              'internal': true
+            },
+            {
               'id': 'n1',
               'name': 'render-box',
               'disabled': false,

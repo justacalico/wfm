@@ -427,7 +427,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get nodeTokenNote => '请保存此 API 密钥，它只显示一次。启动节点：';
 
   @override
-  String get noNodes => '没有渲染节点，服务器上的本地渲染仍会运行。';
+  String get internalNodeName => '此服务器';
+
+  @override
+  String get internalNodeSubtitle => '在此服务器上运行';
+
+  @override
+  String get noNodes => '暂无渲染节点。';
 
   @override
   String lastSeen(Object when) {

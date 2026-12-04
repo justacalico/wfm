@@ -8,7 +8,7 @@ use tokio_util::io::ReaderStream;
 use crate::config::WorkerCfg;
 use crate::files;
 use crate::model::RenderSpec;
-use crate::render::render_with_cli;
+use crate::render::{now_ms, render_with_cli, upload_status};
 
 /// `wfm --worker URL TOKEN NAME` turns this binary into a render node that
 /// polls the main server for jobs, stages the project's FilmCraft file and
@@ -123,7 +123,10 @@ async fn run_job(client: &reqwest::Client, cfg: &WorkerCfg, job: &Job) -> Result
     let media_total = spec.media.len();
     for (i, m) in spec.media.iter().enumerate() {
         let _ = client
-            .post(format!("{}/api/worker/jobs/{}/progress", cfg.server, job.id))
+            .post(format!(
+                "{}/api/worker/jobs/{}/progress",
+                cfg.server, job.id
+            ))
             .bearer_auth(&cfg.token)
             .json(&serde_json::json!({
                 "progress": 0,
@@ -285,51 +288,6 @@ async fn run_job(client: &reqwest::Client, cfg: &WorkerCfg, job: &Job) -> Result
     cleanup(&dir);
     tracing::info!(job = %job.id, "render finished");
     Ok(())
-}
-
-fn now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_millis() as u64
-}
-
-fn fmt_bytes(n: u64) -> String {
-    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
-    let mut v = n as f64;
-    let mut i = 0;
-    while v >= 1024.0 && i < UNITS.len() - 1 {
-        v /= 1024.0;
-        i += 1;
-    }
-    if i == 0 {
-        format!("{v} {}", UNITS[i])
-    } else {
-        format!("{v:.1} {}", UNITS[i])
-    }
-}
-
-fn fmt_dur(secs: u64) -> String {
-    if secs < 60 {
-        format!("{secs}s")
-    } else if secs < 3600 {
-        format!("{}m", secs / 60)
-    } else {
-        format!("{}h{}m", secs / 3600, secs % 3600 / 60)
-    }
-}
-
-fn upload_status(sent: u64, total: u64, start: std::time::Instant) -> String {
-    let mut s = format!(
-        "uploading output · {} / {}",
-        fmt_bytes(sent),
-        fmt_bytes(total)
-    );
-    if sent > 0 && sent < total {
-        let left = (start.elapsed().as_secs_f64() * (total - sent) as f64 / sent as f64) as u64;
-        s = format!("{s} · ~{} left", fmt_dur(left));
-    }
-    s
 }
 
 fn post_upload_progress(

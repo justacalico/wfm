@@ -1148,8 +1148,11 @@ void main() {
         },
       });
       await pump(t, const NodesTab());
+      expect(find.textContaining('This server'), findsOneWidget);
+      expect(find.text('Runs on this server'), findsOneWidget);
       expect(find.text('render-box'), findsOneWidget);
       expect(find.textContaining('laptop'), findsOneWidget);
+      expect(find.byIcon(Icons.delete_outline), findsNWidgets(3));
       await t.tap(find.byIcon(Icons.pause_circle_outline).first);
       await settle(t);
       expect(disabled, 1);

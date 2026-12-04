@@ -169,6 +169,7 @@ fn row_node(r: sqlx::postgres::PgRow) -> RenderNode {
         disabled: r.get::<i32, _>("disabled") != 0,
         created_at: r.get("created_at"),
         last_seen: r.get("last_seen"),
+        internal: r.get::<i32, _>("internal") != 0,
     }
 }
 
@@ -1541,11 +1542,20 @@ impl Db for PgDb {
     }
 
     async fn node_by_token(&self, token_hash: &str) -> DbResult<RenderNode> {
-        sqlx::query("SELECT * FROM render_nodes WHERE token_hash=$1 AND disabled=0")
+        sqlx::query("SELECT * FROM render_nodes WHERE token_hash=$1 AND disabled=0 AND internal=0")
             .bind(token_hash)
             .fetch_one(&self.pool)
             .await
             .map(|r| row_node(r))
+            .map_err(map_err)
+    }
+
+    async fn node_by_id(&self, id: &str) -> DbResult<RenderNode> {
+        sqlx::query("SELECT * FROM render_nodes WHERE id=$1")
+            .bind(id)
+            .fetch_one(&self.pool)
+            .await
+            .map(row_node)
             .map_err(map_err)
     }
 
@@ -1584,7 +1594,7 @@ impl Db for PgDb {
     }
 
     async fn node_delete(&self, id: &str) -> DbResult<()> {
-        sqlx::query("DELETE FROM render_nodes WHERE id=$1")
+        sqlx::query("DELETE FROM render_nodes WHERE id=$1 AND internal=0")
             .bind(id)
             .execute(&self.pool)
             .await
@@ -2523,7 +2533,7 @@ impl Db for PgDb {
     async fn nodes_newly_offline(&self, stale_before: i64) -> DbResult<Vec<RenderNode>> {
         let mut tx = self.pool.begin().await.map_err(map_err)?;
         let nodes = sqlx::query(
-            "SELECT id,name,disabled,created_at,last_seen FROM render_nodes WHERE disabled=0 AND last_seen>0 AND last_seen<$1 AND offline_notified=0 FOR UPDATE SKIP LOCKED",
+            "SELECT id,name,disabled,created_at,last_seen,internal FROM render_nodes WHERE disabled=0 AND internal=0 AND last_seen>0 AND last_seen<$1 AND offline_notified=0 FOR UPDATE SKIP LOCKED",
         )
         .bind(stale_before)
         .map(row_node)
@@ -2648,6 +2658,10 @@ mod tests {
         // So is uniqueness.
         assert!(db.create_user(&user(&lower), "h").await.is_err());
 
+        let internal = db.node_by_id(crate::model::INTERNAL_NODE_ID).await.unwrap();
+        assert!(internal.internal);
+        assert!(internal.disabled);
+
         // Render node names are unique case-insensitively.
         let node = |name: &str| RenderNode {
             id: crate::model::new_id(),
@@ -2655,6 +2669,7 @@ mod tests {
             disabled: false,
             created_at: 1,
             last_seen: 0,
+            internal: false,
         };
         let nname = format!("Node{suffix}");
         db.node_create(&node(&nname), "h1").await.unwrap();

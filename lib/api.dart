@@ -226,12 +226,13 @@ class RenderInfo {
 
 class RenderNode {
   final String id, name;
-  final bool disabled;
+  final bool disabled, internal;
   final int createdAt, lastSeen;
   RenderNode.fromJson(Map<String, dynamic> j)
       : id = j['id'] ?? '',
         name = j['name'] ?? '',
         disabled = j['disabled'] ?? false,
+        internal = j['internal'] ?? false,
         createdAt = j['createdAt'] ?? 0,
         lastSeen = j['lastSeen'] ?? 0;
 }

@@ -90,6 +90,7 @@ async fn main() {
     }
 
     render::spawn_janitor(state.clone());
+    render::spawn_internal_worker(state.clone());
     let cors = web::cors_layer(&state);
     let app = api::router(state.clone())
         .merge(web::router(state.clone()))
