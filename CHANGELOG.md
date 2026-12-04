@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.72.0 - 2026-12-04
+#### Features
+- 内置服务器渲染节点 - (5b6ab18) - calico
+
+- - -
+
 ## v0.71.0 - 2026-12-04
 #### Features
 - 桌面标题栏改为 macOS 样式 - (ca4badf) - calico
