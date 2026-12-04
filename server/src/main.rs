@@ -4,6 +4,7 @@ mod blobs;
 mod config;
 mod files;
 mod model;
+mod proxies;
 mod render;
 mod store;
 mod web;
@@ -73,7 +74,8 @@ async fn main() {
         chunk_uploads: Mutex::new(HashMap::new()),
         handoffs: Mutex::new(HashMap::new()),
         update_check: Mutex::new(None),
-            downloads: Mutex::new(None),
+        downloads: Mutex::new(None),
+        proxy_jobs: Mutex::new(HashSet::new()),
         trusted: RwLock::new(cfg.trusted_proxies.clone()),
         enforce_https: AtomicBool::new(cfg.enforce_https.unwrap_or(false)),
     });

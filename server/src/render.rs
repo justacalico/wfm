@@ -1059,6 +1059,7 @@ done
             handoffs: Mutex::new(HashMap::new()),
             update_check: Mutex::new(None),
             downloads: Mutex::new(None),
+            proxy_jobs: Mutex::new(HashSet::new()),
             trusted: RwLock::new(vec![]),
             enforce_https: std::sync::atomic::AtomicBool::new(false),
         });

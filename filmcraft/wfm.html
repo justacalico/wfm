@@ -204,8 +204,13 @@ const MEDIA_EXT = /\.(mp4|mov|mkv|webm|avi|mts|m2ts|mxf|mp3|wav|aac|flac|ogg|oga
 const sentFolders = new Set();
 const sentMedia = new Set();
 
+function proxyOriginal(path) {
+  const m = /^((?:.*\/)?)Proxies\/(.+)\.proxy\.mp4$/i.exec(path || "");
+  return m ? (m[1] || "") + m[2] : "";
+}
+
 async function pushFiles(entries) {
-  for (const d of entries.filter(e => e.type === "dir" && e.path !== "Exports" && !e.path.startsWith("Exports/"))) {
+  for (const d of entries.filter(e => e.type === "dir" && e.path !== "Exports" && !e.path.startsWith("Exports/") && !/(^|\/)Proxies$/.test(e.path))) {
     if (sentFolders.has(d.path)) continue;
     sentFolders.add(d.path);
     send({ k: "folder", p: d.path }, new ArrayBuffer(0));
@@ -213,10 +218,11 @@ async function pushFiles(entries) {
   const media = entries
     .filter(e => e.type !== "dir" && !e.path.startsWith("Exports/") && !e.name.endsWith(".fcproj") && MEDIA_EXT.test(e.name))
     .sort((a, b) => (a.path < b.path ? -1 : 1));
+  const proxied = new Set(media.map(e => proxyOriginal(e.path)).filter(Boolean));
   for (const m of media) {
     if (sentMedia.has(m.path)) continue;
     sentMedia.add(m.path);
-    send({ k: "media-ref", p: m.path, s: m.size, u: API + "/projects/" + projectId + "/download?path=" + encodeURIComponent(m.path) }, new ArrayBuffer(0));
+    send({ k: "media-ref", p: m.path, s: m.size, w: !proxied.has(m.path), u: API + "/projects/" + projectId + "/download?path=" + encodeURIComponent(m.path) }, new ArrayBuffer(0));
   }
 }
 

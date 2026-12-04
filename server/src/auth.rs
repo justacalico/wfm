@@ -97,6 +97,7 @@ pub struct AppState {
     pub update_check: Mutex<Option<(Instant, serde_json::Value)>>,
     /// Cached /api/downloads payload; same upstream as update_check.
     pub downloads: Mutex<Option<(Instant, serde_json::Value)>>,
+    pub proxy_jobs: Mutex<HashSet<String>>,
     pub trusted: RwLock<Vec<ipnet::IpNet>>,
     /// Effective HTTPS enforcement, checked per request. Mirrors the
     /// deployment override when set, else the stored owner setting.

@@ -1,0 +1,57 @@
+--- a/apps/filmcraft/src/main.rs
++++ b/apps/filmcraft/src/main.rs
+@@ -353,7 +353,9 @@
+                 }
+             }),
+         );
+-        let services: Arc<dyn filmcraft_engine::Services> = lazy_remote::from_env()
++        let lazy_services = lazy_remote::from_env();
++        let remote_media = lazy_services.is_some();
++        let services: Arc<dyn filmcraft_engine::Services> = lazy_services
+             .map(|s| Arc::new(s) as Arc<dyn filmcraft_engine::Services>)
+             .unwrap_or_else(|| Arc::new(filmcraft_engine::FsServices));
+         let mut session = Session::new(services);
+@@ -367,6 +369,10 @@
+                 log::warn!("auto-save and crash recovery unavailable: {e}");
+             }
+         }
++        if remote_media {
++            session.prefs.media.enable_proxies = true;
++            session.media.set_use_proxies(true);
++        }
+         // voice-over recording reads the microphone through cpal
+         session.voiceover.input = Some(Box::new(audio_in::CpalIn::new(&session.prefs.audio_hardware.device_class)));
+         let (project, media) = args::project_and_media(&files);
+--- a/apps/filmcraft/src/lazy_remote.rs
++++ b/apps/filmcraft/src/lazy_remote.rs
+@@ -1394,6 +1394,11 @@
+ /// document holds for it. A document round-trips between the builds either
+ /// way: a file it names resolves through the same index. Nothing to do
+ /// outside a lazy open.
++fn generated_proxy(rel: &str) -> bool {
++    let lower = rel.to_ascii_lowercase();
++    lower.ends_with(".proxy.mp4") && lower.split('/').any(|part| part == "proxies")
++}
++
+ pub fn restore(s: &mut filmcraft_engine::Session) {
+     let Some(root) = std::env::var_os("FILMCRAFT_REMOTE_ROOT")
+         .map(PathBuf::from)
+@@ -1454,7 +1459,7 @@
+         .folders
+         .iter()
+         .map(|f| f.split('/').filter(|d| !d.is_empty()).map(str::to_string).collect::<Vec<_>>())
+-        .chain(ix.media.iter().map(|m| dir_chain(m)))
++        .chain(ix.media.iter().filter(|m| !generated_proxy(m)).map(|m| dir_chain(m)))
+     {
+         let proot = s.project.root.clone();
+         if let Err(e) = bin_for(&proot, s, &dirs) {
+@@ -1462,6 +1467,9 @@
+         }
+     }
+     for rel in &ix.media {
++        if generated_proxy(rel) {
++            continue;
++        }
+         let path = format!("/files/{}", files_name(rel));
+         let mut candidates = vec![path.clone()];
+         if let Some(base) = rel.rsplit('/').next().filter(|b| *b != rel.as_str()) {

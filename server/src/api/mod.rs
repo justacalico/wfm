@@ -4811,6 +4811,7 @@ async fn upload_file(
     if let Err(e) = put {
         return err(StatusCode::INTERNAL_SERVER_ERROR, &e);
     }
+    crate::proxies::spawn_generate(s.clone(), p.dir.clone(), key.clone());
     s.audit(
         "project",
         &session.user,
@@ -5034,6 +5035,7 @@ async fn upload_complete(
     if let Err(e) = put {
         return err(StatusCode::INTERNAL_SERVER_ERROR, &e);
     }
+    crate::proxies::spawn_generate(s.clone(), u.dir.clone(), u.key.clone());
     s.audit(
         "project",
         &session.user,
@@ -5229,6 +5231,10 @@ async fn move_file(
         .await
     {
         Ok(()) => {
+            if let Some(old_proxy) = crate::proxies::proxy_key(&fk) {
+                let _ = s.blobs.delete(&blob_key(&p.dir, &old_proxy)).await;
+            }
+            crate::proxies::spawn_generate(s.clone(), p.dir.clone(), tk.clone());
             s.audit(
                 "project",
                 &session.user,
@@ -5267,6 +5273,12 @@ async fn delete_file(
     }
     match s.blobs.delete(&blob_key(&p.dir, &key)).await {
         Ok(()) => {
+            if let Some(proxy) = crate::proxies::proxy_key(&key) {
+                let _ = s.blobs.delete(&blob_key(&p.dir, &proxy)).await;
+            }
+            if let Some(original) = crate::proxies::proxy_original(&key) {
+                crate::proxies::spawn_generate(s.clone(), p.dir.clone(), original);
+            }
             s.audit(
                 "project",
                 &session.user,
@@ -5298,8 +5310,31 @@ async fn download(
         Ok(k) => k,
         Err(e) => return fs_resp(e),
     };
+    if key == files::PROJECT_FILE && q.start.is_none() && !headers.contains_key(header::RANGE) {
+        return serve_project_document(&s, &p.dir).await;
+    }
     let range = q.start.map(|a| (a, q.end.unwrap_or(u64::MAX)));
     serve_blob(&s, &blob_key(&p.dir, &key), &key, &headers, q.dl, range).await
+}
+
+async fn serve_project_document(s: &Arc<AppState>, dir: &str) -> Response {
+    use tokio::io::AsyncReadExt;
+    let key = blob_key(dir, files::PROJECT_FILE);
+    let (_, stream) = match s.blobs.get(&key).await {
+        Ok(v) => v,
+        Err(e) => return err(StatusCode::NOT_FOUND, &e),
+    };
+    let mut reader = tokio_util::io::StreamReader::new(stream);
+    let mut bytes = Vec::new();
+    if reader.read_to_end(&mut bytes).await.is_err() {
+        return err(StatusCode::INTERNAL_SERVER_ERROR, "read failed");
+    }
+    let bytes = crate::proxies::attach_document(s, dir, &bytes).await;
+    Response::builder()
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::CONTENT_LENGTH, bytes.len())
+        .body(Body::from(bytes))
+        .unwrap_or_else(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "download"))
 }
 
 fn thumb_key(dir: &str, rel: &str, size: u64) -> String {
@@ -5622,6 +5657,7 @@ mod tests {
             handoffs: Mutex::new(HashMap::new()),
             update_check: Mutex::new(None),
             downloads: Mutex::new(None),
+            proxy_jobs: Mutex::new(HashSet::new()),
             trusted: RwLock::new(vec![]),
             enforce_https: std::sync::atomic::AtomicBool::new(false),
         })
