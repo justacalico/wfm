@@ -338,10 +338,17 @@
     }
   },
   "sequence": "Sequence",
+  "chooseSequence": "Choose a sequence",
   "matchSource": "Match source",
   "outputFormat": "Format",
   "exportRange": "Range",
   "rangeEntire": "Entire sequence",
+  "rangeEntireSequence": "Entire sequence: {name}",
+  "@rangeEntireSequence": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "rangeInOut": "In/out",
   "rangeWorkArea": "Work area",
   "rangeCustom": "Custom",

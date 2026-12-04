@@ -624,6 +624,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sequence => 'Sequence';
 
   @override
+  String get chooseSequence => 'Choose a sequence';
+
+  @override
   String get matchSource => 'Match source';
 
   @override
@@ -634,6 +637,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rangeEntire => 'Entire sequence';
+
+  @override
+  String rangeEntireSequence(Object name) {
+    return 'Entire sequence: $name';
+  }
 
   @override
   String get rangeInOut => 'In/out';

@@ -2010,7 +2010,7 @@ class _RenderDialogState extends State<RenderDialog> {
 
   RenderInfo? _info;
   String? _infoError;
-  int _seq = 0;
+  int? _seq;
   String _mode = isDesktop ? 'client' : (isMobile ? 'server' : 'device');
   final _out = TextEditingController(text: 'export');
   String _format = 'h264';
@@ -2040,8 +2040,7 @@ class _RenderDialogState extends State<RenderDialog> {
       if (mounted) {
         setState(() {
           _info = i;
-          _seq = i.activeSequence ??
-              (i.sequences.isEmpty ? 0 : i.sequences.first.id);
+          if (i.sequences.length == 1) _seq = i.sequences.first.id;
           if (i.serverRender && !isDesktop) _mode = 'server';
         });
       }
@@ -2173,7 +2172,8 @@ class _RenderDialogState extends State<RenderDialog> {
 
   Future<void> _submit() async {
     final params = _params();
-    if (params == null) return;
+    final seq = _seq;
+    if (params == null || seq == null) return;
     final output = await _outputName();
     if (output == null || !mounted) return;
     setState(() => _busy = true);
@@ -2182,7 +2182,7 @@ class _RenderDialogState extends State<RenderDialog> {
       await Api.i.mkdir(widget.project.id, 'Exports');
       final job = await Api.i.createRender(widget.project.id, {
         'mode': _mode,
-        'sequence': _seq,
+        'sequence': seq,
         'output': output,
         'params': params,
       });
@@ -2213,11 +2213,11 @@ class _RenderDialogState extends State<RenderDialog> {
 
   Widget _drop<T>(String label, T? value, List<(T?, String)> items,
           void Function(T?) set,
-          [Set<T> disabled = const {}]) =>
+          [Set<T> disabled = const {}, String? hint]) =>
       DropdownButtonFormField<T>(
         isExpanded: true,
         initialValue: value,
-        decoration: dec(label),
+        decoration: dec(label, hint),
         items: [
           for (final (v, label) in items)
             DropdownMenuItem<T>(
@@ -2233,10 +2233,15 @@ class _RenderDialogState extends State<RenderDialog> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final info = _info;
+    final sequenceName = info?.sequences
+        .where((s) => s.id == _seq)
+        .map((s) => s.name)
+        .firstOrNull;
     final canSubmit = !_busy &&
         info != null &&
         info.project &&
-        (info.sequences.isNotEmpty || _seq > 0);
+        _seq != null &&
+        info.sequences.any((s) => s.id == _seq);
     return AlertDialog(
       title: Text(l10n.newRender),
       content: SizedBox(
@@ -2253,17 +2258,7 @@ class _RenderDialogState extends State<RenderDialog> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               if (info.sequences.isEmpty)
-                                Text(l10n.noSequences)
-                              else
-                                _drop<int>(
-                                    l10n.sequence,
-                                    _seq,
-                                    [
-                                      for (final s in info.sequences)
-                                        (s.id, s.name)
-                                    ],
-                                    (v) => setState(() => _seq = v ?? 0)),
-                              const SizedBox(height: 8),
+                                Text(l10n.noSequences),
                               _drop<String>(
                                   l10n.renderMode,
                                   _mode,
@@ -2374,6 +2369,19 @@ class _RenderDialogState extends State<RenderDialog> {
                                       (v) => setState(() => _res = v)),
                                 ),
                               ]),
+                              if (info.sequences.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                _drop<int>(
+                                    l10n.sequence,
+                                    _seq,
+                                    [
+                                      for (final s in info.sequences)
+                                        (s.id, s.name)
+                                    ],
+                                    (v) => setState(() => _seq = v),
+                                    const <int>{},
+                                    l10n.chooseSequence),
+                              ],
                               const SizedBox(height: 8),
                               Row(children: [
                                 Expanded(
@@ -2381,7 +2389,13 @@ class _RenderDialogState extends State<RenderDialog> {
                                       l10n.exportRange,
                                       _range,
                                       [
-                                        ('entire', l10n.rangeEntire),
+                                        (
+                                          'entire',
+                                          sequenceName == null
+                                              ? l10n.rangeEntire
+                                              : l10n.rangeEntireSequence(
+                                                  sequenceName)
+                                        ),
                                         ('inOut', l10n.rangeInOut),
                                         ('workArea', l10n.rangeWorkArea),
                                         ('custom', l10n.rangeCustom),

@@ -619,6 +619,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sequence => '序列';
 
   @override
+  String get chooseSequence => '选择序列';
+
+  @override
   String get matchSource => '匹配源';
 
   @override
@@ -629,6 +632,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get rangeEntire => '整个序列';
+
+  @override
+  String rangeEntireSequence(Object name) {
+    return '整个序列：$name';
+  }
 
   @override
   String get rangeInOut => '入点/出点';

@@ -628,6 +628,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get sequence => 'Секвенция';
 
   @override
+  String get chooseSequence => 'Выберите секвенцию';
+
+  @override
   String get matchSource => 'Как в исходнике';
 
   @override
@@ -638,6 +641,11 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get rangeEntire => 'Вся секвенция';
+
+  @override
+  String rangeEntireSequence(Object name) {
+    return 'Вся секвенция: $name';
+  }
 
   @override
   String get rangeInOut => 'Точки входа/выхода';

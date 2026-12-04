@@ -6123,6 +6123,29 @@ mod tests {
         assert!(s.db.node_by_id(model::INTERNAL_NODE_ID).await.unwrap().internal);
     }
 
+    #[tokio::test]
+    async fn render_requires_a_sequence() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let student = user(Role::Student);
+        let p = project(&student);
+        s.db.create_project(&p).await.unwrap();
+        let r = create_render(
+            State(s),
+            session(&student),
+            Path(p.id),
+            Json(RenderReq {
+                mode: "client".into(),
+                sequence: 0,
+                output: "export".into(),
+                params: json!({}),
+            }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+    }
+
     #[test]
     fn lock_kinds() {
         for k in ["edit", "render", "docs", "script", "deck"] {
@@ -8318,6 +8341,9 @@ async fn create_render(
             StatusCode::BAD_REQUEST,
             "mode must be server, device or client",
         );
+    }
+    if req.sequence == 0 {
+        return err(StatusCode::BAD_REQUEST, "sequence is required");
     }
     if req.mode == "server" && !server_render_capacity(&s).await {
         return err(StatusCode::CONFLICT, "no server render capacity");
