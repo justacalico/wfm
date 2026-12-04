@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.71.0 - 2026-12-04
+#### Features
+- 桌面标题栏改为 macOS 样式 - (ca4badf) - calico
+
+- - -
+
 ## v0.70.0 - 2026-12-04
 #### Features
 - 添加桌面自动更新 - (e24571c) - calico
