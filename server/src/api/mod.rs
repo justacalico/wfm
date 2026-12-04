@@ -155,6 +155,7 @@ pub fn router(state: Arc<AppState>) -> Router {
             get(list_files).put(upload_file).delete(delete_file),
         )
         .route("/projects/{id}/manifest", get(project_manifest))
+        .route("/projects/{id}/proxy-status", get(proxy_status))
         .route(
             "/projects/{id}/backups",
             get(list_backups).post(create_backup),
@@ -7968,6 +7969,8 @@ mod tests {
             allow_outdated_web_clients: None,
             allow_outdated_desktop_clients: None,
             allow_outdated_mobile_clients: None,
+            proxy_jobs: None,
+            proxy_policy: None,
         })
     }
 
@@ -7992,6 +7995,8 @@ mod tests {
                 allow_outdated_web_clients: None,
                 allow_outdated_desktop_clients: None,
                 allow_outdated_mobile_clients: None,
+                proxy_jobs: None,
+                proxy_policy: None,
             }),
         )
         .await;
@@ -8013,6 +8018,8 @@ mod tests {
                 allow_outdated_web_clients: None,
                 allow_outdated_desktop_clients: None,
                 allow_outdated_mobile_clients: None,
+                proxy_jobs: None,
+                proxy_policy: None,
             }),
         )
         .await;
@@ -8886,6 +8893,24 @@ async fn get_settings(State(s): State<Arc<AppState>>, session: Session) -> Respo
         "allowOutdatedWebClients": allow_web,
         "allowOutdatedDesktopClients": allow_desktop,
         "allowOutdatedMobileClients": allow_mobile,
+        "proxyJobs": crate::proxies::job_limit(&s).await,
+        "proxyPolicy": crate::proxies::policy(&s).await,
+    }))
+    .into_response()
+}
+
+async fn proxy_status(
+    State(s): State<Arc<AppState>>,
+    session: Session,
+    Path(id): Path<String>,
+) -> Response {
+    let p = match read_project(&s, &session, &id).await {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    Json(json!({
+        "policy": crate::proxies::policy(&s).await,
+        "generating": crate::proxies::generating(&s, &p.dir),
     }))
     .into_response()
 }
@@ -8903,6 +8928,8 @@ struct SettingsReq {
     allow_outdated_web_clients: Option<bool>,
     allow_outdated_desktop_clients: Option<bool>,
     allow_outdated_mobile_clients: Option<bool>,
+    proxy_jobs: Option<u32>,
+    proxy_policy: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -9009,6 +9036,19 @@ async fn put_settings(
             return err(StatusCode::BAD_REQUEST, "pool quota must be positive");
         }
     }
+    if let Some(jobs) = req.proxy_jobs {
+        if !(1..=crate::proxies::MAX_JOBS).contains(&jobs) {
+            return err(
+                StatusCode::BAD_REQUEST,
+                "proxy jobs must be between 1 and 8",
+            );
+        }
+    }
+    if let Some(policy) = req.proxy_policy.as_deref() {
+        if !matches!(policy, "user" | "proxy" | "raw") {
+            return err(StatusCode::BAD_REQUEST, "bad proxy policy");
+        }
+    }
     if let Err(e) = s.db.setting_set("trusted_proxies", list).await {
         return db_resp(e);
     }
@@ -9029,6 +9069,16 @@ async fn put_settings(
     }
     if let Some(v) = req.storage_quota_gb {
         if let Err(e) = s.db.setting_set("storage_quota_gb", &v.to_string()).await {
+            return db_resp(e);
+        }
+    }
+    if let Some(jobs) = req.proxy_jobs {
+        if let Err(e) = s.db.setting_set("proxy_jobs", &jobs.to_string()).await {
+            return db_resp(e);
+        }
+    }
+    if let Some(policy) = &req.proxy_policy {
+        if let Err(e) = s.db.setting_set("proxy_policy", policy).await {
             return db_resp(e);
         }
     }

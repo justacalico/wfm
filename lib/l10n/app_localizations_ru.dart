@@ -1876,4 +1876,29 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get hiddenText => 'Скрытый текст';
+
+  @override
+  String get proxiesSection => 'Прокси';
+
+  @override
+  String get proxiesHint =>
+      'Копии видео в низком разрешении для более быстрого монтажа.';
+
+  @override
+  String get proxyJobs => 'Одновременных задач прокси';
+
+  @override
+  String get proxyPolicy => 'Воспроизведение медиа';
+
+  @override
+  String get proxyPolicyUser => 'На выбор пользователя';
+
+  @override
+  String get proxyPolicyForceProxy => 'Всегда прокси';
+
+  @override
+  String get proxyPolicyForceRaw => 'Всегда оригинал';
+
+  @override
+  String get proxyProcessing => 'Обработка';
 }

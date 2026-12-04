@@ -81,6 +81,8 @@ FakeClient sessionClient({Map<String, dynamic> extra = const {}}) =>
             'allowOutdatedMobileClients': true,
           },
       'PUT /api/settings': (_) => {'ok': true},
+      'GET /api/projects/p1/proxy-status': (_) =>
+          {'policy': 'user', 'generating': <String>[]},
       'GET /api/projects': (_) => [
             {
               'id': 'p1',

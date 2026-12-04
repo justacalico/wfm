@@ -1703,6 +1703,26 @@ void main() {
       expect(find.text('2.0 KB of 4.0 MB used'), findsOneWidget);
     });
 
+    testWidgets('processing badge shows for generating proxies', (t) async {
+      installApi(extra: {
+        'GET /api/projects/p1/proxy-status': (_) => {
+              'policy': 'user',
+              'generating': ['clip.mp4']
+            },
+      });
+      await pump(t, Scaffold(body: FilesTab(project: p1)));
+      expect(find.textContaining('Processing'), findsOneWidget);
+    });
+
+    testWidgets('proxy status errors leave files unmarked', (t) async {
+      installApi(extra: {
+        'GET /api/projects/p1/proxy-status': (_) =>
+            http.Response('{"error":"x"}', 500),
+      });
+      await pump(t, Scaffold(body: FilesTab(project: p1)));
+      expect(find.textContaining('Processing'), findsNothing);
+    });
+
     testWidgets('browse, crumbs, file menu actions', (t) async {
       var opened = '';
       openExternalForTesting = (u) => opened = u;

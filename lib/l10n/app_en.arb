@@ -919,5 +919,13 @@
       "number": {}
     }
   },
-  "hiddenText": "Hidden text"
+  "hiddenText": "Hidden text",
+  "proxiesSection": "Proxies",
+  "proxiesHint": "Lower resolution copies of videos for faster editing.",
+  "proxyJobs": "Proxy jobs at once",
+  "proxyPolicy": "Playback media",
+  "proxyPolicyUser": "Let users choose",
+  "proxyPolicyForceProxy": "Force proxy",
+  "proxyPolicyForceRaw": "Force raw",
+  "proxyProcessing": "Processing"
 }

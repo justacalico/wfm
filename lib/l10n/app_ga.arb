@@ -891,5 +891,13 @@
       "number": {}
     }
   },
-  "hiddenText": "Téacs i bhfolach"
+  "hiddenText": "Téacs i bhfolach",
+  "proxiesSection": "Seachfhreastalaithe",
+  "proxiesHint": "Cóipeanna ísealtaigh de fhíseáin le haghaidh eagarthóireachta níos tapúla.",
+  "proxyJobs": "Jabanna seachfhreastalaí ar an uair",
+  "proxyPolicy": "Meán athsheinm",
+  "proxyPolicyUser": "Lig don úsáideoir a roghnú",
+  "proxyPolicyForceProxy": "Éighníomhach seachfhreastalaí",
+  "proxyPolicyForceRaw": "Éighníomhach amh",
+  "proxyProcessing": "Á phróiseáil"
 }

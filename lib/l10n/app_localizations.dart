@@ -3379,6 +3379,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Hidden text'**
   String get hiddenText;
+
+  /// No description provided for @proxiesSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Proxies'**
+  String get proxiesSection;
+
+  /// No description provided for @proxiesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Lower resolution copies of videos for faster editing.'**
+  String get proxiesHint;
+
+  /// No description provided for @proxyJobs.
+  ///
+  /// In en, this message translates to:
+  /// **'Proxy jobs at once'**
+  String get proxyJobs;
+
+  /// No description provided for @proxyPolicy.
+  ///
+  /// In en, this message translates to:
+  /// **'Playback media'**
+  String get proxyPolicy;
+
+  /// No description provided for @proxyPolicyUser.
+  ///
+  /// In en, this message translates to:
+  /// **'Let users choose'**
+  String get proxyPolicyUser;
+
+  /// No description provided for @proxyPolicyForceProxy.
+  ///
+  /// In en, this message translates to:
+  /// **'Force proxy'**
+  String get proxyPolicyForceProxy;
+
+  /// No description provided for @proxyPolicyForceRaw.
+  ///
+  /// In en, this message translates to:
+  /// **'Force raw'**
+  String get proxyPolicyForceRaw;
+
+  /// No description provided for @proxyProcessing.
+  ///
+  /// In en, this message translates to:
+  /// **'Processing'**
+  String get proxyProcessing;
 }
 
 class _AppLocalizationsDelegate

@@ -3,9 +3,90 @@ use std::sync::{Arc, OnceLock};
 
 use serde_json::Value;
 use tokio::io::AsyncWriteExt;
-use tokio::sync::Semaphore;
+use tokio::sync::Notify;
 
 use crate::auth::AppState;
+
+pub const DEFAULT_JOBS: u32 = 2;
+pub const MAX_JOBS: u32 = 8;
+
+pub async fn job_limit(s: &AppState) -> u32 {
+    s.db.setting_get("proxy_jobs")
+        .await
+        .ok()
+        .flatten()
+        .and_then(|v| v.parse::<u32>().ok())
+        .filter(|v| (1..=MAX_JOBS).contains(v))
+        .unwrap_or(DEFAULT_JOBS)
+}
+
+pub async fn policy(s: &AppState) -> String {
+    match s
+        .db
+        .setting_get("proxy_policy")
+        .await
+        .ok()
+        .flatten()
+        .as_deref()
+    {
+        Some("proxy") => "proxy".into(),
+        Some("raw") => "raw".into(),
+        _ => "user".into(),
+    }
+}
+
+struct Gate {
+    running: std::sync::Mutex<u32>,
+    notify: Notify,
+}
+
+fn gate() -> &'static Gate {
+    static GATE: OnceLock<Gate> = OnceLock::new();
+    GATE.get_or_init(|| Gate {
+        running: std::sync::Mutex::new(0),
+        notify: Notify::new(),
+    })
+}
+
+struct Permit;
+
+impl Drop for Permit {
+    fn drop(&mut self) {
+        let g = gate();
+        let mut r = g.running.lock().unwrap_or_else(|e| e.into_inner());
+        *r = r.saturating_sub(1);
+        drop(r);
+        g.notify.notify_one();
+    }
+}
+
+async fn enter_gate(s: &AppState) -> Permit {
+    let g = gate();
+    loop {
+        let limit = job_limit(s).await;
+        {
+            let mut r = g.running.lock().unwrap_or_else(|e| e.into_inner());
+            if *r < limit {
+                *r += 1;
+                return Permit;
+            }
+        }
+        g.notify.notified().await;
+    }
+}
+
+/// Originals whose proxies are queued or being transcoded right now, as project-relative paths.
+pub fn generating(s: &AppState, project_dir: &str) -> Vec<String> {
+    let prefix = format!("{}/", project_dir.trim_matches('/'));
+    let jobs = s.proxy_jobs.lock().unwrap_or_else(|e| e.into_inner());
+    let mut out: Vec<String> = jobs
+        .iter()
+        .filter_map(|job| job.strip_prefix(&prefix))
+        .filter_map(proxy_original)
+        .collect();
+    out.sort();
+    out
+}
 
 const VIDEO_EXTS: &[&str] = &[
     "mp4", "mov", "mkv", "webm", "avi", "m4v", "mts", "m2ts", "mxf", "mpg", "mpeg", "ts", "wmv",
@@ -141,10 +222,18 @@ async fn project_objects(s: &AppState, dir: &str) -> Result<Vec<String>, String>
 }
 
 pub async fn attach_document(s: &Arc<AppState>, dir: &str, bytes: &[u8]) -> Vec<u8> {
+    if policy(s).await == "raw" {
+        return bytes.to_vec();
+    }
     let Ok(paths) = project_objects(s, dir).await else {
         return bytes.to_vec();
     };
     let existing: HashSet<&str> = paths.iter().map(String::as_str).collect();
+    let jobs: HashSet<String> = s
+        .proxy_jobs
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
     let mut available = HashMap::new();
     for rel in &paths {
         if generated_proxy(rel) {
@@ -153,7 +242,7 @@ pub async fn attach_document(s: &Arc<AppState>, dir: &str, bytes: &[u8]) -> Vec<
         let Some(proxy) = proxy_key(rel) else {
             continue;
         };
-        if existing.contains(proxy.as_str()) {
+        if existing.contains(proxy.as_str()) || jobs.contains(&format!("{dir}/{proxy}")) {
             available.insert(rel.clone(), proxy);
         } else {
             spawn_generate(s.clone(), dir.to_string(), rel.clone());
@@ -199,12 +288,10 @@ async fn generate(
     let input = tmp.with_extension("input");
     let output = tmp.with_extension("mp4");
     let result = async {
-        static PERMITS: OnceLock<Semaphore> = OnceLock::new();
-        let _permit = PERMITS
-            .get_or_init(|| Semaphore::new(2))
-            .acquire()
-            .await
-            .map_err(|_| "proxy queue closed".to_string())?;
+        if policy(s).await == "raw" {
+            return Ok(());
+        }
+        let _permit = enter_gate(s).await;
         let (_, stream) = s.blobs.get(&src_key).await?;
         let mut reader = tokio_util::io::StreamReader::new(stream);
         let mut file = tokio::fs::File::create(&input)

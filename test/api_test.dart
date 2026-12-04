@@ -221,6 +221,10 @@ void main() {
           'allowOutdatedMobileClients': true,
         },
         'PUT /api/settings': {'ok': true},
+        'GET /api/projects/p1/proxy-status': {
+          'policy': 'user',
+          'generating': <String>[]
+        },
       }));
       final caps = await api.roles();
       expect(caps.manage, isTrue);
@@ -255,6 +259,21 @@ void main() {
         'trustedProxies': '10.0.0.0/8',
         'allowOutdatedWebClients': true,
       });
+      expect(settings.proxyJobs, 2);
+      expect(settings.proxyPolicy, 'user');
+      await api.saveProxyJobs(6);
+      expect(jsonDecode(lastRequest!.body), {
+        'trustedProxies': '10.0.0.0/8',
+        'proxyJobs': 6,
+      });
+      await api.saveProxyPolicy('raw');
+      expect(jsonDecode(lastRequest!.body), {
+        'trustedProxies': '10.0.0.0/8',
+        'proxyPolicy': 'raw',
+      });
+      final status = await api.proxyStatus('p1');
+      expect(status.policy, 'user');
+      expect(status.generating, isEmpty);
       await api.saveAllowOutdatedClients(desktop: true);
       expect(jsonDecode(lastRequest!.body), {
         'trustedProxies': '10.0.0.0/8',

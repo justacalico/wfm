@@ -1843,4 +1843,28 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get hiddenText => '已隐藏文本';
+
+  @override
+  String get proxiesSection => '代理';
+
+  @override
+  String get proxiesHint => '视频的低分辨率副本,剪辑更快。';
+
+  @override
+  String get proxyJobs => '同时进行代理任务数';
+
+  @override
+  String get proxyPolicy => '播放媒体';
+
+  @override
+  String get proxyPolicyUser => '由用户选择';
+
+  @override
+  String get proxyPolicyForceProxy => '强制使用代理';
+
+  @override
+  String get proxyPolicyForceRaw => '强制使用原始媒体';
+
+  @override
+  String get proxyProcessing => '处理中';
 }

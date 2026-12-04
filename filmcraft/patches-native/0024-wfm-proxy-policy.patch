@@ -1,0 +1,61 @@
+--- a/apps/filmcraft/src/lazy_remote.rs
++++ b/apps/filmcraft/src/lazy_remote.rs
+@@ -229,11 +229,11 @@
+ const PUMP_HIGH_PARALLEL: usize = 2;
+ /// Chunks kept queued ahead of a read (48 * 1 MiB). Heavy 4K at ~120 Mbps
+ /// eats 16 MiB in about a second, so the runway has to be longer than that.
+-const PUMP_WINDOW: u64 = 48;
++const PUMP_WINDOW: u64 = 8;
+ /// Background ranges this close to the playhead outrank a scatter further along
+ /// the file. A waveform or filmstrip probe must not spend the link while the
+ /// next seconds of the playhead are still missing.
+-const PUMP_NEAR: u64 = 64;
++const PUMP_NEAR: u64 = 16;
+ /// Background fills run only while nothing for the playhead is queued or in
+ /// flight, and then on this many workers.
+ const PUMP_LOW_PARALLEL: usize = 4;
+@@ -1399,6 +1399,34 @@
+     lower.ends_with(".proxy.mp4") && lower.split('/').any(|part| part == "proxies")
+ }
+ 
++/// The server's playback policy (`user`/`proxy`/`raw`), applied to the media pool once at
++/// startup: forced modes pin the monitor's Proxy/Raw choice. A failed fetch leaves the
++/// default, users choose.
++pub fn apply_policy(s: &mut filmcraft_engine::Session) {
++    let (Some(base), Some(token), Some(pid)) = (
++        std::env::var("FILMCRAFT_REMOTE_URL").ok().filter(|s| !s.is_empty()),
++        std::env::var("FILMCRAFT_REMOTE_TOKEN").ok().filter(|s| !s.is_empty()),
++        std::env::var("FILMCRAFT_REMOTE_PROJECT").ok().filter(|s| !s.is_empty()),
++    ) else {
++        return;
++    };
++    let url = format!("{}/api/projects/{}/proxy-status", base.trim_end_matches('/'), pid);
++    let body = agent()
++        .get(&url)
++        .header("Authorization", &format!("Bearer {token}"))
++        .call()
++        .ok()
++        .and_then(|mut r| r.body_mut().read_to_vec().ok());
++    let Some(body) = body else { return };
++    let Ok(v) = serde_json::from_slice::<serde_json::Value>(&body) else { return };
++    let policy = match v.get("policy").and_then(|p| p.as_str()) {
++        Some("proxy") => 1,
++        Some("raw") => 2,
++        _ => 0,
++    };
++    s.media.set_proxy_policy(policy);
++}
++
+ pub fn restore(s: &mut filmcraft_engine::Session) {
+     let Some(root) = std::env::var_os("FILMCRAFT_REMOTE_ROOT")
+         .map(PathBuf::from)
+--- a/apps/filmcraft/src/main.rs
++++ b/apps/filmcraft/src/main.rs
+@@ -372,6 +372,7 @@
+         if remote_media {
+             session.prefs.media.enable_proxies = true;
+             session.media.set_use_proxies(true);
++            lazy_remote::apply_policy(&mut session);
+         }
+         // voice-over recording reads the microphone through cpal
+         session.voiceover.input = Some(Box::new(audio_in::CpalIn::new(&session.prefs.audio_hardware.device_class)));

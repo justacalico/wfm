@@ -891,5 +891,13 @@
       "number": {}
     }
   },
-  "hiddenText": "已隐藏文本"
+  "hiddenText": "已隐藏文本",
+  "proxiesSection": "代理",
+  "proxiesHint": "视频的低分辨率副本,剪辑更快。",
+  "proxyJobs": "同时进行代理任务数",
+  "proxyPolicy": "播放媒体",
+  "proxyPolicyUser": "由用户选择",
+  "proxyPolicyForceProxy": "强制使用代理",
+  "proxyPolicyForceRaw": "强制使用原始媒体",
+  "proxyProcessing": "处理中"
 }

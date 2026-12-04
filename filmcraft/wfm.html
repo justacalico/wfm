@@ -233,6 +233,11 @@ async function sendDoc() {
     const sc = sr.ok ? await sr.json().catch(() => null) : null;
     if (sc && sc.bindings) send({ k: "shortcuts", b: sc.bindings }, new ArrayBuffer(0));
   } catch (_) {}
+  try {
+    const pr = await api("/projects/" + projectId + "/proxy-status");
+    const ps = pr.ok ? await pr.json().catch(() => null) : null;
+    if (ps && ps.policy) send({ k: "proxy-policy", p: ps.policy }, new ArrayBuffer(0));
+  } catch (_) {}
   let entries = [];
   try {
     entries = await listFiles("");

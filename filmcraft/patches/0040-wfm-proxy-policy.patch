@@ -1,0 +1,196 @@
+--- a/crates/render/src/offline.rs
++++ b/crates/render/src/offline.rs
+@@ -26,6 +26,8 @@
+     MadeOffline,
+     /// The file is there but couldn't be read or decoded.
+     Unreadable,
++    /// The clip's proxy isn't there (still generating, or generation failed).
++    ProxyMissing,
+ }
+ 
+ impl OfflineReason {
+@@ -34,6 +36,7 @@
+             OfflineReason::Missing => "MEDIA NOT FOUND",
+             OfflineReason::MadeOffline => "MEDIA SET OFFLINE",
+             OfflineReason::Unreadable => "MEDIA UNREADABLE",
++            OfflineReason::ProxyMissing => "PROXY NOT FOUND",
+         }
+     }
+ }
+--- a/crates/engine/src/media_pool.rs
++++ b/crates/engine/src/media_pool.rs
+@@ -19,7 +19,7 @@
+ 
+ use std::collections::{BTreeSet, HashMap};
+ use std::path::PathBuf;
+-use std::sync::atomic::{AtomicBool, Ordering};
++use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+ use std::sync::{Arc, Mutex, PoisonError, RwLock};
+ 
+ use filmcraft_frame::{AudioBuffer, VideoFrame};
+@@ -55,6 +55,8 @@
+     proxies: RwLock<HashMap<ItemId, (String, SharedSource)>>,
+     offline: Arc<RwLock<HashMap<ItemId, OfflineStatus>>>,
+     use_proxies: AtomicBool,
++    /// 0 = users choose, 1 = proxies forced, 2 = full resolution forced (the host's server policy).
++    proxy_policy: AtomicU8,
+     /// Per item: video frames that failed in a row in the monitors (see [`Self::monitor_source`]).
+     failures: Arc<Mutex<HashMap<ItemId, u32>>>,
+     /// Openers tried before the built-in ones (MP4/MOV + codecs register here).
+@@ -72,6 +74,7 @@
+             proxies: RwLock::new(HashMap::new()),
+             offline: Arc::new(RwLock::new(HashMap::new())),
+             use_proxies: AtomicBool::new(false),
++            proxy_policy: AtomicU8::new(0),
+             failures: Arc::default(),
+             openers: RwLock::new(filmcraft_codecs::openers()),
+             stored: RwLock::default(),
+@@ -255,6 +258,24 @@
+         self.use_proxies.store(on, Ordering::Relaxed);
+     }
+ 
++    /// The host's proxy policy: 0 users choose, 1 proxies forced, 2 full resolution forced.
++    pub fn proxy_policy(&self) -> u8 {
++        self.proxy_policy.load(Ordering::Relaxed)
++    }
++
++    pub fn set_proxy_policy(&self, policy: u8) {
++        self.proxy_policy.store(policy, Ordering::Relaxed);
++    }
++
++    /// Whether playback resolves proxies right now: the user's choice unless the host forces one side.
++    pub fn effective_use_proxies(&self) -> bool {
++        match self.proxy_policy() {
++            1 => true,
++            2 => false,
++            _ => self.use_proxies(),
++        }
++    }
++
+     /// `src` (item `item`) as the monitors show it: once [`DAMAGED_AFTER`] of its video frames in a
+     /// row fail to decode or read (a damaged file), its failing frames show the unreadable slate
+     /// instead of nothing, until a frame decodes again (#626, follow-up to #762). Only for preview:
+@@ -303,7 +324,7 @@
+ 
+     /// Resolve (and cache) the source for a project item, using proxies when they are enabled.
+     pub fn source_for(&self, p: &Project, item: ItemId, services: &dyn Services) -> Option<SharedSource> {
+-        self.resolve(p, item, services, self.use_proxies())
++        self.resolve(p, item, services, self.effective_use_proxies())
+     }
+ 
+     /// Resolve the full-resolution source for an item (never a proxy).
+@@ -413,11 +434,16 @@
+                 Some(src)
+             }
+             Err(_) if filmcraft_media::pending::is_set() => {
+-                Some(Arc::new(SlateSource::new(m.info.clone(), &file_name(path), OfflineReason::Missing)))
++                Some(Arc::new(SlateSource::new(m.info.clone(), &file_name(path), OfflineReason::ProxyMissing)))
++            }
++            Err(e) if matches!(e, MediaError::Offline(_)) => {
++                // a missing proxy (still generating, or generation failed) shows why instead of
++                // silently costing the full-resolution download; the Raw choice still opens it
++                Some(Arc::new(SlateSource::new(m.info.clone(), &file_name(path), OfflineReason::ProxyMissing)))
+             }
+             Err(e) => {
+-                // a missing proxy falls back to the full-resolution media
+-                log::warn!("proxy offline: {path}: {e}");
++                // an unreadable proxy falls back to the full-resolution media
++                log::warn!("proxy unreadable: {path}: {e}");
+                 None
+             }
+         }
+@@ -477,6 +503,7 @@
+                     OfflineReason::Missing => "missing",
+                     OfflineReason::MadeOffline => "offline",
+                     OfflineReason::Unreadable => "unreadable",
++                    OfflineReason::ProxyMissing => "missing",
+                 };
+                 let name = self.project.item(id).map(|i| i.name.clone()).unwrap_or_default();
+                 Some(OfflineMedia { item: id.0, name, path: st.path, status, error: st.error })
+--- a/crates/engine/src/proxies.rs
++++ b/crates/engine/src/proxies.rs
+@@ -731,6 +731,26 @@
+             named: crate::commands::NamedKeys::NONE,
+         },
+         CommandSpec {
++            id: "media.proxyPolicy",
++            label: "Proxy Policy",
++            menu: &[],
++            shortcut: None,
++            params: r#"{"policy":"user|proxy|raw"}"#,
++            enabled: always,
++            run: |s, p| {
++                let policy = str_p(p, "policy").unwrap_or("user");
++                let v = match policy {
++                    "proxy" => 1,
++                    "raw" => 2,
++                    _ => 0,
++                };
++                s.media.set_proxy_policy(v);
++                Ok(json!({"policy": policy, "effective": s.media.effective_use_proxies()}))
++            },
++            journal: false,
++            named: crate::commands::NamedKeys::NONE,
++        },
++        CommandSpec {
+             id: "media.proxyPresets",
+             label: "Proxy Presets",
+             menu: &[],
+--- a/crates/engine/src/commands.rs
++++ b/crates/engine/src/commands.rs
+@@ -5365,8 +5365,10 @@
+ /// Make `proj` the session's project (fresh history, media pool and editor state).
+ pub(crate) fn install_project(s: &mut Session, proj: filmcraft_project::Project, path: Option<String>, clean: bool) {
+     let proxies = s.media.use_proxies();
++    let policy = s.media.proxy_policy();
+     s.media = std::sync::Arc::new(crate::MediaPool::default());
+     s.media.set_use_proxies(proxies);
++    s.media.set_proxy_policy(policy);
+     s.offline = Default::default();
+     let first = proj.sequences().next().map(|i| i.id);
+     s.media.add_stored(&proj, path.as_deref());
+--- a/crates/ui-egui/src/panels/monitor.rs
++++ b/crates/ui-egui/src/panels/monitor.rs
+@@ -560,6 +560,19 @@
+                 monitor_view::view_mut(app, which).res = r;
+             }
+         }
++        ui.separator();
++        let policy = app.session.media.proxy_policy();
++        let effective = app.session.media.effective_use_proxies();
++        ui.add_enabled_ui(policy == 0, |ui| {
++            for (on, label) in [(true, tl!("Proxy")), (false, tl!("Raw"))] {
++                if ui.selectable_label(effective == on, label).clicked() {
++                    let _ = app.session.execute("media.toggleProxies", json!({"enabled": on}));
++                }
++            }
++        });
++        if policy != 0 {
++            ui.label(if effective { tl!("Proxy") } else { tl!("Raw") });
++        }
+     });
+     let wr = Rect::from_min_size(pos2(rr.max.x + 6.0, settings_y + 1.0), vec2(22.0, 22.0));
+     let wresp = ui.interact(wr, egui::Id::unique((prefix, "wrench")), Sense::click());
+--- a/apps/filmcraft-web/src/host.rs
++++ b/apps/filmcraft-web/src/host.rs
+@@ -353,6 +353,20 @@
+                 }
+                 return;
+             }
++            Some("proxy-policy") => {
++                // `{"k":"proxy-policy","p":"user|proxy|raw"}`: the server's playback policy.
++                let policy = meta["p"].as_str().unwrap_or("user").to_string();
++                wasm_bindgen_futures::spawn_local(async move {
++                    let _ = crate::import::on_ui(move |w, _| {
++                        w.app
++                            .session
++                            .execute("media.proxyPolicy", json!({"policy": policy}))
++                            .map(|_| json!(null))
++                    })
++                    .await;
++                });
++                return;
++            }
+             Some("shortcuts") => {
+                 // `{"k":"shortcuts","b":{…}}`: the user's WFM key map — the only bindings the
+                 // session keeps, since the in-app editor is patched out. `""` clears a binding.
