@@ -113,6 +113,16 @@ pub struct Project {
     pub submit_allowed: bool,
 }
 
+#[derive(Clone)]
+pub struct ForeignProject {
+    pub project: Project,
+    pub owner_username: String,
+    pub owner_name: String,
+    pub relationship: String,
+    pub share_level: String,
+    pub in_subtree: bool,
+}
+
 #[derive(Clone, Serialize)]
 pub struct CommentView {
     pub id: String,

@@ -100,7 +100,7 @@ fn row_class(r: sqlx::postgres::PgRow) -> Class {
 
 const CLASS_SELECT: &str = "SELECT c.id,c.owner_id,c.name,c.unmanaged,c.created_at,(SELECT COUNT(*) FROM users u WHERE u.class_id=c.id) AS members,(SELECT COUNT(*) FROM class_teachers ct WHERE ct.class_id=c.id) AS teachers FROM classes c";
 
-fn row_project(r: sqlx::postgres::PgRow) -> Project {
+fn row_project_ref(r: &sqlx::postgres::PgRow) -> Project {
     Project {
         id: r.get("id"),
         owner_id: r.get("owner_id"),
@@ -116,6 +116,21 @@ fn row_project(r: sqlx::postgres::PgRow) -> Project {
         submitted_at: r.get("submitted_at"),
         reviewed_by: r.get("reviewed_by"),
         submit_allowed: r.get::<i32, _>("submit_allowed") != 0,
+    }
+}
+
+fn row_project(r: sqlx::postgres::PgRow) -> Project {
+    row_project_ref(&r)
+}
+
+fn row_foreign_project(r: sqlx::postgres::PgRow) -> ForeignProject {
+    ForeignProject {
+        project: row_project_ref(&r),
+        owner_username: r.get("owner_username"),
+        owner_name: r.get("owner_name"),
+        relationship: r.get("relationship"),
+        share_level: r.get("share_level"),
+        in_subtree: r.get::<i32, _>("in_subtree") != 0,
     }
 }
 
@@ -993,6 +1008,21 @@ impl Db for PgDb {
             .await
             .map(|rows| rows.into_iter().map(row_project).collect())
             .map_err(map_err)
+    }
+
+    async fn foreign_projects_visible(&self, actor: &User) -> DbResult<Vec<ForeignProject>> {
+        sqlx::query(
+            "SELECT * FROM (SELECT p.*,u.username AS owner_username,u.display_name AS owner_name,CASE WHEN (u.role=$4 AND ((u.role<$2 AND u.lineage LIKE $3) OR ($2>=$5 AND u.class_id IN (SELECT c.id FROM classes c WHERE c.owner_id=$1 OR EXISTS(SELECT 1 FROM class_teachers ct WHERE ct.class_id=c.id AND ct.teacher_id=$1))))) THEN 'student' ELSE 'shared' END AS relationship,CASE WHEN u.role<$2 AND u.lineage LIKE $3 THEN 1 ELSE 0 END AS in_subtree,COALESCE(sh.level,'') AS share_level FROM projects p JOIN users u ON u.id=p.owner_id LEFT JOIN project_shares sh ON sh.project_id=p.id AND sh.invitee_id=$1 AND sh.status='accepted') v WHERE relationship='student' OR share_level<>'' ORDER BY created_at DESC",
+        )
+        .bind(&actor.id)
+        .bind(actor.role as i32)
+        .bind(format!("%/{}/%", actor.id))
+        .bind(crate::model::Role::Student as i32)
+        .bind(crate::model::Role::Teacher as i32)
+        .map(row_foreign_project)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(map_err)
     }
 
     async fn user_in_subtree(&self, actor: &User, user_id: &str) -> DbResult<bool> {
@@ -2708,6 +2738,89 @@ mod tests {
         db.node_create(&node(&nname), "h1").await.unwrap();
         let dup = db.node_create(&node(&nname.to_lowercase()), "h2").await;
         assert!(matches!(dup, Err(DbError::Conflict)));
+    }
+
+    #[tokio::test]
+    async fn foreign_projects_visible_splits_students_and_shares() {
+        let url = match std::env::var("WFM_TEST_PG") {
+            Ok(u) if !u.is_empty() => u,
+            _ => return,
+        };
+        let _guard = PG_TEST_LOCK.lock().await;
+        let db = connect(&url).await.unwrap();
+        let suffix = &crate::model::new_id()[..8];
+        let id = |n: &str| format!("{n}-{suffix}");
+        let teacher_id = id("teacher");
+        let user = |n: &str, role: Role, lineage: String| User {
+            id: id(n),
+            username: id(n),
+            display_name: n.into(),
+            role,
+            role_name: role.as_str().into(),
+            student_id: String::new(),
+            note: String::new(),
+            disabled: false,
+            avatar: String::new(),
+            quota_bytes: 0,
+            created_by: String::new(),
+            class_id: String::new(),
+            lineage,
+            created_at: 1,
+            last_login: 0,
+        };
+        let teacher = user("teacher", Role::Teacher, "/o/".into());
+        let student = user("student", Role::Student, format!("/o/{teacher_id}/"));
+        let outsider = user("outsider", Role::Student, "/o/other/".into());
+        for u in [&teacher, &student, &outsider] {
+            db.create_user(u, "h").await.unwrap();
+        }
+        let project = |n: &str, owner: &User| Project {
+            id: id(n),
+            owner_id: owner.id.clone(),
+            name: n.into(),
+            display_name: n.into(),
+            dir: id("dir"),
+            folder_id: String::new(),
+            created_at: 1,
+            last_activity: 1,
+            pinned: false,
+            template: false,
+            status: "draft".into(),
+            submitted_at: 0,
+            reviewed_by: String::new(),
+            submit_allowed: false,
+        };
+        let student_project = project("student-project", &student);
+        let shared_project = project("shared-project", &outsider);
+        db.create_project(&student_project).await.unwrap();
+        db.create_project(&shared_project).await.unwrap();
+        db.share_upsert(&ProjectShare {
+            id: id("share"),
+            project_id: shared_project.id.clone(),
+            inviter_id: outsider.id.clone(),
+            invitee_id: teacher.id.clone(),
+            level: "view".into(),
+            status: "accepted".into(),
+            created_at: 1,
+            responded_at: 1,
+        })
+        .await
+        .unwrap();
+        let rows = db.foreign_projects_visible(&teacher).await.unwrap();
+        let student_row = rows
+            .iter()
+            .find(|r| r.project.id == student_project.id)
+            .unwrap();
+        assert_eq!(student_row.relationship, "student");
+        assert!(student_row.in_subtree);
+        assert_eq!(student_row.share_level, "");
+        let shared_row = rows
+            .iter()
+            .find(|r| r.project.id == shared_project.id)
+            .unwrap();
+        assert_eq!(shared_row.relationship, "shared");
+        assert!(!shared_row.in_subtree);
+        assert_eq!(shared_row.share_level, "view");
     }
 
     #[tokio::test]

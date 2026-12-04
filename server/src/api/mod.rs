@@ -2078,6 +2078,31 @@ async fn storage_resync(State(s): State<Arc<AppState>>, session: Session) -> Res
 
 // ---------- projects ----------
 
+fn project_listing(
+    p: &Project,
+    access: &str,
+    relationship: &str,
+    owner_name: &str,
+    take_over: bool,
+) -> Value {
+    let mut v = serde_json::to_value(p).unwrap_or_default();
+    if let Some(o) = v.as_object_mut() {
+        o.insert("access".into(), json!(access));
+        o.insert("relationship".into(), json!(relationship));
+        o.insert("ownerName".into(), json!(owner_name));
+        o.insert("takeOver".into(), json!(take_over));
+    }
+    v
+}
+
+fn owner_label(username: &str, name: &str) -> String {
+    if name.is_empty() {
+        username.into()
+    } else {
+        name.into()
+    }
+}
+
 async fn list_projects(State(s): State<Arc<AppState>>, session: Session) -> Response {
     let mut v = match s.db.projects_by_owner(&session.user.id).await {
         Ok(v) => v,
@@ -2092,7 +2117,30 @@ async fn list_projects(State(s): State<Arc<AppState>>, session: Session) -> Resp
     if !hidden.is_empty() {
         v.retain(|p| !hidden.contains(&p.id));
     }
-    Json(json!(v)).into_response()
+    let mut out = Vec::new();
+    for p in &v {
+        out.push(project_listing(p, "owner", "own", "", false));
+    }
+    let foreign = match s.db.foreign_projects_visible(&session.user).await {
+        Ok(v) => v,
+        Err(e) => return db_resp(e),
+    };
+    for f in foreign {
+        let access = if f.share_level == "edit" && !f.project.template {
+            "edit"
+        } else {
+            "view"
+        };
+        let name = owner_label(&f.owner_username, &f.owner_name);
+        out.push(project_listing(
+            &f.project,
+            access,
+            &f.relationship,
+            &name,
+            session.user.role == Role::Owner || f.in_subtree,
+        ));
+    }
+    Json(json!(out)).into_response()
 }
 
 /// A managed account's projects, for the Manage > Accounts drill-down. Entries
@@ -7081,28 +7129,56 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn list_projects_only_returns_own() {
+    async fn list_projects_includes_shared_and_student_projects() {
         let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
         std::fs::create_dir_all(&dir).unwrap();
         let s = state(&dir);
         let (_owner, teacher, _teacher2, student, classmate, outsider) = school(&s);
         let mine = project(&teacher);
-        s.db.create_project(&mine).await.unwrap();
-        for owner in [&student, &classmate, &outsider] {
-            s.db.create_project(&project(owner)).await.unwrap();
+        let student_project = project(&student);
+        let classmate_project = project(&classmate);
+        let shared_project = project(&outsider);
+        for p in [&mine, &student_project, &classmate_project, &shared_project] {
+            s.db.create_project(p).await.unwrap();
         }
-        let body = |r: Response| async move {
-            String::from_utf8_lossy(
-                &axum::body::to_bytes(r.into_body(), usize::MAX)
-                    .await
-                    .unwrap(),
-            )
-            .to_string()
-        };
-        let t = body(list_projects(State(s.clone()), session(&teacher)).await).await;
-        let v: Vec<serde_json::Value> = serde_json::from_str(&t).unwrap();
-        assert_eq!(v.len(), 1, "managed projects stay off the list");
-        assert_eq!(v[0]["id"], json!(mine.id));
+        let now = AppState::now();
+        for (p, inviter, level) in [
+            (&student_project, &student, "edit"),
+            (&shared_project, &outsider, "view"),
+        ] {
+            s.db.share_upsert(&ProjectShare {
+                id: model::new_id(),
+                project_id: p.id.clone(),
+                inviter_id: inviter.id.clone(),
+                invitee_id: teacher.id.clone(),
+                level: level.into(),
+                status: "accepted".into(),
+                created_at: now,
+                responded_at: now,
+            })
+            .await
+            .unwrap();
+        }
+        let text = body(list_projects(State(s.clone()), session(&teacher)).await).await;
+        let v: Vec<serde_json::Value> = serde_json::from_str(&text).unwrap();
+        assert_eq!(v.len(), 4);
+        let get = |id: &str| v.iter().find(|p| p["id"] == json!(id)).unwrap();
+        let own = get(&mine.id);
+        assert_eq!(own["access"], json!("owner"));
+        assert_eq!(own["relationship"], json!("own"));
+        let student_row = get(&student_project.id);
+        assert_eq!(student_row["access"], json!("edit"));
+        assert_eq!(student_row["relationship"], json!("student"));
+        assert_eq!(student_row["takeOver"], json!(true));
+        assert_eq!(student_row["ownerName"], json!(student.display_name));
+        let classmate_row = get(&classmate_project.id);
+        assert_eq!(classmate_row["access"], json!("view"));
+        assert_eq!(classmate_row["relationship"], json!("student"));
+        assert_eq!(classmate_row["takeOver"], json!(true));
+        let shared_row = get(&shared_project.id);
+        assert_eq!(shared_row["access"], json!("view"));
+        assert_eq!(shared_row["relationship"], json!("shared"));
+        assert_eq!(shared_row["takeOver"], json!(false));
     }
 
     #[tokio::test]

@@ -966,6 +966,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sharedProjects => '共享的项目';
 
   @override
+  String get sharedWithYou => '共享给你';
+
+  @override
+  String get studentProject => '学生项目';
+
+  @override
   String get noShares => '还没有人共享项目给你。别人共享给你的项目会出现在这里。';
 
   @override

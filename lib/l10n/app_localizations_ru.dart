@@ -976,6 +976,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get sharedProjects => 'Общие проекты';
 
   @override
+  String get sharedWithYou => 'С вами поделились';
+
+  @override
+  String get studentProject => 'Проект ученика';
+
+  @override
   String get noShares =>
       'С вами пока ничем не поделились. Проекты, которыми с вами поделятся, появятся здесь.';
 

@@ -521,6 +521,47 @@ void main() {
       expect(find.text('Reviewed'), findsOneWidget);
     });
 
+    testWidgets('shared and student projects carry distinct labels', (t) async {
+      installApi(extra: {
+        'GET /api/projects': (_) => [
+              {
+                'id': 'ps',
+                'name': 'shared-cut',
+                'displayName': 'Shared Cut',
+                'ownerId': 'u9',
+                'ownerName': 'Morgan',
+                'access': 'edit',
+                'relationship': 'shared',
+                'createdAt': 1
+              },
+              {
+                'id': 'pt',
+                'name': 'student-cut',
+                'displayName': 'Student Cut',
+                'ownerId': 'u8',
+                'ownerName': 'Sam',
+                'access': 'view',
+                'relationship': 'student',
+                'takeOver': true,
+                'createdAt': 1
+              },
+            ],
+      });
+      await pump(t, const ProjectsPage());
+      expect(find.text('Shared with you'), findsOneWidget);
+      expect(find.text('Student project'), findsOneWidget);
+      await t.tap(find.byIcon(Icons.view_list));
+      await settle(t);
+      expect(find.text('Shared with you'), findsOneWidget);
+      expect(find.text('Student project'), findsOneWidget);
+      await t.tap(find.byType(PopupMenuButton<String>).first);
+      await settle(t);
+      expect(find.text('Share'), findsNothing);
+      expect(find.text('Pin project'), findsNothing);
+      expect(find.text('Add to folder'), findsNothing);
+      expect(find.text('Duplicate'), findsOneWidget);
+    });
+
     testWidgets('card menu duplicates a project, error then ok', (t) async {
       var calls = 0;
       installApi(extra: {

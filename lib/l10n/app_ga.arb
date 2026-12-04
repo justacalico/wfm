@@ -447,6 +447,8 @@
   "navShared": "Roinnte liom",
   "pendingInvites": "Cuirí ar feitheamh",
   "sharedProjects": "Tionscadail roinnte",
+  "sharedWithYou": "Roinnte leat",
+  "studentProject": "Tionscadal mic léinn",
   "noShares": "Níl aon rud roinnte leat fós. Beidh tionscadail a roinnfidh daoine eile leat le feiceáil anseo.",
   "autoShares": "Uath-roinnt",
   "autoSharesHint": "Tugtar cuireadh do na daoine seo chuig gach tionscadal nua a chruthaíonn do mhic léinn.",

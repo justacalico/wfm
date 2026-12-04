@@ -67,6 +67,7 @@ class Caps {
 
 class Project {
   final String id, name, displayName, folderId, ownerId, ownerName, access;
+  final String relationship;
   final int createdAt, lastActivity;
   final bool pinned, template, canTakeOver, submitAllowed;
   final String status, reviewedBy;
@@ -79,6 +80,7 @@ class Project {
         ownerId = j['ownerId'] ?? '',
         ownerName = j['ownerName'] ?? '',
         access = j['access'] ?? '',
+        relationship = j['relationship'] ?? '',
         createdAt = j['createdAt'] ?? 0,
         lastActivity = j['lastActivity'] ?? j['createdAt'] ?? 0,
         pinned = j['pinned'] ?? false,
@@ -106,6 +108,7 @@ class Project {
         'ownerId': ownerId,
         'ownerName': ownerName,
         'access': access,
+        'relationship': relationship,
         'createdAt': createdAt,
         'lastActivity': lastActivity,
         'pinned': pinned,

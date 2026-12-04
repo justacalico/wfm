@@ -447,6 +447,8 @@
   "navShared": "与我共享",
   "pendingInvites": "待处理邀请",
   "sharedProjects": "共享的项目",
+  "sharedWithYou": "共享给你",
+  "studentProject": "学生项目",
   "noShares": "还没有人共享项目给你。别人共享给你的项目会出现在这里。",
   "autoShares": "自动共享",
   "autoSharesHint": "你的学生创建的每个新项目都会自动邀请这些人。",

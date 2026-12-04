@@ -145,6 +145,8 @@ const TEACHER_STUDENT_SCOPE: &str =
 
 const PROJECT_COLS: &str = "id,owner_id,name,display_name,dir,folder_id,created_at,last_activity,pinned,template,status,submitted_at,reviewed_by,submit_allowed";
 
+const FOREIGN_PROJECT_COLS: &str = "p.id,p.owner_id,p.name,p.display_name,p.dir,p.folder_id,p.created_at,p.last_activity,p.pinned,p.template,p.status,p.submitted_at,p.reviewed_by,p.submit_allowed";
+
 fn map_project(r: &rusqlite::Row<'_>) -> rusqlite::Result<Project> {
     Ok(Project {
         id: r.get(0)?,
@@ -161,6 +163,17 @@ fn map_project(r: &rusqlite::Row<'_>) -> rusqlite::Result<Project> {
         submitted_at: r.get(11)?,
         reviewed_by: r.get(12)?,
         submit_allowed: r.get::<_, i64>(13)? != 0,
+    })
+}
+
+fn map_foreign_project(r: &rusqlite::Row<'_>) -> rusqlite::Result<ForeignProject> {
+    Ok(ForeignProject {
+        project: map_project(r)?,
+        owner_username: r.get(14)?,
+        owner_name: r.get(15)?,
+        relationship: r.get(16)?,
+        in_subtree: r.get::<_, i64>(17)? != 0,
+        share_level: r.get(18)?,
     })
 }
 
@@ -1036,6 +1049,37 @@ impl Db for SqliteDb {
                 "SELECT {PROJECT_COLS} FROM projects WHERE owner_id=? ORDER BY created_at DESC"
             ))?;
             let rows = st.query_map([oid], map_project)?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .await
+        .map_err(dberr)
+    }
+
+    async fn foreign_projects_visible(&self, actor: &User) -> DbResult<Vec<ForeignProject>> {
+        let (aid, role, sub) = (
+            actor.id.clone(),
+            actor.role as i64,
+            format!("%/{}/%", actor.id),
+        );
+        self.q(move |c| {
+            let mut st = c.prepare(&format!(
+                "SELECT * FROM (SELECT {FOREIGN_PROJECT_COLS},u.username AS owner_username,u.display_name AS owner_name,CASE WHEN (u.role=? AND ((u.role<? AND u.lineage LIKE ?) OR (?>=? AND u.class_id IN (SELECT c.id FROM classes c WHERE c.owner_id=? OR EXISTS(SELECT 1 FROM class_teachers ct WHERE ct.class_id=c.id AND ct.teacher_id=?))))) THEN 'student' ELSE 'shared' END AS relationship,CASE WHEN u.role<? AND u.lineage LIKE ? THEN 1 ELSE 0 END AS in_subtree,COALESCE(sh.level,'') AS share_level FROM projects p JOIN users u ON u.id=p.owner_id LEFT JOIN project_shares sh ON sh.project_id=p.id AND sh.invitee_id=? AND sh.status='accepted') WHERE relationship='student' OR share_level<>'' ORDER BY created_at DESC"
+            ))?;
+            let rows = st.query_map(
+                params![
+                    Role::Student as i64,
+                    role,
+                    &sub,
+                    role,
+                    Role::Teacher as i64,
+                    &aid,
+                    &aid,
+                    role,
+                    &sub,
+                    &aid
+                ],
+                map_foreign_project,
+            )?;
             rows.collect::<rusqlite::Result<Vec<_>>>()
         })
         .await

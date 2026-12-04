@@ -980,6 +980,12 @@ class AppLocalizationsGa extends AppLocalizations {
   String get sharedProjects => 'Tionscadail roinnte';
 
   @override
+  String get sharedWithYou => 'Roinnte leat';
+
+  @override
+  String get studentProject => 'Tionscadal mic léinn';
+
+  @override
   String get noShares =>
       'Níl aon rud roinnte leat fós. Beidh tionscadail a roinnfidh daoine eile leat le feiceáil anseo.';
 
