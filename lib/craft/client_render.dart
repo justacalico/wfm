@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:path/path.dart' as p;
 
@@ -112,7 +111,7 @@ class ControlClient {
     final response = c.future.timeout(const Duration(seconds: 60));
     socket.add(utf8.encode(jsonEncode({
       'id': id,
-      'token': token,
+      'wfmToken': token,
       'method': method,
       'params': params ?? {},
     })));
@@ -136,12 +135,6 @@ class ControlClient {
 Future<String> _which(String exe) async {
   final r = await Process.run('which', [exe]);
   return r.exitCode == 0 ? '${r.stdout}'.trim() : '';
-}
-
-String _controlToken() {
-  const hex = '0123456789abcdef';
-  final r = Random.secure();
-  return List.generate(64, (_) => hex[r.nextInt(16)]).join();
 }
 
 /// Runs a `client`-mode render job: pull the doc, spawn the bundled
@@ -188,7 +181,7 @@ Future<void> runClientRender(
   final ls = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
   final port = ls.port;
   await ls.close();
-  final token = _controlToken();
+  final token = newControlToken();
   // A client render never needs a screen: under `xvfb-run` the window opens
   // on a private virtual display instead of the user's.
   final xvfb = clientRenderHooks.xvfbRun ??
@@ -203,7 +196,7 @@ Future<void> runClientRender(
   ];
   final proc = await clientRenderHooks
       .spawn(cmd, args, workingDirectory: checkoutDir.path, env: {
-    'FILMCRAFT_CONTROL_TOKEN': token,
+    'WFM_FILMCRAFT_CONTROL_TOKEN': token,
     if (dataDir != null) 'FILMCRAFT_DATA_DIR': dataDir,
     'FILMCRAFT_REMOTE_URL': api.baseUrl,
     'FILMCRAFT_REMOTE_TOKEN': api.sessionToken,

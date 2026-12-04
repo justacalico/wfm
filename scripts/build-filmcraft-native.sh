@@ -26,12 +26,17 @@ git restore .
 for p in "$ROOT"/filmcraft/patches/*.patch "$ROOT"/filmcraft/patches-native/*.patch; do
   git apply "$p"
 done
-cargo build --release --target "$TARGET" -p filmcraft
+cargo build --release --target "$TARGET" -p filmcraft -p filmcraft-cli
 BIN=filmcraft
+CLI_BIN=filmcraft-cli
 OUT=wfm-filmcraft
+CLI_OUT=wfm-filmcraft-cli
 case "$TARGET" in
-  *windows*) BIN=filmcraft.exe; OUT=wfm-filmcraft.exe ;;
+  *windows*) BIN=filmcraft.exe; CLI_BIN=filmcraft-cli.exe; OUT=wfm-filmcraft.exe; CLI_OUT=wfm-filmcraft-cli.exe ;;
 esac
+TARGET_DIR="${CARGO_TARGET_DIR:-target}"
 mkdir -p "$DEST"
-cp "target/$TARGET/release/$BIN" "$DEST/$OUT"
+cp "$TARGET_DIR/$TARGET/release/$BIN" "$DEST/$OUT"
+cp "$TARGET_DIR/$TARGET/release/$CLI_BIN" "$DEST/$CLI_OUT"
 echo "FilmCraft $VER (patched, native) installed to $DEST/$OUT"
+echo "filmcraft-cli $VER (patched, native) installed to $DEST/$CLI_OUT"

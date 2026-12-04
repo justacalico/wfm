@@ -1,0 +1,177 @@
+--- a/apps/filmcraft/src/control_server.rs	2026-11-11 16:53:04.000000000 -0700
++++ b/apps/filmcraft/src/control_server.rs	2026-12-03 21:23:44.409818296 -0700
+@@ -5,7 +5,7 @@
+ //! one error reply and the connection is closed, so nothing after it is executed. Lines are
+ //! bounded ([`MAX_LINE`]) and so is the number of open connections ([`MAX_CONNECTIONS`]); junk
+ //! never reaches the UI thread. Every request must carry the session credential from
+-//! `FILMCRAFT_CONTROL_TOKEN`; without a configured credential the listener stays closed.
++//! `WFM_FILMCRAFT_CONTROL_TOKEN`; without a configured credential the listener stays closed.
+ //! See `docs/control-protocol.md`.
+ 
+ use std::io::{BufRead, BufReader, Read, Write};
+@@ -30,7 +30,7 @@
+ /// Why the control server is not serving although `--control` was given (#3436).
+ #[derive(Debug, Clone, PartialEq, Eq)]
+ pub enum DisabledWhy {
+-    /// `FILMCRAFT_CONTROL_TOKEN` is missing or is not 64 hex characters.
++    /// `WFM_FILMCRAFT_CONTROL_TOKEN` is missing or is not 64 hex characters.
+     Token,
+     /// The port could not be bound. Showing this in the app is left to #3318, which reworks
+     /// port-collision reporting; until then the reason is only logged.
+@@ -55,7 +55,7 @@
+     /// The reason as one line, for `filmcraft.log` and the status bar.
+     pub fn reason(&self) -> String {
+         match self {
+-            Self::Token => "FILMCRAFT_CONTROL_TOKEN must contain 64 random hex characters (see docs/control-protocol.md)".into(),
++            Self::Token => "WFM_FILMCRAFT_CONTROL_TOKEN must contain 64 random hex characters (see docs/control-protocol.md)".into(),
+             Self::Bind { port, error } => format!("could not bind 127.0.0.1:{port}: {error}"),
+         }
+     }
+@@ -65,7 +65,7 @@
+ /// answer requests (until then they are rejected with a retryable error), and — when the server
+ /// is *not* running — why (#3436), for the log and (for a bad token) the status bar.
+ pub fn start(port: u16, ctx: egui::Context) -> (Receiver<ControlRequest>, Arc<AtomicBool>, Option<DisabledWhy>) {
+-    start_with_token(port, ctx, std::env::var("FILMCRAFT_CONTROL_TOKEN").ok())
++    start_with_token(port, ctx, std::env::var("WFM_FILMCRAFT_CONTROL_TOKEN").ok())
+ }
+ 
+ fn start_with_token(port: u16, ctx: egui::Context, token: Option<String>) -> (Receiver<ControlRequest>, Arc<AtomicBool>, Option<DisabledWhy>) {
+@@ -154,6 +154,11 @@
+         if !ready.load(Ordering::Relaxed) {
+             return Some(json!({"ok": false, "error": "FilmCraft is still starting; send the request again"}));
+         }
++        if let Some(path) = std::env::var_os("WFM_AI_CONTROL_FILE") {
++            if !filmcraft_ui_egui::wfm_ai::enabled_at(std::path::Path::new(&path)) {
++                return Some(json!({"ok": false, "error": "AI control is disabled for this project"}));
++            }
++        }
+         let (req, rrx) = ControlRequest::new(method, params);
+         tx.send(req).ok()?;
+         ctx.request_repaint();
+@@ -194,7 +199,7 @@
+     };
+     // Authenticate every request before constructing or enqueueing a ControlRequest. A valid
+     // earlier request must not authorize a later one with a missing or incorrect credential.
+-    let authenticated = obj.get("token").and_then(Value::as_str).is_some_and(|supplied| bool::from(supplied.as_bytes().ct_eq(token.as_bytes())));
++    let authenticated = obj.get("wfmToken").and_then(Value::as_str).is_some_and(|supplied| bool::from(supplied.as_bytes().ct_eq(token.as_bytes())));
+     if !authenticated {
+         return Line::Reject("control authentication failed; closing the connection".into());
+     }
+--- a/apps/filmcraft/src/control_server/tests.rs	2026-11-11 16:53:04.000000000 -0700
++++ b/apps/filmcraft/src/control_server/tests.rs	2026-12-03 22:40:57.098167220 -0700
+@@ -16,7 +16,7 @@
+ #[test]
+ fn requests_are_answered_in_order_with_ids() {
+     let input = format!(
+-        "{{\"token\":\"{TOKEN}\",\"id\":1,\"method\":\"a\"}}\n\n{{\"token\":\"{TOKEN}\",\"id\":2,\"method\":\"b\",\"params\":{{}}}}\r\n{{\"token\":\"{TOKEN}\",\"method\":\"c\"}}"
++        "{{\"wfmToken\":\"{TOKEN}\",\"id\":1,\"method\":\"a\"}}\n\n{{\"wfmToken\":\"{TOKEN}\",\"id\":2,\"method\":\"b\",\"params\":{{}}}}\r\n{{\"wfmToken\":\"{TOKEN}\",\"method\":\"c\"}}"
+     );
+     let (r, calls) = run(input.as_bytes());
+     assert_eq!(calls, ["a", "b", "c"]);
+@@ -53,7 +53,7 @@
+ 
+ #[test]
+ fn a_request_before_junk_still_runs() {
+-    let input = format!("{{\"token\":\"{TOKEN}\",\"method\":\"a\"}}\nGET / HTTP/1.1\n{{\"token\":\"{TOKEN}\",\"method\":\"b\"}}\n");
++    let input = format!("{{\"wfmToken\":\"{TOKEN}\",\"method\":\"a\"}}\nGET / HTTP/1.1\n{{\"wfmToken\":\"{TOKEN}\",\"method\":\"b\"}}\n");
+     let (r, calls) = run(input.as_bytes());
+     assert_eq!(calls, ["a"]);
+     assert_eq!(r.len(), 2);
+@@ -94,7 +94,7 @@
+     });
+     let mut c = TcpStream::connect(addr).unwrap();
+     c.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+-    c.write_all(format!("{{\"token\":\"{TOKEN}\",\"id\":7,\"method\":\"x\"}}\nhello\n{{\"token\":\"{TOKEN}\",\"method\":\"y\"}}\n").as_bytes()).unwrap();
++    c.write_all(format!("{{\"wfmToken\":\"{TOKEN}\",\"id\":7,\"method\":\"x\"}}\nhello\n{{\"wfmToken\":\"{TOKEN}\",\"method\":\"y\"}}\n").as_bytes()).unwrap();
+     let mut text = String::new();
+     c.read_to_string(&mut text).unwrap(); // returns at EOF: the server closed the connection
+     server.join().unwrap();
+@@ -170,7 +170,7 @@
+ #[test]
+ /// A timeout is not EOF: valid JSON without its newline must not be dispatched.
+ fn valid_unterminated_request_is_not_dispatched() {
+-    let request = json!({"id": 1, "token": TOKEN, "method": "ui.inspect"}).to_string();
++    let request = json!({"id": 1, "wfmToken": TOKEN, "method": "ui.inspect"}).to_string();
+     timed_out_connection_releases_slot(request.as_bytes());
+ }
+ 
+@@ -189,7 +189,7 @@
+     let mut read = BufReader::new(client.try_clone().unwrap());
+     // Buffer complete requests, as the bridge does. Queue both before waiting for replies:
+     // client scheduling after reply 1 must not create a genuine idle gap in this test.
+-    let requests: String = [1, 2].into_iter().map(|id| format!("{}\n", json!({"token": TOKEN, "id": id, "method": "ui.inspect"}))).collect();
++    let requests: String = [1, 2].into_iter().map(|id| format!("{}\n", json!({"wfmToken": TOKEN, "id": id, "method": "ui.inspect"}))).collect();
+     client.write_all(requests.as_bytes()).unwrap();
+     for id in [1, 2] {
+         let request = rx.recv_timeout(Duration::from_secs(5)).unwrap_or_else(|e| panic!("request {id} did not reach the UI: {e}"));
+@@ -218,7 +218,7 @@
+     client.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+     let mut read = BufReader::new(client.try_clone().unwrap());
+     for id in [1, 2] {
+-        let line = format!("{}\n", json!({"token": TOKEN, "id": id, "method": "ui.inspect"}));
++        let line = format!("{}\n", json!({"wfmToken": TOKEN, "id": id, "method": "ui.inspect"}));
+         client.write_all(line.as_bytes()).unwrap();
+         rx.recv_timeout(Duration::from_secs(5)).unwrap().reply.send(json!({"ok": true})).unwrap();
+         let mut reply = String::new();
+@@ -240,7 +240,7 @@
+         // The reason is returned for the status bar (#3436) as well as logged.
+         let Some(w) = &why else { panic!("a bad token must report why") };
+         assert!(matches!(w, DisabledWhy::Token));
+-        assert!(w.reason().contains("FILMCRAFT_CONTROL_TOKEN"), "{}", w.reason());
++        assert!(w.reason().contains("WFM_FILMCRAFT_CONTROL_TOKEN"), "{}", w.reason());
+         let _still_available = TcpListener::bind(("127.0.0.1", port)).unwrap();
+     }
+ }
+@@ -278,14 +278,14 @@
+     c.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+     // The app is still starting: the request is answered without reaching the UI queue, so a
+     // client retry cannot apply the same mutation twice (#3436).
+-    writeln!(c, "{}", json!({"id": 1, "token": TOKEN, "method": "ui.inspect"})).unwrap();
++    writeln!(c, "{}", json!({"id": 1, "wfmToken": TOKEN, "method": "ui.inspect"})).unwrap();
+     let mut line = String::new();
+     BufReader::new(&mut c).read_line(&mut line).unwrap();
+     assert!(line.contains("still starting"), "{line}");
+     assert!(matches!(rx.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)), "{line}");
+     // Once the app is ready the same connection is served normally.
+     ready.store(true, Ordering::Relaxed);
+-    writeln!(c, "{}", json!({"id": 2, "token": TOKEN, "method": "ui.inspect"})).unwrap();
++    writeln!(c, "{}", json!({"id": 2, "wfmToken": TOKEN, "method": "ui.inspect"})).unwrap();
+     let request = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+     assert_eq!(request.method, "ui.inspect");
+     request.reply.send(json!({"ok": true})).unwrap();
+@@ -296,7 +296,7 @@
+ 
+ #[test]
+ fn disable_reasons_name_their_cause() {
+-    assert!(DisabledWhy::Token.reason().contains("FILMCRAFT_CONTROL_TOKEN"));
++    assert!(DisabledWhy::Token.reason().contains("WFM_FILMCRAFT_CONTROL_TOKEN"));
+     let bind = DisabledWhy::Bind { port: 9876, error: "address in use".into() };
+     let reason = bind.reason();
+     assert!(reason.contains("9876") && reason.contains("address in use"), "{reason}");
+@@ -311,7 +311,7 @@
+             request["token"] = token;
+         }
+         // A valid request after a rejected one must never execute, either.
+-        let input = format!("{request}\n{}\n", json!({"token": TOKEN, "method": "ui.inspect"}));
++        let input = format!("{request}\n{}\n", json!({"wfmToken": TOKEN, "method": "ui.inspect"}));
+         let (replies, calls) = run(input.as_bytes());
+         assert!(calls.is_empty());
+         assert_eq!(replies, [json!({"ok": false, "error": "control authentication failed; closing the connection"})]);
+@@ -321,7 +321,7 @@
+ #[test]
+ fn authentication_is_required_on_every_request() {
+     let input =
+-        format!("{}\n{}\n{}\n", json!({"token": TOKEN, "method": "ui.inspect"}), json!({"method": "app.quit"}), json!({"token": TOKEN, "method": "app.quit"}));
++        format!("{}\n{}\n{}\n", json!({"wfmToken": TOKEN, "method": "ui.inspect"}), json!({"method": "app.quit"}), json!({"wfmToken": TOKEN, "method": "app.quit"}));
+     let (replies, calls) = run(input.as_bytes());
+     assert_eq!(calls, ["ui.inspect"]);
+     assert_eq!(replies.len(), 2);
+@@ -360,7 +360,7 @@
+     let params = json!({"command": "file.saveAs", "params": {"path": "/owner/project.fcproj"}});
+     let mut c = TcpStream::connect(addr).unwrap();
+     c.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+-    writeln!(c, "{}", json!({"id": 7, "token": TOKEN, "method": "engine.execute", "params": params})).unwrap();
++    writeln!(c, "{}", json!({"id": 7, "wfmToken": TOKEN, "method": "engine.execute", "params": params})).unwrap();
+     c.shutdown(std::net::Shutdown::Write).unwrap();
+     let request = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+     assert_eq!(request.method, "engine.execute");

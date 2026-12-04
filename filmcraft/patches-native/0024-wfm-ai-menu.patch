@@ -1,0 +1,124 @@
+--- a/crates/ui-egui/src/lib.rs	2026-12-03 21:22:04.557838025 -0700
++++ b/crates/ui-egui/src/lib.rs	2026-12-03 21:23:44.407656663 -0700
+@@ -74,6 +74,7 @@
+ pub mod theme;
+ pub mod updates_ui;
+ pub mod widgets;
++pub mod wfm_ai;
+ 
+ use std::collections::HashMap;
+ use std::sync::mpsc::{Receiver, Sender};
+--- a/crates/ui-egui/src/menus.rs	2026-12-03 21:22:04.557985471 -0700
++++ b/crates/ui-egui/src/menus.rs	2026-12-03 21:23:44.408923255 -0700
+@@ -160,6 +160,8 @@
+     uic!("app.settings.plugins", "Plugins…", ["Edit", "Preferences"], None),
+     uic!("app.settings.timeline", "Timeline…", ["Edit", "Preferences"], None),
+     uic!("app.settings.trim", "Trim…", ["Edit", "Preferences"], None),
++    uic!("wfm.ai.toggle", "Enable AI control", ["AI"], None),
++    uic!("wfm.ai.copyPrompt", "Copy Prompt for Local", ["AI"], None),
+ ];
+ 
+ pub fn panel_command_id(p: PanelKind) -> String {
+@@ -195,6 +197,21 @@
+ 
+ /// Execute a UI or engine command by id.
+ pub fn invoke_command(app: &mut FilmcraftApp, ctx: &egui::Context, id: &str, mut params: Value) -> Result<Value, String> {
++    if id == "wfm.ai.toggle" {
++        let on = !crate::wfm_ai::enabled();
++        crate::wfm_ai::set_enabled(on)?;
++        app.status(if on { "AI control enabled" } else { "AI control disabled" });
++        return Ok(json!({"enabled": on}));
++    }
++    if id == "wfm.ai.copyPrompt" {
++        if !crate::wfm_ai::enabled() {
++            return Err("enable AI control first".into());
++        }
++        let prompt = crate::wfm_ai::prompt()?;
++        ctx.copy_text(prompt);
++        app.status("AI prompt copied");
++        return Ok(json!({"copied": true}));
++    }
+     // Select All / Deselect All act on the Project panel's items when it has focus (#168), only
+     // what the shown bin lists (#456). Here and not in the key handling: on macOS the native menu
+     // takes Cmd+A once Select All is enabled (a sequence is open) and sends the id here (#1752).
+@@ -879,7 +896,7 @@
+     pub checked: Option<bool>,
+ }
+ 
+-pub const MENUS: [&str; 9] = ["File", "Edit", "Clip", "Sequence", "Markers", "Graphics", "View", "Window", "Help"];
++pub const MENUS: [&str; 10] = ["File", "Edit", "Clip", "Sequence", "Markers", "Graphics", "View", "Window", "AI", "Help"];
+ 
+ /// Labels only the native macOS app menu shows, with no command in the menu tree behind them: the
+ /// Settings submenu and the predefined Hide, Hide Others and Quit items. They are translated through
+@@ -908,6 +925,11 @@
+             "app.language.polish" => it.checked = Some(app.ui.language == crate::i18n::Language::Pl),
+             "app.language.swedish" => it.checked = Some(app.ui.language == crate::i18n::Language::Sv),
+             "app.language.turkish" => it.checked = Some(app.ui.language == crate::i18n::Language::Tr),
++            "wfm.ai.toggle" => {
++                it.checked = Some(crate::wfm_ai::enabled());
++                it.enabled = crate::wfm_ai::available();
++            }
++            "wfm.ai.copyPrompt" => it.enabled = crate::wfm_ai::available() && crate::wfm_ai::enabled(),
+             _ => {}
+         }
+         if let Some(on) = engine_toggle(&app.session, &it.id) {
+--- /dev/null	2026-12-03 22:13:25.837285756 -0700
++++ b/crates/ui-egui/src/wfm_ai.rs	2026-12-03 22:36:17.663669204 -0700
+@@ -0,0 +1,57 @@
++use std::path::{Path, PathBuf};
++
++fn control_file() -> Option<PathBuf> {
++    std::env::var_os("WFM_AI_CONTROL_FILE").map(PathBuf::from)
++}
++
++pub fn available() -> bool {
++    control_file().is_some() && std::env::var_os("WFM_FILMCRAFT_CONTROL_PORT").is_some()
++}
++
++pub fn enabled() -> bool {
++    control_file().is_some_and(|p| std::fs::read_to_string(p).is_ok_and(|s| s.trim() == "1"))
++}
++
++pub fn set_enabled(on: bool) -> Result<(), String> {
++    let Some(path) = control_file() else { return Err("AI control is unavailable in this session".into()) };
++    if on {
++        if let Some(dir) = path.parent() {
++            std::fs::create_dir_all(dir).map_err(|e| format!("cannot prepare AI control state: {e}"))?;
++        }
++        std::fs::write(path, "1\n").map_err(|e| format!("cannot enable AI control: {e}"))
++    } else {
++        match std::fs::remove_file(path) {
++            Ok(()) => Ok(()),
++            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
++            Err(e) => Err(format!("cannot disable AI control: {e}")),
++        }
++    }
++}
++
++pub fn enabled_at(path: &Path) -> bool {
++    std::fs::read_to_string(path).is_ok_and(|s| s.trim() == "1")
++}
++
++fn shell_quote(s: &str) -> String {
++    format!("'{}'", s.replace('\'', "'\\''"))
++}
++
++fn cli_path() -> Result<PathBuf, String> {
++    let exe = std::env::current_exe().map_err(|e| format!("cannot locate FilmCraft: {e}"))?;
++    let Some(dir) = exe.parent() else { return Err("cannot locate the WFM FilmCraft CLI".into()) };
++    let name = if cfg!(windows) { "wfm-filmcraft-cli.exe" } else { "wfm-filmcraft-cli" };
++    let cli = dir.join(name);
++    if cli.is_file() { Ok(cli) } else { Err(format!("WFM FilmCraft CLI is missing at {}", cli.display())) }
++}
++
++pub fn prompt() -> Result<String, String> {
++    let port = std::env::var("WFM_FILMCRAFT_CONTROL_PORT").map_err(|_| "AI control is unavailable in this session".to_string())?;
++    let token = std::env::var("WFM_FILMCRAFT_CONTROL_TOKEN").map_err(|_| "AI control is unavailable in this session".to_string())?;
++    let cli = cli_path()?;
++    let cli = shell_quote(&cli.to_string_lossy());
++    let bridge = format!("127.0.0.1:{port}");
++    let project = std::env::var("WFM_PROJECT_NAME").unwrap_or_else(|_| "this project".into());
++    Ok(format!(
++        "You can control the FilmCraft project \"{project}\" currently open on this computer.\n\nUse only WFM's patched FilmCraft CLI at {cli}. Do not use any filmcraft-cli installed on PATH: it speaks the upstream control protocol and cannot control this WFM build.\n\nBefore CLI calls, use this environment variable:\nexport WFM_FILMCRAFT_CONTROL_TOKEN={token}\n\nBridge address: {bridge}\n\nUseful commands:\n{cli} --bridge {bridge} inspect\n{cli} --bridge {bridge} commands\n{cli} --bridge {bridge} exec sequence.addEdit '{{}}'\n\nFor an MCP stdio server, run:\n{cli} --bridge {bridge} mcp\n\nThis credential works only for this project session on this computer. Do not write it to a file or share it. Always control the live editor through this bridge; never open the checkout with --project or another headless CLI. Inspect the project before editing, make small undoable changes, save after editing so WFM can sync the project, and inspect or render the result before reporting back."
++    ))
++}

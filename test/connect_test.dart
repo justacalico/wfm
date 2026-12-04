@@ -650,7 +650,7 @@ void main() {
     }
     expect(spawned, isNotNull);
     expect(spawned!.first, '${tmp.path}/wfm-filmcraft');
-    expect(spawned!.last, endsWith('project.fcproj'));
+    expect(spawned![1], endsWith('project.fcproj'));
     expect(find.byType(AlertDialog), findsNothing);
     proc.done.complete(0);
     for (var i = 0;
