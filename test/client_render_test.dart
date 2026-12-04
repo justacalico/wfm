@@ -46,6 +46,7 @@ void main() {
   late _Proc proc;
   late ServerSocket server;
   late List<Map<String, dynamic>> envs;
+  late List<String> controlTokens;
   late List<String> statuses;
   late List<String> uploads;
   late String? finishError;
@@ -85,7 +86,7 @@ void main() {
           return;
         }
         final r = handle('${j['method']}',
-            Map<String, dynamic>.from(j['params'] ?? {}), '${j['token']}');
+            Map<String, dynamic>.from(j['params'] ?? {}), '${j['wfmToken']}');
         if (r is _CtlError) {
           sock.write(jsonEncode({'id': j['id'], 'ok': false, 'error': r.msg}));
         } else {
@@ -98,6 +99,7 @@ void main() {
   }
 
   dynamic handler(String method, Map<String, dynamic> params, String token) {
+    controlTokens.add(token);
     switch (method) {
       case 'engine.execute':
         if (params['command'] == 'file.exportMedia') {
@@ -119,6 +121,7 @@ void main() {
     dir = Directory.systemTemp.createTempSync('client_render_test');
     proc = _Proc();
     envs = [];
+    controlTokens = [];
     statuses = [];
     uploads = [];
     finishError = null;
@@ -190,7 +193,10 @@ void main() {
     expect((envs.single['args'] as List).join(' '),
         contains('--control-input-only'));
     expect((envs.single['env'] as Map)['FILMCRAFT_REMOTE_PROJECT'], pid);
-    expect((envs.single['env'] as Map)['FILMCRAFT_CONTROL_TOKEN'], isNotEmpty);
+    final token = (envs.single['env'] as Map)['WFM_FILMCRAFT_CONTROL_TOKEN'];
+    expect(token, isNotEmpty);
+    expect(controlTokens, contains(token));
+    expect(controlTokens, isNot(contains('null')));
     expect(statuses, containsAll(['rendering', 'uploading']));
     expect(
         statuses,

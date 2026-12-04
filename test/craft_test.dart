@@ -570,17 +570,21 @@ void main() {
     late File exe;
     late _Proc proc;
     late List<List<String>> spawned;
+    late List<Map<String, String>> spawnEnvs;
     late CraftRunner runner;
 
     setUp(() {
       exe = File('${dir.path}/wfm-filmcraft')..createSync();
       spawned = [];
+      spawnEnvs = [];
       proc = _Proc();
       runner = CraftRunner(
         api,
         spawn: (e, args, {workingDirectory, env}) async {
           spawned.add([e, ...args]);
-          File(env!['WFM_READY_FILE']!).createSync(recursive: true);
+          final spawnEnv = env!;
+          spawnEnvs.add(Map.of(spawnEnv));
+          File(spawnEnv['WFM_READY_FILE']!).createSync(recursive: true);
           return proc;
         },
         pushInterval: const Duration(milliseconds: 20),
@@ -600,7 +604,11 @@ void main() {
         takeOver: (_) async => false,
         lockLost: (_) {},
       );
-      expect(spawned.single.last, endsWith('project.fcproj'));
+      expect(spawned.single[1], endsWith('project.fcproj'));
+      expect(spawned.single[2], '--control');
+      expect(int.parse(spawned.single[3]), greaterThan(0));
+      expect(spawnEnvs.single['WFM_FILMCRAFT_CONTROL_TOKEN'], hasLength(64));
+      expect(spawnEnvs.single['WFM_AI_CONTROL_FILE'], endsWith('ai-control'));
       expect(run.clientId, startsWith('filmcraft:'));
       expect(run.lockKind, 'edit');
       w('project.fcproj', '{"edited":true}');
@@ -790,10 +798,11 @@ void main() {
         lockLost: (_) {},
         pullMedia: false,
       );
-      await until(() => File('${dir.path}/Raw/still.png').existsSync());
+      await until(
+        () => run.checkout.manifest['Raw/still.png']?.rev == 'r1',
+      );
       expect(File('${dir.path}/Raw/still.png').readAsStringSync(), 'still');
       expect(File('${dir.path}/Raw/clip.mp4').existsSync(), isFalse);
-      expect(run.checkout.manifest['Raw/still.png']?.rev, 'r1');
       proc.done.complete(0);
       await run.done.future;
     });

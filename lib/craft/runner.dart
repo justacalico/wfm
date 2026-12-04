@@ -18,6 +18,12 @@ String newRunId() => List.generate(16,
         (_) => Random.secure().nextInt(256).toRadixString(16).padLeft(2, '0'))
     .join();
 
+String newControlToken() {
+  const hex = '0123456789abcdef';
+  final r = Random.secure();
+  return List.generate(64, (_) => hex[r.nextInt(16)]).join();
+}
+
 /// The part of a spawned craft process the runner needs; real builds hand
 /// back a [Process], tests a fake.
 abstract class CraftProcess {
@@ -339,7 +345,23 @@ class CraftRunner {
           'spawn $exe "${doc.path}"${dataDir == null ? '' : ' dataDir=$dataDir'}');
       final readyFile = File(p.join(checkoutDir.path, '.wfm', 'editor-ready'));
       if (readyFile.existsSync()) await readyFile.delete();
-      proc = await _spawn(exe, [doc.path],
+      var controlPort = 0;
+      var controlToken = '';
+      var aiControlFile = '';
+      if (craft == 'filmcraft') {
+        final ls = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+        controlPort = ls.port;
+        await ls.close();
+        controlToken = newControlToken();
+        aiControlFile =
+            p.join(dataDir ?? p.join(checkoutDir.path, '.wfm'), 'ai-control');
+      }
+      proc = await _spawn(
+          exe,
+          [
+            doc.path,
+            if (craft == 'filmcraft') ...['--control', '$controlPort'],
+          ],
           workingDirectory: checkoutDir.path,
           env: {
             if (dataDir != null) 'FILMCRAFT_DATA_DIR': dataDir,
@@ -347,6 +369,11 @@ class CraftRunner {
             'WFM_READY_FILE': readyFile.path,
             'WFM_PROJECT_NAME': projectName ?? 'Untitled',
             if (shortcutsPath != null) 'WFM_SHORTCUTS': shortcutsPath,
+            if (craft == 'filmcraft') ...{
+              'WFM_FILMCRAFT_CONTROL_PORT': '$controlPort',
+              'WFM_FILMCRAFT_CONTROL_TOKEN': controlToken,
+              'WFM_AI_CONTROL_FILE': aiControlFile,
+            },
             if (!pullMedia) ...{
               'FILMCRAFT_REMOTE_URL': api.baseUrl,
               'FILMCRAFT_REMOTE_TOKEN': api.sessionToken,
