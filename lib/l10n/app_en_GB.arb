@@ -1,5 +1,6 @@
 {
   "@@locale": "en_GB",
+  "windowMinimize": "Minimise",
   "allowOutdatedWebClients": "Allow outdated web clients",
   "allowOutdatedDesktopClients": "Allow outdated desktop clients",
   "allowOutdatedMobileClients": "Allow outdated mobile clients",

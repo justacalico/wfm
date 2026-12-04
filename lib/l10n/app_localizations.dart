@@ -182,6 +182,18 @@ abstract class AppLocalizations {
   /// **'Close'**
   String get close;
 
+  /// No description provided for @windowMinimize.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimize'**
+  String get windowMinimize;
+
+  /// No description provided for @windowZoom.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom'**
+  String get windowZoom;
+
   /// No description provided for @playInBrowser.
   ///
   /// In en, this message translates to:

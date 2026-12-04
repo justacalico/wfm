@@ -13,6 +13,8 @@
   "renameFailed": "Couldn't rename the file.",
   "download": "Download",
   "close": "Close",
+  "windowMinimize": "Minimize",
+  "windowZoom": "Zoom",
   "playInBrowser": "Play in browser",
   "create": "Create",
   "refresh": "Refresh",

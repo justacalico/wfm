@@ -51,6 +51,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get close => 'Закрыть';
 
   @override
+  String get windowMinimize => 'Свернуть';
+
+  @override
+  String get windowZoom => 'Масштабировать';
+
+  @override
   String get playInBrowser => 'Открыть в браузере';
 
   @override
