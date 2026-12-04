@@ -189,6 +189,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get addToFolder => 'Добавить в папку';
 
   @override
+  String get moveToFolder => 'Переместить в папку';
+
+  @override
   String get noFolder => 'Без папки';
 
   @override
@@ -196,7 +199,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String deleteFolderBody(Object name) {
-    return 'Удалить папку «$name»? Проекты сохранятся вне папок.';
+    return 'Удалить папку «$name»? Проекты и вложенные папки сохранятся и будут перемещены наружу.';
   }
 
   @override

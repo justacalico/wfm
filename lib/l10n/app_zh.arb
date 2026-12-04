@@ -80,9 +80,10 @@
   },
   "back": "返回",
   "addToFolder": "添加到文件夹",
+  "moveToFolder": "移动到文件夹",
   "noFolder": "无文件夹",
   "renameFolder": "重命名文件夹",
-  "deleteFolderBody": "删除文件夹“{name}”？其中的项目会保留并移出。",
+  "deleteFolderBody": "删除文件夹“{name}”？其中的项目和子文件夹会保留并移出。",
   "@deleteFolderBody": {
     "placeholders": {
       "name": {}

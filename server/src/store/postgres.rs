@@ -139,6 +139,7 @@ fn row_folder(r: sqlx::postgres::PgRow) -> Folder {
         id: r.get("id"),
         owner_id: r.get("owner_id"),
         name: r.get("name"),
+        parent_id: r.get("parent_id"),
         created_at: r.get("created_at"),
     }
 }
@@ -1189,12 +1190,13 @@ impl Db for PgDb {
 
     async fn create_folder(&self, f: &Folder) -> DbResult<()> {
         sqlx::query(
-            "INSERT INTO folders(id,owner_id,name,created_at,pos) VALUES($1,$2,$3,$4,COALESCE((SELECT MAX(pos) FROM folders WHERE owner_id=$5), -1) + 1)",
+            "INSERT INTO folders(id,owner_id,name,created_at,parent_id,pos) VALUES($1,$2,$3,$4,$5,COALESCE((SELECT MAX(pos) FROM folders WHERE owner_id=$6), -1) + 1)",
         )
         .bind(&f.id)
         .bind(&f.owner_id)
         .bind(&f.name)
         .bind(f.created_at)
+        .bind(&f.parent_id)
         .bind(&f.owner_id)
         .execute(&self.pool)
         .await
@@ -1230,14 +1232,45 @@ impl Db for PgDb {
             .map_err(map_err)
     }
 
+    async fn move_folder(&self, id: &str, parent_id: &str) -> DbResult<()> {
+        let owner: String = sqlx::query_scalar("SELECT owner_id FROM folders WHERE id=$1")
+            .bind(id)
+            .fetch_one(&self.pool)
+            .await
+            .map_err(map_err)?;
+        sqlx::query(
+            "UPDATE folders SET parent_id=$1, pos=COALESCE((SELECT MAX(pos) FROM folders WHERE owner_id=$2), -1) + 1 WHERE id=$3",
+        )
+        .bind(parent_id)
+        .bind(owner)
+        .bind(id)
+        .execute(&self.pool)
+        .await
+        .map(|_| ())
+        .map_err(map_err)
+    }
+
     async fn delete_folder(&self, id: &str) -> DbResult<()> {
         let mut tx = self.pool.begin().await.map_err(map_err)?;
+        let parent: Option<String> = sqlx::query_scalar("SELECT parent_id FROM folders WHERE id=$1")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(map_err)?;
+        let parent = parent.unwrap_or_default();
         sqlx::query("DELETE FROM folders WHERE id=$1")
             .bind(id)
             .execute(&mut *tx)
             .await
             .map_err(map_err)?;
-        sqlx::query("UPDATE projects SET folder_id='' WHERE folder_id=$1")
+        sqlx::query("UPDATE projects SET folder_id=$1 WHERE folder_id=$2")
+            .bind(&parent)
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_err)?;
+        sqlx::query("UPDATE folders SET parent_id=$1 WHERE parent_id=$2")
+            .bind(&parent)
             .bind(id)
             .execute(&mut *tx)
             .await
@@ -2675,6 +2708,53 @@ mod tests {
         db.node_create(&node(&nname), "h1").await.unwrap();
         let dup = db.node_create(&node(&nname.to_lowercase()), "h2").await;
         assert!(matches!(dup, Err(DbError::Conflict)));
+    }
+
+    #[tokio::test]
+    async fn folder_hierarchy_moves_and_delete_reparents() {
+        let url = match std::env::var("WFM_TEST_PG") {
+            Ok(u) if !u.is_empty() => u,
+            _ => return,
+        };
+        let _guard = PG_TEST_LOCK.lock().await;
+        let db = connect(&url).await.unwrap();
+        let suffix = &crate::model::new_id()[..8];
+        let id = |n: &str| format!("{n}-{suffix}");
+        let folder = |n: &str, parent: String| Folder {
+            id: id(n),
+            owner_id: id("owner"),
+            name: n.into(),
+            parent_id: parent,
+            created_at: 1,
+        };
+        db.create_folder(&folder("root", String::new())).await.unwrap();
+        db.create_folder(&folder("child", id("root"))).await.unwrap();
+        assert_eq!(db.folder_by_id(&id("child")).await.unwrap().parent_id, id("root"));
+        db.move_folder(&id("child"), "").await.unwrap();
+        assert_eq!(db.folder_by_id(&id("child")).await.unwrap().parent_id, "");
+        db.move_folder(&id("child"), &id("root")).await.unwrap();
+        assert_eq!(db.folder_by_id(&id("child")).await.unwrap().parent_id, id("root"));
+
+        let p = Project {
+            id: id("project"),
+            owner_id: id("owner"),
+            name: "p".into(),
+            display_name: "p".into(),
+            dir: id("dir"),
+            folder_id: id("child"),
+            created_at: 1,
+            last_activity: 1,
+            pinned: false,
+            template: false,
+            status: "draft".into(),
+            submitted_at: 0,
+            reviewed_by: String::new(),
+            submit_allowed: false,
+        };
+        db.create_project(&p).await.unwrap();
+        db.delete_folder(&id("root")).await.unwrap();
+        assert_eq!(db.folder_by_id(&id("child")).await.unwrap().parent_id, "");
+        assert_eq!(db.project_by_id(&p.id).await.unwrap().folder_id, id("child"));
     }
 
     #[tokio::test]

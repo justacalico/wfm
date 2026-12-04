@@ -170,6 +170,7 @@ fn map_folder(r: &rusqlite::Row<'_>) -> rusqlite::Result<Folder> {
         owner_id: r.get(1)?,
         name: r.get(2)?,
         created_at: r.get(3)?,
+        parent_id: r.get(4)?,
     })
 }
 
@@ -1276,8 +1277,8 @@ impl Db for SqliteDb {
         let f = f.clone();
         self.q(move |c| {
             c.execute(
-                "INSERT INTO folders(id,owner_id,name,created_at,pos) VALUES(?,?,?,?,COALESCE((SELECT MAX(pos) FROM folders WHERE owner_id=?), -1) + 1)",
-                params![f.id, f.owner_id, f.name, f.created_at, f.owner_id],
+                "INSERT INTO folders(id,owner_id,name,created_at,parent_id,pos) VALUES(?,?,?,?,?,COALESCE((SELECT MAX(pos) FROM folders WHERE owner_id=?), -1) + 1)",
+                params![f.id, f.owner_id, f.name, f.created_at, f.parent_id, f.owner_id],
             )
         })
         .await
@@ -1289,7 +1290,7 @@ impl Db for SqliteDb {
         let id = id.to_string();
         self.q(move |c| {
             c.query_row(
-                "SELECT id,owner_id,name,created_at FROM folders WHERE id=?",
+                "SELECT id,owner_id,name,created_at,parent_id FROM folders WHERE id=?",
                 [id],
                 map_folder,
             )
@@ -1302,7 +1303,7 @@ impl Db for SqliteDb {
         let oid = owner_id.to_string();
         self.q(move |c| {
             let mut st = c.prepare(
-                "SELECT id,owner_id,name,created_at FROM folders WHERE owner_id=? ORDER BY pos, name COLLATE NOCASE",
+                "SELECT id,owner_id,name,created_at,parent_id FROM folders WHERE owner_id=? ORDER BY pos, name COLLATE NOCASE",
             )?;
             let rows = st.query_map([oid], map_folder)?;
             rows.collect::<rusqlite::Result<Vec<_>>>()
@@ -1319,12 +1320,41 @@ impl Db for SqliteDb {
             .map_err(dberr)
     }
 
+    async fn move_folder(&self, id: &str, parent_id: &str) -> DbResult<()> {
+        let (id, parent_id) = (id.to_string(), parent_id.to_string());
+        self.q(move |c| {
+            let owner: String = c.query_row(
+                "SELECT owner_id FROM folders WHERE id=?",
+                [&id],
+                |r| r.get(0),
+            )?;
+            c.execute(
+                "UPDATE folders SET parent_id=?, pos=COALESCE((SELECT MAX(pos) FROM folders WHERE owner_id=?), -1) + 1 WHERE id=?",
+                params![parent_id, owner, id],
+            )
+        })
+        .await
+        .map(|_| ())
+        .map_err(dberr)
+    }
+
     async fn delete_folder(&self, id: &str) -> DbResult<()> {
         let id = id.to_string();
         self.q(move |c| {
             let tx = c.transaction()?;
+            let parent: String = tx
+                .query_row("SELECT parent_id FROM folders WHERE id=?", [&id], |r| r.get(0))
+                .optional()?
+                .unwrap_or_default();
             tx.execute("DELETE FROM folders WHERE id=?", [&id])?;
-            tx.execute("UPDATE projects SET folder_id='' WHERE folder_id=?", [&id])?;
+            tx.execute(
+                "UPDATE projects SET folder_id=? WHERE folder_id=?",
+                params![parent, id],
+            )?;
+            tx.execute(
+                "UPDATE folders SET parent_id=? WHERE parent_id=?",
+                params![parent, id],
+            )?;
             tx.commit()
         })
         .await

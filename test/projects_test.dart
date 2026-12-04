@@ -715,6 +715,106 @@ void main() {
       expect(find.text('Empty folder'), findsOneWidget);
     });
 
+    testWidgets('subfolders nest and back climbs one level', (t) async {
+      installApi(extra: {
+        'GET /api/projects': (_) => [proj('p1', 'Alpha', 'f2')],
+        'GET /api/folders': (_) => [
+              {'id': 'f1', 'name': 'Class A'},
+              {'id': 'f2', 'name': 'Media', 'parentId': 'f1'},
+            ],
+      });
+      await pump(t, const ProjectsPage());
+      expect(find.text('Class A'), findsOneWidget);
+      expect(find.text('Media'), findsNothing);
+      expect(find.text('Alpha'), findsNothing);
+      await openFolder(t, 'Class A');
+      expect(find.text('Media'), findsOneWidget);
+      expect(find.text('Alpha'), findsNothing);
+      await openFolder(t, 'Media');
+      expect(find.text('Class A / Media'), findsOneWidget);
+      expect(find.text('Alpha'), findsOneWidget);
+      await t.tap(find.byIcon(Icons.arrow_back));
+      await settle(t);
+      expect(find.text('Media'), findsOneWidget);
+      expect(find.text('Alpha'), findsNothing);
+      await t.tap(find.byIcon(Icons.arrow_back));
+      await settle(t);
+      expect(find.text('Class A'), findsOneWidget);
+      expect(find.text('Media'), findsNothing);
+    });
+
+    testWidgets('new folder inside a folder creates a subfolder', (t) async {
+      var haveChild = false;
+      var body = '';
+      installApi(extra: {
+        'GET /api/folders': (_) => [
+              {'id': 'f1', 'name': 'Class A'},
+              if (haveChild) {'id': 'f2', 'name': 'Media', 'parentId': 'f1'},
+            ],
+        'POST /api/folders': (req) {
+          body = req.body;
+          haveChild = true;
+          return {'id': 'f2', 'name': 'Media', 'parentId': 'f1'};
+        },
+      });
+      await pump(t, const ProjectsPage());
+      await openFolder(t, 'Class A');
+      await t.tap(find.widgetWithText(FloatingActionButton, 'New folder'));
+      await settle(t);
+      await t.enterText(find.byType(TextField).last, 'Media');
+      await t.tap(find.text('OK'));
+      await settle(t);
+      expect(jsonDecode(body)['parentId'], 'f1');
+      expect(find.text('Media'), findsOneWidget);
+    });
+
+    testWidgets('move folder hides its descendants and moves it', (t) async {
+      var body = '';
+      var parent = '';
+      installApi(extra: {
+        'GET /api/folders': (_) => [
+              {'id': 'f1', 'name': 'Class A', 'parentId': parent},
+              {'id': 'f2', 'name': 'Media', 'parentId': 'f1'},
+              {'id': 'f3', 'name': 'Assets', 'parentId': 'f2'},
+              {'id': 'f4', 'name': 'Other'},
+            ],
+        'PATCH /api/folders/f1': (req) {
+          body = req.body;
+          parent = 'f4';
+          return {'ok': true};
+        },
+      });
+      await pump(t, const ProjectsPage());
+      await t.tap(find.byType(PopupMenuButton<String>).first);
+      await settle(t);
+      await t.tap(find.text('Move to folder'));
+      await settle(t);
+      final dialog = find.byType(SimpleDialog);
+      expect(find.descendant(of: dialog, matching: find.text('Class A')),
+          findsNothing);
+      expect(find.descendant(of: dialog, matching: find.text('Media')),
+          findsNothing);
+      expect(find.descendant(of: dialog, matching: find.text('Assets')),
+          findsNothing);
+      expect(find.descendant(of: dialog, matching: find.text('Other')),
+          findsOneWidget);
+      Navigator.of(t.element(dialog), rootNavigator: true).pop();
+      await settle(t);
+      expect(body, isEmpty);
+
+      await t.tap(find.byType(PopupMenuButton<String>).first);
+      await settle(t);
+      await t.tap(find.text('Move to folder'));
+      await settle(t);
+      await t.tap(find.descendant(
+          of: find.byType(SimpleDialog), matching: find.text('Other')));
+      await settle(t);
+      expect(jsonDecode(body)['parentId'], 'f4');
+      expect(find.text('Class A'), findsNothing);
+      await openFolder(t, 'Other');
+      expect(find.text('Class A'), findsOneWidget);
+    });
+
     testWidgets('new folder, rename, delete folder', (t) async {
       var have = false;
       var calls = <String>[];
@@ -786,7 +886,8 @@ void main() {
       var patched = <String>[];
       installApi(extra: {
         'GET /api/folders': (_) => [
-              {'id': 'f1', 'name': 'Class A'}
+              {'id': 'f1', 'name': 'Class A'},
+              {'id': 'f2', 'name': 'Media', 'parentId': 'f1'},
             ],
         'PATCH /api/projects/p1': (req) {
           patched.add(req.body);
@@ -815,6 +916,10 @@ void main() {
       await settle(t);
       await t.tap(find.text('Add to folder'));
       await settle(t);
+      expect(
+          find.descendant(
+              of: find.byType(SimpleDialog), matching: find.text('Media')),
+          findsOneWidget);
       await t.tap(find.descendant(
           of: find.byType(SimpleDialog), matching: find.text('Class A')));
       await settle(t);
@@ -991,7 +1096,7 @@ void main() {
           findsOneWidget);
       await openFolder(t, 'Class A');
       expect(find.widgetWithText(FloatingActionButton, 'New folder'),
-          findsNothing);
+          findsOneWidget);
       await t.tap(find.widgetWithText(FloatingActionButton, 'New project'));
       await settle(t);
       await t.enterText(find.byType(TextField).last, 'x');
@@ -1004,7 +1109,8 @@ void main() {
     testWidgets('folder errors show snack', (t) async {
       installApi(extra: {
         'GET /api/folders': (_) => [
-              {'id': 'f1', 'name': 'Class A'}
+              {'id': 'f1', 'name': 'Class A'},
+              {'id': 'f2', 'name': 'Class B'},
             ],
         'POST /api/folders': (_) => http.Response('{"error":"dup"}', 409),
         'PATCH *': (_) => http.Response('{"error":"nope"}', 500),
@@ -1036,6 +1142,14 @@ void main() {
       await settle(t);
       await t.enterText(find.byType(TextField).last, 'y');
       await t.tap(find.text('OK'));
+      await settle(t);
+      expect(find.byType(Notice), findsWidgets);
+      await t.tap(find.byType(PopupMenuButton<String>).first);
+      await settle(t);
+      await t.tap(find.text('Move to folder'));
+      await settle(t);
+      await t.tap(find.descendant(
+          of: find.byType(SimpleDialog), matching: find.text('Class B')));
       await settle(t);
       expect(find.byType(Notice), findsWidgets);
       await t.tap(find.byType(PopupMenuButton<String>).first);

@@ -299,9 +299,9 @@ void main() {
           'createdAt': 1
         },
         'GET /api/folders': [
-          {'id': 'f1', 'name': 'Class A'}
+          {'id': 'f1', 'name': 'Class A', 'parentId': ''}
         ],
-        'POST /api/folders': {'id': 'f2', 'name': 'f2'},
+        'POST /api/folders': {'id': 'f2', 'name': 'f2', 'parentId': 'f1'},
         'PATCH *': {'ok': true},
         'DELETE *': {'ok': true},
         'GET /api/projects/p1/files': [
@@ -327,10 +327,15 @@ void main() {
       expect(patchBody['folderId'], 'f1');
       final fs2 = await api.folders();
       expect(fs2.single.id, 'f1');
-      final f2 = await api.createFolder('f2');
+      expect(fs2.single.parentId, '');
+      final f2 = await api.createFolder('f2', parentId: 'f1');
       expect(f2.id, 'f2');
+      expect(f2.parentId, 'f1');
+      expect(jsonDecode(lastRequest!.body)['parentId'], 'f1');
       await api.renameFolder('f1', 'Renamed');
       expect(jsonDecode(lastRequest!.body)['name'], 'Renamed');
+      await api.moveFolder('f2', '');
+      expect(jsonDecode(lastRequest!.body)['parentId'], '');
       await api.reorderFolders(['f2', 'f1']);
       expect(lastRequest!.url.path, '/api/folders/order');
       expect(jsonDecode(lastRequest!.body)['ids'], ['f2', 'f1']);

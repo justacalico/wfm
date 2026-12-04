@@ -152,6 +152,8 @@ pub struct Folder {
     #[serde(skip)]
     pub owner_id: String,
     pub name: String,
+    #[serde(rename = "parentId")]
+    pub parent_id: String,
     #[serde(skip)]
     pub created_at: i64,
 }

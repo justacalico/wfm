@@ -80,9 +80,10 @@
   },
   "back": "Назад",
   "addToFolder": "Добавить в папку",
+  "moveToFolder": "Переместить в папку",
   "noFolder": "Без папки",
   "renameFolder": "Переименовать папку",
-  "deleteFolderBody": "Удалить папку «{name}»? Проекты сохранятся вне папок.",
+  "deleteFolderBody": "Удалить папку «{name}»? Проекты и вложенные папки сохранятся и будут перемещены наружу.",
   "@deleteFolderBody": {
     "placeholders": {
       "name": {}

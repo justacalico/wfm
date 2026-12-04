@@ -80,9 +80,10 @@
   },
   "back": "Ar ais",
   "addToFolder": "Cuir le fillteán",
+  "moveToFolder": "Bog go fillteán",
   "noFolder": "Gan fhillteán",
   "renameFolder": "Athainmnigh an fillteán",
-  "deleteFolderBody": "Scrios an fillteán \"{name}\"? Coinnítear na tionscadail agus bogtar iad amach.",
+  "deleteFolderBody": "Scrios an fillteán \"{name}\"? Coinnítear na tionscadail agus na fofhillteáin agus bogtar iad amach.",
   "@deleteFolderBody": {
     "placeholders": {
       "name": {}

@@ -149,7 +149,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         )
         .route("/folders", get(list_folders).post(create_folder))
         .route("/folders/order", put(reorder_folders))
-        .route("/folders/{id}", patch(rename_folder).delete(delete_folder))
+        .route("/folders/{id}", patch(update_folder).delete(delete_folder))
         .route(
             "/projects/{id}/files",
             get(list_files).put(upload_file).delete(delete_file),
@@ -3505,23 +3505,54 @@ async fn list_folders(State(s): State<Arc<AppState>>, session: Session) -> Respo
 }
 
 #[derive(Deserialize)]
-struct FolderReq {
+struct CreateFolderReq {
     name: String,
+    #[serde(default, rename = "parentId")]
+    parent_id: String,
+}
+
+#[derive(Deserialize)]
+struct UpdateFolderReq {
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default, rename = "parentId")]
+    parent_id: Option<String>,
+}
+
+async fn valid_folder_parent(
+    s: &Arc<AppState>,
+    session: &Session,
+    parent_id: &str,
+) -> Result<String, Response> {
+    let parent = parent_id.trim().to_string();
+    if parent.is_empty() {
+        return Ok(parent);
+    }
+    match s.db.folder_by_id(&parent).await {
+        Ok(f) if f.owner_id == session.user.id => Ok(parent),
+        Ok(_) => Err(err(StatusCode::FORBIDDEN, "not your folder")),
+        Err(_) => Err(err(StatusCode::NOT_FOUND, "no such folder")),
+    }
 }
 
 async fn create_folder(
     State(s): State<Arc<AppState>>,
     session: Session,
-    Json(req): Json<FolderReq>,
+    Json(req): Json<CreateFolderReq>,
 ) -> Response {
     let name: String = req.name.trim().chars().take(64).collect();
     if name.is_empty() {
         return err(StatusCode::BAD_REQUEST, "empty folder name");
     }
+    let parent_id = match valid_folder_parent(&s, &session, &req.parent_id).await {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
     let f = Folder {
         id: model::new_id(),
         owner_id: session.user.id.clone(),
         name: name.clone(),
+        parent_id,
         created_at: AppState::now(),
     };
     if let Err(e) = s.db.create_folder(&f).await {
@@ -3532,24 +3563,74 @@ async fn create_folder(
     Json(json!(f)).into_response()
 }
 
-async fn rename_folder(
+async fn update_folder(
     State(s): State<Arc<AppState>>,
     session: Session,
     Path(id): Path<String>,
-    Json(req): Json<FolderReq>,
+    Json(req): Json<UpdateFolderReq>,
 ) -> Response {
-    if let Err(r) = owned_folder(&s, &session, &id).await {
-        return r;
+    let folder = match owned_folder(&s, &session, &id).await {
+        Ok(f) => f,
+        Err(r) => return r,
+    };
+    let name = match req.name {
+        Some(n) => {
+            let n: String = n.trim().chars().take(64).collect();
+            if n.is_empty() {
+                return err(StatusCode::BAD_REQUEST, "empty folder name");
+            }
+            Some(n)
+        }
+        None => None,
+    };
+    let parent_id = match req.parent_id {
+        Some(p) => match valid_folder_parent(&s, &session, &p).await {
+            Ok(p) => Some(p),
+            Err(r) => return r,
+        },
+        None => None,
+    };
+    if name.is_none() && parent_id.is_none() {
+        return err(StatusCode::BAD_REQUEST, "nothing to update");
     }
-    let name: String = req.name.trim().chars().take(64).collect();
-    if name.is_empty() {
-        return err(StatusCode::BAD_REQUEST, "empty folder name");
+    if let Some(parent) = &parent_id {
+        if parent == &id {
+            return err(StatusCode::BAD_REQUEST, "folder cannot contain itself");
+        }
+        if !parent.is_empty() {
+            let folders = match s.db.folders_by_owner(&session.user.id).await {
+                Ok(f) => f,
+                Err(e) => return db_resp(e),
+            };
+            let mut cur = parent.as_str();
+            for _ in 0..=folders.len() {
+                if cur == id {
+                    return err(StatusCode::BAD_REQUEST, "folder cannot contain itself");
+                }
+                let Some(f) = folders.iter().find(|f| f.id == cur) else {
+                    break;
+                };
+                if f.parent_id.is_empty() {
+                    break;
+                }
+                cur = f.parent_id.as_str();
+            }
+        }
     }
-    if let Err(e) = s.db.rename_folder(&id, &name).await {
-        return db_resp(e);
+    if let Some(name) = name {
+        if let Err(e) = s.db.rename_folder(&id, &name).await {
+            return db_resp(e);
+        }
+        s.audit("project", &session.user, "rename_folder", &name, "", "")
+            .await;
     }
-    s.audit("project", &session.user, "rename_folder", &name, "", "")
-        .await;
+    if let Some(parent) = parent_id {
+        if let Err(e) = s.db.move_folder(&id, &parent).await {
+            return db_resp(e);
+        }
+        s.audit("project", &session.user, "move_folder", &folder.name, "", "")
+            .await;
+    }
     Json(json!({"ok": true})).into_response()
 }
 
@@ -7126,6 +7207,7 @@ mod tests {
             id: model::new_id(),
             owner_id: student.id.clone(),
             name: "f".into(),
+            parent_id: String::new(),
             created_at: AppState::now(),
         })
         .await
@@ -7154,7 +7236,10 @@ mod tests {
             let r = create_folder(
                 State(s.clone()),
                 session(&a),
-                Json(FolderReq { name: name.into() }),
+                Json(CreateFolderReq {
+                    name: name.into(),
+                    parent_id: String::new(),
+                }),
             )
             .await;
             assert_eq!(r.status(), StatusCode::OK);
@@ -7178,8 +7263,9 @@ mod tests {
         let r = create_folder(
             State(s.clone()),
             session(&b),
-            Json(FolderReq {
+            Json(CreateFolderReq {
                 name: "other".into(),
+                parent_id: String::new(),
             }),
         )
         .await;
@@ -7199,6 +7285,105 @@ mod tests {
         assert_eq!(listed[1]["id"], ids[0]);
         let listed = body_json(list_folders(State(s.clone()), session(&b)).await).await;
         assert_eq!(listed[0]["id"], other);
+    }
+
+    #[tokio::test]
+    async fn nested_folders_validate_moves_and_delete_reparents() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let owner = user(Role::Student);
+        let other = user(Role::Student);
+        let make = |name: &str, parent: String| CreateFolderReq {
+            name: name.into(),
+            parent_id: parent,
+        };
+
+        let r = create_folder(State(s.clone()), session(&owner), Json(make("root", String::new()))).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let root = body_json(r).await["id"].as_str().unwrap().to_string();
+        let r = create_folder(State(s.clone()), session(&owner), Json(make("child", root.clone()))).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let body = body_json(r).await;
+        let child = body["id"].as_str().unwrap().to_string();
+        assert_eq!(body["parentId"], root);
+        let r = create_folder(State(s.clone()), session(&owner), Json(make("grand", child.clone()))).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let grand = body_json(r).await["id"].as_str().unwrap().to_string();
+
+        let r = create_folder(State(s.clone()), session(&other), Json(make("foreign", String::new()))).await;
+        let foreign = body_json(r).await["id"].as_str().unwrap().to_string();
+        let r = create_folder(State(s.clone()), session(&owner), Json(make("bad", foreign))).await;
+        assert_eq!(r.status(), StatusCode::FORBIDDEN);
+        let r = create_folder(State(s.clone()), session(&owner), Json(make("bad", "missing".into()))).await;
+        assert_eq!(r.status(), StatusCode::NOT_FOUND);
+
+        let patch = |parent: Option<String>| UpdateFolderReq {
+            name: None,
+            parent_id: parent,
+        };
+        let r = update_folder(
+            State(s.clone()),
+            session(&owner),
+            Path(root.clone()),
+            Json(UpdateFolderReq {
+                name: None,
+                parent_id: None,
+            }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+        let r = update_folder(
+            State(s.clone()),
+            session(&owner),
+            Path(root.clone()),
+            Json(patch(Some(root.clone()))),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+        let r = update_folder(
+            State(s.clone()),
+            session(&owner),
+            Path(root.clone()),
+            Json(patch(Some(grand.clone()))),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+
+        let r = update_folder(
+            State(s.clone()),
+            session(&owner),
+            Path(grand.clone()),
+            Json(patch(Some(root.clone()))),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert_eq!(s.db.folder_by_id(&grand).await.unwrap().parent_id, root);
+        let r = update_folder(
+            State(s.clone()),
+            session(&owner),
+            Path(child.clone()),
+            Json(UpdateFolderReq {
+                name: Some("renamed".into()),
+                parent_id: None,
+            }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert_eq!(s.db.folder_by_id(&child).await.unwrap().name, "renamed");
+
+        let mut outer = project(&owner);
+        outer.folder_id = root.clone();
+        let mut nested = project(&owner);
+        nested.folder_id = grand.clone();
+        s.db.create_project(&outer).await.unwrap();
+        s.db.create_project(&nested).await.unwrap();
+        let r = delete_folder(State(s.clone()), session(&owner), Path(root.clone())).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert_eq!(s.db.folder_by_id(&child).await.unwrap().parent_id, "");
+        assert_eq!(s.db.folder_by_id(&grand).await.unwrap().parent_id, "");
+        assert_eq!(s.db.project_by_id(&outer.id).await.unwrap().folder_id, "");
+        assert_eq!(s.db.project_by_id(&nested.id).await.unwrap().folder_id, grand);
     }
 
     #[tokio::test]

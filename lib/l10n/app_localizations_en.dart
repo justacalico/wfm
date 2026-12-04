@@ -188,6 +188,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get addToFolder => 'Add to folder';
 
   @override
+  String get moveToFolder => 'Move to folder';
+
+  @override
   String get noFolder => 'No folder';
 
   @override
@@ -195,7 +198,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String deleteFolderBody(Object name) {
-    return 'Delete folder \"$name\"? Its projects are kept and moved out.';
+    return 'Delete folder \"$name\"? Its projects and subfolders are kept and moved out.';
   }
 
   @override

@@ -80,9 +80,10 @@
   },
   "back": "Back",
   "addToFolder": "Add to folder",
+  "moveToFolder": "Move to folder",
   "noFolder": "No folder",
   "renameFolder": "Rename folder",
-  "deleteFolderBody": "Delete folder \"{name}\"? Its projects are kept and moved out.",
+  "deleteFolderBody": "Delete folder \"{name}\"? Its projects and subfolders are kept and moved out.",
   "@deleteFolderBody": {
     "placeholders": {
       "name": {}
