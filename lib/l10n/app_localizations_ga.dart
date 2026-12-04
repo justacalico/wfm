@@ -1378,6 +1378,32 @@ class AppLocalizationsGa extends AppLocalizations {
   }
 
   @override
+  String updateAutomatic(Object version) {
+    return 'WFM $version á íoslódáil agus á sheiceáil. Dúnfar an aip agus osclófar arís í chun an nuashonrú a chríochnú.';
+  }
+
+  @override
+  String get updateWorking =>
+      'Tá an nuashonrú á ullmhú. Coinnigh an fhuinneog seo ar oscailt.';
+
+  @override
+  String get updateReadyRestart =>
+      'Tá an nuashonrú réidh. Dúnfar WFM, suiteálfar é, agus osclófar arís é.';
+
+  @override
+  String get updateAutomaticUnavailable =>
+      'Níl nuashonrú uathoibríoch ar fáil don shuiteáil seo. Íoslódáil an nuashonrú de láimh ina áit sin.';
+
+  @override
+  String get updateAutomaticFailed =>
+      'Theip ar an nuashonrú uathoibríoch. Íoslódáil an nuashonrú de láimh ina áit sin.';
+
+  @override
+  String updateNewerClientBody(Object server, Object app) {
+    return 'Tá WFM $server ar an bhfreastalaí, ach tá an aip seo níos nuaí ($app). Ní féidir le haipeanna níos nuaí ceangal le freastalaithe níos sine. Nuashonraigh an freastalaí nó úsáid freastalaí eile.';
+  }
+
+  @override
   String get downloadUpdate => 'Íoslódáil an nuashonrú';
 
   @override

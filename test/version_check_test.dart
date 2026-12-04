@@ -28,6 +28,16 @@ void main() {
       expect(const Version(1, 2, 3).compareTo(const Version(1, 2, 3)), 0);
       expect('${const Version(9, 8, 7)}', '9.8.7');
     });
+
+    test('comparison direction', () {
+      expect(compareVersions('1.2.3', '1.2.3'), VersionComparison.same);
+      expect(compareVersions('1.2.2', '1.2.3'), VersionComparison.older);
+      expect(compareVersions('1.2.4', '1.2.3'), VersionComparison.newer);
+      expect(compareVersions('dev', '1.2.3'), VersionComparison.unknown);
+      expect(compareVersions('dev', 'dev'), VersionComparison.same);
+      expect(compareVersions('1.2.3-beta', '1.2.3'), VersionComparison.unknown);
+      expect(compareVersions('1.2.3', '1.2.3+4'), VersionComparison.unknown);
+    });
   });
 
   group('UpdateChecker', () {

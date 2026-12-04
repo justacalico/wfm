@@ -1356,6 +1356,28 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String updateAutomatic(Object version) {
+    return '正在下载并检查 WFM $version。应用将关闭并重新打开以完成更新。';
+  }
+
+  @override
+  String get updateWorking => '正在准备更新。请保持此窗口打开。';
+
+  @override
+  String get updateReadyRestart => '更新已就绪。WFM 将关闭、安装更新并重新打开。';
+
+  @override
+  String get updateAutomaticUnavailable => '此安装无法自动更新。请改为手动下载更新。';
+
+  @override
+  String get updateAutomaticFailed => '自动更新失败。请改为手动下载更新。';
+
+  @override
+  String updateNewerClientBody(Object server, Object app) {
+    return '服务器运行的是 WFM $server，而此应用版本较新（$app）。较新的应用不能连接到较旧的服务器。请更新服务器或更换服务器。';
+  }
+
+  @override
   String get downloadUpdate => '下载更新';
 
   @override

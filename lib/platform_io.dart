@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -18,6 +19,7 @@ import 'prefs.dart';
 import 'craft/client_render.dart';
 import 'craft/runner.dart';
 import 'main.dart';
+import 'updater.dart';
 import 'util.dart';
 
 class PickedFile {
@@ -300,6 +302,129 @@ Future<void> clearLocalUsage(Api api) async {
     final dir = Directory(p.join(root, kind, key));
     if (dir.existsSync()) dir.deleteSync(recursive: true);
   }
+}
+
+class SpawnedUpdater {
+  final Object process;
+  const SpawnedUpdater(this.process);
+}
+
+Future<SpawnedUpdater> Function(String exe, List<String> args)?
+    spawnDesktopUpdaterForTesting;
+Future<DesktopUpdateSession?> Function(String version)?
+    startDesktopUpdaterForTesting;
+Future<String?> Function(String version)? desktopUpdateFailureForTesting;
+Future<void> Function()? quitForDesktopUpdateForTesting;
+Duration desktopUpdatePollIntervalForTesting = Duration.zero;
+String? desktopUpdateApiForTesting;
+
+Future<SpawnedUpdater> _spawnDesktopUpdater(
+  String exe,
+  List<String> args,
+) async {
+  final process = await Process.start(
+    exe,
+    args,
+    workingDirectory: p.dirname(exe),
+  );
+  return SpawnedUpdater(process);
+}
+
+File _desktopUpdateStatusFile(Directory support) =>
+    File(p.join(support.path, 'updater', 'status.json'));
+
+DesktopUpdateStatus? _parseDesktopUpdateStatus(String body) {
+  try {
+    final j = jsonDecode(body);
+    return j is Map<String, dynamic> ? DesktopUpdateStatus.fromJson(j) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<String?> desktopUpdateFailure(String version) async {
+  final hook = desktopUpdateFailureForTesting;
+  if (hook != null) return hook(version);
+  try {
+    final file = _desktopUpdateStatusFile(await appSupport());
+    if (!await file.exists()) return null;
+    final status = _parseDesktopUpdateStatus(await file.readAsString());
+    if (status?.state == DesktopUpdateState.error &&
+        status?.version == version) {
+      return status!.message.isEmpty ? 'unknown' : status.message;
+    }
+  } catch (_) {}
+  return null;
+}
+
+Stream<DesktopUpdateStatus> _desktopUpdateStatuses(File file) async* {
+  var last = '';
+  while (true) {
+    await Future.delayed(
+      desktopUpdatePollIntervalForTesting == Duration.zero
+          ? const Duration(milliseconds: 100)
+          : desktopUpdatePollIntervalForTesting,
+    );
+    String body;
+    try {
+      body = await file.readAsString();
+    } catch (_) {
+      continue;
+    }
+    if (body == last) continue;
+    last = body;
+    final status = _parseDesktopUpdateStatus(body);
+    if (status == null) continue;
+    yield status;
+    if (status.state == DesktopUpdateState.error ||
+        status.state == DesktopUpdateState.done) {
+      return;
+    }
+  }
+}
+
+Future<DesktopUpdateSession?> startDesktopUpdater(String version) async {
+  final hook = startDesktopUpdaterForTesting;
+  if (hook != null) return hook(version);
+  if (!isDesktop || isMobile) return null;
+  final helper = await craftBinary('wfm-updater');
+  if (helper.isEmpty || !await File(helper).exists()) return null;
+  final support = await appSupport();
+  final work = Directory(p.join(support.path, 'updater'));
+  await work.create(recursive: true);
+  final copied = p.join(
+    work.path,
+    Platform.isWindows ? 'wfm-updater.exe' : 'wfm-updater',
+  );
+  await File(helper).copy(copied);
+  if (!Platform.isWindows) {
+    await Process.run('chmod', ['+x', copied]);
+  }
+  final status = _desktopUpdateStatusFile(support);
+  if (await status.exists()) await status.delete();
+  final apiOverride = desktopUpdateApiForTesting ??
+      Platform.environment['WFM_UPDATER_API'] ??
+      '';
+  final args = [
+    '--version',
+    version,
+    '--exe',
+    Platform.resolvedExecutable,
+    '--status-file',
+    status.path,
+    if (apiOverride.isNotEmpty) ...['--api-url', apiOverride],
+  ];
+  final spawn = spawnDesktopUpdaterForTesting ?? _spawnDesktopUpdater;
+  final spawned = await spawn(copied, args);
+  return DesktopUpdateSession(_desktopUpdateStatuses(status), spawned.process);
+}
+
+Future<void> quitForDesktopUpdate() {
+  final hook = quitForDesktopUpdateForTesting;
+  if (hook != null) return hook();
+  // coverage:ignore-start
+  exit(0);
+  // coverage:ignore-end
 }
 
 Future<void> launchClientRender(Api api, String pid, RenderJob job) async {

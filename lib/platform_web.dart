@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;
 
 import 'api.dart';
+import 'updater.dart';
 import 'util.dart';
 
 class PickedFile {
@@ -49,6 +50,12 @@ Future<void> openExternal(String url) async {
   }
   web.window.open(url, '_blank');
 }
+
+Future<DesktopUpdateSession?> startDesktopUpdater(String version) async => null;
+
+Future<String?> desktopUpdateFailure(String version) async => null;
+
+Future<void> quitForDesktopUpdate() async {}
 
 Future<void> launchClientRender(Api api, String pid, RenderJob job) async =>
     throw UnsupportedError('client render needs the desktop app');
