@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.70.0 - 2026-12-04
+#### Features
+- 添加桌面自动更新 - (e24571c) - calico
+
+- - -
+
 ## v0.69.0 - 2026-12-03
 #### Features
 - 增加跨设备直播隐私模式 - (2f84f98) - calico, *Devin*
