@@ -189,6 +189,9 @@ class AppLocalizationsGa extends AppLocalizations {
   String get addToFolder => 'Cuir le fillteán';
 
   @override
+  String get moveToFolder => 'Bog go fillteán';
+
+  @override
   String get noFolder => 'Gan fhillteán';
 
   @override
@@ -196,7 +199,7 @@ class AppLocalizationsGa extends AppLocalizations {
 
   @override
   String deleteFolderBody(Object name) {
-    return 'Scrios an fillteán \"$name\"? Coinnítear na tionscadail agus bogtar iad amach.';
+    return 'Scrios an fillteán \"$name\"? Coinnítear na tionscadail agus na fofhillteáin agus bogtar iad amach.';
   }
 
   @override

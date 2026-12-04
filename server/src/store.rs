@@ -171,6 +171,7 @@ pub trait Db: Send + Sync {
     async fn folder_by_id(&self, id: &str) -> DbResult<Folder>;
     async fn folders_by_owner(&self, owner_id: &str) -> DbResult<Vec<Folder>>;
     async fn rename_folder(&self, id: &str, name: &str) -> DbResult<()>;
+    async fn move_folder(&self, id: &str, parent_id: &str) -> DbResult<()>;
     async fn delete_folder(&self, id: &str) -> DbResult<()>;
     async fn reorder_folders(&self, owner_id: &str, ids: &[String]) -> DbResult<()>;
 

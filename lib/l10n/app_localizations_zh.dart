@@ -187,6 +187,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get addToFolder => '添加到文件夹';
 
   @override
+  String get moveToFolder => '移动到文件夹';
+
+  @override
   String get noFolder => '无文件夹';
 
   @override
@@ -194,7 +197,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String deleteFolderBody(Object name) {
-    return '删除文件夹“$name”？其中的项目会保留并移出。';
+    return '删除文件夹“$name”？其中的项目和子文件夹会保留并移出。';
   }
 
   @override

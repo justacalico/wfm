@@ -119,10 +119,11 @@ class Project {
 }
 
 class Folder {
-  final String id, name;
+  final String id, name, parentId;
   Folder.fromJson(Map<String, dynamic> j)
       : id = j['id'] ?? '',
-        name = j['name'] ?? '';
+        name = j['name'] ?? '',
+        parentId = j['parentId'] ?? '';
 }
 
 class SchoolClass {
@@ -985,11 +986,17 @@ class Api {
   Future<List<Folder>> folders() async =>
       [for (final e in (await get('/folders')) as List) Folder.fromJson(e)];
 
-  Future<Folder> createFolder(String name) async =>
-      Folder.fromJson(await post('/folders', {'name': name}));
+  Future<Folder> createFolder(String name, {String parentId = ''}) async =>
+      Folder.fromJson(await post('/folders', {
+        'name': name,
+        if (parentId.isNotEmpty) 'parentId': parentId,
+      }));
 
   Future<void> renameFolder(String id, String name) =>
       patch('/folders/$id', {'name': name});
+
+  Future<void> moveFolder(String id, String parentId) =>
+      patch('/folders/$id', {'parentId': parentId});
 
   Future<void> deleteAccount(String id) => del('/accounts/$id');
 

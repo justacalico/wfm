@@ -434,6 +434,12 @@ abstract class AppLocalizations {
   /// **'Add to folder'**
   String get addToFolder;
 
+  /// No description provided for @moveToFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to folder'**
+  String get moveToFolder;
+
   /// No description provided for @noFolder.
   ///
   /// In en, this message translates to:
@@ -449,7 +455,7 @@ abstract class AppLocalizations {
   /// No description provided for @deleteFolderBody.
   ///
   /// In en, this message translates to:
-  /// **'Delete folder \"{name}\"? Its projects are kept and moved out.'**
+  /// **'Delete folder \"{name}\"? Its projects and subfolders are kept and moved out.'**
   String deleteFolderBody(Object name);
 
   /// No description provided for @noMatchingProjects.

@@ -142,7 +142,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
         context, context.l10n.newFolder, context.l10n.folderName);
     if (name == null || name.isEmpty || !mounted) return;
     try {
-      await Api.i.createFolder(name);
+      await Api.i.createFolder(name, parentId: _folderId);
       _load();
     } catch (e) {
       if (mounted) snack(context, e);
@@ -176,24 +176,69 @@ class _ProjectsPageState extends State<ProjectsPage> {
     }
   }
 
-  Future<void> _addToFolder(Project p) async {
-    final l10n = context.l10n;
-    final fid = await showDialog<String>(
+  List<(Folder, int)> _folderTree() {
+    final out = <(Folder, int)>[];
+    void walk(String parent, int depth) {
+      for (final f in _folders.where((f) => f.parentId == parent)) {
+        out.add((f, depth));
+        walk(f.id, depth + 1);
+      }
+    }
+
+    walk('', 0);
+    return out;
+  }
+
+  Future<String?> _pickFolder(String title, {Folder? moving}) {
+    final blocked = <String>{};
+    if (moving != null) {
+      blocked.add(moving.id);
+      void block(String parent) {
+        for (final f in _folders.where((f) => f.parentId == parent)) {
+          blocked.add(f.id);
+          block(f.id);
+        }
+      }
+
+      block(moving.id);
+    }
+    return showDialog<String>(
       context: context,
       builder: (ctx) => SimpleDialog(
-        title: Text(l10n.addToFolder),
+        title: Text(title),
         children: [
           SimpleDialogOption(
               onPressed: () => Navigator.pop(ctx, ''),
-              child: Text(l10n.noFolder)),
-          for (final f in _folders)
-            SimpleDialogOption(
-                onPressed: () => Navigator.pop(ctx, f.id), child: Text(f.name)),
+              child: Text(context.l10n.noFolder)),
+          for (final (f, depth) in _folderTree())
+            if (!blocked.contains(f.id))
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(ctx, f.id),
+                child: Padding(
+                  padding: EdgeInsets.only(left: depth * 16.0),
+                  child: Text(f.name),
+                ),
+              ),
         ],
       ),
     );
+  }
+
+  Future<void> _addToFolder(Project p) async {
+    final fid = await _pickFolder(context.l10n.addToFolder);
     if (fid == null || fid == p.folderId || !mounted) return;
     await _place(p, fid);
+  }
+
+  Future<void> _moveFolder(Folder f) async {
+    final fid = await _pickFolder(context.l10n.moveToFolder, moving: f);
+    if (fid == null || fid == f.parentId || !mounted) return;
+    try {
+      await Api.i.moveFolder(f.id, fid);
+      _load();
+    } catch (e) {
+      if (mounted) snack(context, e);
+    }
   }
 
   Future<void> _place(Project p, String fid) async {
@@ -206,7 +251,10 @@ class _ProjectsPageState extends State<ProjectsPage> {
   }
 
   Future<void> _reorderFolder(Folder dragged, Folder target) async {
-    final ids = [for (final f in _folders) f.id]..remove(dragged.id);
+    final ids = [
+      for (final f in _folders)
+        if (f.parentId == dragged.parentId) f.id
+    ]..remove(dragged.id);
     ids.insert(ids.indexOf(target.id), dragged.id);
     try {
       await Api.i.reorderFolders(ids);
@@ -590,9 +638,12 @@ class _ProjectsPageState extends State<ProjectsPage> {
               .compareTo(Privacy.projectLabel(l10n, b).toLowerCase()),
         };
       });
+    final current = open?.id ?? '';
     final folders = [
       for (final f in _folders)
-        if (open == null && (q.isEmpty || f.name.toLowerCase().contains(q))) f,
+        if (f.parentId == current &&
+            (q.isEmpty || f.name.toLowerCase().contains(q)))
+          f,
     ];
     return Scaffold(
       appBar: tight ? null : AppBar(title: Text(l10n.projects)),
@@ -600,15 +651,13 @@ class _ProjectsPageState extends State<ProjectsPage> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          if (open == null) ...[
-            FloatingActionButton.extended(
-              heroTag: 'new-folder',
-              onPressed: _newFolder,
-              icon: const Icon(Icons.create_new_folder_outlined),
-              label: Text(l10n.newFolder),
-            ),
-            const SizedBox(height: 12),
-          ],
+          FloatingActionButton.extended(
+            heroTag: 'new-folder',
+            onPressed: _newFolder,
+            icon: const Icon(Icons.create_new_folder_outlined),
+            label: Text(l10n.newFolder),
+          ),
+          const SizedBox(height: 12),
           FloatingActionButton.extended(
             heroTag: 'new-project',
             onPressed: _create,
@@ -679,15 +728,27 @@ class _ProjectsPageState extends State<ProjectsPage> {
         IconButton(
           icon: const Icon(Icons.arrow_back, size: 20),
           tooltip: l10n.back,
-          onPressed: () => _setFolder(''),
+          onPressed: () => _setFolder(f.parentId),
         ),
         const Icon(Icons.folder_outlined, size: 20),
         const SizedBox(width: 8),
         Expanded(
-            child: Text(f.name, style: Theme.of(context).textTheme.titleSmall)),
+            child: Text(_folderPath(f),
+                style: Theme.of(context).textTheme.titleSmall)),
         _folderMenu(f),
       ]),
     );
+  }
+
+  String _folderPath(Folder f) {
+    final byId = {for (final x in _folders) x.id: x};
+    final parts = <String>[];
+    Folder? cur = f;
+    while (cur != null) {
+      parts.insert(0, cur.name);
+      cur = byId[cur.parentId];
+    }
+    return parts.join(' / ');
   }
 
   Widget _folderMenu(Folder f) {
@@ -699,9 +760,14 @@ class _ProjectsPageState extends State<ProjectsPage> {
         iconSize: 18,
         padding: EdgeInsets.zero,
         tooltip: l10n.renameFolder,
-        onSelected: (v) => v == 'rename' ? _renameFolder(f) : _deleteFolder(f),
+        onSelected: (v) => switch (v) {
+          'rename' => _renameFolder(f),
+          'move' => _moveFolder(f),
+          _ => _deleteFolder(f),
+        },
         itemBuilder: (_) => [
           PopupMenuItem(value: 'rename', child: Text(l10n.rename)),
+          PopupMenuItem(value: 'move', child: Text(l10n.moveToFolder)),
           PopupMenuItem(value: 'delete', child: Text(l10n.delete)),
         ],
       ),
