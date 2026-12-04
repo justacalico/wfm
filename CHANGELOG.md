@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.73.0 - 2026-12-04
+#### Features
+- 添加按项目隔离的 FilmCraft 控制 - (8a6c9b6) - calico
+
+- - -
+
 ## v0.72.0 - 2026-12-04
 #### Features
 - 内置服务器渲染节点 - (5b6ab18) - calico
