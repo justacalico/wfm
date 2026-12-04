@@ -295,6 +295,15 @@ void main() {
     const infoJson = {
       'sequences': [
         {'id': 21, 'name': 'Main Edit'},
+      ],
+      'activeSequence': 21,
+      'serverRender': true,
+      'project': true,
+    };
+
+    const twoSequences = {
+      'sequences': [
+        {'id': 21, 'name': 'Main Edit'},
         {'id': 27, 'name': 'Rough Cut'},
       ],
       'activeSequence': 21,
@@ -346,8 +355,7 @@ void main() {
     Map<String, dynamic> posted() =>
         jsonDecode((lastRequest!.body)) as Map<String, dynamic>;
 
-    testWidgets('posts match-source defaults for the active sequence',
-        (t) async {
+    testWidgets('posts match-source defaults for the only sequence', (t) async {
       openEditorForTesting = (_) {};
       await openDialog(t);
       await t.tap(find.text('Render'));
@@ -365,11 +373,40 @@ void main() {
 
     testWidgets('sequence dropdown selects another sequence', (t) async {
       openEditorForTesting = (_) {};
-      await openDialog(t);
+      await openDialog(t, extra: {
+        'GET /api/projects/p1/render-info': (_) => twoSequences,
+      });
       await choose(t, 'Sequence', 'Rough Cut');
       await t.tap(find.text('Render'));
       await settle(t);
       expect(posted()['sequence'], 27);
+    });
+
+    testWidgets('multiple sequences require an explicit choice', (t) async {
+      await openDialog(t, extra: {
+        'GET /api/projects/p1/render-info': (_) => twoSequences,
+      });
+      expect(t.widget<FilledButton>(find.byType(FilledButton).last).enabled,
+          isFalse);
+      expect(find.text('Choose a sequence'), findsOneWidget);
+      await choose(t, 'Sequence', 'Rough Cut');
+      expect(t.widget<FilledButton>(find.byType(FilledButton).last).enabled,
+          isTrue);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('the whole-sequence range names the selected sequence',
+        (t) async {
+      await openDialog(t, extra: {
+        'GET /api/projects/p1/render-info': (_) => twoSequences,
+      });
+      await choose(t, 'Sequence', 'Rough Cut');
+      final range = drop('Range').first;
+      await t.ensureVisible(range);
+      await t.tap(range);
+      await settle(t);
+      expect(find.text('Entire sequence: Rough Cut'), findsWidgets);
+      await t.pumpWidget(const SizedBox());
     });
 
     testWidgets('device mode opens the render page', (t) async {

@@ -1190,6 +1190,12 @@ abstract class AppLocalizations {
   /// **'Sequence'**
   String get sequence;
 
+  /// No description provided for @chooseSequence.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a sequence'**
+  String get chooseSequence;
+
   /// No description provided for @matchSource.
   ///
   /// In en, this message translates to:
@@ -1213,6 +1219,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Entire sequence'**
   String get rangeEntire;
+
+  /// No description provided for @rangeEntireSequence.
+  ///
+  /// In en, this message translates to:
+  /// **'Entire sequence: {name}'**
+  String rangeEntireSequence(Object name);
 
   /// No description provided for @rangeInOut.
   ///

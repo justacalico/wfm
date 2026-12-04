@@ -630,6 +630,9 @@ class AppLocalizationsGa extends AppLocalizations {
   String get sequence => 'Seicheamh';
 
   @override
+  String get chooseSequence => 'Roghnaigh seicheamh';
+
+  @override
   String get matchSource => 'Meaitseáil leis an bhfoinse';
 
   @override
@@ -640,6 +643,11 @@ class AppLocalizationsGa extends AppLocalizations {
 
   @override
   String get rangeEntire => 'An seicheamh ar fad';
+
+  @override
+  String rangeEntireSequence(Object name) {
+    return 'An seicheamh ar fad: $name';
+  }
 
   @override
   String get rangeInOut => 'Pointí isteach/amach';
