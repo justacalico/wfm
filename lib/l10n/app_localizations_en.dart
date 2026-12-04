@@ -1880,6 +1880,31 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hiddenText => 'Hidden text';
+
+  @override
+  String get proxiesSection => 'Proxies';
+
+  @override
+  String get proxiesHint =>
+      'Lower resolution copies of videos for faster editing.';
+
+  @override
+  String get proxyJobs => 'Proxy jobs at once';
+
+  @override
+  String get proxyPolicy => 'Playback media';
+
+  @override
+  String get proxyPolicyUser => 'Let users choose';
+
+  @override
+  String get proxyPolicyForceProxy => 'Force proxy';
+
+  @override
+  String get proxyPolicyForceRaw => 'Force raw';
+
+  @override
+  String get proxyProcessing => 'Processing';
 }
 
 /// The translations for English, as used in the United Kingdom (`en_GB`).
@@ -2863,4 +2888,29 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get hiddenText => 'Hidden text';
+
+  @override
+  String get proxiesSection => 'Proxies';
+
+  @override
+  String get proxiesHint =>
+      'Lower resolution copies of videos for faster editing.';
+
+  @override
+  String get proxyJobs => 'Proxy jobs at once';
+
+  @override
+  String get proxyPolicy => 'Playback media';
+
+  @override
+  String get proxyPolicyUser => 'Let users choose';
+
+  @override
+  String get proxyPolicyForceProxy => 'Force proxy';
+
+  @override
+  String get proxyPolicyForceRaw => 'Force raw';
+
+  @override
+  String get proxyProcessing => 'Processing';
 }

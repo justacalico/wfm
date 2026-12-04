@@ -1893,4 +1893,29 @@ class AppLocalizationsGa extends AppLocalizations {
 
   @override
   String get hiddenText => 'Téacs i bhfolach';
+
+  @override
+  String get proxiesSection => 'Seachfhreastalaithe';
+
+  @override
+  String get proxiesHint =>
+      'Cóipeanna ísealtaigh de fhíseáin le haghaidh eagarthóireachta níos tapúla.';
+
+  @override
+  String get proxyJobs => 'Jabanna seachfhreastalaí ar an uair';
+
+  @override
+  String get proxyPolicy => 'Meán athsheinm';
+
+  @override
+  String get proxyPolicyUser => 'Lig don úsáideoir a roghnú';
+
+  @override
+  String get proxyPolicyForceProxy => 'Éighníomhach seachfhreastalaí';
+
+  @override
+  String get proxyPolicyForceRaw => 'Éighníomhach amh';
+
+  @override
+  String get proxyProcessing => 'Á phróiseáil';
 }

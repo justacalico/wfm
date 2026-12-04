@@ -155,6 +155,7 @@ pub fn router(state: Arc<AppState>) -> Router {
             get(list_files).put(upload_file).delete(delete_file),
         )
         .route("/projects/{id}/manifest", get(project_manifest))
+        .route("/projects/{id}/proxy-status", get(proxy_status))
         .route(
             "/projects/{id}/backups",
             get(list_backups).post(create_backup),
@@ -4811,6 +4812,7 @@ async fn upload_file(
     if let Err(e) = put {
         return err(StatusCode::INTERNAL_SERVER_ERROR, &e);
     }
+    crate::proxies::spawn_generate(s.clone(), p.dir.clone(), key.clone());
     s.audit(
         "project",
         &session.user,
@@ -5034,6 +5036,7 @@ async fn upload_complete(
     if let Err(e) = put {
         return err(StatusCode::INTERNAL_SERVER_ERROR, &e);
     }
+    crate::proxies::spawn_generate(s.clone(), u.dir.clone(), u.key.clone());
     s.audit(
         "project",
         &session.user,
@@ -5229,6 +5232,10 @@ async fn move_file(
         .await
     {
         Ok(()) => {
+            if let Some(old_proxy) = crate::proxies::proxy_key(&fk) {
+                let _ = s.blobs.delete(&blob_key(&p.dir, &old_proxy)).await;
+            }
+            crate::proxies::spawn_generate(s.clone(), p.dir.clone(), tk.clone());
             s.audit(
                 "project",
                 &session.user,
@@ -5267,6 +5274,12 @@ async fn delete_file(
     }
     match s.blobs.delete(&blob_key(&p.dir, &key)).await {
         Ok(()) => {
+            if let Some(proxy) = crate::proxies::proxy_key(&key) {
+                let _ = s.blobs.delete(&blob_key(&p.dir, &proxy)).await;
+            }
+            if let Some(original) = crate::proxies::proxy_original(&key) {
+                crate::proxies::spawn_generate(s.clone(), p.dir.clone(), original);
+            }
             s.audit(
                 "project",
                 &session.user,
@@ -5298,8 +5311,31 @@ async fn download(
         Ok(k) => k,
         Err(e) => return fs_resp(e),
     };
+    if key == files::PROJECT_FILE && q.start.is_none() && !headers.contains_key(header::RANGE) {
+        return serve_project_document(&s, &p.dir).await;
+    }
     let range = q.start.map(|a| (a, q.end.unwrap_or(u64::MAX)));
     serve_blob(&s, &blob_key(&p.dir, &key), &key, &headers, q.dl, range).await
+}
+
+async fn serve_project_document(s: &Arc<AppState>, dir: &str) -> Response {
+    use tokio::io::AsyncReadExt;
+    let key = blob_key(dir, files::PROJECT_FILE);
+    let (_, stream) = match s.blobs.get(&key).await {
+        Ok(v) => v,
+        Err(e) => return err(StatusCode::NOT_FOUND, &e),
+    };
+    let mut reader = tokio_util::io::StreamReader::new(stream);
+    let mut bytes = Vec::new();
+    if reader.read_to_end(&mut bytes).await.is_err() {
+        return err(StatusCode::INTERNAL_SERVER_ERROR, "read failed");
+    }
+    let bytes = crate::proxies::attach_document(s, dir, &bytes).await;
+    Response::builder()
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::CONTENT_LENGTH, bytes.len())
+        .body(Body::from(bytes))
+        .unwrap_or_else(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "download"))
 }
 
 fn thumb_key(dir: &str, rel: &str, size: u64) -> String {
@@ -5622,6 +5658,7 @@ mod tests {
             handoffs: Mutex::new(HashMap::new()),
             update_check: Mutex::new(None),
             downloads: Mutex::new(None),
+            proxy_jobs: Mutex::new(HashSet::new()),
             trusted: RwLock::new(vec![]),
             enforce_https: std::sync::atomic::AtomicBool::new(false),
         })
@@ -7955,6 +7992,8 @@ mod tests {
             allow_outdated_web_clients: None,
             allow_outdated_desktop_clients: None,
             allow_outdated_mobile_clients: None,
+            proxy_jobs: None,
+            proxy_policy: None,
         })
     }
 
@@ -7979,6 +8018,8 @@ mod tests {
                 allow_outdated_web_clients: None,
                 allow_outdated_desktop_clients: None,
                 allow_outdated_mobile_clients: None,
+                proxy_jobs: None,
+                proxy_policy: None,
             }),
         )
         .await;
@@ -8000,6 +8041,8 @@ mod tests {
                 allow_outdated_web_clients: None,
                 allow_outdated_desktop_clients: None,
                 allow_outdated_mobile_clients: None,
+                proxy_jobs: None,
+                proxy_policy: None,
             }),
         )
         .await;
@@ -8876,6 +8919,24 @@ async fn get_settings(State(s): State<Arc<AppState>>, session: Session) -> Respo
         "allowOutdatedWebClients": allow_web,
         "allowOutdatedDesktopClients": allow_desktop,
         "allowOutdatedMobileClients": allow_mobile,
+        "proxyJobs": crate::proxies::job_limit(&s).await,
+        "proxyPolicy": crate::proxies::policy(&s).await,
+    }))
+    .into_response()
+}
+
+async fn proxy_status(
+    State(s): State<Arc<AppState>>,
+    session: Session,
+    Path(id): Path<String>,
+) -> Response {
+    let p = match read_project(&s, &session, &id).await {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    Json(json!({
+        "policy": crate::proxies::policy(&s).await,
+        "generating": crate::proxies::generating(&s, &p.dir),
     }))
     .into_response()
 }
@@ -8893,6 +8954,8 @@ struct SettingsReq {
     allow_outdated_web_clients: Option<bool>,
     allow_outdated_desktop_clients: Option<bool>,
     allow_outdated_mobile_clients: Option<bool>,
+    proxy_jobs: Option<u32>,
+    proxy_policy: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -8999,6 +9062,19 @@ async fn put_settings(
             return err(StatusCode::BAD_REQUEST, "pool quota must be positive");
         }
     }
+    if let Some(jobs) = req.proxy_jobs {
+        if !(1..=crate::proxies::MAX_JOBS).contains(&jobs) {
+            return err(
+                StatusCode::BAD_REQUEST,
+                "proxy jobs must be between 1 and 8",
+            );
+        }
+    }
+    if let Some(policy) = req.proxy_policy.as_deref() {
+        if !matches!(policy, "user" | "proxy" | "raw") {
+            return err(StatusCode::BAD_REQUEST, "bad proxy policy");
+        }
+    }
     if let Err(e) = s.db.setting_set("trusted_proxies", list).await {
         return db_resp(e);
     }
@@ -9019,6 +9095,16 @@ async fn put_settings(
     }
     if let Some(v) = req.storage_quota_gb {
         if let Err(e) = s.db.setting_set("storage_quota_gb", &v.to_string()).await {
+            return db_resp(e);
+        }
+    }
+    if let Some(jobs) = req.proxy_jobs {
+        if let Err(e) = s.db.setting_set("proxy_jobs", &jobs.to_string()).await {
+            return db_resp(e);
+        }
+    }
+    if let Some(policy) = &req.proxy_policy {
+        if let Err(e) = s.db.setting_set("proxy_policy", policy).await {
             return db_resp(e);
         }
     }

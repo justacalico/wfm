@@ -486,6 +486,8 @@ class ServerSettings {
   bool allowOutdatedWebClients;
   bool allowOutdatedDesktopClients;
   bool allowOutdatedMobileClients;
+  final int proxyJobs;
+  final String proxyPolicy;
   ServerSettings.fromJson(Map<String, dynamic> j)
       : trustedProxies = j['trustedProxies'] ?? '',
         backupCount = j['backupCount'] as int? ?? 5,
@@ -499,7 +501,17 @@ class ServerSettings {
         allowOutdatedDesktopClients =
             _outdatedJsonBool(j, 'allowOutdatedDesktopClients'),
         allowOutdatedMobileClients =
-            _outdatedJsonBool(j, 'allowOutdatedMobileClients');
+            _outdatedJsonBool(j, 'allowOutdatedMobileClients'),
+        proxyJobs = j['proxyJobs'] as int? ?? 2,
+        proxyPolicy = j['proxyPolicy'] ?? 'user';
+}
+
+class ProxyStatus {
+  final String policy;
+  final Set<String> generating;
+  ProxyStatus.fromJson(Map<String, dynamic> j)
+      : policy = j['policy'] ?? 'user',
+        generating = {for (final e in j['generating'] as List? ?? []) '$e'};
 }
 
 class ServerVersionInfo {
@@ -841,6 +853,25 @@ class Api {
       'storageQuotaGb': quotaGb,
     });
   }
+
+  Future<void> saveProxyJobs(int jobs) async {
+    final s = await serverSettings();
+    await put('/settings', {
+      'trustedProxies': s.trustedProxies,
+      'proxyJobs': jobs,
+    });
+  }
+
+  Future<void> saveProxyPolicy(String policy) async {
+    final s = await serverSettings();
+    await put('/settings', {
+      'trustedProxies': s.trustedProxies,
+      'proxyPolicy': policy,
+    });
+  }
+
+  Future<ProxyStatus> proxyStatus(String pid) async =>
+      ProxyStatus.fromJson(await get('/projects/$pid/proxy-status'));
 
   Future<List<Project>> projects() async =>
       [for (final e in (await get('/projects')) as List) Project.fromJson(e)];

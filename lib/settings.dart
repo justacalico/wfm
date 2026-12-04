@@ -504,6 +504,45 @@ class _SettingsPageState extends State<SettingsPage> {
             }
           },
         ),
+        section(l10n.proxiesSection, l10n.proxiesHint),
+        DropdownButtonFormField<int>(
+          initialValue: _server!.proxyJobs,
+          decoration: dec(l10n.proxyJobs),
+          items: [
+            for (final n in [1, 2, 3, 4, 6, 8])
+              DropdownMenuItem(value: n, child: Text('$n')),
+          ],
+          onChanged: (value) async {
+            if (value == null) return;
+            try {
+              await Api.i.saveProxyJobs(value);
+            } catch (e) {
+              if (!context.mounted) return;
+              snack(context, e);
+            }
+          },
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          initialValue: _server!.proxyPolicy,
+          decoration: dec(l10n.proxyPolicy),
+          items: [
+            DropdownMenuItem(value: 'user', child: Text(l10n.proxyPolicyUser)),
+            DropdownMenuItem(
+                value: 'proxy', child: Text(l10n.proxyPolicyForceProxy)),
+            DropdownMenuItem(
+                value: 'raw', child: Text(l10n.proxyPolicyForceRaw)),
+          ],
+          onChanged: (value) async {
+            if (value == null) return;
+            try {
+              await Api.i.saveProxyPolicy(value);
+            } catch (e) {
+              if (!context.mounted) return;
+              snack(context, e);
+            }
+          },
+        ),
         section(l10n.storageGate, l10n.storageGateHint),
         Row(children: [
           Expanded(

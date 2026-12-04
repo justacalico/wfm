@@ -1188,6 +1188,7 @@ class _FilesTabState extends State<FilesTab> {
   bool _sel = false;
   int _usage = -1;
   final _selPaths = <String>{};
+  Set<String> _generating = {};
 
   @override
   void initState() {
@@ -1197,8 +1198,19 @@ class _FilesTabState extends State<FilesTab> {
     if (v != null && mounted) setState(() => _view = v);
     _load();
     _loadUsage();
+    _loadProxies();
     installDropHandler(_enqueue);
   }
+
+  void _loadProxies() {
+    Api.i.proxyStatus(widget.project.id).then((v) {
+      if (mounted) setState(() => _generating = v.generating);
+    }).catchError((_) {});
+  }
+
+  String _fileInfo(AppLocalizations l10n, FileEntry e) =>
+      '${fmtBytes(e.size)}  ·  ${fmtAgo(l10n, e.modified)}'
+      '${_generating.contains(e.path) ? '  ·  ${l10n.proxyProcessing}' : ''}';
 
   @override
   void didUpdateWidget(FilesTab old) {
@@ -1685,9 +1697,7 @@ class _FilesTabState extends State<FilesTab> {
                         borderRadius: BorderRadius.circular(4),
                         child: _thumb(e, h: 40, w: 40))),
         title: Text(e.name),
-        subtitle: e.isDir
-            ? null
-            : Text('${fmtBytes(e.size)}  ·  ${fmtAgo(l10n, e.modified)}'),
+        subtitle: e.isDir ? null : Text(_fileInfo(l10n, e)),
         onTap: _sel
             ? () => _toggleSel(e)
             : e.isDir
@@ -1736,7 +1746,7 @@ class _FilesTabState extends State<FilesTab> {
                 const Spacer(),
               Text(e.name, overflow: TextOverflow.ellipsis),
               if (!e.isDir)
-                Text('${fmtBytes(e.size)}  ·  ${fmtAgo(l10n, e.modified)}',
+                Text(_fileInfo(l10n, e),
                     style: Theme.of(c).textTheme.bodySmall,
                     overflow: TextOverflow.ellipsis),
             ]),

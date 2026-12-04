@@ -1,0 +1,148 @@
+--- a/crates/engine/src/media_pool.rs
++++ b/crates/engine/src/media_pool.rs
+@@ -412,8 +412,11 @@
+                 self.proxies.write().unwrap_or_else(PoisonError::into_inner).insert(item, (key, src.clone()));
+                 Some(src)
+             }
++            Err(_) if filmcraft_media::pending::is_set() => {
++                Some(Arc::new(SlateSource::new(m.info.clone(), &file_name(path), OfflineReason::Missing)))
++            }
+             Err(e) => {
+                 // a missing proxy falls back to the full-resolution media
+                 log::warn!("proxy offline: {path}: {e}");
+                 None
+             }
+--- a/apps/filmcraft-web/src/fs.rs
++++ b/apps/filmcraft-web/src/fs.rs
+@@ -59,6 +59,9 @@
+     high_inflight: usize,
+     low_inflight: usize,
+     failed: HashMap<(u32, u64), String>,
++    /// Remotes registered cold: bytes arrive only when a read asks for them, never from the
++    /// idle background fill (a proxied original would otherwise download in full anyway).
++    cold: HashSet<u32>,
+     /// Called when fetched bytes arrive (repaint the UI so pending frames are retried).
+     on_data: Option<Rc<dyn Fn()>>,
+     /// Called after a file was written (path, bytes): the app offers it as a download.
+@@ -130,6 +133,14 @@
+ /// The same URL registered twice shares one chunk cache. A background warm starts at once:
+ /// tail, then head, then the rest, so playback reads memory instead of waiting on a round trip.
+ pub fn register_remote(name: &str, url: &str, size: u64) -> String {
++    register_remote_warm(name, url, size, true)
++}
++
++pub fn register_remote_cold(name: &str, url: &str, size: u64) -> String {
++    register_remote_warm(name, url, size, false)
++}
++
++fn register_remote_warm(name: &str, url: &str, size: u64, warm: bool) -> String {
+     let clean: String = name.chars().map(|c| if c == '/' || c == '\\' { '_' } else { c }).collect();
+     let (path, id, fresh) = FS.with(|fs| {
+         let mut fs = fs.borrow_mut();
+@@ -140,16 +151,22 @@
+             .find(|(_, (u, s))| u.as_ref() == url && *s == size)
+             .map(|(id, _)| *id);
+         if let Some(id) = existing {
++            if warm {
++                fs.cold.remove(&id);
++            }
+             fs.entries.insert(path.clone(), Entry::Remote { id, size });
+             return (path, id, false);
+         }
+         let id = fs.next_id;
+         fs.next_id += 1;
+         fs.remote.insert(id, (Rc::from(url), size));
++        if !warm {
++            fs.cold.insert(id);
++        }
+         fs.entries.insert(path.clone(), Entry::Remote { id, size });
+         (path, id, true)
+     });
+-    if fresh {
++    if fresh && warm {
+         warm_remote(id, size);
+     }
+     path
+@@ -422,6 +439,9 @@
+ fn seed_remote(fs: &mut Fs) -> bool {
+     let ids: Vec<(u32, u64)> = fs.remote.iter().map(|(id, (_, size))| (*id, *size)).collect();
+     for (id, size) in ids {
++        if fs.cold.contains(&id) {
++            continue;
++        }
+         let n = size.div_ceil(crate::range_fetch::REMOTE_CHUNK);
+         for c in 0..n {
+             let key = (id, c);
+--- a/apps/filmcraft-web/src/lib.rs
++++ b/apps/filmcraft-web/src/lib.rs
+@@ -209,6 +209,10 @@
+                 }
+                 webcodecs::install();
+                 let mut session = Session::new(Arc::new(fs::WebServices));
++                if host_for_app.is_some() {
++                    session.prefs.media.enable_proxies = true;
++                    session.media.set_use_proxies(true);
++                }
+                 let host_theme = query_value("theme");
+                 if let Some(mode) = host_theme.as_deref().and_then(|t| match t {
+                     "system" => Some("auto"),
+--- a/apps/filmcraft-web/src/host.rs
++++ b/apps/filmcraft-web/src/host.rs
+@@ -333,18 +333,24 @@
+                 // `{"k":"media-ref","p":"dir/dir/file","u":"…","s":bytes}`: the file stays on
+                 // the server; it registers remote so only the chunks actually read are fetched.
+                 let Some((p, url, size)) = media_ref(&meta) else { return };
++                let warm = meta["w"].as_bool().unwrap_or(true);
+                 let dirs = p.rsplit_once('/').map(|(d, _)| d).unwrap_or("").split('/').filter(|d| !d.is_empty()).map(str::to_string).collect::<Vec<_>>();
+                 let clean: String = p.chars().map(|c| if c == '/' || c == '\\' { '_' } else { c }).collect();
+-                let path = crate::fs::register_remote(&clean, &url, size);
++                let register = if warm { crate::fs::register_remote } else { crate::fs::register_remote_cold };
++                let path = register(&clean, &url, size);
+                 let mut paths = vec![path.clone()];
+                 if let Some(base) = p.rsplit('/').next().filter(|b| *b != clean) {
+-                    paths.push(crate::fs::register_remote(base, &url, size));
++                    paths.push(register(base, &url, size));
++                }
++                if !generated_proxy_path(&p) {
++                    RESTORED.with(|r| r.borrow_mut().push((paths, dirs)));
++                    restore_bins_if_open(bridge);
++                }
++                if warm {
++                    wasm_bindgen_futures::spawn_local(async move {
++                        crate::import::prewarm(&path, size).await;
++                    });
+                 }
+-                RESTORED.with(|r| r.borrow_mut().push((paths, dirs)));
+-                restore_bins_if_open(bridge);
+-                wasm_bindgen_futures::spawn_local(async move {
+-                    crate::import::prewarm(&path, size).await;
+-                });
+                 return;
+             }
+             Some("shortcuts") => {
+@@ -454,6 +460,11 @@
+
+ /// Media and folders the host sends after the document opened (a refreshed file list) still
+ /// belong in bins: [`restore_bins`] drains what's pending as soon as the document is up.
++fn generated_proxy_path(path: &str) -> bool {
++    let lower = path.to_ascii_lowercase();
++    lower.ends_with(".proxy.mp4") && lower.split('/').any(|part| part == "proxies")
++}
++
+ fn restore_bins_if_open(bridge: &Bridge) {
+     if bridge.host_document.borrow().is_some() {
+         restore_bins();
+@@ -475,6 +486,13 @@
+     wasm_bindgen_futures::spawn_local(async move {
+         // Drops on every exit path, so a failed import can't leave the marker on.
+         let _loading = MediaSyncGuard;
++        let _ = crate::import::on_ui(|w, _| {
++            w.app
++                .session
++                .execute("media.toggleProxies", json!({"enabled": true}))
++                .map(|_| json!(null))
++        })
++        .await;
+         for dirs in folders.iter().chain(files.iter().map(|(_, d)| d)) {
+             let dirs = dirs.clone();
+             let r = crate::import::on_ui(move |w, _| {

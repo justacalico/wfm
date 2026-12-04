@@ -157,6 +157,62 @@ void main() {
     expect(find.text('250 MB'), findsOneWidget);
   });
 
+  testWidgets('owner configures proxy jobs and policy', (t) async {
+    final bodies = <String>[];
+    installApi(extra: {
+      'GET *': (_) => [],
+      'PUT /api/settings': (req) {
+        bodies.add(req.body);
+        return {'ok': true};
+      },
+    });
+    await goSettings(t);
+    final jobs =
+        find.widgetWithText(DropdownButtonFormField<int>, 'Proxy jobs at once');
+    await scrollTo(t, jobs);
+    await settle(t);
+    await t.tap(jobs);
+    await settle(t);
+    await t.tap(find.text('4').last);
+    await settle(t);
+    expect(bodies.single, contains('"proxyJobs":4'));
+    final policy =
+        find.widgetWithText(DropdownButtonFormField<String>, 'Playback media');
+    await scrollTo(t, policy);
+    await settle(t);
+    await t.tap(policy);
+    await settle(t);
+    await t.tap(find.text('Force proxy').last);
+    await settle(t);
+    expect(bodies.last, contains('"proxyPolicy":"proxy"'));
+  });
+
+  testWidgets('proxy settings errors snack', (t) async {
+    installApi(extra: {
+      'GET *': (_) => [],
+      'PUT /api/settings': (_) => http.Response('{"error":"x"}', 500),
+    });
+    await goSettings(t);
+    final jobs =
+        find.widgetWithText(DropdownButtonFormField<int>, 'Proxy jobs at once');
+    await scrollTo(t, jobs);
+    await settle(t);
+    await t.tap(jobs);
+    await settle(t);
+    await t.tap(find.text('8').last);
+    await settle(t);
+    expect(find.byType(Notice), findsWidgets);
+    final policy =
+        find.widgetWithText(DropdownButtonFormField<String>, 'Playback media');
+    await scrollTo(t, policy);
+    await settle(t);
+    await t.tap(policy);
+    await settle(t);
+    await t.tap(find.text('Force raw').last);
+    await settle(t);
+    expect(find.byType(Notice), findsWidgets);
+  });
+
   testWidgets('students get presets only, no custom chunk size', (t) async {
     installApi(extra: {
       'GET *': (_) => [],

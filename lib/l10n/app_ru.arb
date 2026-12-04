@@ -893,5 +893,13 @@
       "number": {}
     }
   },
-  "hiddenText": "Скрытый текст"
+  "hiddenText": "Скрытый текст",
+  "proxiesSection": "Прокси",
+  "proxiesHint": "Копии видео в низком разрешении для более быстрого монтажа.",
+  "proxyJobs": "Одновременных задач прокси",
+  "proxyPolicy": "Воспроизведение медиа",
+  "proxyPolicyUser": "На выбор пользователя",
+  "proxyPolicyForceProxy": "Всегда прокси",
+  "proxyPolicyForceRaw": "Всегда оригинал",
+  "proxyProcessing": "Обработка"
 }
