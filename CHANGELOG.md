@@ -2,6 +2,13 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.75.0 - 2026-12-04
+#### Features
+- 代理策略控制与长片加载优化 - (941eefb) - calico
+- 加速远程媒体代理加载 - (adb6c45) - calico
+
+- - -
+
 ## v0.74.0 - 2026-12-04
 #### Features
 - 导出前明确选择序列 - (ff07f6d) - calico
