@@ -51,6 +51,12 @@ class AppLocalizationsGa extends AppLocalizations {
   String get close => 'Dún';
 
   @override
+  String get windowMinimize => 'Íoslaghdaigh';
+
+  @override
+  String get windowZoom => 'Zúmáil';
+
+  @override
   String get playInBrowser => 'Seinm sa bhrabhsálaí';
 
   @override

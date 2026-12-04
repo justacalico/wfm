@@ -51,6 +51,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get close => 'Close';
 
   @override
+  String get windowMinimize => 'Minimize';
+
+  @override
+  String get windowZoom => 'Zoom';
+
+  @override
   String get playInBrowser => 'Play in browser';
 
   @override
@@ -1866,6 +1872,9 @@ class AppLocalizationsEn extends AppLocalizations {
 /// The translations for English, as used in the United Kingdom (`en_GB`).
 class AppLocalizationsEnGb extends AppLocalizationsEn {
   AppLocalizationsEnGb() : super('en_GB');
+
+  @override
+  String get windowMinimize => 'Minimise';
 
   @override
   String deleteAccountBody(Object name) {

@@ -50,6 +50,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get close => '关闭';
 
   @override
+  String get windowMinimize => '最小化';
+
+  @override
+  String get windowZoom => '缩放';
+
+  @override
   String get playInBrowser => '在浏览器中播放';
 
   @override

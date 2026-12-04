@@ -94,7 +94,7 @@ class NativeTitleBar extends StatefulWidget {
 }
 
 class _NativeTitleBarState extends State<NativeTitleBar> with WindowListener {
-  bool _max = false, _full = false;
+  bool _max = false, _full = false, _lightsHover = false;
 
   @override
   void initState() {
@@ -124,11 +124,39 @@ class _NativeTitleBarState extends State<NativeTitleBar> with WindowListener {
   Widget build(BuildContext context) {
     if (_full) return const SizedBox.shrink();
     final c = Theme.of(context).colorScheme;
+    final l10n = context.l10n;
     return Material(
       color: c.surfaceContainerHighest,
       child: SizedBox(
         height: 40,
         child: Row(children: [
+          const SizedBox(width: 8),
+          MouseRegion(
+            onEnter: (_) => setState(() => _lightsHover = true),
+            onExit: (_) => setState(() => _lightsHover = false),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              _light(
+                  const Color(0xFFFF5F57),
+                  Icons.close,
+                  l10n.close,
+                  const Key('titlebar-close'),
+                  () => windowClose().catchError((_) {})),
+              _light(
+                  const Color(0xFFFEBC2E),
+                  Icons.remove,
+                  l10n.windowMinimize,
+                  const Key('titlebar-min'),
+                  () => windowMinimize().catchError((_) {})),
+              _light(
+                  const Color(0xFF28C840),
+                  _max ? Icons.filter_none : Icons.add,
+                  l10n.windowZoom,
+                  const Key('titlebar-zoom'),
+                  () => windowToggleMaximize()
+                      .then((v) => mounted ? setState(() => _max = v) : null)
+                      .catchError((_) {})),
+            ]),
+          ),
           Expanded(
               child: DragToMoveArea(
                   child: Padding(
@@ -136,35 +164,41 @@ class _NativeTitleBarState extends State<NativeTitleBar> with WindowListener {
                       child: Row(children: [
                         Image.asset('assets/icon.png', width: 18, height: 18),
                         const SizedBox(width: 8),
-                        Text('WFM',
+                        Text(l10n.appTitle,
                             style: TextStyle(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
                                 color: c.onSurface.withValues(alpha: 0.7))),
                       ])))),
-          _btn(Icons.remove, () => windowMinimize().catchError((_) {})),
-          _btn(
-              _max ? Icons.filter_none : Icons.crop_square_outlined,
-              () => windowToggleMaximize()
-                  .then((v) => mounted ? setState(() => _max = v) : null)
-                  .catchError((_) {})),
-          _btn(Icons.close, () => windowClose().catchError((_) {})),
         ]),
       ),
     );
   }
 
-  Widget _btn(IconData icon, VoidCallback onTap) => InkWell(
-      onTap: onTap,
-      child: SizedBox(
-          width: 46,
-          height: 40,
-          child: Icon(icon,
-              size: 18,
-              color: Theme.of(context)
-                  .colorScheme
-                  .onSurface
-                  .withValues(alpha: 0.7))));
+  Widget _light(Color color, IconData icon, String label, Key key,
+          VoidCallback onTap) =>
+      Semantics(
+          button: true,
+          label: label,
+          child: GestureDetector(
+              key: key,
+              onTap: onTap,
+              behavior: HitTestBehavior.opaque,
+              child: SizedBox(
+                  width: 20,
+                  height: 40,
+                  child: Center(
+                      child: Container(
+                          width: 12,
+                          height: 12,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                              color: color, shape: BoxShape.circle),
+                          child: _lightsHover
+                              ? Icon(icon,
+                                  size: 8,
+                                  color: Colors.black.withValues(alpha: 0.7))
+                              : null)))));
 }
 
 void Function(String url)? openExternalForTesting;

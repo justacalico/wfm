@@ -13,6 +13,8 @@
   "renameFailed": "Níorbh fhéidir an comhad a athainmniú.",
   "download": "Íoslódáil",
   "close": "Dún",
+  "windowMinimize": "Íoslaghdaigh",
+  "windowZoom": "Zúmáil",
   "playInBrowser": "Seinm sa bhrabhsálaí",
   "create": "Cruthaigh",
   "refresh": "Athnuaigh",

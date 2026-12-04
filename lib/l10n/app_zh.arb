@@ -13,6 +13,8 @@
   "renameFailed": "重命名文件失败。",
   "download": "下载",
   "close": "关闭",
+  "windowMinimize": "最小化",
+  "windowZoom": "缩放",
   "playInBrowser": "在浏览器中播放",
   "create": "创建",
   "refresh": "刷新",

@@ -13,6 +13,8 @@
   "renameFailed": "Не удалось переименовать файл.",
   "download": "Скачать",
   "close": "Закрыть",
+  "windowMinimize": "Свернуть",
+  "windowZoom": "Масштабировать",
   "playInBrowser": "Открыть в браузере",
   "create": "Создать",
   "refresh": "Обновить",

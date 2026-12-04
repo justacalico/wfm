@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -823,13 +824,21 @@ void main() {
     });
     await t.pumpWidget(testApp(Scaffold(body: nativeTitleBar())));
     await settle(t);
+    final gesture = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: Offset.zero);
+    addTearDown(gesture.removePointer);
+    await gesture.moveTo(t.getCenter(find.byKey(const Key('titlebar-zoom'))));
+    await t.pump();
     expect(find.byIcon(Icons.filter_none), findsOneWidget);
-    await t.tap(find.byIcon(Icons.remove));
-    await t.tap(find.byIcon(Icons.filter_none));
-    await t.tap(find.byIcon(Icons.close));
-    await settle(t);
+    await t.tap(find.byKey(const Key('titlebar-min')));
+    await t.tap(find.byKey(const Key('titlebar-zoom')));
+    await t.tap(find.byKey(const Key('titlebar-close')));
+    await t.pump();
     expect(calls, ['min', 'max', 'close']);
-    expect(find.byIcon(Icons.crop_square_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.add), findsOneWidget);
+    await gesture.moveTo(const Offset(400, 200));
+    await t.pump();
+    expect(find.byIcon(Icons.add), findsNothing);
   });
 
   testWidgets('titlebar hides while the window is fullscreen', (t) async {
@@ -841,14 +850,14 @@ void main() {
     });
     await t.pumpWidget(testApp(Scaffold(body: nativeTitleBar())));
     await settle(t);
-    expect(find.byIcon(Icons.remove), findsOneWidget);
+    expect(find.byKey(const Key('titlebar-min')), findsOneWidget);
     final listener = windowManager.listeners.last;
     listener.onWindowEnterFullScreen();
     await settle(t);
-    expect(find.byIcon(Icons.remove), findsNothing);
+    expect(find.byKey(const Key('titlebar-min')), findsNothing);
     listener.onWindowLeaveFullScreen();
     await settle(t);
-    expect(find.byIcon(Icons.remove), findsOneWidget);
+    expect(find.byKey(const Key('titlebar-min')), findsOneWidget);
   });
 
   testWidgets('titlebar starts hidden in a fullscreen window', (t) async {
@@ -856,7 +865,7 @@ void main() {
     addTearDown(() => windowIsFullScreenForTesting = null);
     await t.pumpWidget(testApp(Scaffold(body: nativeTitleBar())));
     await settle(t);
-    expect(find.byIcon(Icons.remove), findsNothing);
+    expect(find.byKey(const Key('titlebar-min')), findsNothing);
     await t.pumpWidget(const SizedBox.shrink());
   });
 
