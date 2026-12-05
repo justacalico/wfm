@@ -6,8 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wfm/api.dart';
+import 'package:wfm/l10n/app_localizations.dart';
 import 'package:wfm/main.dart';
 import 'package:wfm/platform.dart';
+import 'package:wfm/projects.dart';
+import 'package:wfm/uploads.dart';
 import 'helpers.dart';
 
 class _TolerantComparator extends LocalFileComparator {
@@ -384,4 +387,80 @@ void main() {
     await snap(t, 'light/home_narrow');
     await t.pumpWidget(const SizedBox());
   });
+  UploadJob goldenUpload(String name, int total, int state,
+      {int sent = 0, Object? error}) {
+    final j = UploadJob('p1', name, total, (p) async {});
+    j.sent = sent;
+    j.state = state;
+    j.error = error;
+    return j;
+  }
+
+  List<UploadJob> seventyUploads() {
+    const mb = 1024 * 1024;
+    final jobs = <UploadJob>[
+      for (var i = 1; i <= 23; i++)
+        goldenUpload('take-$i.mov', (70 + i) * mb, 2),
+      goldenUpload('take-24.mov', 118 * mb, 3, error: 'Not enough storage'),
+      goldenUpload('take-25.mov', 96 * mb, 1, sent: 42 * mb),
+      for (var i = 26; i <= 70; i++)
+        goldenUpload('take-$i.mov', (80 + i) * mb, 0),
+    ];
+    return jobs;
+  }
+
+  ThemeData uploadTheme(AppTheme theme) {
+    final dark = theme != AppTheme.light;
+    return ThemeData(
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: const Color(0xFF8B5CF6),
+        brightness: dark ? Brightness.dark : Brightness.light,
+      ).copyWith(surface: theme == AppTheme.oled ? Colors.black : null),
+      fontFamily: 'Noto Sans',
+      scaffoldBackgroundColor: theme == AppTheme.oled ? Colors.black : null,
+    );
+  }
+
+  Future<void> pumpUploadPage(WidgetTester t, AppTheme theme, Size size) async {
+    await t.binding.setSurfaceSize(null);
+    t.view.physicalSize = size;
+    t.view.devicePixelRatio = 1.0;
+    final api = installApi(extra: shellData);
+    api.uploads.jobs.addAll(seventyUploads());
+    final project = Project.fromJson({
+      'id': 'p1',
+      'name': 'short-film',
+      'displayName': 'Short Film',
+      'createdAt': 1700000000,
+    });
+    await t.pumpWidget(MaterialApp(
+      supportedLocales: appLocales,
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      theme: uploadTheme(theme),
+      home: Scaffold(body: FilesTab(project: project)),
+    ));
+    await settle(t);
+    await t.tap(find.text('23 of 70 uploaded'));
+    await settle(t);
+  }
+
+  for (final (dir, theme) in [
+    ('light', AppTheme.light),
+    ('dark', AppTheme.dark),
+    ('oled', AppTheme.oled),
+  ]) {
+    testWidgets('$dir upload dialog desktop', (t) async {
+      addTearDown(t.view.reset);
+      await pumpUploadPage(t, theme, const Size(1280, 800));
+      expect(find.byType(Dialog), findsOneWidget);
+      await snap(t, '$dir/uploads_desktop');
+    });
+
+    testWidgets('$dir upload sheet phone', (t) async {
+      addTearDown(t.view.reset);
+      await pumpUploadPage(t, theme, const Size(420, 800));
+      expect(find.byType(Dialog), findsNothing);
+      await snap(t, '$dir/uploads_phone');
+    });
+  }
 }

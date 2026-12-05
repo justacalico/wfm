@@ -69,6 +69,29 @@ class AppLocalizationsRu extends AppLocalizations {
   String get uploadingFiles => 'Загрузка файлов';
 
   @override
+  String uploadProgress(Object done, Object total) {
+    return 'Загружено $done из $total';
+  }
+
+  @override
+  String get uploadQueued => 'В очереди';
+
+  @override
+  String get uploadFinished => 'Загрузка завершена';
+
+  @override
+  String get uploadFinishedWithErrors => 'Загрузка завершена с ошибками';
+
+  @override
+  String uploadsFailed(Object count) {
+    return 'Ошибок: $count';
+  }
+
+  @override
+  String get uploadsContinue =>
+      'Загрузка продолжится, если закрыть эту панель.';
+
+  @override
   String get upload => 'Загрузить';
 
   @override

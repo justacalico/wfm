@@ -69,6 +69,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get uploadingFiles => 'Uploading files';
 
   @override
+  String uploadProgress(Object done, Object total) {
+    return '$done of $total uploaded';
+  }
+
+  @override
+  String get uploadQueued => 'Queued';
+
+  @override
+  String get uploadFinished => 'Upload complete';
+
+  @override
+  String get uploadFinishedWithErrors => 'Uploads finished with errors';
+
+  @override
+  String uploadsFailed(Object count) {
+    return '$count failed';
+  }
+
+  @override
+  String get uploadsContinue => 'Uploads keep running if you close this.';
+
+  @override
   String get upload => 'Upload';
 
   @override
@@ -1922,6 +1944,31 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get windowMinimize => 'Minimise';
+
+  @override
+  String get uploadingFiles => 'Uploading files';
+
+  @override
+  String uploadProgress(Object done, Object total) {
+    return '$done of $total uploaded';
+  }
+
+  @override
+  String get uploadQueued => 'Queued';
+
+  @override
+  String get uploadFinished => 'Upload complete';
+
+  @override
+  String get uploadFinishedWithErrors => 'Uploads finished with errors';
+
+  @override
+  String uploadsFailed(Object count) {
+    return '$count failed';
+  }
+
+  @override
+  String get uploadsContinue => 'Uploads keep running if you close this.';
 
   @override
   String deleteAccountBody(Object name) {

@@ -218,6 +218,42 @@ abstract class AppLocalizations {
   /// **'Uploading files'**
   String get uploadingFiles;
 
+  /// No description provided for @uploadProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'{done} of {total} uploaded'**
+  String uploadProgress(Object done, Object total);
+
+  /// No description provided for @uploadQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued'**
+  String get uploadQueued;
+
+  /// No description provided for @uploadFinished.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload complete'**
+  String get uploadFinished;
+
+  /// No description provided for @uploadFinishedWithErrors.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploads finished with errors'**
+  String get uploadFinishedWithErrors;
+
+  /// No description provided for @uploadsFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} failed'**
+  String uploadsFailed(Object count);
+
+  /// No description provided for @uploadsContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploads keep running if you close this.'**
+  String get uploadsContinue;
+
   /// No description provided for @upload.
   ///
   /// In en, this message translates to:

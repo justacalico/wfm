@@ -19,6 +19,23 @@
   "create": "Создать",
   "refresh": "Обновить",
   "uploadingFiles": "Загрузка файлов",
+  "uploadProgress": "Загружено {done} из {total}",
+  "@uploadProgress": {
+    "placeholders": {
+      "done": {},
+      "total": {}
+    }
+  },
+  "uploadQueued": "В очереди",
+  "uploadFinished": "Загрузка завершена",
+  "uploadFinishedWithErrors": "Загрузка завершена с ошибками",
+  "uploadsFailed": "Ошибок: {count}",
+  "@uploadsFailed": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "uploadsContinue": "Загрузка продолжится, если закрыть эту панель.",
   "upload": "Загрузить",
   "enable": "Включить",
   "disable": "Отключить",

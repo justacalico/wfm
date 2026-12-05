@@ -68,6 +68,28 @@ class AppLocalizationsZh extends AppLocalizations {
   String get uploadingFiles => '正在上传文件';
 
   @override
+  String uploadProgress(Object done, Object total) {
+    return '已上传 $done/$total 个文件';
+  }
+
+  @override
+  String get uploadQueued => '排队中';
+
+  @override
+  String get uploadFinished => '上传完成';
+
+  @override
+  String get uploadFinishedWithErrors => '上传完成，但有错误';
+
+  @override
+  String uploadsFailed(Object count) {
+    return '$count 个失败';
+  }
+
+  @override
+  String get uploadsContinue => '关闭此面板后上传仍会继续。';
+
+  @override
   String get upload => '上传';
 
   @override

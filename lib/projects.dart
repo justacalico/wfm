@@ -1277,6 +1277,7 @@ class _FilesTabState extends State<FilesTab> {
   int _usage = -1;
   final _selPaths = <String>{};
   Set<String> _generating = {};
+  bool _uploadsOpen = false;
 
   @override
   void initState() {
@@ -1457,7 +1458,7 @@ class _FilesTabState extends State<FilesTab> {
     }
     if (ok.isEmpty) return;
     final folder = _path.isEmpty ? 'Raw/Other' : _path;
-    unawaited(Api.i.uploads.enqueue([
+    final jobs = [
       for (final f in ok)
         UploadJob(
             widget.project.id,
@@ -1465,8 +1466,19 @@ class _FilesTabState extends State<FilesTab> {
             f.size,
             (onProgress) => uploadPicked(
                 Api.i, widget.project.id, '$folder/${f.name}', f, onProgress)),
-    ]).then((_) {
+    ];
+    unawaited(Api.i.uploads.enqueue(jobs).then((_) {
       if (mounted) _load();
+    }));
+    _showUploads();
+  }
+
+  void _showUploads() {
+    if (_uploadsOpen || !mounted) return;
+    _uploadsOpen = true;
+    unawaited(showUploadsPanel(context, Api.i.uploads, widget.project.id)
+        .whenComplete(() {
+      if (mounted) _uploadsOpen = false;
     }));
   }
 
@@ -1477,48 +1489,50 @@ class _FilesTabState extends State<FilesTab> {
               .where((j) => j.pid == widget.project.id)
               .toList();
           if (jobs.isEmpty) return const SizedBox.shrink();
+          final stats = uploadStats(jobs);
+          final running = jobs.any((j) => j.state == 0 || j.state == 1);
+          if (!running && stats.failed == 0) return const SizedBox.shrink();
+          final l10n = c.l10n;
+          final label = running
+              ? l10n.uploadProgress(stats.done, stats.total)
+              : l10n.uploadsFailed(stats.failed);
           return Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Column(children: [
-              for (final j in jobs)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Material(
+              color: Theme.of(c).colorScheme.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(12),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: _showUploads,
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                   child: Row(children: [
-                    switch (j.state) {
-                      2 => const Icon(Icons.check_circle_outline, size: 16),
-                      3 => const Icon(Icons.error_outline, size: 16),
-                      _ => const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2)),
-                    },
+                    if (running)
+                      const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                    else
+                      Icon(Icons.error_outline,
+                          size: 18, color: Theme.of(c).colorScheme.error),
                     const SizedBox(width: 8),
                     Expanded(
-                        child: Text(j.name, overflow: TextOverflow.ellipsis)),
-                    const SizedBox(width: 8),
-                    if (j.state == 1)
-                      Text(
-                          '${fmtBytes(j.sent)} / ${j.total > 0 ? fmtBytes(j.total) : '?'}',
+                        child: Text(label, overflow: TextOverflow.ellipsis)),
+                    if (stats.progress != null) ...[
+                      const SizedBox(width: 8),
+                      Text('${(stats.progress! * 100).floor()}%',
                           style: Theme.of(c).textTheme.labelSmall),
-                    if (j.state == 3) ...[
-                      Text(j.error?.toString() ?? '',
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                              fontSize: 11,
-                              color: Theme.of(c).colorScheme.error)),
-                      const SizedBox(width: 4),
-                      InkWell(
-                          onTap: () => Api.i.uploads.dismiss(j),
-                          child: const Icon(Icons.close, size: 16)),
                     ],
-                    if (j.state == 1)
-                      SizedBox(
-                          width: 120,
-                          child: LinearProgressIndicator(
-                              value: j.total > 0 ? j.sent / j.total : null)),
+                    const SizedBox(width: 8),
+                    SizedBox(
+                        width: 72,
+                        child: LinearProgressIndicator(
+                            value: stats.progress, minHeight: 4)),
                   ]),
                 ),
-            ]),
+              ),
+            ),
           );
         },
       );

@@ -19,6 +19,23 @@
   "create": "Cruthaigh",
   "refresh": "Athnuaigh",
   "uploadingFiles": "Comhaid á n-uaslódáil",
+  "uploadProgress": "{done} as {total} uaslódáilte",
+  "@uploadProgress": {
+    "placeholders": {
+      "done": {},
+      "total": {}
+    }
+  },
+  "uploadQueued": "Sa scuaine",
+  "uploadFinished": "Uaslódáil críochnaithe",
+  "uploadFinishedWithErrors": "Críochnaíodh na huaslódálacha le hearráidí",
+  "uploadsFailed": "Earráidí: {count}",
+  "@uploadsFailed": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "uploadsContinue": "Leanfaidh na huaslódálacha ar aghaidh má dhúnann tú an painéal seo.",
   "upload": "Uaslódáil",
   "enable": "Cumasaigh",
   "disable": "Díchumasaigh",
