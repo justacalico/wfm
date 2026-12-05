@@ -2,6 +2,14 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.78.0 - 2026-12-05
+#### Features
+- 添加项目进度模板和清单 - (d440b4e) - calico
+#### Bug Fixes
+- 修复渲染进程诊断丢失 - (11d5e96) - calico
+
+- - -
+
 ## v0.77.1 - 2026-12-05
 #### Bug Fixes
 - 降低服务器渲染内存占用 - (eef593f) - calico
