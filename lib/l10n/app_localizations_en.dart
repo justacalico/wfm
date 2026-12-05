@@ -972,6 +972,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sharedProjects => 'Shared projects';
 
   @override
+  String get sharedWithYou => 'Shared with you';
+
+  @override
+  String get studentProject => 'Student project';
+
+  @override
   String get noShares =>
       'Nothing shared with you yet. Projects others share with you appear here.';
 
@@ -2110,6 +2116,12 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get sharedProjects => 'Shared projects';
+
+  @override
+  String get sharedWithYou => 'Shared with you';
+
+  @override
+  String get studentProject => 'Student project';
 
   @override
   String get noShares =>

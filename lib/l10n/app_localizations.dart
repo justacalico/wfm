@@ -1844,6 +1844,18 @@ abstract class AppLocalizations {
   /// **'Shared projects'**
   String get sharedProjects;
 
+  /// No description provided for @sharedWithYou.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared with you'**
+  String get sharedWithYou;
+
+  /// No description provided for @studentProject.
+  ///
+  /// In en, this message translates to:
+  /// **'Student project'**
+  String get studentProject;
+
   /// No description provided for @noShares.
   ///
   /// In en, this message translates to:

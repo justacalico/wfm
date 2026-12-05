@@ -75,6 +75,8 @@ void main() {
     test('Project/FileEntry/RenderJob/RenderNode/AuditEntry', () {
       expect(Project.fromJson({}).displayName, '');
       expect(Project.fromJson({'name': 'n'}).displayName, 'n');
+      expect(Project.fromJson({'relationship': 'student'}).relationship,
+          'student');
       final f = FileEntry.fromJson({'name': 'x', 'type': 'dir'});
       expect(f.isDir, isTrue);
       expect(FileEntry.fromJson({}).isDir, isFalse);

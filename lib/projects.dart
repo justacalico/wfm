@@ -300,6 +300,13 @@ class _ProjectsPageState extends State<ProjectsPage> {
     }
   }
 
+  String _relationshipLabel(AppLocalizations l10n, Project p) =>
+      switch (p.relationship) {
+        'shared' => l10n.sharedWithYou,
+        'student' => l10n.studentProject,
+        _ => '',
+      };
+
   Widget _menu(BuildContext c, AppLocalizations l10n, Project p) => SizedBox(
         width: 28,
         height: 28,
@@ -325,7 +332,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
             _ => _addToFolder(p),
           },
           itemBuilder: (_) => [
-            PopupMenuItem(value: 'share', child: Text(l10n.share)),
+            if (p.mine) PopupMenuItem(value: 'share', child: Text(l10n.share)),
             if (p.editable && (Api.i.user?.isStaff ?? false))
               PopupMenuItem(value: 'assign', child: Text(l10n.assign)),
             if (p.editable)
@@ -334,10 +341,13 @@ class _ProjectsPageState extends State<ProjectsPage> {
               if (p.canTakeOver)
                 PopupMenuItem(value: 'take', child: Text(l10n.takeOver)),
             ] else ...[
-              PopupMenuItem(
-                  value: 'pin',
-                  child: Text(p.pinned ? l10n.unpinProject : l10n.pinProject)),
-              PopupMenuItem(value: 'folder', child: Text(l10n.addToFolder)),
+              if (p.mine) ...[
+                PopupMenuItem(
+                    value: 'pin',
+                    child:
+                        Text(p.pinned ? l10n.unpinProject : l10n.pinProject)),
+                PopupMenuItem(value: 'folder', child: Text(l10n.addToFolder)),
+              ],
             ],
             PopupMenuItem(value: 'dup', child: Text(l10n.duplicate)),
           ],
@@ -378,6 +388,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
   }
 
   Widget _card(BuildContext c, AppLocalizations l10n, Project p) {
+    final relationship = _relationshipLabel(l10n, p);
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -411,6 +422,11 @@ class _ProjectsPageState extends State<ProjectsPage> {
                     l10n.ownedBy(Privacy.user(l10n, p.ownerId, p.ownerName)),
                 ].join('  ·  '),
                 style: Theme.of(c).textTheme.bodySmall),
+            if (relationship.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: tagChip(c, relationship),
+              ),
             if (p.status != 'draft')
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -429,6 +445,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
   }
 
   Widget _row(BuildContext c, AppLocalizations l10n, Project p) {
+    final relationship = _relationshipLabel(l10n, p);
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -455,6 +472,11 @@ class _ProjectsPageState extends State<ProjectsPage> {
                         overflow: TextOverflow.ellipsis),
                     Text(l10n.editedAgo(fmtAgo(l10n, p.lastActivity)),
                         style: Theme.of(c).textTheme.bodySmall),
+                    if (relationship.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: tagChip(c, relationship),
+                      ),
                     if (p.status != 'draft')
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
