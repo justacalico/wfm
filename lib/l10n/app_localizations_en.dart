@@ -1936,6 +1936,48 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get proxyProcessing => 'Processing';
+
+  @override
+  String get progress => 'Progress';
+
+  @override
+  String get progressEmpty => 'No progress stages yet';
+
+  @override
+  String get progressEmptyBody =>
+      'Start with your template or build a checklist for this project.';
+
+  @override
+  String get useMyTemplate => 'Use my template';
+
+  @override
+  String get editStages => 'Edit stages';
+
+  @override
+  String get progressEditorTitle => 'Progress stages';
+
+  @override
+  String get progressEditorHint =>
+      'One stage per line. Indent with two spaces for sub-tasks.';
+
+  @override
+  String get progressStages => 'Stages';
+
+  @override
+  String get progressTemplate => 'Project progress template';
+
+  @override
+  String get progressTemplateEditorHint =>
+      'New projects start with these stages. One stage per line; indent with two spaces for sub-tasks.';
+
+  @override
+  String progressCount(Object done, Object total) {
+    return '$done of $total complete';
+  }
+
+  @override
+  String get progressTemplateHint =>
+      'Choose the stages new projects start with.';
 }
 
 /// The translations for English, as used in the United Kingdom (`en_GB`).
@@ -2975,4 +3017,46 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get proxyProcessing => 'Processing';
+
+  @override
+  String get progress => 'Progress';
+
+  @override
+  String get progressEmpty => 'No progress stages yet';
+
+  @override
+  String get progressEmptyBody =>
+      'Start with your template or build a checklist for this project.';
+
+  @override
+  String get useMyTemplate => 'Use my template';
+
+  @override
+  String get editStages => 'Edit stages';
+
+  @override
+  String get progressEditorTitle => 'Progress stages';
+
+  @override
+  String get progressEditorHint =>
+      'One stage per line. Indent with two spaces for sub-tasks.';
+
+  @override
+  String get progressStages => 'Stages';
+
+  @override
+  String get progressTemplate => 'Project progress template';
+
+  @override
+  String get progressTemplateEditorHint =>
+      'New projects start with these stages. One stage per line; indent with two spaces for sub-tasks.';
+
+  @override
+  String progressCount(Object done, Object total) {
+    return '$done of $total complete';
+  }
+
+  @override
+  String get progressTemplateHint =>
+      'Choose the stages new projects start with.';
 }

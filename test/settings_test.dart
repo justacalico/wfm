@@ -8,6 +8,7 @@ import 'package:wfm/api.dart';
 import 'package:wfm/main.dart';
 import 'package:wfm/platform.dart';
 import 'package:wfm/privacy.dart';
+import 'package:wfm/progress.dart';
 import 'package:wfm/sessions.dart';
 import 'package:wfm/settings.dart';
 import 'package:wfm/version_check.dart';
@@ -1023,6 +1024,19 @@ void main() {
     });
     await goSettings(t);
     expect(find.text('Auto-share'), findsNothing);
+  });
+
+  testWidgets('progress template settings entry opens the editor', (t) async {
+    installApi(extra: {
+      'GET /api/me/progress-template': (_) => {'items': []},
+    });
+    await t.binding.setSurfaceSize(const Size(1000, 900));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await goSettings(t);
+    await scrollTo(t, find.text('Project progress template'));
+    await t.tap(find.text('Project progress template'));
+    await settle(t);
+    expect(find.byType(ProgressTemplatePage), findsOneWidget);
   });
 
   testWidgets('update check without factory uses real checker', (t) async {

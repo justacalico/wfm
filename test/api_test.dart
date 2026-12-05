@@ -72,6 +72,44 @@ void main() {
       expect(d.manage, isFalse);
     });
 
+    test('ProgressItem parses and summarises nested work', () {
+      final empty = ProgressItem.fromJson({});
+      expect(empty.id, '');
+      expect(empty.title, '');
+      expect(empty.done, isFalse);
+      expect(empty.children, isEmpty);
+      final leaf = ProgressItem(id: 'a', title: 'Leaf', done: true);
+      expect(leaf.toJson()['done'], isTrue);
+      expect(leaf.leafCount, 1);
+      expect(leaf.doneLeafCount, 1);
+      expect(leaf.checkState, isTrue);
+      expect(leaf.completion, 1);
+      final partial = ProgressItem(id: 'p', title: 'Parent', children: [
+        leaf,
+        ProgressItem(id: 'b', title: 'Other'),
+      ]);
+      expect(partial.leafCount, 2);
+      expect(partial.doneLeafCount, 1);
+      expect(partial.checkState, isNull);
+      expect(partial.completion, .5);
+      expect((partial.toJson()['children'] as List).length, 2);
+      final none = ProgressItem(id: 'n', title: 'None', children: [
+        ProgressItem(id: 'x', title: 'X'),
+      ]);
+      expect(none.checkState, isFalse);
+      final all = ProgressItem(id: 'all', title: 'All', children: [leaf]);
+      expect(all.checkState, isTrue);
+      final parsed = ProgressItem.fromJson({
+        'id': 'j',
+        'title': 'Json',
+        'done': true,
+        'children': [
+          {'id': 'c', 'title': 'Child'}
+        ]
+      });
+      expect(parsed.children.single.title, 'Child');
+    });
+
     test('Project/FileEntry/RenderJob/RenderNode/AuditEntry', () {
       expect(Project.fromJson({}).displayName, '');
       expect(Project.fromJson({'name': 'n'}).displayName, 'n');
@@ -831,6 +869,59 @@ void main() {
       await api.shareRespond('s2', true);
       await api.shareRespond('s3', false);
       expect(lastRequest!.url.path, '/api/shares/s3/decline');
+    });
+
+    test('progress template and checklist endpoints', () async {
+      final item = {
+        'id': 'a',
+        'title': 'Plan',
+        'done': false,
+        'children': [
+          {'id': 'b', 'title': 'Script', 'done': true, 'children': []}
+        ]
+      };
+      final bodies = <String>[];
+      final c = FakeClient({
+        'GET /api/me/progress-template': (_) => {
+              'items': [item]
+            },
+        'PUT /api/me/progress-template': (req) {
+          bodies.add(req.body);
+          return {'items': jsonDecode(req.body)['items']};
+        },
+        'GET /api/projects/p1/progress': (_) => {
+              'items': [item]
+            },
+        'PUT /api/projects/p1/progress': (req) {
+          bodies.add(req.body);
+          return {'items': jsonDecode(req.body)['items']};
+        },
+        'PATCH /api/projects/p1/progress/a': (req) {
+          bodies.add(req.body);
+          return {
+            'items': [item]
+          };
+        },
+      });
+      final api = Api(c);
+      expect((await api.progressTemplate()).single.title, 'Plan');
+      final items = [ProgressItem(id: 'a', title: 'Plan')];
+      expect((await api.saveProgressTemplate(items)).single.id, 'a');
+      expect(jsonDecode(bodies.last)['items'][0]['title'], 'Plan');
+      expect((await api.projectProgress('p1')).single.children.single.done,
+          isTrue);
+      expect((await api.saveProjectProgress('p1', items)).single.id, 'a');
+      expect((await api.setProgressDone('p1', 'a', true)).single.id, 'a');
+      expect(jsonDecode(bodies.last)['done'], isTrue);
+
+      final empty = Api(FakeClient({
+        'PUT /api/me/progress-template': (_) => {},
+        'PUT /api/projects/p1/progress': (_) => {},
+        'PATCH /api/projects/p1/progress/a': (_) => {},
+      }));
+      expect(await empty.saveProgressTemplate(items), isEmpty);
+      expect(await empty.saveProjectProgress('p1', items), isEmpty);
+      expect(await empty.setProgressDone('p1', 'a', true), isEmpty);
     });
 
     test('duplicate and template endpoints', () async {

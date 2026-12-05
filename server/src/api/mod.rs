@@ -17,11 +17,11 @@ use crate::auth::{
 use crate::files::{self, FsError};
 use crate::model::{
     self, can_manage, lineage_has, Announcement, AnnouncementComment, Assignment, AssignmentCopy,
-    AutoShare, Folder, InviteCode, Project, ProjectLink, ProjectShare, RenderJob, RenderSpec, Role,
-    User,
+    AutoShare, Folder, InviteCode, ProgressItem, Project, ProjectLink, ProjectShare, RenderJob,
+    RenderSpec, Role, User,
 };
 use crate::render;
-use crate::store::{AuditFilter, Db, DbError, LockOutcome};
+use crate::store::{AuditFilter, Db, DbError, DbResult, LockOutcome};
 
 fn blob_key(dir: &str, rel: &str) -> String {
     format!("{}/{}", dir.trim_matches('/'), rel.trim_matches('/'))
@@ -50,6 +50,10 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/users/{id}/avatar", get(avatar))
         .route("/me/password", post(change_password))
         .route("/me/preferences", get(get_preferences).put(put_preferences))
+        .route(
+            "/me/progress-template",
+            get(get_progress_template).put(put_progress_template),
+        )
         .route("/sessions", get(list_sessions))
         .route("/sessions/{id}", delete(delete_session))
         .route("/roles", get(roles))
@@ -86,6 +90,14 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route(
             "/projects/{id}/comments/{cid}",
             patch(edit_comment).delete(delete_comment),
+        )
+        .route(
+            "/projects/{id}/progress",
+            get(get_project_progress).put(put_project_progress),
+        )
+        .route(
+            "/projects/{id}/progress/{item_id}",
+            patch(set_progress_item_done),
         )
         .route("/projects/{id}/submit", post(submit_project))
         .route("/projects/{id}/submit-allowed", post(set_submit_allowed))
@@ -2076,6 +2088,331 @@ async fn storage_resync(State(s): State<Arc<AppState>>, session: Session) -> Res
     }
 }
 
+// ---------- progress checklists ----------
+
+const PROGRESS_MAX_ITEMS: usize = 200;
+const PROGRESS_MAX_DEPTH: usize = 6;
+
+#[derive(Deserialize)]
+struct ProgressBody {
+    items: Vec<ProgressItem>,
+}
+
+fn progress_item(title: &str, children: Vec<ProgressItem>) -> ProgressItem {
+    ProgressItem {
+        id: model::new_id(),
+        title: title.into(),
+        done: false,
+        children,
+    }
+}
+
+fn default_progress_items() -> Vec<ProgressItem> {
+    vec![
+        progress_item(
+            "Plan",
+            vec![
+                progress_item("Choose an idea", vec![]),
+                progress_item("Write the script", vec![]),
+                progress_item("Plan the shots", vec![]),
+            ],
+        ),
+        progress_item(
+            "Film",
+            vec![
+                progress_item("Record the scenes", vec![]),
+                progress_item("Check the footage", vec![]),
+            ],
+        ),
+        progress_item(
+            "Edit",
+            vec![
+                progress_item("Assemble the edit", vec![]),
+                progress_item("Add sound and titles", vec![]),
+            ],
+        ),
+        progress_item(
+            "Finish",
+            vec![
+                progress_item("Review the final cut", vec![]),
+                progress_item("Export the film", vec![]),
+            ],
+        ),
+    ]
+}
+
+fn progress_body(items: &[ProgressItem]) -> String {
+    serde_json::to_string(&json!({"items": items})).unwrap_or_else(|_| "{\"items\":[]}".into())
+}
+
+fn parse_progress_body(body: &str) -> Vec<ProgressItem> {
+    serde_json::from_str::<ProgressBody>(body)
+        .map(|b| b.items)
+        .unwrap_or_default()
+}
+
+fn clean_progress_items(
+    items: &mut [ProgressItem],
+    depth: usize,
+    count: &mut usize,
+    ids: &mut std::collections::HashSet<String>,
+    template: bool,
+) -> Result<(), Response> {
+    if depth > PROGRESS_MAX_DEPTH {
+        return Err(err(StatusCode::BAD_REQUEST, "progress nesting too deep"));
+    }
+    for item in items.iter_mut() {
+        *count += 1;
+        if *count > PROGRESS_MAX_ITEMS {
+            return Err(err(StatusCode::BAD_REQUEST, "too many progress items"));
+        }
+        let title = item.title.trim();
+        if title.is_empty() || title.chars().count() > 100 {
+            return Err(err(StatusCode::BAD_REQUEST, "bad progress item title"));
+        }
+        item.title = title.into();
+        item.id = item.id.trim().into();
+        if item.id.is_empty() {
+            item.id = model::new_id();
+        } else if item.id.len() > 64
+            || !item
+                .id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        {
+            return Err(err(StatusCode::BAD_REQUEST, "bad progress item id"));
+        }
+        if !ids.insert(item.id.clone()) {
+            return Err(err(StatusCode::BAD_REQUEST, "duplicate progress item id"));
+        }
+        if template {
+            item.done = false;
+        }
+        clean_progress_items(&mut item.children, depth + 1, count, ids, template)?;
+    }
+    Ok(())
+}
+
+fn validate_progress_items(items: &mut [ProgressItem], template: bool) -> Result<(), Response> {
+    clean_progress_items(
+        items,
+        1,
+        &mut 0,
+        &mut std::collections::HashSet::new(),
+        template,
+    )
+}
+
+async fn progress_template_items(db: &Arc<dyn Db>, user_id: &str) -> Vec<ProgressItem> {
+    match db.progress_template_get(user_id).await {
+        Ok(Some(body)) => parse_progress_body(&body),
+        _ => default_progress_items(),
+    }
+}
+
+async fn progress_template_body(db: &Arc<dyn Db>, user_id: &str) -> String {
+    progress_body(&progress_template_items(db, user_id).await)
+}
+
+async fn get_progress_template(State(s): State<Arc<AppState>>, session: Session) -> Response {
+    let items = progress_template_items(&s.db, &session.user.id).await;
+    Json(json!({"items": items})).into_response()
+}
+
+async fn put_progress_template(
+    State(s): State<Arc<AppState>>,
+    session: Session,
+    Json(req): Json<ProgressBody>,
+) -> Response {
+    let mut items = req.items;
+    if let Err(r) = validate_progress_items(&mut items, true) {
+        return r;
+    }
+    if let Err(e) =
+        s.db.progress_template_set(&session.user.id, &progress_body(&items), AppState::now())
+            .await
+    {
+        return db_resp(e);
+    }
+    s.audit(
+        "account",
+        &session.user,
+        "progress_template",
+        &session.user.username,
+        "",
+        "",
+    )
+    .await;
+    Json(json!({"items": items})).into_response()
+}
+
+async fn seed_project_progress(
+    s: &Arc<AppState>,
+    project_id: &str,
+    owner_id: &str,
+) -> DbResult<()> {
+    let body = progress_template_body(&s.db, owner_id).await;
+    s.db.project_progress_set(project_id, &body, AppState::now())
+        .await
+}
+
+fn reset_progress_done(items: &mut [ProgressItem]) {
+    for item in items {
+        item.done = false;
+        reset_progress_done(&mut item.children);
+    }
+}
+
+async fn copy_or_seed_project_progress(
+    s: &Arc<AppState>,
+    source_id: &str,
+    project_id: &str,
+    owner_id: &str,
+) -> DbResult<()> {
+    match s.db.project_progress_get(source_id).await? {
+        Some(body) => {
+            let mut items = parse_progress_body(&body);
+            reset_progress_done(&mut items);
+            s.db.project_progress_set(project_id, &progress_body(&items), AppState::now())
+                .await
+        }
+        None => seed_project_progress(s, project_id, owner_id).await,
+    }
+}
+
+async fn get_project_progress(
+    State(s): State<Arc<AppState>>,
+    session: Session,
+    Path(id): Path<String>,
+) -> Response {
+    if let Err(r) = project_access(&s, &session, &id).await {
+        return r;
+    }
+    match s.db.project_progress_get(&id).await {
+        Ok(Some(body)) => Json(json!({"items": parse_progress_body(&body)})).into_response(),
+        Ok(None) => Json(json!({"items": []})).into_response(),
+        Err(e) => db_resp(e),
+    }
+}
+
+async fn put_project_progress(
+    State(s): State<Arc<AppState>>,
+    session: Session,
+    Path(id): Path<String>,
+    Json(req): Json<ProgressBody>,
+) -> Response {
+    let p = match edit_project(&s, &session, &id).await {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let mut items = req.items;
+    if let Err(r) = validate_progress_items(&mut items, false) {
+        return r;
+    }
+    for item in &mut items {
+        refresh_progress_done(item);
+    }
+    if let Err(e) =
+        s.db.project_progress_set(&id, &progress_body(&items), AppState::now())
+            .await
+    {
+        return db_resp(e);
+    }
+    s.audit(
+        "project",
+        &session.user,
+        "progress_edit",
+        &p.display_name,
+        "",
+        &p.id,
+    )
+    .await;
+    Json(json!({"items": items})).into_response()
+}
+
+fn refresh_progress_done(item: &mut ProgressItem) -> bool {
+    let mut children_done = true;
+    for child in &mut item.children {
+        if !refresh_progress_done(child) {
+            children_done = false;
+        }
+    }
+    if !item.children.is_empty() {
+        item.done = children_done;
+    }
+    item.done
+}
+
+fn progress_mark_subtree(item: &mut ProgressItem, done: bool) {
+    item.done = done;
+    for child in &mut item.children {
+        progress_mark_subtree(child, done);
+    }
+}
+
+fn progress_mark_item(items: &mut [ProgressItem], id: &str, done: bool) -> Option<String> {
+    for item in items.iter_mut() {
+        if item.id == id {
+            progress_mark_subtree(item, done);
+            return Some(item.title.clone());
+        }
+        if let Some(title) = progress_mark_item(&mut item.children, id, done) {
+            return Some(title);
+        }
+    }
+    None
+}
+
+#[derive(Deserialize)]
+struct ProgressDoneReq {
+    done: bool,
+}
+
+async fn set_progress_item_done(
+    State(s): State<Arc<AppState>>,
+    session: Session,
+    Path((id, item_id)): Path<(String, String)>,
+    Json(req): Json<ProgressDoneReq>,
+) -> Response {
+    let p = match edit_project(&s, &session, &id).await {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let body = match s.db.project_progress_get(&id).await {
+        Ok(Some(body)) => body,
+        Ok(None) => return err(StatusCode::NOT_FOUND, "no progress checklist"),
+        Err(e) => return db_resp(e),
+    };
+    let mut items = parse_progress_body(&body);
+    let title = match progress_mark_item(&mut items, &item_id, req.done) {
+        Some(title) => title,
+        None => return err(StatusCode::NOT_FOUND, "no progress item"),
+    };
+    for item in &mut items {
+        refresh_progress_done(item);
+    }
+    if let Err(e) =
+        s.db.project_progress_set(&id, &progress_body(&items), AppState::now())
+            .await
+    {
+        return db_resp(e);
+    }
+    s.audit(
+        "project",
+        &session.user,
+        if req.done {
+            "progress_done"
+        } else {
+            "progress_undone"
+        },
+        &p.display_name,
+        &title,
+        &p.id,
+    )
+    .await;
+    Json(json!({"items": items})).into_response()
+}
+
 // ---------- projects ----------
 
 fn project_listing(
@@ -2241,6 +2578,11 @@ async fn create_project(
         submit_allowed: false,
     };
     if let Err(e) = s.db.create_project(&p).await {
+        let _ = s.blobs.delete_prefix(&p.dir).await;
+        return db_resp(e);
+    }
+    if let Err(e) = seed_project_progress(&s, &p.id, &session.user.id).await {
+        let _ = s.db.delete_project(&p.id).await;
         let _ = s.blobs.delete_prefix(&p.dir).await;
         return db_resp(e);
     }
@@ -3822,6 +4164,11 @@ async fn clone_project(
         submit_allowed: false,
     };
     if let Err(e) = s.db.create_project(&p).await {
+        let _ = s.blobs.delete_prefix(&p.dir).await;
+        return Err(db_resp(e));
+    }
+    if let Err(e) = copy_or_seed_project_progress(s, &src.id, &p.id, &owner.id).await {
+        let _ = s.db.delete_project(&p.id).await;
         let _ = s.blobs.delete_prefix(&p.dir).await;
         return Err(db_resp(e));
     }
@@ -6500,6 +6847,279 @@ mod tests {
             json!({"chunkMb": 64, "streamerMode": true})
         );
         assert_eq!(prefs_get(&s, &b).await, json!({}));
+    }
+
+    fn progress_test_item(
+        id: &str,
+        title: &str,
+        done: bool,
+        children: Vec<ProgressItem>,
+    ) -> ProgressItem {
+        ProgressItem {
+            id: id.into(),
+            title: title.into(),
+            done,
+            children,
+        }
+    }
+
+    #[tokio::test]
+    async fn progress_template_defaults_and_roundtrip() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let u = user(Role::Student);
+
+        let r = get_progress_template(State(s.clone()), session(&u)).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let v = body_json(r).await;
+        assert_eq!(v["items"].as_array().unwrap().len(), 4);
+        assert!(!v["items"][0]["children"].as_array().unwrap().is_empty());
+
+        let items = vec![progress_test_item(
+            "",
+            "Make the film",
+            true,
+            vec![progress_test_item("", "Export it", true, vec![])],
+        )];
+        let r = put_progress_template(State(s.clone()), session(&u), Json(ProgressBody { items }))
+            .await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let v = body_json(r).await;
+        assert_eq!(v["items"][0]["title"], "Make the film");
+        assert_eq!(v["items"][0]["done"], false);
+        assert_eq!(v["items"][0]["children"][0]["done"], false);
+        assert!(!v["items"][0]["id"].as_str().unwrap().is_empty());
+
+        let other = user(Role::Student);
+        let r = get_progress_template(State(s.clone()), session(&other)).await;
+        let v = body_json(r).await;
+        assert_eq!(v["items"].as_array().unwrap().len(), 4);
+    }
+
+    #[tokio::test]
+    async fn progress_validation_rejects_bad_trees() {
+        let mut empty_title = vec![progress_test_item("", " ", false, vec![])];
+        assert_eq!(
+            validate_progress_items(&mut empty_title, true)
+                .unwrap_err()
+                .status(),
+            StatusCode::BAD_REQUEST
+        );
+
+        let mut long_title = vec![progress_test_item("", &"x".repeat(101), false, vec![])];
+        assert_eq!(
+            validate_progress_items(&mut long_title, true)
+                .unwrap_err()
+                .status(),
+            StatusCode::BAD_REQUEST
+        );
+
+        let mut duplicate_ids = vec![
+            progress_test_item("same", "One", false, vec![]),
+            progress_test_item("same", "Two", false, vec![]),
+        ];
+        assert_eq!(
+            validate_progress_items(&mut duplicate_ids, true)
+                .unwrap_err()
+                .status(),
+            StatusCode::BAD_REQUEST
+        );
+
+        let mut bad_id = vec![progress_test_item("bad/id", "One", false, vec![])];
+        assert_eq!(
+            validate_progress_items(&mut bad_id, true)
+                .unwrap_err()
+                .status(),
+            StatusCode::BAD_REQUEST
+        );
+
+        let mut deep = progress_test_item("", "leaf", false, vec![]);
+        for _ in 0..6 {
+            deep = progress_test_item("", "level", false, vec![deep]);
+        }
+        let mut deep_items = vec![deep];
+        assert_eq!(
+            validate_progress_items(&mut deep_items, true)
+                .unwrap_err()
+                .status(),
+            StatusCode::BAD_REQUEST
+        );
+
+        let mut many = vec![progress_test_item("", "x", false, vec![]); 201];
+        assert_eq!(
+            validate_progress_items(&mut many, true)
+                .unwrap_err()
+                .status(),
+            StatusCode::BAD_REQUEST
+        );
+    }
+
+    #[tokio::test]
+    async fn project_progress_edits_and_toggles_cascade() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let owner = user(Role::Student);
+        let p = project(&owner);
+        s.db.create_project(&p).await.unwrap();
+
+        let r = get_project_progress(State(s.clone()), session(&owner), Path(p.id.clone())).await;
+        assert_eq!(body_json(r).await["items"].as_array().unwrap().len(), 0);
+
+        let items = vec![progress_test_item(
+            "root",
+            "Plan",
+            false,
+            vec![
+                progress_test_item("a", "Script", false, vec![]),
+                progress_test_item("b", "Boards", false, vec![]),
+            ],
+        )];
+        let r = put_project_progress(
+            State(s.clone()),
+            session(&owner),
+            Path(p.id.clone()),
+            Json(ProgressBody { items }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+
+        let r = set_progress_item_done(
+            State(s.clone()),
+            session(&owner),
+            Path((p.id.clone(), "root".into())),
+            Json(ProgressDoneReq { done: true }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let v = body_json(r).await;
+        assert_eq!(v["items"][0]["done"], true);
+        assert_eq!(v["items"][0]["children"][0]["done"], true);
+        assert_eq!(v["items"][0]["children"][1]["done"], true);
+
+        let r = set_progress_item_done(
+            State(s.clone()),
+            session(&owner),
+            Path((p.id.clone(), "a".into())),
+            Json(ProgressDoneReq { done: false }),
+        )
+        .await;
+        let v = body_json(r).await;
+        assert_eq!(v["items"][0]["done"], false);
+        assert_eq!(v["items"][0]["children"][0]["done"], false);
+        assert_eq!(v["items"][0]["children"][1]["done"], true);
+
+        let r = set_progress_item_done(
+            State(s.clone()),
+            session(&owner),
+            Path((p.id.clone(), "a".into())),
+            Json(ProgressDoneReq { done: true }),
+        )
+        .await;
+        let v = body_json(r).await;
+        assert_eq!(v["items"][0]["done"], true);
+
+        let r = set_progress_item_done(
+            State(s.clone()),
+            session(&owner),
+            Path((p.id.clone(), "missing".into())),
+            Json(ProgressDoneReq { done: true }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::NOT_FOUND);
+
+        let outsider = user(Role::Student);
+        let r = put_project_progress(
+            State(s.clone()),
+            session(&outsider),
+            Path(p.id.clone()),
+            Json(ProgressBody { items: vec![] }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::FORBIDDEN);
+
+        let empty_project = project(&owner);
+        s.db.create_project(&empty_project).await.unwrap();
+        let r = set_progress_item_done(
+            State(s.clone()),
+            session(&owner),
+            Path((empty_project.id.clone(), "a".into())),
+            Json(ProgressDoneReq { done: true }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::NOT_FOUND);
+
+        s.db.set_project_status(&p.id, "submitted", 1, "")
+            .await
+            .unwrap();
+        let r = set_progress_item_done(
+            State(s.clone()),
+            session(&owner),
+            Path((p.id.clone(), "a".into())),
+            Json(ProgressDoneReq { done: true }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::FORBIDDEN);
+    }
+
+    #[tokio::test]
+    async fn created_projects_copy_the_accounts_progress_template() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let u = user(Role::Student);
+        let items = vec![progress_test_item(
+            "custom",
+            "Classroom cut",
+            false,
+            vec![progress_test_item("custom-child", "Review", false, vec![])],
+        )];
+        let r = put_progress_template(State(s.clone()), session(&u), Json(ProgressBody { items }))
+            .await;
+        assert_eq!(r.status(), StatusCode::OK);
+
+        let r = create_project(
+            State(s.clone()),
+            session(&u),
+            Json(CreateProjectReq {
+                name: "seeded".into(),
+                display_name: "Seeded".into(),
+                folder_id: String::new(),
+            }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let v = body_json(r).await;
+        let project_id = v["id"].as_str().unwrap();
+        let stored =
+            s.db.project_progress_get(project_id)
+                .await
+                .unwrap()
+                .unwrap();
+        let items = parse_progress_body(&stored);
+        assert_eq!(items[0].title, "Classroom cut");
+        assert_eq!(items[0].children[0].title, "Review");
+
+        let mut checked = parse_progress_body(&stored);
+        checked[0].done = true;
+        checked[0].children[0].done = true;
+        s.db.project_progress_set(project_id, &progress_body(&checked), AppState::now())
+            .await
+            .unwrap();
+        copy_or_seed_project_progress(&s, project_id, "copied-progress", &u.id)
+            .await
+            .unwrap();
+        let copied = parse_progress_body(
+            &s.db
+                .project_progress_get("copied-progress")
+                .await
+                .unwrap()
+                .unwrap(),
+        );
+        assert_eq!(copied[0].title, "Classroom cut");
+        assert!(!copied[0].done);
+        assert!(!copied[0].children[0].done);
     }
 
     fn school(s: &Arc<AppState>) -> (User, User, User, User, User, User) {

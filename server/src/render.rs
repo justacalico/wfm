@@ -156,6 +156,7 @@ pub struct Mcp {
     stdin: ChildStdin,
     stdout: Lines<BufReader<ChildStdout>>,
     stderr: Arc<std::sync::Mutex<VecDeque<String>>>,
+    stderr_task: Option<tokio::task::JoinHandle<()>>,
     next_id: u64,
 }
 
@@ -187,7 +188,7 @@ impl Mcp {
         let stderr_pipe = child.stderr.take().ok_or("no stderr")?;
         let stderr = Arc::new(std::sync::Mutex::new(VecDeque::new()));
         let stderr2 = stderr.clone();
-        tokio::spawn(async move {
+        let stderr_task = tokio::spawn(async move {
             let mut lines = BufReader::new(stderr_pipe).lines();
             while let Ok(Some(line)) = lines.next_line().await {
                 let line: String = line.chars().take(300).collect();
@@ -203,6 +204,7 @@ impl Mcp {
             stdin,
             stdout: BufReader::new(stdout).lines(),
             stderr,
+            stderr_task: Some(stderr_task),
             next_id: 0,
         };
         mcp.request(
@@ -247,6 +249,9 @@ impl Mcp {
             Ok(Ok(status)) => format!(" ({status})"),
             _ => String::new(),
         };
+        if let Some(task) = self.stderr_task.take() {
+            let _ = tokio::time::timeout(Duration::from_secs(1), task).await;
+        }
         let detail = self
             .stderr
             .lock()

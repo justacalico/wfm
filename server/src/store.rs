@@ -151,6 +151,12 @@ pub trait Db: Send + Sync {
     ) -> DbResult<()>;
     async fn set_project_submit_allowed(&self, id: &str, allowed: bool) -> DbResult<()>;
 
+    // progress checklists
+    async fn progress_template_get(&self, user_id: &str) -> DbResult<Option<String>>;
+    async fn progress_template_set(&self, user_id: &str, body: &str, ts: i64) -> DbResult<()>;
+    async fn project_progress_get(&self, project_id: &str) -> DbResult<Option<String>>;
+    async fn project_progress_set(&self, project_id: &str, body: &str, ts: i64) -> DbResult<()>;
+
     // comments
     async fn comment_add(
         &self,

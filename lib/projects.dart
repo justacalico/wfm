@@ -10,6 +10,7 @@ import 'main.dart';
 import 'media_preview.dart';
 import 'platform.dart';
 import 'privacy.dart';
+import 'progress.dart';
 import 'prefs.dart';
 import 'uploads.dart';
 import 'util.dart';
@@ -1185,6 +1186,10 @@ class _ProjectPageState extends State<ProjectPage> {
                         icon: const Icon(Icons.folder_outlined),
                         label: Text(l10n.files)),
                     ButtonSegment(
+                        value: 3,
+                        icon: const Icon(Icons.checklist_outlined),
+                        label: Text(l10n.progress)),
+                    ButtonSegment(
                         value: 1,
                         icon: const Icon(Icons.rocket_launch_outlined),
                         label: Text(l10n.renders)),
@@ -1204,9 +1209,11 @@ class _ProjectPageState extends State<ProjectPage> {
       body: _tab == 0
           ? FilesTab(
               project: _p, path: _filesPath, onPath: (p) => _filesPath = p)
-          : _tab == 1
-              ? RendersTab(project: _p)
-              : CommentsTab(project: _p),
+          : _tab == 3
+              ? ProjectProgressTab(project: _p)
+              : _tab == 1
+                  ? RendersTab(project: _p)
+                  : CommentsTab(project: _p),
     );
   }
 }

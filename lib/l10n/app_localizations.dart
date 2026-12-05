@@ -3493,6 +3493,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Processing'**
   String get proxyProcessing;
+
+  /// No description provided for @progress.
+  ///
+  /// In en, this message translates to:
+  /// **'Progress'**
+  String get progress;
+
+  /// No description provided for @progressEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No progress stages yet'**
+  String get progressEmpty;
+
+  /// No description provided for @progressEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Start with your template or build a checklist for this project.'**
+  String get progressEmptyBody;
+
+  /// No description provided for @useMyTemplate.
+  ///
+  /// In en, this message translates to:
+  /// **'Use my template'**
+  String get useMyTemplate;
+
+  /// No description provided for @editStages.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit stages'**
+  String get editStages;
+
+  /// No description provided for @progressEditorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Progress stages'**
+  String get progressEditorTitle;
+
+  /// No description provided for @progressEditorHint.
+  ///
+  /// In en, this message translates to:
+  /// **'One stage per line. Indent with two spaces for sub-tasks.'**
+  String get progressEditorHint;
+
+  /// No description provided for @progressStages.
+  ///
+  /// In en, this message translates to:
+  /// **'Stages'**
+  String get progressStages;
+
+  /// No description provided for @progressTemplate.
+  ///
+  /// In en, this message translates to:
+  /// **'Project progress template'**
+  String get progressTemplate;
+
+  /// No description provided for @progressTemplateEditorHint.
+  ///
+  /// In en, this message translates to:
+  /// **'New projects start with these stages. One stage per line; indent with two spaces for sub-tasks.'**
+  String get progressTemplateEditorHint;
+
+  /// No description provided for @progressCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{done} of {total} complete'**
+  String progressCount(Object done, Object total);
+
+  /// No description provided for @progressTemplateHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the stages new projects start with.'**
+  String get progressTemplateHint;
 }
 
 class _AppLocalizationsDelegate

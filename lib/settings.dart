@@ -5,6 +5,7 @@ import 'main.dart';
 import 'platform.dart';
 import 'prefs.dart';
 import 'privacy.dart';
+import 'progress.dart';
 import 'sessions.dart';
 import 'shortcuts.dart';
 import 'util.dart';
@@ -366,6 +367,16 @@ class _SettingsPageState extends State<SettingsPage> {
             },
           ),
         ]),
+      ),
+      ListTile(
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.checklist_outlined, size: 18),
+        title: Text(l10n.progressTemplate),
+        subtitle: Text(l10n.progressTemplateHint),
+        trailing: const Icon(Icons.chevron_right, size: 18),
+        onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const ProgressTemplatePage())),
       ),
       if (!isMobile) ...[
         section(l10n.editors),

@@ -594,6 +594,11 @@ impl Db for PgDb {
             .execute(&mut *tx)
             .await
             .map_err(map_err)?;
+        sqlx::query("DELETE FROM progress_templates WHERE user_id=$1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_err)?;
         sqlx::query("DELETE FROM users WHERE id=$1")
             .bind(id)
             .execute(&mut *tx)
@@ -1116,6 +1121,48 @@ impl Db for PgDb {
             .map_err(map_err)
     }
 
+    async fn progress_template_get(&self, user_id: &str) -> DbResult<Option<String>> {
+        sqlx::query_scalar("SELECT body FROM progress_templates WHERE user_id=$1")
+            .bind(user_id)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(map_err)
+    }
+
+    async fn progress_template_set(&self, user_id: &str, body: &str, ts: i64) -> DbResult<()> {
+        sqlx::query(
+            "INSERT INTO progress_templates(user_id,body,updated_at) VALUES($1,$2,$3) ON CONFLICT(user_id) DO UPDATE SET body=excluded.body,updated_at=excluded.updated_at",
+        )
+        .bind(user_id)
+        .bind(body)
+        .bind(ts)
+        .execute(&self.pool)
+        .await
+        .map(|_| ())
+        .map_err(map_err)
+    }
+
+    async fn project_progress_get(&self, project_id: &str) -> DbResult<Option<String>> {
+        sqlx::query_scalar("SELECT body FROM project_progress WHERE project_id=$1")
+            .bind(project_id)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(map_err)
+    }
+
+    async fn project_progress_set(&self, project_id: &str, body: &str, ts: i64) -> DbResult<()> {
+        sqlx::query(
+            "INSERT INTO project_progress(project_id,body,updated_at) VALUES($1,$2,$3) ON CONFLICT(project_id) DO UPDATE SET body=excluded.body,updated_at=excluded.updated_at",
+        )
+        .bind(project_id)
+        .bind(body)
+        .bind(ts)
+        .execute(&self.pool)
+        .await
+        .map(|_| ())
+        .map_err(map_err)
+    }
+
     async fn comment_add(
         &self,
         id: &str,
@@ -1211,6 +1258,11 @@ impl Db for PgDb {
             .await
             .map_err(map_err)?;
         sqlx::query("DELETE FROM render_jobs WHERE project_id=$1")
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_err)?;
+        sqlx::query("DELETE FROM project_progress WHERE project_id=$1")
             .bind(id)
             .execute(&mut *tx)
             .await
@@ -2738,6 +2790,86 @@ mod tests {
         db.node_create(&node(&nname), "h1").await.unwrap();
         let dup = db.node_create(&node(&nname.to_lowercase()), "h2").await;
         assert!(matches!(dup, Err(DbError::Conflict)));
+    }
+
+    #[tokio::test]
+    async fn progress_bodies_roundtrip_and_clean_up() {
+        let url = match std::env::var("WFM_TEST_PG") {
+            Ok(u) if !u.is_empty() => u,
+            _ => return,
+        };
+        let _guard = PG_TEST_LOCK.lock().await;
+        let db = connect(&url).await.unwrap();
+        let suffix = &crate::model::new_id()[..8];
+        let user_id = format!("progress-u-{suffix}");
+        let project_id = format!("progress-p-{suffix}");
+        db.progress_template_set(&user_id, "{\"items\":[]}", 1)
+            .await
+            .unwrap();
+        assert_eq!(
+            db.progress_template_get(&user_id).await.unwrap().as_deref(),
+            Some("{\"items\":[]}")
+        );
+        db.progress_template_set(&user_id, "{\"items\":[1]}", 2)
+            .await
+            .unwrap();
+        assert_eq!(
+            db.progress_template_get(&user_id).await.unwrap().as_deref(),
+            Some("{\"items\":[1]}")
+        );
+
+        let p = Project {
+            id: project_id.clone(),
+            owner_id: user_id.clone(),
+            name: "p".into(),
+            display_name: "p".into(),
+            dir: format!("d-{suffix}"),
+            folder_id: String::new(),
+            created_at: 1,
+            last_activity: 1,
+            pinned: false,
+            template: false,
+            status: "draft".into(),
+            submitted_at: 0,
+            reviewed_by: String::new(),
+            submit_allowed: false,
+        };
+        db.create_project(&p).await.unwrap();
+        db.project_progress_set(&project_id, "{\"items\":[]}", 3)
+            .await
+            .unwrap();
+        assert!(db
+            .project_progress_get(&project_id)
+            .await
+            .unwrap()
+            .is_some());
+        db.delete_project(&project_id).await.unwrap();
+        assert!(db
+            .project_progress_get(&project_id)
+            .await
+            .unwrap()
+            .is_none());
+
+        let u = User {
+            id: user_id.clone(),
+            username: user_id.clone(),
+            display_name: "u".into(),
+            role: Role::Student,
+            role_name: "student".into(),
+            student_id: String::new(),
+            note: String::new(),
+            disabled: false,
+            avatar: String::new(),
+            quota_bytes: 0,
+            created_by: String::new(),
+            class_id: String::new(),
+            lineage: "/".into(),
+            created_at: 1,
+            last_login: 0,
+        };
+        db.create_user(&u, "h").await.unwrap();
+        db.delete_user(&user_id).await.unwrap();
+        assert!(db.progress_template_get(&user_id).await.unwrap().is_none());
     }
 
     #[tokio::test]
