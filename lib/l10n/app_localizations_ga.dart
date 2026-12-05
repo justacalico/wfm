@@ -69,6 +69,30 @@ class AppLocalizationsGa extends AppLocalizations {
   String get uploadingFiles => 'Comhaid á n-uaslódáil';
 
   @override
+  String uploadProgress(Object done, Object total) {
+    return '$done as $total uaslódáilte';
+  }
+
+  @override
+  String get uploadQueued => 'Sa scuaine';
+
+  @override
+  String get uploadFinished => 'Uaslódáil críochnaithe';
+
+  @override
+  String get uploadFinishedWithErrors =>
+      'Críochnaíodh na huaslódálacha le hearráidí';
+
+  @override
+  String uploadsFailed(Object count) {
+    return 'Earráidí: $count';
+  }
+
+  @override
+  String get uploadsContinue =>
+      'Leanfaidh na huaslódálacha ar aghaidh má dhúnann tú an painéal seo.';
+
+  @override
   String get upload => 'Uaslódáil';
 
   @override

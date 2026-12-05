@@ -12,6 +12,7 @@ import 'package:wfm/main.dart';
 import 'package:wfm/prefs.dart';
 import 'package:wfm/privacy.dart';
 import 'package:wfm/projects.dart';
+import 'package:wfm/uploads.dart';
 import 'helpers.dart';
 
 final p1 = Project.fromJson({
@@ -37,6 +38,13 @@ void main() {
 
   Future<void> pump(WidgetTester t, Widget w) async {
     await t.pumpWidget(testApp(w));
+    await settle(t);
+  }
+
+  Future<void> closeUploadDialog(WidgetTester t) async {
+    await t.tap(find
+        .descendant(of: find.byType(Dialog), matching: find.byIcon(Icons.close))
+        .first);
     await settle(t);
   }
 
@@ -2266,6 +2274,8 @@ void main() {
       await t.tap(find.text('Browse files'));
       await settle(t);
       expect(photos, [false]);
+      expect(find.byType(Dialog), findsOneWidget);
+      await closeUploadDialog(t);
 
       await t.tap(find.text('Upload'));
       await settle(t);
@@ -2292,8 +2302,9 @@ void main() {
       await t.tap(find.text('Upload'));
       await settle(t);
       expect(find.textContaining("isn't allowed: evil.exe"), findsOneWidget);
-      expect(find.text('Uploading files'), findsNothing);
+      expect(find.text('Upload complete'), findsOneWidget);
       expect(uploads, 2);
+      await closeUploadDialog(t);
       pickFilesForTesting = () async => [PickedFile('x.sh', Uint8List(2))];
       await t.tap(find.text('Upload'));
       await settle(t);
@@ -2329,10 +2340,45 @@ void main() {
       await t.tap(find.text('Upload'));
       await settle(t);
       expect(find.textContaining('full'), findsOneWidget);
-      await t.tap(find.byWidgetPredicate(
-          (w) => w is Icon && w.icon == Icons.close && w.size == 16));
+      await t.tap(find
+          .descendant(
+              of: find.byType(Dialog), matching: find.byIcon(Icons.close))
+          .last);
       await settle(t);
       expect(find.textContaining('full'), findsNothing);
+      expect(find.byType(Dialog), findsNothing);
+    });
+
+    testWidgets('compact upload status opens the scrollable panel', (t) async {
+      final api = installApi();
+      final active = UploadJob('p1', 'big.mov', 1000, (p) async {});
+      active.state = 1;
+      active.sent = 500;
+      api.uploads.jobs.addAll([
+        active,
+        UploadJob('p1', 'next.mov', 1000, (p) async {}),
+      ]);
+      await pump(t, Scaffold(body: FilesTab(project: p1)));
+      expect(find.text('0 of 2 uploaded'), findsOneWidget);
+      expect(find.text('25%'), findsOneWidget);
+      await t.tap(find.text('0 of 2 uploaded'));
+      await settle(t);
+      expect(find.byType(Dialog), findsOneWidget);
+      expect(find.text('big.mov'), findsOneWidget);
+      expect(find.text('next.mov'), findsOneWidget);
+      await closeUploadDialog(t);
+
+      final failed = UploadJob('p1', 'bad.mov', 1000, (p) async {});
+      failed.state = 3;
+      failed.error = 'full';
+      api.uploads.jobs
+        ..clear()
+        ..add(failed);
+      await pump(t, Scaffold(body: FilesTab(project: p1)));
+      expect(find.text('1 failed'), findsOneWidget);
+      await t.tap(find.text('1 failed'));
+      await settle(t);
+      expect(find.text('Uploads finished with errors'), findsOneWidget);
     });
 
     testWidgets('mkdir via dialog', (t) async {

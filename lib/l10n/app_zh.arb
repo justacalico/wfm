@@ -19,6 +19,23 @@
   "create": "创建",
   "refresh": "刷新",
   "uploadingFiles": "正在上传文件",
+  "uploadProgress": "已上传 {done}/{total} 个文件",
+  "@uploadProgress": {
+    "placeholders": {
+      "done": {},
+      "total": {}
+    }
+  },
+  "uploadQueued": "排队中",
+  "uploadFinished": "上传完成",
+  "uploadFinishedWithErrors": "上传完成，但有错误",
+  "uploadsFailed": "{count} 个失败",
+  "@uploadsFailed": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "uploadsContinue": "关闭此面板后上传仍会继续。",
   "upload": "上传",
   "enable": "启用",
   "disable": "禁用",

@@ -1,5 +1,23 @@
 {
   "@@locale": "en_GB",
+  "uploadingFiles": "Uploading files",
+  "uploadProgress": "{done} of {total} uploaded",
+  "@uploadProgress": {
+    "placeholders": {
+      "done": {},
+      "total": {}
+    }
+  },
+  "uploadQueued": "Queued",
+  "uploadFinished": "Upload complete",
+  "uploadFinishedWithErrors": "Uploads finished with errors",
+  "uploadsFailed": "{count} failed",
+  "@uploadsFailed": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "uploadsContinue": "Uploads keep running if you close this.",
   "windowMinimize": "Minimise",
   "allowOutdatedWebClients": "Allow outdated web clients",
   "allowOutdatedDesktopClients": "Allow outdated desktop clients",
