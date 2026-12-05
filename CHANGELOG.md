@@ -2,6 +2,13 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.76.0 - 2026-12-05
+#### Features
+- 区分共享项目和学生项目 - (9824054) - calico, *Devin*
+- 支持项目子文件夹 - (c211341) - calico
+
+- - -
+
 ## v0.75.0 - 2026-12-04
 #### Features
 - 代理策略控制与长片加载优化 - (941eefb) - calico
