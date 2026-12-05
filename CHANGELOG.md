@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.77.1 - 2026-12-05
+#### Bug Fixes
+- 降低服务器渲染内存占用 - (eef593f) - calico
+
+- - -
+
 ## v0.77.0 - 2026-12-05
 #### Features
 - 重做批量上传进度界面 - (dfee310) - calico
