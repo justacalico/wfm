@@ -2036,7 +2036,7 @@ class _RendersTabState extends State<RendersTab> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text([
-                              if (j.statusText.isNotEmpty)
+                              if (j.active && j.statusText.isNotEmpty)
                                 j.statusText
                               else
                                 j.status,

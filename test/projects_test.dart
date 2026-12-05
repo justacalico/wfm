@@ -2593,6 +2593,24 @@ void main() {
       await t.pumpWidget(const SizedBox());
     });
 
+    testWidgets('finished render hides stale upload status', (t) async {
+      installApi(extra: {
+        'GET /api/projects/p1/renders': (_) => [
+              {
+                'id': 'r1',
+                'status': 'done',
+                'statusText': 'uploading output · 3 MB / 3 MB',
+                'outputName': 'o1',
+                'progress': 1.0
+              }
+            ],
+      });
+      await pump(t, Scaffold(body: RendersTab(project: p1)));
+      expect(find.textContaining('uploading output'), findsNothing);
+      expect(find.textContaining('done'), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    });
+
     testWidgets('empty renders state', (t) async {
       installApi(extra: {'GET /api/projects/p1/renders': (_) => []});
       await pump(t, Scaffold(body: RendersTab(project: p1)));

@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -152,9 +152,10 @@ pub fn stage_media(paths: &[String]) -> Vec<RenderStageFile> {
 /// Newline-delimited JSON-RPC client for `filmcraft-cli mcp` on stdio. The
 /// child is killed when the client drops.
 pub struct Mcp {
-    _child: Child,
+    child: Child,
     stdin: ChildStdin,
     stdout: Lines<BufReader<ChildStdout>>,
+    stderr: Arc<std::sync::Mutex<VecDeque<String>>>,
     next_id: u64,
 }
 
@@ -163,20 +164,45 @@ impl Mcp {
     pub async fn spawn(cli: &str, project: &Path) -> Result<Mcp, String> {
         let mut cmd = Command::new(cli);
         cmd.arg("--project").arg(project);
+        // FilmCraft exports allocate several large frames per Rayon worker, and glibc's
+        // per-thread arenas retain those buffers after they are freed. Keep both bounded
+        // unless the operator already chose values: otherwise a plain 4K H.264 export
+        // can exceed 2 GiB before the first frame is written.
+        if std::env::var_os("MALLOC_ARENA_MAX").is_none() {
+            cmd.env("MALLOC_ARENA_MAX", "2");
+        }
+        if std::env::var_os("RAYON_NUM_THREADS").is_none() {
+            cmd.env("RAYON_NUM_THREADS", "2");
+        }
         let mut child = cmd
             .arg("mcp")
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
             .kill_on_drop(true)
             .spawn()
             .map_err(|e| format!("spawn filmcraft-cli ({cli}): {e}"))?;
         let stdin = child.stdin.take().ok_or("no stdin")?;
         let stdout = child.stdout.take().ok_or("no stdout")?;
+        let stderr_pipe = child.stderr.take().ok_or("no stderr")?;
+        let stderr = Arc::new(std::sync::Mutex::new(VecDeque::new()));
+        let stderr2 = stderr.clone();
+        tokio::spawn(async move {
+            let mut lines = BufReader::new(stderr_pipe).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                let line: String = line.chars().take(300).collect();
+                let mut lines = stderr2.lock().unwrap_or_else(|e| e.into_inner());
+                if lines.len() >= 12 {
+                    lines.pop_front();
+                }
+                lines.push_back(line);
+            }
+        });
         let mut mcp = Mcp {
-            _child: child,
+            child,
             stdin,
             stdout: BufReader::new(stdout).lines(),
+            stderr,
             next_id: 0,
         };
         mcp.request(
@@ -209,8 +235,30 @@ impl Mcp {
     async fn read_line(&mut self) -> Result<Value, String> {
         match self.stdout.next_line().await {
             Ok(Some(l)) => serde_json::from_str(&l).map_err(|e| format!("mcp read: {e}")),
-            Ok(None) => Err("filmcraft-cli exited".into()),
+            Ok(None) => Err(self.exited_error().await),
             Err(e) => Err(format!("mcp read: {e}")),
+        }
+    }
+
+    async fn exited_error(&mut self) -> String {
+        let status = match tokio::time::timeout(Duration::from_secs(2), self.child.wait())
+            .await
+        {
+            Ok(Ok(status)) => format!(" ({status})"),
+            _ => String::new(),
+        };
+        let detail = self
+            .stderr
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("; ");
+        if detail.is_empty() {
+            format!("filmcraft-cli exited{status}")
+        } else {
+            format!("filmcraft-cli exited{status}: {detail}")
         }
     }
 
@@ -1232,6 +1280,52 @@ done
                 ("x (3).mp4", "x.mp4")
             ]
         );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn mcp_spawn_bounds_export_memory_and_reports_stderr() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = std::env::temp_dir().join(format!("wfm-mcp-test-{}", crate::model::new_id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let project = root.join("project.fcproj");
+        std::fs::write(&project, b"{}").unwrap();
+        let env_file = root.join("env");
+        let cli = root.join("fake-cli");
+        std::fs::write(
+            &cli,
+            r#"#!/bin/sh
+printf 'arena=%s rayon=%s\n' "${MALLOC_ARENA_MAX-unset}" "${RAYON_NUM_THREADS-unset}" > '@ENV@'
+while IFS= read -r line; do
+  case "$line" in
+    *'"method":"initialize"'*)
+      id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"content":[{"type":"text","text":"{}"}]}}\n' "$id"
+      ;;
+    *'"method":"ping"'*)
+      printf 'cli diagnostic\n' >&2
+      exit 0
+      ;;
+  esac
+done
+"#
+            .replace("@ENV@", &env_file.to_string_lossy().into_owned()),
+        )
+        .unwrap();
+        let mut perms = std::fs::metadata(&cli).unwrap().permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&cli, perms).unwrap();
+
+        let mut mcp = Mcp::spawn(cli.to_str().unwrap(), &project).await.unwrap();
+        let err = mcp.request("ping", json!({})).await.unwrap_err();
+        assert!(err.contains("filmcraft-cli exited"), "{err}");
+        assert!(err.contains("cli diagnostic"), "{err}");
+        let env = std::fs::read_to_string(&env_file).unwrap();
+        let arena = std::env::var("MALLOC_ARENA_MAX").unwrap_or_else(|_| "2".into());
+        let rayon = std::env::var("RAYON_NUM_THREADS").unwrap_or_else(|_| "2".into());
+        assert_eq!(env, format!("arena={arena} rayon={rayon}\n"));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
