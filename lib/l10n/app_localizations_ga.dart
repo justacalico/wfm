@@ -1951,4 +1951,46 @@ class AppLocalizationsGa extends AppLocalizations {
 
   @override
   String get proxyProcessing => 'Á phróiseáil';
+
+  @override
+  String get progress => 'Dul chun cinn';
+
+  @override
+  String get progressEmpty => 'Níl aon chéimeanna fós';
+
+  @override
+  String get progressEmptyBody =>
+      'Tosaigh le do theimpléad nó cruthaigh seicliosta don tionscadal seo.';
+
+  @override
+  String get useMyTemplate => 'Úsáid mo theimpléad';
+
+  @override
+  String get editStages => 'Cuir céimeanna in eagar';
+
+  @override
+  String get progressEditorTitle => 'Céimeanna dul chun cinn';
+
+  @override
+  String get progressEditorHint =>
+      'Céim amháin in aghaidh na líne. Cuir dhá spás ag tús na líne le fothascanna.';
+
+  @override
+  String get progressStages => 'Céimeanna';
+
+  @override
+  String get progressTemplate => 'Teimpléad dul chun cinn tionscadail';
+
+  @override
+  String get progressTemplateEditorHint =>
+      'Tosaíonn tionscadail nua leis na céimeanna seo. Céim amháin in aghaidh na líne; cuir dhá spás ag tús na líne le fothascanna.';
+
+  @override
+  String progressCount(Object done, Object total) {
+    return '$done as $total críochnaithe';
+  }
+
+  @override
+  String get progressTemplateHint =>
+      'Roghnaigh na céimeanna a thosaíonn tionscadail nua leo.';
 }

@@ -921,5 +921,23 @@
   "proxyPolicyUser": "由用户选择",
   "proxyPolicyForceProxy": "强制使用代理",
   "proxyPolicyForceRaw": "强制使用原始媒体",
-  "proxyProcessing": "处理中"
+  "proxyProcessing": "处理中",
+  "progress": "进度",
+  "progressEmpty": "还没有进度阶段",
+  "progressEmptyBody": "使用你的模板开始，或为这个项目创建清单。",
+  "useMyTemplate": "使用我的模板",
+  "editStages": "编辑阶段",
+  "progressEditorTitle": "进度阶段",
+  "progressEditorHint": "每行一个阶段。缩进两个空格创建子任务。",
+  "progressStages": "阶段",
+  "progressTemplate": "项目进度模板",
+  "progressTemplateEditorHint": "新项目会使用这些阶段开始。每行一个阶段，缩进两个空格创建子任务。",
+  "progressCount": "已完成 {done}/{total}",
+  "@progressCount": {
+    "placeholders": {
+      "done": {},
+      "total": {}
+    }
+  },
+  "progressTemplateHint": "选择新项目开始时使用的阶段。"
 }

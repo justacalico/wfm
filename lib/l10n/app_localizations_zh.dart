@@ -1906,4 +1906,42 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get proxyProcessing => '处理中';
+
+  @override
+  String get progress => '进度';
+
+  @override
+  String get progressEmpty => '还没有进度阶段';
+
+  @override
+  String get progressEmptyBody => '使用你的模板开始，或为这个项目创建清单。';
+
+  @override
+  String get useMyTemplate => '使用我的模板';
+
+  @override
+  String get editStages => '编辑阶段';
+
+  @override
+  String get progressEditorTitle => '进度阶段';
+
+  @override
+  String get progressEditorHint => '每行一个阶段。缩进两个空格创建子任务。';
+
+  @override
+  String get progressStages => '阶段';
+
+  @override
+  String get progressTemplate => '项目进度模板';
+
+  @override
+  String get progressTemplateEditorHint => '新项目会使用这些阶段开始。每行一个阶段，缩进两个空格创建子任务。';
+
+  @override
+  String progressCount(Object done, Object total) {
+    return '已完成 $done/$total';
+  }
+
+  @override
+  String get progressTemplateHint => '选择新项目开始时使用的阶段。';
 }

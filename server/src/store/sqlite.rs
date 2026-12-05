@@ -596,6 +596,7 @@ impl Db for SqliteDb {
                 params![id, id],
             )?;
             tx.execute("DELETE FROM classes WHERE owner_id=?", [&id])?;
+            tx.execute("DELETE FROM progress_templates WHERE user_id=?", [&id])?;
             tx.execute("DELETE FROM users WHERE id=?", [&id])?;
             tx.commit()
         })
@@ -1211,6 +1212,60 @@ impl Db for SqliteDb {
         .map_err(dberr)
     }
 
+    async fn progress_template_get(&self, user_id: &str) -> DbResult<Option<String>> {
+        let user_id = user_id.to_string();
+        self.q(move |c| {
+            c.query_row(
+                "SELECT body FROM progress_templates WHERE user_id=?",
+                [&user_id],
+                |r| r.get(0),
+            )
+            .optional()
+        })
+        .await
+        .map_err(dberr)
+    }
+
+    async fn progress_template_set(&self, user_id: &str, body: &str, ts: i64) -> DbResult<()> {
+        let (user_id, body) = (user_id.to_string(), body.to_string());
+        self.q(move |c| {
+            c.execute(
+                "INSERT INTO progress_templates(user_id,body,updated_at) VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET body=excluded.body,updated_at=excluded.updated_at",
+                params![user_id, body, ts],
+            )
+        })
+        .await
+        .map(|_| ())
+        .map_err(dberr)
+    }
+
+    async fn project_progress_get(&self, project_id: &str) -> DbResult<Option<String>> {
+        let project_id = project_id.to_string();
+        self.q(move |c| {
+            c.query_row(
+                "SELECT body FROM project_progress WHERE project_id=?",
+                [&project_id],
+                |r| r.get(0),
+            )
+            .optional()
+        })
+        .await
+        .map_err(dberr)
+    }
+
+    async fn project_progress_set(&self, project_id: &str, body: &str, ts: i64) -> DbResult<()> {
+        let (project_id, body) = (project_id.to_string(), body.to_string());
+        self.q(move |c| {
+            c.execute(
+                "INSERT INTO project_progress(project_id,body,updated_at) VALUES(?,?,?) ON CONFLICT(project_id) DO UPDATE SET body=excluded.body,updated_at=excluded.updated_at",
+                params![project_id, body, ts],
+            )
+        })
+        .await
+        .map(|_| ())
+        .map_err(dberr)
+    }
+
     async fn comment_add(
         &self,
         id: &str,
@@ -1311,6 +1366,7 @@ impl Db for SqliteDb {
             tx.execute("DELETE FROM projects WHERE id=?", [&id])?;
             tx.execute("DELETE FROM locks WHERE project_id=?", [&id])?;
             tx.execute("DELETE FROM render_jobs WHERE project_id=?", [&id])?;
+            tx.execute("DELETE FROM project_progress WHERE project_id=?", [&id])?;
             tx.commit()
         })
         .await
@@ -3106,6 +3162,74 @@ mod tests {
             .unwrap();
         db.node_touch(crate::model::INTERNAL_NODE_ID, 10).await.unwrap();
         assert!(db.nodes_newly_offline(100).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn progress_bodies_roundtrip_and_clean_up() {
+        let db = connect(":memory:").await.unwrap();
+        assert_eq!(db.progress_template_get("u").await.unwrap(), None);
+        db.progress_template_set("u", "{\"items\":[]}", 1)
+            .await
+            .unwrap();
+        assert_eq!(
+            db.progress_template_get("u").await.unwrap().as_deref(),
+            Some("{\"items\":[]}")
+        );
+        db.progress_template_set("u", "{\"items\":[1]}", 2)
+            .await
+            .unwrap();
+        assert_eq!(
+            db.progress_template_get("u").await.unwrap().as_deref(),
+            Some("{\"items\":[1]}")
+        );
+
+        let p = Project {
+            id: "progress-p".into(),
+            owner_id: "u".into(),
+            name: "p".into(),
+            display_name: "p".into(),
+            dir: "d".into(),
+            folder_id: String::new(),
+            created_at: 1,
+            last_activity: 1,
+            pinned: false,
+            template: false,
+            status: "draft".into(),
+            submitted_at: 0,
+            reviewed_by: String::new(),
+            submit_allowed: false,
+        };
+        db.create_project(&p).await.unwrap();
+        db.project_progress_set(&p.id, "{\"items\":[]}", 3)
+            .await
+            .unwrap();
+        assert!(db.project_progress_get(&p.id).await.unwrap().is_some());
+        db.delete_project(&p.id).await.unwrap();
+        assert!(db.project_progress_get(&p.id).await.unwrap().is_none());
+
+        let u = User {
+            id: "progress-u".into(),
+            username: "progress-u".into(),
+            display_name: "u".into(),
+            role: Role::Student,
+            role_name: "student".into(),
+            student_id: String::new(),
+            note: String::new(),
+            disabled: false,
+            avatar: String::new(),
+            quota_bytes: 0,
+            created_by: String::new(),
+            class_id: String::new(),
+            lineage: "/".into(),
+            created_at: 1,
+            last_login: 0,
+        };
+        db.create_user(&u, "h").await.unwrap();
+        db.progress_template_set(&u.id, "{\"items\":[]}", 4)
+            .await
+            .unwrap();
+        db.delete_user(&u.id).await.unwrap();
+        assert!(db.progress_template_get(&u.id).await.unwrap().is_none());
     }
 
     #[tokio::test]

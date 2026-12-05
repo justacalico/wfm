@@ -113,6 +113,17 @@ pub struct Project {
     pub submit_allowed: bool,
 }
 
+#[derive(Clone, Serialize, Deserialize)]
+pub struct ProgressItem {
+    #[serde(default)]
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub done: bool,
+    #[serde(default)]
+    pub children: Vec<ProgressItem>,
+}
+
 #[derive(Clone)]
 pub struct ForeignProject {
     pub project: Project,

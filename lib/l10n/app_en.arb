@@ -954,5 +954,23 @@
   "proxyPolicyUser": "Let users choose",
   "proxyPolicyForceProxy": "Force proxy",
   "proxyPolicyForceRaw": "Force raw",
-  "proxyProcessing": "Processing"
+  "proxyProcessing": "Processing",
+  "progress": "Progress",
+  "progressEmpty": "No progress stages yet",
+  "progressEmptyBody": "Start with your template or build a checklist for this project.",
+  "useMyTemplate": "Use my template",
+  "editStages": "Edit stages",
+  "progressEditorTitle": "Progress stages",
+  "progressEditorHint": "One stage per line. Indent with two spaces for sub-tasks.",
+  "progressStages": "Stages",
+  "progressTemplate": "Project progress template",
+  "progressTemplateEditorHint": "New projects start with these stages. One stage per line; indent with two spaces for sub-tasks.",
+  "progressCount": "{done} of {total} complete",
+  "@progressCount": {
+    "placeholders": {
+      "done": {},
+      "total": {}
+    }
+  },
+  "progressTemplateHint": "Choose the stages new projects start with."
 }

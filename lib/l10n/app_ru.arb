@@ -921,5 +921,23 @@
   "proxyPolicyUser": "На выбор пользователя",
   "proxyPolicyForceProxy": "Всегда прокси",
   "proxyPolicyForceRaw": "Всегда оригинал",
-  "proxyProcessing": "Обработка"
+  "proxyProcessing": "Обработка",
+  "progress": "Прогресс",
+  "progressEmpty": "Пока нет этапов",
+  "progressEmptyBody": "Начните со своего шаблона или создайте список для этого проекта.",
+  "useMyTemplate": "Использовать мой шаблон",
+  "editStages": "Изменить этапы",
+  "progressEditorTitle": "Этапы прогресса",
+  "progressEditorHint": "Один этап на строку. Для подзадач добавьте два пробела в начале.",
+  "progressStages": "Этапы",
+  "progressTemplate": "Шаблон прогресса проекта",
+  "progressTemplateEditorHint": "Новые проекты начинаются с этих этапов. Один этап на строку; для подзадач добавьте два пробела.",
+  "progressCount": "Завершено: {done} из {total}",
+  "@progressCount": {
+    "placeholders": {
+      "done": {},
+      "total": {}
+    }
+  },
+  "progressTemplateHint": "Выберите этапы, с которых начинаются новые проекты."
 }

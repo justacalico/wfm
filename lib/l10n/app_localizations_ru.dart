@@ -1941,4 +1941,46 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get proxyProcessing => 'Обработка';
+
+  @override
+  String get progress => 'Прогресс';
+
+  @override
+  String get progressEmpty => 'Пока нет этапов';
+
+  @override
+  String get progressEmptyBody =>
+      'Начните со своего шаблона или создайте список для этого проекта.';
+
+  @override
+  String get useMyTemplate => 'Использовать мой шаблон';
+
+  @override
+  String get editStages => 'Изменить этапы';
+
+  @override
+  String get progressEditorTitle => 'Этапы прогресса';
+
+  @override
+  String get progressEditorHint =>
+      'Один этап на строку. Для подзадач добавьте два пробела в начале.';
+
+  @override
+  String get progressStages => 'Этапы';
+
+  @override
+  String get progressTemplate => 'Шаблон прогресса проекта';
+
+  @override
+  String get progressTemplateEditorHint =>
+      'Новые проекты начинаются с этих этапов. Один этап на строку; для подзадач добавьте два пробела.';
+
+  @override
+  String progressCount(Object done, Object total) {
+    return 'Завершено: $done из $total';
+  }
+
+  @override
+  String get progressTemplateHint =>
+      'Выберите этапы, с которых начинаются новые проекты.';
 }

@@ -921,5 +921,23 @@
   "proxyPolicyUser": "Lig don úsáideoir a roghnú",
   "proxyPolicyForceProxy": "Éighníomhach seachfhreastalaí",
   "proxyPolicyForceRaw": "Éighníomhach amh",
-  "proxyProcessing": "Á phróiseáil"
+  "proxyProcessing": "Á phróiseáil",
+  "progress": "Dul chun cinn",
+  "progressEmpty": "Níl aon chéimeanna fós",
+  "progressEmptyBody": "Tosaigh le do theimpléad nó cruthaigh seicliosta don tionscadal seo.",
+  "useMyTemplate": "Úsáid mo theimpléad",
+  "editStages": "Cuir céimeanna in eagar",
+  "progressEditorTitle": "Céimeanna dul chun cinn",
+  "progressEditorHint": "Céim amháin in aghaidh na líne. Cuir dhá spás ag tús na líne le fothascanna.",
+  "progressStages": "Céimeanna",
+  "progressTemplate": "Teimpléad dul chun cinn tionscadail",
+  "progressTemplateEditorHint": "Tosaíonn tionscadail nua leis na céimeanna seo. Céim amháin in aghaidh na líne; cuir dhá spás ag tús na líne le fothascanna.",
+  "progressCount": "{done} as {total} críochnaithe",
+  "@progressCount": {
+    "placeholders": {
+      "done": {},
+      "total": {}
+    }
+  },
+  "progressTemplateHint": "Roghnaigh na céimeanna a thosaíonn tionscadail nua leo."
 }

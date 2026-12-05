@@ -121,6 +121,45 @@ class Project {
       });
 }
 
+class ProgressItem {
+  final String id, title;
+  final bool done;
+  final List<ProgressItem> children;
+  ProgressItem({
+    required this.id,
+    required this.title,
+    this.done = false,
+    this.children = const [],
+  });
+  ProgressItem.fromJson(Map<String, dynamic> j)
+      : id = j['id'] ?? '',
+        title = j['title'] ?? '',
+        done = j['done'] == true,
+        children = [
+          for (final e in (j['children'] as List? ?? []))
+            ProgressItem.fromJson(e)
+        ];
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'done': done,
+        'children': [for (final e in children) e.toJson()],
+      };
+  int get leafCount =>
+      children.isEmpty ? 1 : children.fold(0, (n, e) => n + e.leafCount);
+  int get doneLeafCount => children.isEmpty
+      ? (done ? 1 : 0)
+      : children.fold(0, (n, e) => n + e.doneLeafCount);
+  bool? get checkState {
+    if (children.isEmpty) return done;
+    final doneCount = doneLeafCount;
+    if (doneCount == 0) return false;
+    return doneCount == leafCount ? true : null;
+  }
+
+  double get completion => leafCount == 0 ? 0 : doneLeafCount / leafCount;
+}
+
 class Folder {
   final String id, name, parentId;
   Folder.fromJson(Map<String, dynamic> j)
@@ -904,6 +943,48 @@ class Api {
 
   Future<Project> duplicateProject(String id) async =>
       Project.fromJson(await post('/projects/$id/duplicate', {}));
+
+  Future<List<ProgressItem>> progressTemplate() async => [
+        for (final e
+            in (await get('/me/progress-template'))['items'] as List? ?? [])
+          ProgressItem.fromJson(e)
+      ];
+
+  Future<List<ProgressItem>> saveProgressTemplate(
+          List<ProgressItem> items) async =>
+      [
+        for (final e in (await put('/me/progress-template', {
+              'items': [for (final item in items) item.toJson()]
+            }))['items'] as List? ??
+            [])
+          ProgressItem.fromJson(e)
+      ];
+
+  Future<List<ProgressItem>> projectProgress(String pid) async => [
+        for (final e
+            in (await get('/projects/$pid/progress'))['items'] as List? ?? [])
+          ProgressItem.fromJson(e)
+      ];
+
+  Future<List<ProgressItem>> saveProjectProgress(
+          String pid, List<ProgressItem> items) async =>
+      [
+        for (final e in (await put('/projects/$pid/progress', {
+              'items': [for (final item in items) item.toJson()]
+            }))['items'] as List? ??
+            [])
+          ProgressItem.fromJson(e)
+      ];
+
+  Future<List<ProgressItem>> setProgressDone(
+          String pid, String itemId, bool done) async =>
+      [
+        for (final e in (await patch(
+                    '/projects/$pid/progress/$itemId', {'done': done}))['items']
+                as List? ??
+            [])
+          ProgressItem.fromJson(e)
+      ];
 
   Future<List<ProjectComment>> comments(String pid) async => [
         for (final e in (await get('/projects/$pid/comments')) as List)

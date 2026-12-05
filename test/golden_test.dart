@@ -130,6 +130,31 @@ void main() {
             },
           ],
         },
+    'GET /api/projects/p1/progress': (_) => {
+          'items': [
+            {
+              'id': 'plan',
+              'title': 'Plan',
+              'done': false,
+              'children': [
+                {
+                  'id': 'script',
+                  'title': 'Script',
+                  'done': true,
+                  'children': []
+                },
+                {
+                  'id': 'boards',
+                  'title': 'Boards',
+                  'done': false,
+                  'children': []
+                },
+              ],
+            },
+            {'id': 'film', 'title': 'Film', 'done': false, 'children': []},
+          ]
+        },
+    'GET /api/me/progress-template': (_) => {'items': []},
     'GET /api/projects/p1/comments': (_) => [
           {
             'id': 'c1',
@@ -265,6 +290,9 @@ void main() {
     await t.tap(find.text('Short Film'));
     await settle(t);
     await snap(t, '$dir/project_files');
+    await t.tap(find.text('Progress'));
+    await settle(t);
+    await snap(t, '$dir/project_progress');
     await t.tap(find.text('Renders'));
     await settle(t);
     await snap(t, '$dir/project_renders');
