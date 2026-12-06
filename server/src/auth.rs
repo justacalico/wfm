@@ -115,6 +115,7 @@ pub struct ChunkUpload {
     pub tmp: PathBuf,
     pub received: u64,
     pub touched: i64,
+    pub hasher: sha2::Sha256,
 }
 
 impl AppState {

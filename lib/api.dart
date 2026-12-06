@@ -1192,6 +1192,17 @@ class Api {
         (a, b) async => bytes.sublist(a, b), null, clientId, base);
   }
 
+  Future<bool> instantUpload(String pid, String path, String sha256, int size,
+          {String clientId = '', String base = ''}) async =>
+      (await post('/projects/$pid/files/instant', {
+        'path': path,
+        'sha256': sha256,
+        'size': size,
+        'clientId': clientId,
+        'base': base
+      }))['stored'] ==
+      true;
+
   Future<String> uploadStart(String pid, String path,
           {String clientId = '', String base = ''}) async =>
       '${(await post('/projects/$pid/files/upload', {

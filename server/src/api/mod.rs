@@ -9,6 +9,7 @@ use axum::{Json, Router};
 use futures::StreamExt;
 use serde::Deserialize;
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 
 use crate::auth::{
     self, client_ip, err, link_throttle, login_failed, login_ok, login_throttle, AppState,
@@ -174,6 +175,7 @@ pub fn router(state: Arc<AppState>) -> Router {
             get(list_backups).post(create_backup),
         )
         .route("/projects/{id}/files/upload", post(upload_start))
+        .route("/projects/{id}/files/instant", post(instant_upload))
         .route("/projects/{id}/files/mkdir", post(mkdir))
         .route("/projects/{id}/files/move", post(move_file))
         .route("/uploads/{id}", get(upload_status).delete(upload_cancel))
@@ -727,7 +729,7 @@ async fn upload_avatar(
     if len > AVATAR_MAX {
         return err(StatusCode::PAYLOAD_TOO_LARGE, "image too large");
     }
-    let (tmp, written) = match spool_body(&s, body, AVATAR_MAX).await {
+    let (tmp, written, _) = match spool_body(&s, body, AVATAR_MAX).await {
         Ok(v) => v,
         Err(r) => return r,
     };
@@ -1997,7 +1999,7 @@ async fn storage_stats(State(s): State<Arc<AppState>>, session: Session) -> Resp
     let mut users = Vec::new();
     if let Ok(list) = s.db.managed_users(&session.user).await {
         for u in list {
-            let bytes = usage_bytes(&s, &format!("{}/{}", u.username, u.id)).await;
+            let bytes = crate::cas::usage_owner(&s, &u).await;
             users.push(json!({
                 "id": u.id,
                 "username": u.username,
@@ -3597,28 +3599,15 @@ async fn link_resolve(
         Ok(v) => v,
         Err(r) => return r,
     };
-    let root = if l.scope == "renders" {
-        format!("{}/Exports", p.dir)
-    } else {
-        p.dir.clone()
+    let mut files: Vec<serde_json::Value> = match crate::cas::project_entries(&s, &p).await {
+        Ok(entries) => entries
+            .into_iter()
+            .filter(|e| e.kind == "file")
+            .filter(|e| l.scope != "renders" || e.path.starts_with("Exports/"))
+            .map(|e| json!({"path": e.path, "size": e.size}))
+            .collect(),
+        Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e),
     };
-    let strip = format!("{}/", p.dir);
-    let mut files = vec![];
-    let mut stack = vec![root];
-    let mut guard = 0usize;
-    while let Some(pre) = stack.pop() {
-        guard += 1;
-        if guard > 2000 {
-            break;
-        }
-        if let Ok((dirs, objs)) = s.blobs.list(&pre).await {
-            stack.extend(dirs);
-            for o in objs {
-                let rel = o.key.strip_prefix(&strip).unwrap_or(&o.key);
-                files.push(json!({"path": rel, "size": o.size}));
-            }
-        }
-    }
     files.sort_by(|a, b| a["path"].as_str().cmp(&b["path"].as_str()));
     Json(json!({
         "name": p.display_name,
@@ -3654,7 +3643,11 @@ async fn link_file(
     if l.scope == "renders" && !key.starts_with("Exports/") {
         return err(StatusCode::NOT_FOUND, "not found");
     }
-    serve_blob(&s, &blob_key(&p.dir, &key), &key, &headers, false, None).await
+    let object = match crate::cas::read_key(&s, &p, &key).await {
+        Ok(k) => k,
+        Err(e) => return err(StatusCode::NOT_FOUND, &e),
+    };
+    serve_blob(&s, &object, &key, &headers, false, None).await
 }
 
 #[derive(Deserialize)]
@@ -4125,7 +4118,6 @@ async fn purge_project(s: &Arc<AppState>, p: &Project) {
     let _ = s.blobs.delete_prefix(&p.dir).await;
     let _ = s.blobs.delete_prefix(&format!("{}.thumbs", p.dir)).await;
 }
-
 async fn delete_project(
     State(s): State<Arc<AppState>>,
     session: Session,
@@ -4160,50 +4152,18 @@ async fn clone_project(
     name: String,
     display: String,
 ) -> Result<Project, Response> {
-    let bytes = usage_bytes(s, &src.dir).await;
+    let bytes = crate::cas::usage_project(s, src).await;
     if quota_exceeded(s, &owner.id, bytes).await {
         return Err(err(StatusCode::PAYLOAD_TOO_LARGE, "storage quota exceeded"));
+    }
+    if let Err(e) = crate::cas::migrate_project(s, src).await {
+        return Err(err(StatusCode::INTERNAL_SERVER_ERROR, &e));
     }
     let id2 = model::new_id();
     let dir = files::rel_project_dir(&owner.username, &owner.id, &name, &id2);
     for f in files::PROJECT_FOLDERS {
         if let Err(e) = s.blobs.mkdir(&format!("{dir}/{f}")).await {
             return Err(err(StatusCode::INTERNAL_SERVER_ERROR, &e));
-        }
-    }
-    let mut stack = vec![src.dir.clone()];
-    let mut guard = 0usize;
-    while let Some(pre) = stack.pop() {
-        guard += 1;
-        if guard > 10000 {
-            let _ = s.blobs.delete_prefix(&dir).await;
-            return Err(err(StatusCode::INTERNAL_SERVER_ERROR, "too many files"));
-        }
-        match s.blobs.list(&pre).await {
-            Ok((folders, objects)) => {
-                stack.extend(folders);
-                for o in objects {
-                    let rel = o.key.strip_prefix(&src.dir).unwrap_or(&o.key);
-                    let dst = format!("{dir}{rel}");
-                    match s.blobs.get(&o.key).await {
-                        Ok((_, stream)) => {
-                            let mut r = tokio_util::io::StreamReader::new(stream);
-                            if let Err(e) = s.blobs.put(&dst, o.size, &mut r).await {
-                                let _ = s.blobs.delete_prefix(&dir).await;
-                                return Err(err(StatusCode::INTERNAL_SERVER_ERROR, &e));
-                            }
-                        }
-                        Err(e) => {
-                            let _ = s.blobs.delete_prefix(&dir).await;
-                            return Err(err(StatusCode::INTERNAL_SERVER_ERROR, &e));
-                        }
-                    }
-                }
-            }
-            Err(e) => {
-                let _ = s.blobs.delete_prefix(&dir).await;
-                return Err(err(StatusCode::INTERNAL_SERVER_ERROR, &e));
-            }
         }
     }
     let p = Project {
@@ -4226,14 +4186,31 @@ async fn clone_project(
         let _ = s.blobs.delete_prefix(&p.dir).await;
         return Err(db_resp(e));
     }
+    if let Err(e) = s.db.file_refs_copy(&src.id, &p.id).await {
+        let _ = s.db.file_refs_delete_project(&p.id).await;
+        let _ = s.db.delete_project(&p.id).await;
+        let _ = s.blobs.delete_prefix(&p.dir).await;
+        return Err(db_resp(e));
+    }
+    let mut stack = vec![src.dir.clone()];
+    while let Some(pre) = stack.pop() {
+        if let Ok((folders, _)) = s.blobs.list(&pre).await {
+            for folder in &folders {
+                if let Some(rel) = folder.strip_prefix(&format!("{}/", src.dir)) {
+                    let _ = s.blobs.mkdir(&format!("{}/{}", p.dir, rel)).await;
+                }
+            }
+            stack.extend(folders);
+        }
+    }
     if let Err(e) = copy_or_seed_project_progress(s, &src.id, &p.id, &owner.id).await {
+        let _ = s.db.file_refs_delete_project(&p.id).await;
         let _ = s.db.delete_project(&p.id).await;
         let _ = s.blobs.delete_prefix(&p.dir).await;
         return Err(db_resp(e));
     }
     Ok(p)
 }
-
 async fn duplicate_project(
     State(s): State<Arc<AppState>>,
     session: Session,
@@ -4924,42 +4901,8 @@ async fn list_files(
         Ok(k) => k,
         Err(e) => return fs_resp(e),
     };
-    match s.blobs.list(&blob_key(&p.dir, &key)).await {
-        Ok((folders, objects)) => {
-            let strip = format!("{}/", p.dir);
-            let rel = |k: &str| k.strip_prefix(&strip).unwrap_or(k).to_string();
-            let mut out: Vec<files::FileEntry> = folders
-                .iter()
-                .map(|f| {
-                    let r = rel(f);
-                    files::FileEntry {
-                        name: r.rsplit('/').next().unwrap_or(&r).to_string(),
-                        path: r,
-                        kind: "dir".into(),
-                        size: 0,
-                        modified: 0,
-                        rev: String::new(),
-                    }
-                })
-                .collect();
-            out.extend(objects.iter().map(|o| {
-                let r = rel(&o.key);
-                files::FileEntry {
-                    name: r.rsplit('/').next().unwrap_or(&r).to_string(),
-                    path: r,
-                    kind: "file".into(),
-                    size: o.size,
-                    modified: o.modified,
-                    rev: o.rev.clone(),
-                }
-            }));
-            out.sort_by(|a, b| {
-                (b.kind == "dir")
-                    .cmp(&(a.kind == "dir"))
-                    .then(a.name.cmp(&b.name))
-            });
-            Json(json!(out)).into_response()
-        }
+    match crate::cas::list_entries(&s, &p, &key).await {
+        Ok(out) => Json(json!(out)).into_response(),
         Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, &e),
     }
 }
@@ -4975,52 +4918,10 @@ async fn project_manifest(
         Ok(p) => p,
         Err(r) => return r,
     };
-    let strip = format!("{}/", p.dir);
-    let mut out: Vec<files::FileEntry> = Vec::new();
-    let mut stack = vec![p.dir.clone()];
-    let mut seen_dirs = std::collections::HashSet::<String>::new();
-    let mut guard = 0usize;
-    while let Some(pre) = stack.pop() {
-        guard += 1;
-        if guard > 10000 {
-            return err(StatusCode::INTERNAL_SERVER_ERROR, "tree too deep");
-        }
-        match s.blobs.list(&pre).await {
-            Ok((folders, objects)) => {
-                for f in folders {
-                    stack.push(f.clone());
-                    let rel = f.strip_prefix(&strip).unwrap_or(&f).to_string();
-                    if files::clean_rel_key(&rel).is_ok() && seen_dirs.insert(rel.clone()) {
-                        out.push(files::FileEntry {
-                            name: rel.rsplit('/').next().unwrap_or(&rel).to_string(),
-                            path: rel,
-                            kind: "dir".into(),
-                            size: 0,
-                            modified: 0,
-                            rev: String::new(),
-                        });
-                    }
-                }
-                for o in objects {
-                    let rel = o.key.strip_prefix(&strip).unwrap_or(&o.key).to_string();
-                    if files::clean_rel_key(&rel).is_err() {
-                        continue;
-                    }
-                    out.push(files::FileEntry {
-                        name: rel.rsplit('/').next().unwrap_or(&rel).to_string(),
-                        path: rel,
-                        kind: "file".into(),
-                        size: o.size,
-                        modified: o.modified,
-                        rev: o.rev,
-                    });
-                }
-            }
-            Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e),
-        }
+    match crate::cas::project_entries(&s, &p).await {
+        Ok(out) => Json(json!(out)).into_response(),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, &e),
     }
-    out.sort_by(|a, b| a.path.cmp(&b.path));
-    Json(json!(out)).into_response()
 }
 
 const DEFAULT_BACKUP_COUNT: usize = 5;
@@ -5045,13 +4946,16 @@ async fn list_backups(
         Ok(p) => p,
         Err(r) => return r,
     };
-    let prefix = blob_key(&p.dir, "Backups");
-    match s.blobs.list(&prefix).await {
-        Ok((_, files)) => {
-            let base = format!("{prefix}/");
-            let paths: Vec<_> = files
+    match crate::cas::project_entries(&s, &p).await {
+        Ok(entries) => {
+            let paths: Vec<_> = entries
                 .iter()
-                .filter_map(|f| f.key.strip_prefix(&base))
+                .filter(|e| {
+                    e.kind == "file"
+                        && e.path.starts_with("Backups/")
+                        && e.path.matches('/').count() == 1
+                })
+                .filter_map(|e| e.path.strip_prefix("Backups/"))
                 .collect();
             Json(json!({"backups": paths, "limit": backup_limit(&s).await})).into_response()
         }
@@ -5098,15 +5002,22 @@ async fn create_backup(
     if !allowed {
         return err(StatusCode::BAD_REQUEST, "document does not match editor");
     }
-    let source = blob_key(&p.dir, &path);
-    if let Err(e) = s.blobs.head(&source).await {
-        return err(StatusCode::NOT_FOUND, &e);
-    }
-    let backup_root = blob_key(&p.dir, "Backups");
-    let (_, backups) = match s.blobs.list(&backup_root).await {
+    let source = match crate::cas::read_key(&s, &p, &path).await {
+        Ok(v) => v,
+        Err(e) => return err(StatusCode::NOT_FOUND, &e),
+    };
+    let backup_root = "Backups";
+    let entries = match crate::cas::project_entries(&s, &p).await {
         Ok(v) => v,
         Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e),
     };
+    let backups: Vec<(String, i64)> = entries
+        .iter()
+        .filter(|e| {
+            e.kind == "file" && e.path.starts_with("Backups/") && e.path.matches('/').count() == 1
+        })
+        .map(|e| (e.path.clone(), e.modified))
+        .collect();
     let limit = backup_limit(&s).await;
     if backups.len() >= limit && !req.replace_oldest {
         return (
@@ -5118,10 +5029,13 @@ async fn create_backup(
     let remove_count = backups.len().saturating_add(1).saturating_sub(limit);
     if remove_count > 0 {
         let mut oldest = backups.iter().collect::<Vec<_>>();
-        oldest.sort_by_key(|f| f.modified);
-        for backup in oldest.into_iter().take(remove_count) {
-            if let Err(e) = s.blobs.delete(&backup.key).await {
-                return err(StatusCode::INTERNAL_SERVER_ERROR, &e);
+        oldest.sort_by_key(|f| f.1);
+        for (backup, _) in oldest.into_iter().take(remove_count) {
+            let _ = s.db.file_ref_delete(&p.id, backup).await;
+            if let Err(e) = s.blobs.delete(&blob_key(&p.dir, backup)).await {
+                if e != "not found" {
+                    return err(StatusCode::INTERNAL_SERVER_ERROR, &e);
+                }
             }
         }
     }
@@ -5145,12 +5059,19 @@ async fn create_backup(
         &model::new_id()[..8],
         ext
     );
-    let (len, stream) = match s.blobs.get(&source).await {
-        Ok(v) => v,
-        Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e),
+    let tmp = crate::cas::tmp_path(&s, "backup");
+    if let Some(parent) = tmp.parent() {
+        let _ = tokio::fs::create_dir_all(parent).await;
+    }
+    let copied = crate::cas::copy_blob_to_hashed_spool(&s, &source, &tmp).await;
+    let stored = match copied {
+        Ok((hash, size)) => {
+            crate::cas::store_hashed_spool(&s, &p, &snapshot, &tmp, &hash, size).await
+        }
+        Err(e) => Err(e),
     };
-    let mut reader = tokio_util::io::StreamReader::new(stream);
-    if let Err(e) = s.blobs.put(&snapshot, len, &mut reader).await {
+    let _ = tokio::fs::remove_file(&tmp).await;
+    if let Err(e) = stored {
         return err(StatusCode::INTERNAL_SERVER_ERROR, &e);
     }
     Json(json!({"ok":true, "backup":snapshot, "replaced":backups.len() >= limit})).into_response()
@@ -5179,8 +5100,15 @@ fn backup_datetime(unix: i64) -> String {
 
 /// The blob's current rev, or None when it does not exist. Lists the parent
 /// prefix so no extra backend call shape is needed.
-async fn blob_rev(s: &AppState, dir: &str, key: &str) -> Result<Option<String>, String> {
-    let full = blob_key(dir, key);
+async fn blob_rev(s: &AppState, project: &Project, key: &str) -> Result<Option<String>, String> {
+    if let Some(f) =
+        s.db.file_ref(&project.id, key)
+            .await
+            .map_err(|e| e.to_string())?
+    {
+        return Ok(Some(f.rev));
+    }
+    let full = blob_key(&project.dir, key);
     let parent = full.rsplit_once('/').map(|(p, _)| p).unwrap_or("");
     let (_, objects) = s.blobs.list(parent).await?;
     Ok(objects.into_iter().find(|o| o.key == full).map(|o| o.rev))
@@ -5188,11 +5116,16 @@ async fn blob_rev(s: &AppState, dir: &str, key: &str) -> Result<Option<String>, 
 
 /// `base` is the rev the client last synced. `"none"` means the file must
 /// not exist yet. An empty base skips the check (legacy callers).
-async fn check_base(s: &AppState, dir: &str, key: &str, base: &str) -> Result<(), Response> {
+async fn check_base(
+    s: &AppState,
+    project: &Project,
+    key: &str,
+    base: &str,
+) -> Result<(), Response> {
     if base.is_empty() {
         return Ok(());
     }
-    let cur = blob_rev(s, dir, key)
+    let cur = blob_rev(s, project, key)
         .await
         .map_err(|e| err(StatusCode::INTERNAL_SERVER_ERROR, &e))?;
     let ok = match (cur.as_deref(), base) {
@@ -5242,28 +5175,6 @@ async fn check_write_lock(
     }
 }
 
-async fn usage_bytes(s: &AppState, prefix: &str) -> u64 {
-    let mut total = 0u64;
-    let mut stack = vec![prefix.trim_matches('/').to_string()];
-    let mut guard = 0usize;
-    while let Some(p) = stack.pop() {
-        guard += 1;
-        if guard > 10000 {
-            break;
-        }
-        match s.blobs.list(&p).await {
-            Ok((dirs, objs)) => {
-                for o in objs {
-                    total = total.saturating_add(o.size);
-                }
-                stack.extend(dirs);
-            }
-            Err(_) => break,
-        }
-    }
-    total
-}
-
 async fn quota_exceeded(s: &AppState, owner_id: &str, incoming: u64) -> bool {
     let owner = match s.db.user_by_id(owner_id).await {
         Ok(u) => u,
@@ -5272,7 +5183,16 @@ async fn quota_exceeded(s: &AppState, owner_id: &str, incoming: u64) -> bool {
     if owner.quota_bytes <= 0 {
         return false;
     }
-    let used = usage_bytes(s, &format!("{}/{}", owner.username, owner.id)).await;
+    let used = match s.db.projects_by_owner(&owner.id).await {
+        Ok(ps) => {
+            let mut n = 0u64;
+            for p in ps {
+                n = n.saturating_add(crate::cas::usage_project(s, &p).await);
+            }
+            n
+        }
+        Err(_) => 0,
+    };
     used.saturating_add(incoming) > owner.quota_bytes as u64
 }
 
@@ -5283,7 +5203,7 @@ async fn project_usage(
 ) -> Response {
     match read_project(&s, &session, &id).await {
         Ok(p) => {
-            let bytes = usage_bytes(&s, &p.dir).await;
+            let bytes = crate::cas::usage_project(&s, &p).await;
             Json(json!({"bytes": bytes})).into_response()
         }
         Err(r) => r,
@@ -5297,7 +5217,7 @@ async fn account_usage(
 ) -> Response {
     match require_manager(&s, &session, &id).await {
         Ok(t) => {
-            let bytes = usage_bytes(&s, &format!("{}/{}", t.username, t.id)).await;
+            let bytes = crate::cas::usage_owner(&s, &t).await;
             Json(json!({"bytes": bytes})).into_response()
         }
         Err(r) => r,
@@ -5324,9 +5244,6 @@ async fn upload_file(
     if len > s.cfg.max_upload {
         return err(StatusCode::PAYLOAD_TOO_LARGE, "file too large");
     }
-    if quota_exceeded(&s, &p.owner_id, len).await {
-        return err(StatusCode::PAYLOAD_TOO_LARGE, "storage quota exceeded");
-    }
     if let Some(r) = storage_gate(&s).await {
         return r;
     }
@@ -5340,23 +5257,21 @@ async fn upload_file(
     if let Err(r) = check_write_lock(&s, &id, &key, &q.client_id).await {
         return r;
     }
-    if let Err(r) = check_base(&s, &p.dir, &key, &q.base).await {
+    if let Err(r) = check_base(&s, &p, &key, &q.base).await {
         return r;
     }
-    let (tmp, written) = match spool_body(&s, body, s.cfg.max_upload).await {
+    let (tmp, written, hash) = match spool_body(&s, body, s.cfg.max_upload).await {
         Ok(v) => v,
         Err(r) => return r,
     };
+    if quota_exceeded(&s, &p.owner_id, written).await {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        return err(StatusCode::PAYLOAD_TOO_LARGE, "storage quota exceeded");
+    }
     if let Err(r) = sniff_spool(&tmp, &key).await {
         return r;
     }
-    let put = async {
-        let mut f = tokio::fs::File::open(&tmp)
-            .await
-            .map_err(|e| e.to_string())?;
-        s.blobs.put(&blob_key(&p.dir, &key), written, &mut f).await
-    }
-    .await;
+    let put = crate::cas::store_hashed_spool(&s, &p, &key, &tmp, &hash, written).await;
     let _ = tokio::fs::remove_file(&tmp).await;
     if let Err(e) = put {
         return err(StatusCode::INTERNAL_SERVER_ERROR, &e);
@@ -5381,6 +5296,62 @@ struct UploadStart {
     client_id: String,
     #[serde(default)]
     base: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct InstantUploadReq {
+    path: String,
+    sha256: String,
+    size: u64,
+    #[serde(default, rename = "clientId")]
+    client_id: String,
+    #[serde(default)]
+    base: String,
+}
+
+async fn instant_upload(
+    State(s): State<Arc<AppState>>,
+    session: Session,
+    Path(id): Path<String>,
+    parts: axum::http::request::Parts,
+    Json(req): Json<InstantUploadReq>,
+) -> Response {
+    if link_throttle(&s, client_ip(&s, &parts)) {
+        return err(StatusCode::TOO_MANY_REQUESTS, "rate limited");
+    }
+    let p = match edit_project(&s, &session, &id).await {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let key = match files::clean_rel_key(&req.path) {
+        Ok(k) => k,
+        Err(e) => return fs_resp(e),
+    };
+    if !files::upload_allowed(&key) {
+        return err(StatusCode::UNSUPPORTED_MEDIA_TYPE, "unsupported file type");
+    }
+    if req.size > s.cfg.max_upload {
+        return err(StatusCode::PAYLOAD_TOO_LARGE, "file too large");
+    }
+    if quota_exceeded(&s, &p.owner_id, req.size).await {
+        return err(StatusCode::PAYLOAD_TOO_LARGE, "storage quota exceeded");
+    }
+    if let Err(r) = check_write_lock(&s, &id, &key, &req.client_id).await {
+        return r;
+    }
+    if let Err(r) = check_base(&s, &p, &key, &req.base).await {
+        return r;
+    }
+    match crate::cas::instant_reference(&s, &p, &key, &req.sha256, req.size, &session.user.id).await
+    {
+        Ok(true) => {
+            crate::proxies::spawn_generate(s.clone(), p.dir.clone(), key.clone());
+            Json(json!({"stored": true, "size": req.size})).into_response()
+        }
+        Ok(false) => Json(json!({"stored": false, "uploadRequired": true})).into_response(),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, &e),
+    }
 }
 
 #[derive(Deserialize)]
@@ -5420,7 +5391,7 @@ async fn upload_start(
     if let Err(r) = check_write_lock(&s, &id, &key, &b.client_id).await {
         return r;
     }
-    if let Err(r) = check_base(&s, &p.dir, &key, &b.base).await {
+    if let Err(r) = check_base(&s, &p, &key, &b.base).await {
         return r;
     }
     let uid = model::new_id();
@@ -5441,6 +5412,7 @@ async fn upload_start(
             tmp,
             received: 0,
             touched: AppState::now(),
+            hasher: Sha256::new(),
         },
     );
     Json(json!({"id": uid})).into_response()
@@ -5498,6 +5470,7 @@ async fn upload_chunk(
     let first = u.received == 0;
     let mut head: Vec<u8> = Vec::new();
     let mut bad_type = false;
+    let mut hasher = u.hasher.clone();
     while let Some(c) = stream.next().await {
         match c {
             Ok(b) => {
@@ -5509,7 +5482,8 @@ async fn upload_chunk(
                     }
                 }
                 n += b.len() as u64;
-                if n > s.cfg.max_upload
+                hasher.update(&b);
+                if u.received + n > s.cfg.max_upload
                     || tokio::io::AsyncWriteExt::write_all(&mut f, &b)
                         .await
                         .is_err()
@@ -5544,6 +5518,7 @@ async fn upload_chunk(
     if let Some(v) = m.get_mut(&uid) {
         v.received += n;
         v.touched = AppState::now();
+        v.hasher = hasher;
     }
     Json(json!({"received": u.received + n})).into_response()
 }
@@ -5571,15 +5546,13 @@ async fn upload_complete(
         s.chunk_uploads.lock().unwrap().remove(&uid);
         return r;
     }
-    let put = async {
-        let mut f = tokio::fs::File::open(&u.tmp)
-            .await
-            .map_err(|e| e.to_string())?;
-        s.blobs
-            .put(&blob_key(&u.dir, &u.key), u.received, &mut f)
-            .await
-    }
-    .await;
+    let project = match s.db.project_by_id(&u.project).await {
+        Ok(p) => p,
+        Err(e) => return db_resp(e),
+    };
+    let digest = hex::encode(u.hasher.finalize());
+    let put =
+        crate::cas::store_hashed_spool(&s, &project, &u.key, &u.tmp, &digest, u.received).await;
     let _ = tokio::fs::remove_file(&u.tmp).await;
     s.chunk_uploads.lock().unwrap().remove(&uid);
     if let Err(e) = put {
@@ -5654,7 +5627,7 @@ async fn spool_body(
     s: &AppState,
     body: Body,
     max: u64,
-) -> Result<(std::path::PathBuf, u64), Response> {
+) -> Result<(std::path::PathBuf, u64, String), Response> {
     let tmp = s
         .cfg
         .data_dir
@@ -5666,6 +5639,7 @@ async fn spool_body(
         .map_err(|e| fs_resp(e.into()))?;
     let mut stream = body.into_data_stream();
     let mut written: u64 = 0;
+    let mut hasher = Sha256::new();
     let mut failed: Option<Response> = None;
     while let Some(chunk) = stream.next().await {
         match chunk {
@@ -5675,6 +5649,7 @@ async fn spool_body(
                     failed = Some(err(StatusCode::PAYLOAD_TOO_LARGE, "file too large"));
                     break;
                 }
+                hasher.update(&b);
                 if let Err(e) = tokio::io::AsyncWriteExt::write_all(&mut f, &b).await {
                     failed = Some(fs_resp(e.into()));
                     break;
@@ -5691,7 +5666,7 @@ async fn spool_body(
         let _ = tokio::fs::remove_file(&tmp).await;
         return Err(r);
     }
-    Ok((tmp, written))
+    Ok((tmp, written, hex::encode(hasher.finalize())))
 }
 
 #[derive(Deserialize)]
@@ -5756,8 +5731,8 @@ async fn move_file(
         (Ok(a), Ok(b)) => (a, b),
         _ => return err(StatusCode::BAD_REQUEST, "bad path"),
     };
-    if fk == tk {
-        return Json(json!({"ok": true})).into_response();
+    if fk == tk || tk.starts_with(&format!("{fk}/")) {
+        return err(StatusCode::BAD_REQUEST, "bad path");
     }
     if let Err(r) = check_write_lock(&s, &id, &fk, &req.client_id).await {
         return r;
@@ -5765,8 +5740,43 @@ async fn move_file(
     if let Err(r) = check_write_lock(&s, &id, &tk, &req.client_id).await {
         return r;
     }
-    if let Err(r) = check_base(&s, &p.dir, &fk, &req.base).await {
+    if let Err(r) = check_base(&s, &p, &fk, &req.base).await {
         return r;
+    }
+    if let Err(e) = crate::cas::migrate_project(&s, &p).await {
+        return err(StatusCode::INTERNAL_SERVER_ERROR, &e);
+    }
+    let logical_file = matches!(s.db.file_ref(&p.id, &fk).await, Ok(Some(_)));
+    if logical_file {
+        if let Some(from_ext) = key_ext(&fk) {
+            if key_ext(&tk).as_deref() != Some(from_ext.as_str()) {
+                return err(StatusCode::BAD_REQUEST, "extension change is not allowed");
+            }
+        }
+    }
+    let moved = match s.db.file_ref_move_prefix(&p.id, &fk, &tk).await {
+        Ok(n) => n,
+        Err(crate::store::DbError::Conflict) => return err(StatusCode::CONFLICT, "exists"),
+        Err(e) => return db_resp(e),
+    };
+    if moved > 0 {
+        let old = blob_key(&p.dir, &fk);
+        let _ = s.blobs.rename(&old, &blob_key(&p.dir, &tk)).await;
+        if let Some(old_proxy) = crate::proxies::proxy_key(&fk) {
+            let _ = s.db.file_ref_delete(&p.id, &old_proxy).await;
+            let _ = s.blobs.delete(&blob_key(&p.dir, &old_proxy)).await;
+        }
+        crate::proxies::spawn_generate(s.clone(), p.dir.clone(), tk.clone());
+        s.audit(
+            "project",
+            &session.user,
+            "move",
+            &p.display_name,
+            &format!("{} -> {}", req.from, req.to),
+            "",
+        )
+        .await;
+        return Json(json!({"ok": true})).into_response();
     }
     if let Some(from_ext) = key_ext(&fk) {
         if s.blobs.head(&blob_key(&p.dir, &fk)).await.is_ok()
@@ -5800,7 +5810,6 @@ async fn move_file(
         Err(e) => err(StatusCode::BAD_REQUEST, &e),
     }
 }
-
 async fn delete_file(
     State(s): State<Arc<AppState>>,
     session: Session,
@@ -5818,33 +5827,41 @@ async fn delete_file(
     if let Err(r) = check_write_lock(&s, &id, &key, &q.client_id).await {
         return r;
     }
-    if let Err(r) = check_base(&s, &p.dir, &key, &q.base).await {
+    if let Err(r) = check_base(&s, &p, &key, &q.base).await {
         return r;
     }
-    match s.blobs.delete(&blob_key(&p.dir, &key)).await {
-        Ok(()) => {
-            if let Some(proxy) = crate::proxies::proxy_key(&key) {
-                let _ = s.blobs.delete(&blob_key(&p.dir, &proxy)).await;
-            }
-            if let Some(original) = crate::proxies::proxy_original(&key) {
-                crate::proxies::spawn_generate(s.clone(), p.dir.clone(), original);
-            }
-            s.audit(
-                "project",
-                &session.user,
-                "delete_file",
-                &p.display_name,
-                &q.path,
-                "",
-            )
-            .await;
-            Json(json!({"ok": true})).into_response()
-        }
-        Err(e) if e == "not found" => err(StatusCode::NOT_FOUND, &e),
-        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, &e),
+    let refs = match s.db.file_ref_delete_prefix(&p.id, &key).await {
+        Ok(v) => v,
+        Err(e) => return db_resp(e),
+    };
+    let removed = refs.len();
+    let legacy = s.blobs.delete(&blob_key(&p.dir, &key)).await;
+    if removed == 0 && legacy.as_ref().err().map(String::as_str) == Some("not found") {
+        return err(StatusCode::NOT_FOUND, "not found");
     }
+    if let Err(e) = legacy {
+        if e != "not found" {
+            return err(StatusCode::INTERNAL_SERVER_ERROR, &e);
+        }
+    }
+    if let Some(proxy) = crate::proxies::proxy_key(&key) {
+        let _ = s.db.file_ref_delete(&p.id, &proxy).await;
+        let _ = s.blobs.delete(&blob_key(&p.dir, &proxy)).await;
+    }
+    if let Some(original) = crate::proxies::proxy_original(&key) {
+        crate::proxies::spawn_generate(s.clone(), p.dir.clone(), original);
+    }
+    s.audit(
+        "project",
+        &session.user,
+        "delete_file",
+        &p.display_name,
+        &q.path,
+        "",
+    )
+    .await;
+    Json(json!({"ok": true})).into_response()
 }
-
 async fn download(
     State(s): State<Arc<AppState>>,
     session: Session,
@@ -5864,12 +5881,43 @@ async fn download(
         return serve_project_document(&s, &p.dir).await;
     }
     let range = q.start.map(|a| (a, q.end.unwrap_or(u64::MAX)));
-    serve_blob(&s, &blob_key(&p.dir, &key), &key, &headers, q.dl, range).await
+    let object = match crate::cas::read_key(&s, &p, &key).await {
+        Ok(k) => k,
+        Err(e) => return err(StatusCode::NOT_FOUND, &e),
+    };
+    serve_blob(&s, &object, &key, &headers, q.dl, range).await
 }
 
 async fn serve_project_document(s: &Arc<AppState>, dir: &str) -> Response {
     use tokio::io::AsyncReadExt;
-    let key = blob_key(dir, files::PROJECT_FILE);
+    let legacy_key = blob_key(dir, files::PROJECT_FILE);
+    let project = match s
+        .db
+        .project_by_id(dir.rsplit('/').next().unwrap_or(dir))
+        .await
+    {
+        Ok(p) => p,
+        Err(_) => {
+            let (_, stream) = match s.blobs.get(&legacy_key).await {
+                Ok(v) => v,
+                Err(e) => return err(StatusCode::NOT_FOUND, &e),
+            };
+            let mut reader = tokio_util::io::StreamReader::new(stream);
+            let mut bytes = Vec::new();
+            if reader.read_to_end(&mut bytes).await.is_err() {
+                return err(StatusCode::INTERNAL_SERVER_ERROR, "read failed");
+            }
+            let bytes = crate::proxies::attach_document(s, dir, &bytes).await;
+            return Response::builder()
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::CONTENT_LENGTH, bytes.len())
+                .body(Body::from(bytes))
+                .unwrap_or_else(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "download"));
+        }
+    };
+    let key = crate::cas::read_key(s, &project, files::PROJECT_FILE)
+        .await
+        .unwrap_or(legacy_key);
     let (_, stream) = match s.blobs.get(&key).await {
         Ok(v) => v,
         Err(e) => return err(StatusCode::NOT_FOUND, &e),
@@ -5949,24 +5997,18 @@ struct ZipQuery {
     paths: String,
 }
 
-async fn collect_zip(s: &Arc<AppState>, dir: &str, rel: &str, out: &mut Vec<(String, String)>) {
-    let key = blob_key(dir, rel);
-    if s.blobs.head(&key).await.is_ok() {
-        out.push((rel.to_string(), key));
-        return;
-    }
-    let mut stack = vec![key];
-    while let Some(pre) = stack.pop() {
-        if let Ok((folders, objects)) = s.blobs.list(&pre).await {
-            stack.extend(folders);
-            for o in objects {
-                let name = o.key.strip_prefix(&format!("{dir}/")).unwrap_or(&o.key);
-                out.push((name.to_string(), o.key));
+async fn collect_zip(s: &Arc<AppState>, p: &Project, rel: &str, out: &mut Vec<(String, String)>) {
+    if let Ok(entries) = crate::cas::project_entries(s, p).await {
+        let prefix = format!("{rel}/");
+        for e in entries {
+            if e.kind == "file" && (e.path == rel || e.path.starts_with(&prefix)) {
+                if let Ok(key) = crate::cas::read_key(s, p, &e.path).await {
+                    out.push((e.path, key));
+                }
             }
         }
     }
 }
-
 async fn zip_download(
     State(s): State<Arc<AppState>>,
     session: Session,
@@ -5983,7 +6025,7 @@ async fn zip_download(
             Ok(k) => k,
             Err(e) => return fs_resp(e),
         };
-        collect_zip(&s, &p.dir, &rel, &mut entries).await;
+        collect_zip(&s, &p, &rel, &mut entries).await;
     }
     if entries.is_empty() {
         return err(StatusCode::NOT_FOUND, "nothing to zip");
@@ -6045,13 +6087,17 @@ async fn thumb(
         Ok(k) if files::thumbable(&k) => k,
         _ => return err(StatusCode::NOT_FOUND, "no thumbnail"),
     };
-    let size = match s.blobs.head(&blob_key(&p.dir, &key)).await {
+    let source_key = match crate::cas::read_key(&s, &p, &key).await {
+        Ok(k) => k,
+        Err(_) => return err(StatusCode::NOT_FOUND, "not found"),
+    };
+    let size = match s.blobs.head(&source_key).await {
         Ok(v) => v,
         Err(_) => return err(StatusCode::NOT_FOUND, "not found"),
     };
     let tk = thumb_key(&p.dir, &key, size);
     if s.blobs.head(&tk).await.is_err() {
-        if let Err(e) = make_thumb(&s, &blob_key(&p.dir, &key), &tk).await {
+        if let Err(e) = make_thumb(&s, &source_key, &tk).await {
             return err(StatusCode::NOT_FOUND, &e);
         }
     }
@@ -6330,6 +6376,11 @@ mod tests {
     }
 
     fn upload_req(path: &str, body: &'static [u8]) -> (Query<FileQuery>, HeaderMap, Body) {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::CONTENT_LENGTH,
+            HeaderValue::from_str(&body.len().to_string()).unwrap(),
+        );
         (
             Query(FileQuery {
                 path: path.into(),
@@ -6340,7 +6391,7 @@ mod tests {
                 start: None,
                 end: None,
             }),
-            HeaderMap::new(),
+            headers,
             Body::from(body),
         )
     }
@@ -6415,9 +6466,15 @@ mod tests {
         )
         .await;
         assert_eq!(r.status(), StatusCode::OK);
+        let f =
+            s.db.file_ref(&p.id, "Raw/phone.MOV")
+                .await
+                .unwrap()
+                .unwrap();
+        assert_eq!(f.size, 20);
         assert_eq!(
             s.blobs
-                .head(&format!("{}/Raw/phone.MOV", p.dir))
+                .head(&crate::cas::object_key(&f.hash))
                 .await
                 .unwrap(),
             20
@@ -6438,9 +6495,11 @@ mod tests {
             .head(&format!("{}/Raw/bad.mov", p.dir))
             .await
             .is_err());
+        let clip = s.db.file_ref(&p.id, "Raw/clip.mp4").await.unwrap().unwrap();
+        assert_eq!(clip.size, 16);
         assert_eq!(
             s.blobs
-                .head(&format!("{}/Raw/clip.mp4", p.dir))
+                .head(&crate::cas::object_key(&clip.hash))
                 .await
                 .unwrap(),
             16
@@ -6590,7 +6649,7 @@ mod tests {
         .await;
         assert_eq!(r.status(), StatusCode::OK);
 
-        let rev = blob_rev(&s, &p.dir, "Raw/clip.mp4").await.unwrap().unwrap();
+        let rev = blob_rev(&s, &p, "Raw/clip.mp4").await.unwrap().unwrap();
 
         // Rewriting with the right base works; with a stale one it is refused.
         let (mut q, h, b) = upload_req("Raw/clip.mp4", b"\x00\x00\x00\x18ftypisomv2");
@@ -7773,6 +7832,380 @@ mod tests {
             r.status(),
             StatusCode::OK,
             "students can share work with their co-teacher"
+        );
+    }
+
+    async fn put_clip(s: Arc<AppState>, student: &User, project: &Project, path: &'static str) {
+        let (q, h, b) = upload_req(path, b"\x00\x00\x00\x18ftypisomrest");
+        let r = upload_file(
+            State(s),
+            session(student),
+            Path(project.id.clone()),
+            q,
+            h,
+            b,
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn duplicate_uploads_share_one_canonical_object() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let student = user(Role::Student);
+        let a = project(&student);
+        let b = project(&student);
+        s.db.create_project(&a).await.unwrap();
+        s.db.create_project(&b).await.unwrap();
+
+        put_clip(s.clone(), &student, &a, "Raw/clip.mp4").await;
+        put_clip(s.clone(), &student, &b, "Raw/copy.mp4").await;
+
+        let fa = s.db.file_ref(&a.id, "Raw/clip.mp4").await.unwrap().unwrap();
+        let fb = s.db.file_ref(&b.id, "Raw/copy.mp4").await.unwrap().unwrap();
+        assert_eq!(fa.hash, fb.hash);
+        assert_eq!(fa.size, fb.size);
+        assert_ne!(fa.rev, fb.rev);
+        let object = s.db.cas_object(&fa.hash).await.unwrap().unwrap();
+        assert_eq!(object.refs, 2);
+        assert_eq!(
+            s.blobs
+                .head(&crate::cas::object_key(&fa.hash))
+                .await
+                .unwrap(),
+            fa.size
+        );
+        assert!(s
+            .blobs
+            .head(&format!("{}/Raw/clip.mp4", a.dir))
+            .await
+            .is_err());
+    }
+
+    #[tokio::test]
+    async fn deletion_is_reference_safe_across_users() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let a_user = user(Role::Student);
+        let b_user = user(Role::Student);
+        let a = project(&a_user);
+        let b = project(&b_user);
+        s.db.create_project(&a).await.unwrap();
+        s.db.create_project(&b).await.unwrap();
+        put_clip(s.clone(), &a_user, &a, "Raw/clip.mp4").await;
+        put_clip(s.clone(), &b_user, &b, "Raw/clip.mp4").await;
+        let f = s.db.file_ref(&a.id, "Raw/clip.mp4").await.unwrap().unwrap();
+        assert_eq!(s.db.cas_object(&f.hash).await.unwrap().unwrap().refs, 2);
+
+        purge_project(&s, &a).await;
+        let object = s.db.cas_object(&f.hash).await.unwrap().unwrap();
+        assert_eq!(object.refs, 1);
+        assert_eq!(
+            s.blobs
+                .head(&crate::cas::object_key(&f.hash))
+                .await
+                .unwrap(),
+            f.size
+        );
+        assert!(s
+            .db
+            .file_ref(&b.id, "Raw/clip.mp4")
+            .await
+            .unwrap()
+            .is_some());
+    }
+
+    #[tokio::test]
+    async fn concurrent_duplicate_uploads_converge_on_one_object() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let student = user(Role::Student);
+        let a = project(&student);
+        let b = project(&student);
+        s.db.create_project(&a).await.unwrap();
+        s.db.create_project(&b).await.unwrap();
+
+        let (qa, ha, ba) = upload_req("Raw/a.mp4", b"\x00\x00\x00\x18ftypisomrest");
+        let (qb, hb, bb) = upload_req("Raw/b.mp4", b"\x00\x00\x00\x18ftypisomrest");
+        let (ra, rb) = tokio::join!(
+            upload_file(
+                State(s.clone()),
+                session(&student),
+                Path(a.id.clone()),
+                qa,
+                ha,
+                ba
+            ),
+            upload_file(
+                State(s.clone()),
+                session(&student),
+                Path(b.id.clone()),
+                qb,
+                hb,
+                bb
+            ),
+        );
+        assert_eq!(ra.status(), StatusCode::OK);
+        assert_eq!(rb.status(), StatusCode::OK);
+        let fa = s.db.file_ref(&a.id, "Raw/a.mp4").await.unwrap().unwrap();
+        let fb = s.db.file_ref(&b.id, "Raw/b.mp4").await.unwrap().unwrap();
+        assert_eq!(fa.hash, fb.hash);
+        assert_eq!(s.db.cas_object(&fa.hash).await.unwrap().unwrap().refs, 2);
+    }
+
+    #[tokio::test]
+    async fn account_deletion_leaves_independent_references_readable() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let owner = user(Role::Owner);
+        let mut a_user = user(Role::Student);
+        let mut b_user = user(Role::Student);
+        a_user.lineage = format!("/{}/", owner.id);
+        b_user.lineage = format!("/{}/", owner.id);
+        for u in [&owner, &a_user, &b_user] {
+            s.db.create_user(u, "h").await.unwrap();
+        }
+        let a = project(&a_user);
+        let b = project(&b_user);
+        s.db.create_project(&a).await.unwrap();
+        s.db.create_project(&b).await.unwrap();
+        put_clip(s.clone(), &a_user, &a, "Raw/clip.mp4").await;
+        put_clip(s.clone(), &b_user, &b, "Raw/clip.mp4").await;
+        let f = s.db.file_ref(&b.id, "Raw/clip.mp4").await.unwrap().unwrap();
+
+        let r = delete_account(State(s.clone()), session(&owner), Path(a_user.id.clone())).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert_eq!(s.db.cas_object(&f.hash).await.unwrap().unwrap().refs, 1);
+        let key = crate::cas::read_key(&s, &b, "Raw/clip.mp4").await.unwrap();
+        let (len, mut stream) = s.blobs.get(&key).await.unwrap();
+        assert_eq!(len, f.size);
+        let mut bytes = Vec::new();
+        while let Some(chunk) = stream.next().await {
+            bytes.extend_from_slice(&chunk.unwrap());
+        }
+        assert_eq!(bytes, b"\x00\x00\x00\x18ftypisomrest");
+    }
+
+    #[tokio::test]
+    async fn moves_and_project_copies_copy_references() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let student = user(Role::Student);
+        let p = project(&student);
+        s.db.create_project(&p).await.unwrap();
+        put_clip(s.clone(), &student, &p, "Raw/clip.mp4").await;
+        let before = s.db.file_ref(&p.id, "Raw/clip.mp4").await.unwrap().unwrap();
+
+        let r = move_file(
+            State(s.clone()),
+            session(&student),
+            Path(p.id.clone()),
+            Json(MoveReq {
+                from: "Raw/clip.mp4".into(),
+                to: "Raw/A-Roll/clip.mp4".into(),
+                client_id: String::new(),
+                base: String::new(),
+            }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let moved =
+            s.db.file_ref(&p.id, "Raw/A-Roll/clip.mp4")
+                .await
+                .unwrap()
+                .unwrap();
+        assert_eq!(moved.hash, before.hash);
+        assert_eq!(
+            s.db.cas_object(&before.hash).await.unwrap().unwrap().refs,
+            1
+        );
+
+        let copy = clone_project(&s, &p, &student, "copy".into(), "copy".into())
+            .await
+            .unwrap();
+        let copied =
+            s.db.file_ref(&copy.id, "Raw/A-Roll/clip.mp4")
+                .await
+                .unwrap()
+                .unwrap();
+        assert_eq!(copied.hash, before.hash);
+        assert_eq!(
+            s.db.cas_object(&before.hash).await.unwrap().unwrap().refs,
+            2
+        );
+    }
+
+    #[tokio::test]
+    async fn direct_and_chunked_uploads_have_the_same_digest() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let student = user(Role::Student);
+        let p = project(&student);
+        s.db.create_project(&p).await.unwrap();
+        put_clip(s.clone(), &student, &p, "Raw/direct.mp4").await;
+
+        let start = upload_start(
+            State(s.clone()),
+            session(&student),
+            Path(p.id.clone()),
+            Json(UploadStart {
+                path: "Raw/chunked.mp4".into(),
+                client_id: String::new(),
+                base: String::new(),
+            }),
+        )
+        .await;
+        assert_eq!(start.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(start.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let uid = serde_json::from_slice::<Value>(&body).unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let chunk = upload_chunk(
+            State(s.clone()),
+            session(&student),
+            Path(uid.clone()),
+            Query(ChunkQuery { offset: 0 }),
+            HeaderMap::new(),
+            Body::from(&b"\x00\x00\x00\x18ftypisomrest"[..]),
+        )
+        .await;
+        assert_eq!(chunk.status(), StatusCode::OK);
+        let done = upload_complete(State(s.clone()), session(&student), Path(uid)).await;
+        assert_eq!(done.status(), StatusCode::OK);
+
+        let direct =
+            s.db.file_ref(&p.id, "Raw/direct.mp4")
+                .await
+                .unwrap()
+                .unwrap();
+        let chunked =
+            s.db.file_ref(&p.id, "Raw/chunked.mp4")
+                .await
+                .unwrap()
+                .unwrap();
+        assert_eq!(direct.hash, chunked.hash);
+        assert_eq!(
+            s.db.cas_object(&direct.hash).await.unwrap().unwrap().refs,
+            2
+        );
+    }
+
+    #[tokio::test]
+    async fn quota_counts_logical_bytes_and_collects_only_unreferenced_objects() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let mut student = user(Role::Student);
+        student.quota_bytes = 32;
+        s.db.create_user(&student, "h").await.unwrap();
+        let a = project(&student);
+        let b = project(&student);
+        s.db.create_project(&a).await.unwrap();
+        s.db.create_project(&b).await.unwrap();
+        put_clip(s.clone(), &student, &a, "Raw/clip.mp4").await;
+        put_clip(s.clone(), &student, &b, "Raw/copy.mp4").await;
+        assert_eq!(crate::cas::usage_project(&s, &a).await, 16);
+        assert_eq!(crate::cas::usage_project(&s, &b).await, 16);
+
+        let (q, h, body) = upload_req("Raw/other.mp4", b"\x00\x00\x00\x18ftypisomrest");
+        let limited = upload_file(
+            State(s.clone()),
+            session(&student),
+            Path(a.id.clone()),
+            q,
+            h,
+            body,
+        )
+        .await;
+        assert_eq!(limited.status(), StatusCode::PAYLOAD_TOO_LARGE);
+
+        let f = s.db.file_ref(&a.id, "Raw/clip.mp4").await.unwrap().unwrap();
+        let key = crate::cas::object_key(&f.hash);
+        let removed =
+            s.db.file_ref_delete_prefix(&a.id, "Raw/clip.mp4")
+                .await
+                .unwrap();
+        assert_eq!(removed.len(), 1);
+        assert_eq!(s.blobs.head(&key).await.unwrap(), 16);
+        let removed =
+            s.db.file_ref_delete_prefix(&b.id, "Raw/copy.mp4")
+                .await
+                .unwrap();
+        assert_eq!(removed.len(), 1);
+        let now = AppState::now();
+        s.db.cas_mark_collecting(&f.hash, now - 400).await.unwrap();
+        crate::cas::collect_garbage(&s).await;
+        assert!(s.blobs.head(&key).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn legacy_media_backfills_and_instant_hits_are_owner_scoped() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let student = user(Role::Student);
+        let other = user(Role::Student);
+        let p = project(&student);
+        let second = project(&student);
+        let foreign = project(&other);
+        for project in [&p, &second, &foreign] {
+            s.db.create_project(project).await.unwrap();
+        }
+        let bytes = b"\x00\x00\x00\x18ftypisomrest";
+        let legacy = format!("{}/Raw/clip.mp4", p.dir);
+        s.blobs
+            .put(&legacy, bytes.len() as u64, &mut &bytes[..])
+            .await
+            .unwrap();
+
+        crate::cas::migrate_project(&s, &p).await.unwrap();
+        let migrated = s.db.file_ref(&p.id, "Raw/clip.mp4").await.unwrap().unwrap();
+        assert!(s.blobs.head(&legacy).await.is_err());
+        assert_eq!(
+            s.blobs
+                .head(&crate::cas::object_key(&migrated.hash))
+                .await
+                .unwrap(),
+            bytes.len() as u64
+        );
+
+        assert!(crate::cas::instant_reference(
+            &s,
+            &second,
+            "Raw/copy.mp4",
+            &migrated.hash,
+            migrated.size,
+            &student.id,
+        )
+        .await
+        .unwrap());
+        assert_eq!(
+            s.db.cas_object(&migrated.hash).await.unwrap().unwrap().refs,
+            2
+        );
+        assert!(!crate::cas::instant_reference(
+            &s,
+            &foreign,
+            "Raw/copy.mp4",
+            &migrated.hash,
+            migrated.size,
+            &other.id,
+        )
+        .await
+        .unwrap());
+        assert_eq!(
+            s.db.cas_object(&migrated.hash).await.unwrap().unwrap().refs,
+            2
         );
     }
 
@@ -9453,7 +9886,7 @@ async fn create_render(
     } else {
         output
     };
-    let paths = match render::project_files(&s, &p.dir).await {
+    let paths = match render::project_files(&s, &p).await {
         Ok(v) => v,
         Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e),
     };
@@ -9574,7 +10007,9 @@ async fn render_info(
     let fcproj = dir.join(files::PROJECT_FILE);
     let got = match render::blob_download(
         &s.blobs,
-        &format!("{}/{}", p.dir, files::PROJECT_FILE),
+        &crate::cas::read_key(&s, &p, files::PROJECT_FILE)
+            .await
+            .unwrap_or_else(|_| format!("{}/{}", p.dir, files::PROJECT_FILE)),
         &fcproj,
     )
     .await
@@ -9820,7 +10255,7 @@ async fn retry_render(
         Ok(v) => v,
         Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
     };
-    let paths = match render::project_files(&s, &p.dir).await {
+    let paths = match render::project_files(&s, &p).await {
         Ok(v) => v,
         Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e),
     };
@@ -10579,15 +11014,11 @@ async fn worker_file(
         Ok(k) => k,
         Err(e) => return fs_resp(e),
     };
-    serve_blob(
-        &s,
-        &blob_key(&project.dir, &key),
-        &key,
-        &headers,
-        false,
-        None,
-    )
-    .await
+    let object = match crate::cas::read_key(&s, &project, &key).await {
+        Ok(k) => k,
+        Err(e) => return err(StatusCode::NOT_FOUND, &e),
+    };
+    serve_blob(&s, &object, &key, &headers, false, None).await
 }
 
 #[derive(Deserialize)]
@@ -10655,22 +11086,14 @@ async fn worker_complete(
         Ok(k) => k,
         Err(e) => return fs_resp(e),
     };
-    let (tmp, len) = match spool_body(&s, body, s.cfg.max_upload).await {
+    let (tmp, len, hash) = match spool_body(&s, body, s.cfg.max_upload).await {
         Ok(v) => v,
         Err(r) => return r,
     };
     if let Err(r) = sniff_spool(&tmp, &key).await {
         return r;
     }
-    let put = async {
-        let mut f = tokio::fs::File::open(&tmp)
-            .await
-            .map_err(|e| e.to_string())?;
-        s.blobs
-            .put(&blob_key(&project.dir, &key), len, &mut f)
-            .await
-    }
-    .await;
+    let put = crate::cas::store_hashed_spool(&s, &project, &key, &tmp, &hash, len).await;
     let _ = tokio::fs::remove_file(&tmp).await;
     if let Err(e) = put {
         return err(StatusCode::INTERNAL_SERVER_ERROR, &e);

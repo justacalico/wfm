@@ -123,6 +123,69 @@ fn row_project(r: sqlx::postgres::PgRow) -> Project {
     row_project_ref(&r)
 }
 
+fn row_project_file(r: sqlx::postgres::PgRow) -> ProjectFile {
+    ProjectFile {
+        project_id: r.get("project_id"),
+        path: r.get("path"),
+        hash: r.get("hash"),
+        size: r.get::<i64, _>("size") as u64,
+        modified: r.get("modified"),
+        rev: r.get("rev"),
+    }
+}
+
+fn row_cas_object(r: sqlx::postgres::PgRow) -> CasObject {
+    CasObject {
+        hash: r.get("hash"),
+        size: r.get::<i64, _>("size") as u64,
+        refs: r.get::<i32, _>("refs") as i64,
+        pins: r.get::<i32, _>("pins") as i64,
+        state: r.get("state"),
+        created_at: r.get("created_at"),
+        updated_at: r.get("updated_at"),
+    }
+}
+
+fn row_cas_proxy(r: sqlx::postgres::PgRow) -> CasProxy {
+    CasProxy {
+        original_hash: r.get("original_hash"),
+        proxy_hash: r.get("proxy_hash"),
+        size: r.get::<i64, _>("size") as u64,
+        created_at: r.get("created_at"),
+    }
+}
+
+async fn pg_cas_inc(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    hash: &str,
+    size: u64,
+    ts: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "INSERT INTO cas_objects(hash,size,refs,pins,state,created_at,updated_at) VALUES($1,$2,1,0,'ready',$3,$3)
+         ON CONFLICT(hash) DO UPDATE SET refs=cas_objects.refs+1,state='ready',updated_at=excluded.updated_at",
+    )
+    .bind(hash)
+    .bind(size as i64)
+    .bind(ts)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+async fn pg_cas_dec(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    hash: &str,
+    ts: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE cas_objects SET refs=GREATEST(refs-1,0),updated_at=$1 WHERE hash=$2")
+        .bind(ts)
+        .bind(hash)
+        .execute(&mut **tx)
+        .await?;
+    Ok(())
+}
+
 fn row_foreign_project(r: sqlx::postgres::PgRow) -> ForeignProject {
     ForeignProject {
         project: row_project_ref(&r),
@@ -1122,6 +1185,486 @@ impl Db for PgDb {
             .map_err(map_err)
     }
 
+    async fn file_ref(&self, project: &str, path: &str) -> DbResult<Option<ProjectFile>> {
+        sqlx::query("SELECT * FROM project_files WHERE project_id=$1 AND path=$2")
+            .bind(project)
+            .bind(path)
+            .fetch_optional(&self.pool)
+            .await
+            .map(|r| r.map(row_project_file))
+            .map_err(map_err)
+    }
+
+    async fn file_refs_project(&self, project: &str) -> DbResult<Vec<ProjectFile>> {
+        sqlx::query("SELECT * FROM project_files WHERE project_id=$1 ORDER BY path")
+            .bind(project)
+            .fetch_all(&self.pool)
+            .await
+            .map(|rows| rows.into_iter().map(row_project_file).collect())
+            .map_err(map_err)
+    }
+
+    async fn file_refs_hash_owner(&self, owner: &str, hash: &str) -> DbResult<i64> {
+        sqlx::query_scalar(
+            "SELECT COUNT(*) FROM project_files f JOIN projects p ON p.id=f.project_id WHERE p.owner_id=$1 AND f.hash=$2",
+        )
+        .bind(owner)
+        .bind(hash)
+        .fetch_one(&self.pool)
+        .await
+        .map_err(map_err)
+    }
+
+    async fn file_ref_put(
+        &self,
+        project: &str,
+        path: &str,
+        hash: &str,
+        size: u64,
+        modified: i64,
+        rev: &str,
+        unpin: bool,
+    ) -> DbResult<()> {
+        let mut tx = self.pool.begin().await.map_err(map_err)?;
+        let old: Option<String> = sqlx::query_scalar(
+            "SELECT hash FROM project_files WHERE project_id=$1 AND path=$2 FOR UPDATE",
+        )
+        .bind(project)
+        .bind(path)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(map_err)?;
+        sqlx::query(
+            "INSERT INTO project_files(project_id,path,hash,size,modified,rev) VALUES($1,$2,$3,$4,$5,$6)
+             ON CONFLICT(project_id,path) DO UPDATE SET hash=excluded.hash,size=excluded.size,modified=excluded.modified,rev=excluded.rev",
+        )
+        .bind(project)
+        .bind(path)
+        .bind(hash)
+        .bind(size as i64)
+        .bind(modified)
+        .bind(rev)
+        .execute(&mut *tx)
+        .await
+        .map_err(map_err)?;
+        if old.as_deref() != Some(hash) {
+            pg_cas_inc(&mut tx, hash, size, modified)
+                .await
+                .map_err(map_err)?;
+            if let Some(old) = old {
+                pg_cas_dec(&mut tx, &old, modified).await.map_err(map_err)?;
+            }
+        }
+        if unpin {
+            sqlx::query("UPDATE cas_objects SET pins=GREATEST(pins-1,0),state='ready',updated_at=$1 WHERE hash=$2")
+        } else {
+            sqlx::query("UPDATE cas_objects SET state='ready',updated_at=$1 WHERE hash=$2")
+        }
+        .bind(modified)
+        .bind(hash)
+        .execute(&mut *tx)
+        .await
+        .map_err(map_err)?;
+        tx.commit().await.map_err(map_err)
+    }
+
+    async fn file_ref_insert_missing(
+        &self,
+        project: &str,
+        path: &str,
+        hash: &str,
+        size: u64,
+        modified: i64,
+        rev: &str,
+    ) -> DbResult<bool> {
+        let mut tx = self.pool.begin().await.map_err(map_err)?;
+        let n = sqlx::query(
+            "INSERT INTO project_files(project_id,path,hash,size,modified,rev) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(project_id,path) DO NOTHING",
+        )
+        .bind(project)
+        .bind(path)
+        .bind(hash)
+        .bind(size as i64)
+        .bind(modified)
+        .bind(rev)
+        .execute(&mut *tx)
+        .await
+        .map_err(map_err)?
+        .rows_affected();
+        if n > 0 {
+            pg_cas_inc(&mut tx, hash, size, modified)
+                .await
+                .map_err(map_err)?;
+        }
+        tx.commit().await.map_err(map_err)?;
+        Ok(n > 0)
+    }
+
+    async fn file_ref_delete(&self, project: &str, path: &str) -> DbResult<Option<ProjectFile>> {
+        let mut tx = self.pool.begin().await.map_err(map_err)?;
+        let old =
+            sqlx::query("SELECT * FROM project_files WHERE project_id=$1 AND path=$2 FOR UPDATE")
+                .bind(project)
+                .bind(path)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(map_err)?
+                .map(row_project_file);
+        if let Some(f) = &old {
+            sqlx::query("DELETE FROM project_files WHERE project_id=$1 AND path=$2")
+                .bind(project)
+                .bind(path)
+                .execute(&mut *tx)
+                .await
+                .map_err(map_err)?;
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
+            pg_cas_dec(&mut tx, &f.hash, now).await.map_err(map_err)?;
+        }
+        tx.commit().await.map_err(map_err)?;
+        Ok(old)
+    }
+
+    async fn file_ref_delete_prefix(
+        &self,
+        project: &str,
+        path: &str,
+    ) -> DbResult<Vec<ProjectFile>> {
+        let mut tx = self.pool.begin().await.map_err(map_err)?;
+        let rows = sqlx::query(
+            "SELECT * FROM project_files WHERE project_id=$1 AND (path=$2 OR path LIKE $3) ORDER BY path FOR UPDATE",
+        )
+        .bind(project)
+        .bind(path)
+        .bind(format!("{path}/%"))
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(map_err)?
+        .into_iter()
+        .map(row_project_file)
+        .collect::<Vec<_>>();
+        sqlx::query("DELETE FROM project_files WHERE project_id=$1 AND (path=$2 OR path LIKE $3)")
+            .bind(project)
+            .bind(path)
+            .bind(format!("{path}/%"))
+            .execute(&mut *tx)
+            .await
+            .map_err(map_err)?;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        for f in &rows {
+            pg_cas_dec(&mut tx, &f.hash, now).await.map_err(map_err)?;
+        }
+        tx.commit().await.map_err(map_err)?;
+        Ok(rows)
+    }
+
+    async fn file_ref_move_prefix(&self, project: &str, from: &str, to: &str) -> DbResult<u64> {
+        let mut tx = self.pool.begin().await.map_err(map_err)?;
+        let sources: Vec<String> = sqlx::query_scalar(
+            "SELECT path FROM project_files WHERE project_id=$1 AND (path=$2 OR path LIKE $3) ORDER BY path FOR UPDATE",
+        )
+        .bind(project)
+        .bind(from)
+        .bind(format!("{from}/%"))
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(map_err)?;
+        if sources.is_empty() {
+            tx.commit().await.map_err(map_err)?;
+            return Ok(0);
+        }
+        let existing: std::collections::HashSet<String> =
+            sqlx::query_scalar("SELECT path FROM project_files WHERE project_id=$1")
+                .bind(project)
+                .fetch_all(&mut *tx)
+                .await
+                .map_err(map_err)?
+                .into_iter()
+                .collect();
+        let moving: std::collections::HashSet<String> = sources.iter().cloned().collect();
+        let mut moves = Vec::new();
+        for src in &sources {
+            let dst = if src == from {
+                to.to_string()
+            } else {
+                format!("{}{}", to, &src[from.len()..])
+            };
+            if existing.contains(&dst) && !moving.contains(&dst) {
+                return Err(DbError::Conflict);
+            }
+            moves.push((src.clone(), dst));
+        }
+        for (src, dst) in &moves {
+            sqlx::query("UPDATE project_files SET path=$1 WHERE project_id=$2 AND path=$3")
+                .bind(dst)
+                .bind(project)
+                .bind(src)
+                .execute(&mut *tx)
+                .await
+                .map_err(map_err)?;
+        }
+        tx.commit().await.map_err(map_err)?;
+        Ok(moves.len() as u64)
+    }
+
+    async fn file_refs_copy(&self, src_project: &str, dst_project: &str) -> DbResult<()> {
+        let mut tx = self.pool.begin().await.map_err(map_err)?;
+        let rows = sqlx::query("SELECT * FROM project_files WHERE project_id=$1 ORDER BY path")
+            .bind(src_project)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(map_err)?
+            .into_iter()
+            .map(row_project_file)
+            .collect::<Vec<_>>();
+        for f in rows {
+            sqlx::query(
+                "INSERT INTO project_files(project_id,path,hash,size,modified,rev) VALUES($1,$2,$3,$4,$5,$6)",
+            )
+            .bind(dst_project)
+            .bind(&f.path)
+            .bind(&f.hash)
+            .bind(f.size as i64)
+            .bind(f.modified)
+            .bind(&f.rev)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_err)?;
+            pg_cas_inc(&mut tx, &f.hash, f.size, f.modified)
+                .await
+                .map_err(map_err)?;
+        }
+        tx.commit().await.map_err(map_err)
+    }
+
+    async fn file_refs_delete_project(&self, project: &str) -> DbResult<()> {
+        let mut tx = self.pool.begin().await.map_err(map_err)?;
+        let hashes: Vec<String> =
+            sqlx::query_scalar("SELECT hash FROM project_files WHERE project_id=$1")
+                .bind(project)
+                .fetch_all(&mut *tx)
+                .await
+                .map_err(map_err)?;
+        sqlx::query("DELETE FROM project_files WHERE project_id=$1")
+            .bind(project)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_err)?;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        for h in hashes {
+            pg_cas_dec(&mut tx, &h, now).await.map_err(map_err)?;
+        }
+        sqlx::query("DELETE FROM cas_migrated WHERE project_id=$1")
+            .bind(project)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_err)?;
+        tx.commit().await.map_err(map_err)
+    }
+
+    async fn project_file_bytes(&self, project: &str) -> DbResult<u64> {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT COALESCE(SUM(size),0) FROM project_files WHERE project_id=$1",
+        )
+        .bind(project)
+        .fetch_one(&self.pool)
+        .await
+        .map(|v| v as u64)
+        .map_err(map_err)
+    }
+
+    async fn cas_object(&self, hash: &str) -> DbResult<Option<CasObject>> {
+        sqlx::query("SELECT * FROM cas_objects WHERE hash=$1")
+            .bind(hash)
+            .fetch_optional(&self.pool)
+            .await
+            .map(|r| r.map(row_cas_object))
+            .map_err(map_err)
+    }
+
+    async fn cas_pin_upload(&self, hash: &str, size: u64, ts: i64) -> DbResult<()> {
+        let mut tx = self.pool.begin().await.map_err(map_err)?;
+        let row = sqlx::query("SELECT size,state FROM cas_objects WHERE hash=$1 FOR UPDATE")
+            .bind(hash)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(map_err)?;
+        match row {
+            None => {
+                sqlx::query(
+                    "INSERT INTO cas_objects(hash,size,refs,pins,state,created_at,updated_at) VALUES($1,$2,0,1,'missing',$3,$3)",
+                )
+                .bind(hash)
+                .bind(size as i64)
+                .bind(ts)
+                .execute(&mut *tx)
+                .await
+                .map_err(map_err)?;
+            }
+            Some(r)
+                if r.get::<i64, _>("size") as u64 == size
+                    && r.get::<String, _>("state") != "collecting" =>
+            {
+                sqlx::query("UPDATE cas_objects SET pins=pins+1,updated_at=$1 WHERE hash=$2")
+                    .bind(ts)
+                    .bind(hash)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(map_err)?;
+            }
+            _ => return Err(DbError::Conflict),
+        }
+        tx.commit().await.map_err(map_err)
+    }
+
+    async fn cas_pin_existing(&self, hash: &str, size: u64, ts: i64) -> DbResult<bool> {
+        let mut tx = self.pool.begin().await.map_err(map_err)?;
+        let row = sqlx::query("SELECT size,state FROM cas_objects WHERE hash=$1 FOR UPDATE")
+            .bind(hash)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(map_err)?;
+        let hit = match row {
+            Some(r)
+                if r.get::<i64, _>("size") as u64 == size
+                    && r.get::<String, _>("state") == "ready" =>
+            {
+                true
+            }
+            Some(r) if r.get::<String, _>("state") == "collecting" => {
+                return Err(DbError::Conflict)
+            }
+            _ => false,
+        };
+        if hit {
+            sqlx::query("UPDATE cas_objects SET pins=pins+1,updated_at=$1 WHERE hash=$2")
+                .bind(ts)
+                .bind(hash)
+                .execute(&mut *tx)
+                .await
+                .map_err(map_err)?;
+        }
+        tx.commit().await.map_err(map_err)?;
+        Ok(hit)
+    }
+
+    async fn cas_unpin(&self, hash: &str, ready: bool, ts: i64) -> DbResult<()> {
+        if ready {
+            sqlx::query("UPDATE cas_objects SET pins=GREATEST(pins-1,0),state='ready',updated_at=$1 WHERE hash=$2")
+        } else {
+            sqlx::query("UPDATE cas_objects SET pins=GREATEST(pins-1,0),updated_at=$1 WHERE hash=$2")
+        }
+        .bind(ts)
+        .bind(hash)
+        .execute(&self.pool)
+        .await
+        .map(|_| ())
+        .map_err(map_err)
+    }
+
+    async fn cas_collect_candidates(&self, before: i64, limit: i64) -> DbResult<Vec<CasObject>> {
+        sqlx::query(
+            "SELECT * FROM cas_objects WHERE refs=0 AND pins=0 AND state IN('ready','collecting') AND updated_at<$1 ORDER BY updated_at LIMIT $2",
+        )
+        .bind(before)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await
+        .map(|rows| rows.into_iter().map(row_cas_object).collect())
+        .map_err(map_err)
+    }
+
+    async fn cas_mark_collecting(&self, hash: &str, ts: i64) -> DbResult<bool> {
+        sqlx::query(
+            "UPDATE cas_objects SET state='collecting',updated_at=$1 WHERE hash=$2 AND refs=0 AND pins=0 AND state='ready'",
+        )
+        .bind(ts)
+        .bind(hash)
+        .execute(&self.pool)
+        .await
+        .map(|r| r.rows_affected() > 0)
+        .map_err(map_err)
+    }
+
+    async fn cas_finish_collecting(&self, hash: &str, ts: i64) -> DbResult<()> {
+        sqlx::query(
+            "UPDATE cas_objects SET state=CASE WHEN refs=0 AND pins=0 THEN 'missing' ELSE 'ready' END,updated_at=$1 WHERE hash=$2 AND state='collecting'",
+        )
+        .bind(ts)
+        .bind(hash)
+        .execute(&self.pool)
+        .await
+        .map(|_| ())
+        .map_err(map_err)
+    }
+
+    async fn cas_reset_pins(&self, before: i64) -> DbResult<u64> {
+        sqlx::query("UPDATE cas_objects SET pins=0,updated_at=$1 WHERE pins>0 AND updated_at<$1")
+            .bind(before)
+            .execute(&self.pool)
+            .await
+            .map(|r| r.rows_affected())
+            .map_err(map_err)
+    }
+
+    async fn cas_proxy_get(&self, original_hash: &str) -> DbResult<Option<CasProxy>> {
+        sqlx::query("SELECT * FROM cas_proxies WHERE original_hash=$1")
+            .bind(original_hash)
+            .fetch_optional(&self.pool)
+            .await
+            .map(|r| r.map(row_cas_proxy))
+            .map_err(map_err)
+    }
+
+    async fn cas_proxy_put(
+        &self,
+        original_hash: &str,
+        proxy_hash: &str,
+        size: u64,
+        ts: i64,
+    ) -> DbResult<()> {
+        sqlx::query(
+            "INSERT INTO cas_proxies(original_hash,proxy_hash,size,created_at) VALUES($1,$2,$3,$4) ON CONFLICT(original_hash) DO UPDATE SET proxy_hash=excluded.proxy_hash,size=excluded.size,created_at=excluded.created_at",
+        )
+        .bind(original_hash)
+        .bind(proxy_hash)
+        .bind(size as i64)
+        .bind(ts)
+        .execute(&self.pool)
+        .await
+        .map(|_| ())
+        .map_err(map_err)
+    }
+
+    async fn cas_migration_done(&self, project: &str) -> DbResult<bool> {
+        sqlx::query("SELECT 1 AS x FROM cas_migrated WHERE project_id=$1")
+            .bind(project)
+            .fetch_optional(&self.pool)
+            .await
+            .map(|r| r.is_some())
+            .map_err(map_err)
+    }
+
+    async fn cas_migration_mark(&self, project: &str, ts: i64) -> DbResult<()> {
+        sqlx::query(
+            "INSERT INTO cas_migrated(project_id,done_at) VALUES($1,$2) ON CONFLICT(project_id) DO UPDATE SET done_at=excluded.done_at",
+        )
+        .bind(project)
+        .bind(ts)
+        .execute(&self.pool)
+        .await
+        .map(|_| ())
+        .map_err(map_err)
+    }
+
     async fn progress_template_get(&self, user_id: &str) -> DbResult<Option<String>> {
         sqlx::query_scalar("SELECT body FROM progress_templates WHERE user_id=$1")
             .bind(user_id)
@@ -1248,26 +1791,37 @@ impl Db for PgDb {
 
     async fn delete_project(&self, id: &str) -> DbResult<()> {
         let mut tx = self.pool.begin().await.map_err(map_err)?;
-        sqlx::query("DELETE FROM projects WHERE id=$1")
+        let hashes: Vec<String> =
+            sqlx::query_scalar("SELECT hash FROM project_files WHERE project_id=$1")
+                .bind(id)
+                .fetch_all(&mut *tx)
+                .await
+                .map_err(map_err)?;
+        sqlx::query("DELETE FROM project_files WHERE project_id=$1")
             .bind(id)
             .execute(&mut *tx)
             .await
             .map_err(map_err)?;
-        sqlx::query("DELETE FROM locks WHERE project_id=$1")
-            .bind(id)
-            .execute(&mut *tx)
-            .await
-            .map_err(map_err)?;
-        sqlx::query("DELETE FROM render_jobs WHERE project_id=$1")
-            .bind(id)
-            .execute(&mut *tx)
-            .await
-            .map_err(map_err)?;
-        sqlx::query("DELETE FROM project_progress WHERE project_id=$1")
-            .bind(id)
-            .execute(&mut *tx)
-            .await
-            .map_err(map_err)?;
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        for hash in hashes {
+            pg_cas_dec(&mut tx, &hash, now).await.map_err(map_err)?;
+        }
+        for sql in [
+            "DELETE FROM cas_migrated WHERE project_id=$1",
+            "DELETE FROM projects WHERE id=$1",
+            "DELETE FROM locks WHERE project_id=$1",
+            "DELETE FROM render_jobs WHERE project_id=$1",
+            "DELETE FROM project_progress WHERE project_id=$1",
+        ] {
+            sqlx::query(sql)
+                .bind(id)
+                .execute(&mut *tx)
+                .await
+                .map_err(map_err)?;
+        }
         tx.commit().await.map_err(map_err)
     }
 
@@ -3026,6 +3580,68 @@ mod tests {
             db.project_by_id(&p.id).await.unwrap().folder_id,
             id("child")
         );
+    }
+
+    #[tokio::test]
+    async fn cas_reference_counts_are_transactional() {
+        let url = match std::env::var("WFM_TEST_PG") {
+            Ok(u) if !u.is_empty() => u,
+            _ => return,
+        };
+        let _guard = PG_TEST_LOCK.lock().await;
+        let db = connect(&url).await.unwrap();
+        let suffix = &crate::model::new_id()[..8];
+        let id = |n: &str| format!("{n}-{suffix}");
+        let owner = User {
+            id: id("owner"),
+            username: id("owner"),
+            display_name: "o".into(),
+            role: Role::Student,
+            role_name: "student".into(),
+            student_id: String::new(),
+            note: String::new(),
+            disabled: false,
+            avatar: String::new(),
+            quota_bytes: 0,
+            created_by: String::new(),
+            class_id: String::new(),
+            lineage: "/".into(),
+            created_at: 1,
+            last_login: 0,
+        };
+        db.create_user(&owner, "h").await.unwrap();
+        let project = Project {
+            id: id("p"),
+            owner_id: owner.id.clone(),
+            name: "p".into(),
+            display_name: "p".into(),
+            dir: id("d"),
+            folder_id: String::new(),
+            created_at: 1,
+            last_activity: 1,
+            pinned: false,
+            template: false,
+            status: "draft".into(),
+            submitted_at: 0,
+            reviewed_by: String::new(),
+            submit_allowed: false,
+        };
+        db.create_project(&project).await.unwrap();
+        db.file_ref_put(&project.id, "Raw/a.mp4", "h1", 10, 1, "r1", false)
+            .await
+            .unwrap();
+        db.file_ref_put(&project.id, "Raw/b.mp4", "h1", 10, 1, "r2", false)
+            .await
+            .unwrap();
+        assert_eq!(db.cas_object("h1").await.unwrap().unwrap().refs, 2);
+        db.file_ref_put(&project.id, "Raw/b.mp4", "h2", 12, 2, "r3", false)
+            .await
+            .unwrap();
+        assert_eq!(db.cas_object("h1").await.unwrap().unwrap().refs, 1);
+        let removed = db.file_ref_delete_prefix(&project.id, "Raw").await.unwrap();
+        assert_eq!(removed.len(), 2);
+        assert_eq!(db.cas_object("h1").await.unwrap().unwrap().refs, 0);
+        assert_eq!(db.cas_object("h2").await.unwrap().unwrap().refs, 0);
     }
 
     #[tokio::test]

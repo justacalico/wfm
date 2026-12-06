@@ -560,6 +560,24 @@ void main() {
       expect(aborts, 2);
     });
 
+    test('instant upload posts the digest and reports hits', () async {
+      final api = Api(client({
+        'POST /api/projects/p1/files/instant': {'stored': true},
+      }));
+      expect(await api.instantUpload('p1', 'Raw/a.mp4', 'abc', 12), isTrue);
+      expect(jsonDecode(lastRequest!.body), {
+        'path': 'Raw/a.mp4',
+        'sha256': 'abc',
+        'size': 12,
+        'clientId': '',
+        'base': ''
+      });
+      final miss = Api(client({
+        'POST /api/projects/p1/files/instant': {'stored': false},
+      }));
+      expect(await miss.instantUpload('p1', 'Raw/a.mp4', 'abc', 12), isFalse);
+    });
+
     test('urls', () {
       final api = Api(client({}));
       expect(api.projectUrl('p1'), '/filmcraft/wfm.html?project=p1');

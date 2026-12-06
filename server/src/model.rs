@@ -113,6 +113,35 @@ pub struct Project {
     pub submit_allowed: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProjectFile {
+    pub project_id: String,
+    pub path: String,
+    pub hash: String,
+    pub size: u64,
+    pub modified: i64,
+    pub rev: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CasObject {
+    pub hash: String,
+    pub size: u64,
+    pub refs: i64,
+    pub pins: i64,
+    pub state: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CasProxy {
+    pub original_hash: String,
+    pub proxy_hash: String,
+    pub size: u64,
+    pub created_at: i64,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub struct ProgressItem {
     #[serde(default)]

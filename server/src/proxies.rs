@@ -202,7 +202,19 @@ pub fn attach_refs(bytes: &[u8], available: &HashMap<String, String>) -> Vec<u8>
     }
 }
 
+fn project_id_from_dir(dir: &str) -> &str {
+    dir.rsplit('/').next().unwrap_or(dir)
+}
+
 async fn project_objects(s: &AppState, dir: &str) -> Result<Vec<String>, String> {
+    if let Ok(project) = s.db.project_by_id(project_id_from_dir(dir)).await {
+        return Ok(crate::cas::project_entries(s, &project)
+            .await?
+            .into_iter()
+            .filter(|e| e.kind == "file")
+            .map(|e| e.path)
+            .collect());
+    }
     let strip = format!("{dir}/");
     let mut out = Vec::new();
     let mut stack = vec![dir.to_string()];
@@ -323,7 +335,16 @@ async fn generate(
     rel: &str,
     proxy_rel: &str,
 ) -> Result<(), String> {
-    let src_key = format!("{}/{}", project_dir.trim_matches('/'), rel);
+    let project =
+        s.db.project_by_id(project_id_from_dir(project_dir))
+            .await
+            .ok();
+    let src_key = match &project {
+        Some(project) => crate::cas::read_key(s, project, rel)
+            .await
+            .unwrap_or_else(|_| format!("{}/{}", project_dir.trim_matches('/'), rel)),
+        None => format!("{}/{}", project_dir.trim_matches('/'), rel),
+    };
     let dst_key = format!("{}/{}", project_dir.trim_matches('/'), proxy_rel);
     let tmp = s
         .cfg
@@ -343,6 +364,33 @@ async fn generate(
         }
         if s.blobs.head(&src_key).await? < 100 * 1024 * 1024 {
             return Ok(());
+        }
+        let original_hash = match &project {
+            Some(project) => {
+                s.db.file_ref(&project.id, rel)
+                    .await
+                    .ok()
+                    .flatten()
+                    .map(|f| f.hash)
+            }
+            None => None,
+        };
+        if let Some(hash) = original_hash.as_deref() {
+            if let Some(proxy) = s.db.cas_proxy_get(hash).await.ok().flatten() {
+                if let Some(project) = &project {
+                    if crate::cas::reference_existing_object(
+                        s,
+                        project,
+                        proxy_rel,
+                        &proxy.proxy_hash,
+                        proxy.size,
+                    )
+                    .await?
+                    {
+                        return Ok(());
+                    }
+                }
+            }
         }
         let _permit = enter_gate(s).await;
         let (_, stream) = s.blobs.get(&src_key).await?;
@@ -401,11 +449,30 @@ async fn generate(
         if !status.success() {
             return Err("proxy transcode failed".into());
         }
-        let bytes = tokio::fs::read(&output).await.map_err(|e| e.to_string())?;
-        let mut cur = std::io::Cursor::new(bytes);
-        s.blobs
-            .put(&dst_key, cur.get_ref().len() as u64, &mut cur)
-            .await
+        if let Some(project) = &project {
+            match crate::cas::store_spool(s, project, proxy_rel, &output).await {
+                Ok((proxy_hash, proxy_size)) => {
+                    if let Some(original_hash) = original_hash.as_deref() {
+                        let _ =
+                            s.db.cas_proxy_put(
+                                original_hash,
+                                &proxy_hash,
+                                proxy_size,
+                                crate::auth::AppState::now(),
+                            )
+                            .await;
+                    }
+                    Ok(())
+                }
+                Err(e) => Err(e),
+            }
+        } else {
+            let bytes = tokio::fs::read(&output).await.map_err(|e| e.to_string())?;
+            let mut cur = std::io::Cursor::new(bytes);
+            s.blobs
+                .put(&dst_key, cur.get_ref().len() as u64, &mut cur)
+                .await
+        }
     }
     .await;
     let _ = tokio::fs::remove_file(&input).await;

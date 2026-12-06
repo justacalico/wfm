@@ -164,6 +164,31 @@ void main() {
       [1]
     ]);
 
+    var instantCalls = 0;
+    final deduped = Api(FakeClient({
+      'POST /api/projects/p1/files/instant': (req) {
+        instantCalls++;
+        return {'stored': true};
+      },
+    }));
+    final dedupProgress = <List<int>>[];
+    await uploadPicked(
+        deduped,
+        'p1',
+        'seen.bin',
+        PickedFile('seen.bin', Uint8List.fromList([1, 2])),
+        (sent, total) => dedupProgress.add([sent, total]));
+    expect(instantCalls, 1);
+    expect(dedupProgress.last, [2, 2]);
+    await uploadPicked(
+        deduped,
+        'p1',
+        'seen-disk.bin',
+        PickedFile('seen-disk.bin', Uint8List(0), path: f.path, size: 9),
+        (sent, total) => dedupProgress.add([sent, total]));
+    expect(dedupProgress.last, [9, 9]);
+    expect(instantCalls, 2);
+
     await uploadAvatarPicked(api, PickedFile('a.png', Uint8List.fromList([1])));
     expect(avatarBytes, 1);
     await uploadAvatarPicked(

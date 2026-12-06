@@ -7,7 +7,6 @@ use futures::StreamExt;
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
-use tokio_util::io::InspectReader;
 
 use crate::auth::AppState;
 use crate::files;
@@ -68,25 +67,16 @@ fn is_media(name: &str) -> bool {
 }
 
 /// Every file in the project (project-relative paths, recursive).
-pub async fn project_files(s: &Arc<AppState>, dir: &str) -> Result<Vec<String>, String> {
-    let mut out = Vec::new();
-    let mut stack = vec![String::new()];
-    while let Some(prefix) = stack.pop() {
-        let key = if prefix.is_empty() {
-            dir.to_string()
-        } else {
-            format!("{dir}/{prefix}")
-        };
-        let (folders, objects) = s.blobs.list(&key).await?;
-        for f in folders {
-            stack.push(f.trim_start_matches(&format!("{dir}/")).to_string());
-        }
-        for o in objects {
-            out.push(o.key.trim_start_matches(&format!("{dir}/")).to_string());
-        }
-    }
-    out.sort();
-    Ok(out)
+pub async fn project_files(
+    s: &Arc<AppState>,
+    project: &crate::model::Project,
+) -> Result<Vec<String>, String> {
+    Ok(crate::cas::project_entries(s, project)
+        .await?
+        .into_iter()
+        .filter(|e| e.kind == "file")
+        .map(|e| e.path)
+        .collect())
 }
 
 /// The `/files/<name>` the web app registers a blob under, reproduced for a
@@ -742,7 +732,9 @@ async fn run_internal_job(state: &Arc<AppState>, job: &RenderJob) {
     let project_file = stage.join(files::PROJECT_FILE);
     if blob_download(
         &state.blobs,
-        &format!("{}/{}", project.dir, files::PROJECT_FILE),
+        &crate::cas::read_key(state, &project, files::PROJECT_FILE)
+            .await
+            .unwrap_or_else(|_| format!("{}/{}", project.dir, files::PROJECT_FILE)),
         &project_file,
     )
     .await
@@ -771,7 +763,9 @@ async fn run_internal_job(state: &Arc<AppState>, job: &RenderJob) {
         }
         if let Err(e) = blob_download(
             &state.blobs,
-            &format!("{}/{}", project.dir, media.path),
+            &crate::cas::read_key(state, &project, &media.path)
+                .await
+                .unwrap_or_else(|_| format!("{}/{}", project.dir, media.path)),
             &dest,
         )
         .await
@@ -891,21 +885,26 @@ async fn run_internal_job(state: &Arc<AppState>, job: &RenderJob) {
                 return;
             }
         }
-        let input = match tokio::fs::File::open(file).await {
-            Ok(f) => f,
+        let (hash, hashed_len) = match crate::cas::hash_file(file).await {
+            Ok(v) => v,
             Err(e) => {
                 let _ = std::fs::remove_dir_all(&stage);
-                fail_internal_job(state, job, e.to_string()).await;
+                fail_internal_job(state, job, e).await;
                 return;
             }
         };
+        if hashed_len != len {
+            let _ = std::fs::remove_dir_all(&stage);
+            fail_internal_job(state, job, "output changed while publishing".into()).await;
+            return;
+        }
         let (state2, job_id, sent, last) = (
             state.clone(),
             job.id.clone(),
             upload_sent.clone(),
             upload_last.clone(),
         );
-        let mut reader = InspectReader::new(input, move |bytes| {
+        let progress = Box::new(move |bytes: &[u8]| {
             if bytes.is_empty() {
                 return;
             }
@@ -929,10 +928,16 @@ async fn run_internal_job(state: &Arc<AppState>, job: &RenderJob) {
                 internal_progress(&state, &job_id, progress, &status).await;
             });
         });
-        let put = state
-            .blobs
-            .put(&format!("{}/Exports/{name}", project.dir), len, &mut reader)
-            .await;
+        let put = crate::cas::store_hashed_spool_progress(
+            state,
+            &project,
+            &format!("Exports/{name}"),
+            file,
+            &hash,
+            len,
+            Some(progress),
+        )
+        .await;
         if let Err(e) = put {
             let _ = std::fs::remove_dir_all(&stage);
             fail_internal_job(state, job, format!("publish: {e}")).await;
@@ -1203,7 +1208,18 @@ done
         let done = state.db.job_by_id("j").await.unwrap();
         assert_eq!(done.status, "done");
         assert_eq!(done.progress, 1.0);
-        let (len, _stream) = state.blobs.get("d/p/Exports/final.mp4").await.unwrap();
+        let out = state
+            .db
+            .file_ref("p", "Exports/final.mp4")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(out.size, 12);
+        let (len, _stream) = state
+            .blobs
+            .get(&crate::cas::object_key(&out.hash))
+            .await
+            .unwrap();
         assert_eq!(len, 12);
         let notes = state.db.notifications_for("u", 0, 10).await.unwrap();
         assert!(notes.iter().any(|n| n.kind == "render_done"));

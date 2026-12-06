@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:web/web.dart' as web;
 
 import 'api.dart';
+import 'hash.dart';
 import 'updater.dart';
 import 'util.dart';
 
@@ -116,10 +117,38 @@ Future<List<PickedFile>> pickFiles(
 /// Upload a picked file with byte-level progress. File-backed picks go over
 /// XMLHttpRequest (fetch cannot report upload progress); byte-backed picks go
 /// through the Api client and report coarse start/done marks.
+Future<String> _hashWebFile(web.File file) async {
+  final chunks = StreamController<List<int>>();
+  unawaited(() async {
+    try {
+      var off = 0;
+      while (off < file.size) {
+        final end = math.min(off + 4 * 1024 * 1024, file.size);
+        final data = await file.slice(off, end).arrayBuffer().toDart;
+        chunks.add(data.toDart.asUint8List());
+        off = end;
+      }
+      await chunks.close();
+    } catch (e) {
+      chunks.addError(e);
+      await chunks.close();
+    }
+  }());
+  return sha256Stream(chunks.stream);
+}
+
 Future<void> uploadPicked(Api api, String pid, String path, PickedFile f,
     [void Function(int sent, int total)? onProgress]) async {
   final file = f.file;
   final total = file?.size ?? f.bytes.length;
+  try {
+    final hash =
+        file == null ? await sha256Bytes(f.bytes) : await _hashWebFile(file);
+    if (await api.instantUpload(pid, path, hash, total)) {
+      onProgress?.call(total, total);
+      return;
+    }
+  } catch (_) {}
   if (file == null || total > api.chunkSize) {
     onProgress?.call(0, total);
     if (file == null) {
