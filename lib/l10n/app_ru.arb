@@ -939,5 +939,24 @@
       "total": {}
     }
   },
-  "progressTemplateHint": "Выберите этапы, с которых начинаются новые проекты."
+  "progressTemplateHint": "Выберите этапы, с которых начинаются новые проекты.",
+  "markRead": "Отметить прочитанным",
+  "markUnread": "Отметить непрочитанным",
+  "exportConflictTitle": "Идёт экспорт",
+  "exportConflictBody": "{name} экспортируется. Нельзя одновременно редактировать и экспортировать.",
+  "@exportConflictBody": {"placeholders": {"name": {}}},
+  "cancelExportOpen": "Отменить экспорт и открыть",
+  "confirmNewPassword": "Подтвердите новый пароль",
+  "nodeDeletesIn": "Удаление через {time}",
+  "@nodeDeletesIn": {"placeholders": {"time": {}}},
+  "proxyQueue": "Очередь прокси",
+  "proxyQueueCount": "В работе: {count}",
+  "@proxyQueueCount": {"placeholders": {"count": {}}},
+  "serverLogs": "Журналы сервера",
+  "serverLogsHint": "Сохранять диагностические журналы сервера для владельца.",
+  "localAutoClear": "Автоочистка локального хранилища",
+  "localAutoClearHint": "Удалять неиспользуемые копии проектов после выбранного срока. Проекты с несинхронизированными изменениями сохраняются.",
+  "localAutoClearAge": "Удалять копии, не использовавшиеся",
+  "localAgeDays": "{count} дн.",
+  "@localAgeDays": {"placeholders": {"count": {}}}
 }

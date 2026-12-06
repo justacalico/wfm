@@ -503,5 +503,24 @@
       "total": {}
     }
   },
-  "progressTemplateHint": "Choose the stages new projects start with."
+  "progressTemplateHint": "Choose the stages new projects start with.",
+  "markRead": "Mark read",
+  "markUnread": "Mark unread",
+  "exportConflictTitle": "Export in progress",
+  "exportConflictBody": "{name} is exporting. You cannot edit and export at the same time.",
+  "@exportConflictBody": {"placeholders": {"name": {}}},
+  "cancelExportOpen": "Cancel export and open",
+  "confirmNewPassword": "Confirm new password",
+  "nodeDeletesIn": "Deletes in {time}",
+  "@nodeDeletesIn": {"placeholders": {"time": {}}},
+  "proxyQueue": "Proxy queue",
+  "proxyQueueCount": "{count} in progress",
+  "@proxyQueueCount": {"placeholders": {"count": {}}},
+  "serverLogs": "Server logs",
+  "serverLogsHint": "Keep diagnostic server logs available to the owner.",
+  "localAutoClear": "Auto-clear local storage",
+  "localAutoClearHint": "Remove unused project copies after the chosen time. Projects with unsynced changes are kept.",
+  "localAutoClearAge": "Remove copies unused for",
+  "localAgeDays": "{count} days",
+  "@localAgeDays": {"placeholders": {"count": {}}}
 }

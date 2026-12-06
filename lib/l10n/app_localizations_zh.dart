@@ -1944,4 +1944,57 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get progressTemplateHint => '选择新项目开始时使用的阶段。';
+
+  @override
+  String get markRead => '标记为已读';
+
+  @override
+  String get markUnread => '标记为未读';
+
+  @override
+  String get exportConflictTitle => '导出正在进行';
+
+  @override
+  String exportConflictBody(Object name) {
+    return '$name 正在导出。不能同时编辑和导出。';
+  }
+
+  @override
+  String get cancelExportOpen => '取消导出并打开';
+
+  @override
+  String get confirmNewPassword => '确认新密码';
+
+  @override
+  String nodeDeletesIn(Object time) {
+    return '将于 $time 后删除';
+  }
+
+  @override
+  String get proxyQueue => '代理队列';
+
+  @override
+  String proxyQueueCount(Object count) {
+    return '$count 个正在进行';
+  }
+
+  @override
+  String get serverLogs => '服务器日志';
+
+  @override
+  String get serverLogsHint => '为所有者保留诊断服务器日志。';
+
+  @override
+  String get localAutoClear => '自动清理本地存储';
+
+  @override
+  String get localAutoClearHint => '在选定时间后移除未使用的项目副本。保留有未同步更改的项目。';
+
+  @override
+  String get localAutoClearAge => '移除未使用时间达到';
+
+  @override
+  String localAgeDays(Object count) {
+    return '$count 天的副本';
+  }
 }

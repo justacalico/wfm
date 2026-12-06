@@ -939,5 +939,24 @@
       "total": {}
     }
   },
-  "progressTemplateHint": "选择新项目开始时使用的阶段。"
+  "progressTemplateHint": "选择新项目开始时使用的阶段。",
+  "markRead": "标记为已读",
+  "markUnread": "标记为未读",
+  "exportConflictTitle": "导出正在进行",
+  "exportConflictBody": "{name} 正在导出。不能同时编辑和导出。",
+  "@exportConflictBody": {"placeholders": {"name": {}}},
+  "cancelExportOpen": "取消导出并打开",
+  "confirmNewPassword": "确认新密码",
+  "nodeDeletesIn": "将于 {time} 后删除",
+  "@nodeDeletesIn": {"placeholders": {"time": {}}},
+  "proxyQueue": "代理队列",
+  "proxyQueueCount": "{count} 个正在进行",
+  "@proxyQueueCount": {"placeholders": {"count": {}}},
+  "serverLogs": "服务器日志",
+  "serverLogsHint": "为所有者保留诊断服务器日志。",
+  "localAutoClear": "自动清理本地存储",
+  "localAutoClearHint": "在选定时间后移除未使用的项目副本。保留有未同步更改的项目。",
+  "localAutoClearAge": "移除未使用时间达到",
+  "localAgeDays": "{count} 天的副本",
+  "@localAgeDays": {"placeholders": {"count": {}}}
 }

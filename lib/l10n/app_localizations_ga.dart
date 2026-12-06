@@ -1993,4 +1993,59 @@ class AppLocalizationsGa extends AppLocalizations {
   @override
   String get progressTemplateHint =>
       'Roghnaigh na céimeanna a thosaíonn tionscadail nua leo.';
+
+  @override
+  String get markRead => 'Marcáil léite';
+
+  @override
+  String get markUnread => 'Marcáil neamhléite';
+
+  @override
+  String get exportConflictTitle => 'Easpórtáil ar siúl';
+
+  @override
+  String exportConflictBody(Object name) {
+    return 'Tá $name á easpórtáil. Ní féidir eagarthóireacht agus easpórtáil a dhéanamh ag an am céanna.';
+  }
+
+  @override
+  String get cancelExportOpen => 'Cealaigh an easpórtáil agus oscail';
+
+  @override
+  String get confirmNewPassword => 'Deimhnigh an pasfhocal nua';
+
+  @override
+  String nodeDeletesIn(Object time) {
+    return 'Scriosfar é in $time';
+  }
+
+  @override
+  String get proxyQueue => 'Scuaine seachfhreastalaí';
+
+  @override
+  String proxyQueueCount(Object count) {
+    return '$count ar siúl';
+  }
+
+  @override
+  String get serverLogs => 'Logaí freastalaí';
+
+  @override
+  String get serverLogsHint =>
+      'Coinnigh logaí diagnóiseacha an fhreastalaí ar fáil don úinéir.';
+
+  @override
+  String get localAutoClear => 'Glan stóráil áitiúil go huathoibríoch';
+
+  @override
+  String get localAutoClearHint =>
+      'Bain cóipeanna neamhúsáidte tionscadail tar éis an ama roghnaithe. Coinnítear tionscadail le hathruithe neamhshioncronaithe.';
+
+  @override
+  String get localAutoClearAge => 'Bain cóipeanna nár úsáideadh le';
+
+  @override
+  String localAgeDays(Object count) {
+    return '$count lá';
+  }
 }

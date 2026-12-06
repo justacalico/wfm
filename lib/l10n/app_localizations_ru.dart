@@ -1983,4 +1983,59 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get progressTemplateHint =>
       'Выберите этапы, с которых начинаются новые проекты.';
+
+  @override
+  String get markRead => 'Отметить прочитанным';
+
+  @override
+  String get markUnread => 'Отметить непрочитанным';
+
+  @override
+  String get exportConflictTitle => 'Идёт экспорт';
+
+  @override
+  String exportConflictBody(Object name) {
+    return '$name экспортируется. Нельзя одновременно редактировать и экспортировать.';
+  }
+
+  @override
+  String get cancelExportOpen => 'Отменить экспорт и открыть';
+
+  @override
+  String get confirmNewPassword => 'Подтвердите новый пароль';
+
+  @override
+  String nodeDeletesIn(Object time) {
+    return 'Удаление через $time';
+  }
+
+  @override
+  String get proxyQueue => 'Очередь прокси';
+
+  @override
+  String proxyQueueCount(Object count) {
+    return 'В работе: $count';
+  }
+
+  @override
+  String get serverLogs => 'Журналы сервера';
+
+  @override
+  String get serverLogsHint =>
+      'Сохранять диагностические журналы сервера для владельца.';
+
+  @override
+  String get localAutoClear => 'Автоочистка локального хранилища';
+
+  @override
+  String get localAutoClearHint =>
+      'Удалять неиспользуемые копии проектов после выбранного срока. Проекты с несинхронизированными изменениями сохраняются.';
+
+  @override
+  String get localAutoClearAge => 'Удалять копии, не использовавшиеся';
+
+  @override
+  String localAgeDays(Object count) {
+    return '$count дн.';
+  }
 }
