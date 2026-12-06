@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.80.2 - 2026-12-06
+#### Bug Fixes
+- (**upload**) 允许重命名的安全媒体类型 - (c83e5d3) - calico
+
+- - -
+
 ## v0.80.1 - 2026-12-06
 #### Bug Fixes
 - 调整 FilmCraft AI 提示 - (a0e3bde) - calico, *Devin*
