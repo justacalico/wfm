@@ -6452,6 +6452,23 @@ mod tests {
         )
         .await;
         assert_eq!(r.status(), StatusCode::OK);
+        let (q, h, b) = upload_req("Images/renamed.png", b"\xff\xd8\xff\xe0jpegrest");
+        let r = upload_file(
+            State(s.clone()),
+            session(&student),
+            Path(p.id.clone()),
+            q,
+            h,
+            b,
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert!(s
+            .db
+            .file_ref(&p.id, "Images/renamed.png")
+            .await
+            .unwrap()
+            .is_some());
         let (q, h, b) = upload_req(
             "Raw/phone.MOV",
             b"\x00\x00\x00\x08wide\x00\x00\x00\x14ftypqt  ",

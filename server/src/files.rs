@@ -260,8 +260,44 @@ fn iso_bmff(head: &[u8]) -> bool {
         )
 }
 
-/// Verify an upload's first bytes against the type its extension claims. The
-/// caller already ran [upload_allowed]; `head` is the file's first ~512 bytes.
+fn allowed_binary_head(head: &[u8]) -> bool {
+    iso_bmff(head)
+        || head.starts_with(&[0x1a, 0x45, 0xdf, 0xa3])
+        || riff(head, b"AVI ")
+        || riff(head, b"WAVE")
+        || riff(head, b"WEBP")
+        || head.starts_with(&[0x30, 0x26, 0xb2, 0x75, 0x8e, 0x66, 0xcf, 0x11])
+        || head.starts_with(&[
+            0x06, 0x0e, 0x2b, 0x34, 0x02, 0x05, 0x01, 0x01, 0x0d, 0x01, 0x02, 0x01,
+        ])
+        || head.first() == Some(&0x47)
+        || head.get(4) == Some(&0x47)
+        || head.starts_with(&[0x00, 0x00, 0x01])
+        || (head.len() >= 12
+            && &head[..4] == b"FORM"
+            && (&head[8..12] == b"AIFF" || &head[8..12] == b"AIFC"))
+        || head.starts_with(b"fLaC")
+        || head.starts_with(b"OggS")
+        || head.starts_with(b"ID3")
+        || frame_sync(head)
+        || head.starts_with(b"\x89PNG")
+        || head.starts_with(b"\xff\xd8\xff")
+        || head.starts_with(b"GIF8")
+        || head.starts_with(b"BM")
+        || head.starts_with(b"II*\x00")
+        || head.starts_with(b"MM\x00*")
+        || head.starts_with(&[0x76, 0x2f, 0x31, 0x01])
+        || head.starts_with(b"#?")
+        || head.starts_with(b"%PDF-")
+        || head.starts_with(&[0x00, 0x01, 0x00, 0x00])
+        || head.starts_with(b"OTTO")
+        || head.starts_with(b"wOFF")
+        || head.starts_with(b"wOF2")
+}
+
+/// Verify an upload's first bytes. A correctly identified upload-safe type
+/// may use any accepted extension; text formats still need a text extension
+/// because plain bytes carry no reliable type marker.
 pub fn sniff_ok(path: &str, head: &[u8]) -> bool {
     let ext = ext_lower(path);
     if !UPLOAD_EXTS.contains(&ext.as_str()) {
@@ -269,49 +305,39 @@ pub fn sniff_ok(path: &str, head: &[u8]) -> bool {
     }
     // Zip-based document formats the editors write carry the one PK signature
     // nothing else may.
-    if matches!(
+    let zip_doc = matches!(
         ext.as_str(),
         "deckcraft" | "pptx" | "potx" | "ppsx" | "mogrt"
-    ) {
-        return head.starts_with(b"PK\x03\x04");
+    );
+    if zip_doc && head.starts_with(b"PK\x03\x04") {
+        return true;
     }
     if dangerous_head(head) {
         return false;
     }
-    match ext.as_str() {
-        "mp4" | "mov" | "m4v" | "3gp" | "m4a" => iso_bmff(head),
-        "mkv" | "webm" => head.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]),
-        "avi" => riff(head, b"AVI "),
-        "wmv" | "wma" => head.starts_with(&[0x30, 0x26, 0xb2, 0x75, 0x8e, 0x66, 0xcf, 0x11]),
-        "mxf" => head.starts_with(&[
-            0x06, 0x0e, 0x2b, 0x34, 0x02, 0x05, 0x01, 0x01, 0x0d, 0x01, 0x02, 0x01,
-        ]),
-        "ts" | "mts" | "m2ts" => head.first() == Some(&0x47) || head.get(4) == Some(&0x47),
-        "mpg" | "mpeg" | "vob" => head.starts_with(&[0x00, 0x00, 0x01]),
-        "wav" => riff(head, b"WAVE"),
-        "aif" | "aiff" => {
-            head.len() >= 12
-                && &head[..4] == b"FORM"
-                && (&head[8..12] == b"AIFF" || &head[8..12] == b"AIFC")
-        }
-        "flac" => head.starts_with(b"fLaC"),
-        "ogg" | "oga" | "opus" => head.starts_with(b"OggS"),
-        "mp3" | "aac" => head.starts_with(b"ID3") || frame_sync(head),
-        "png" => head.starts_with(b"\x89PNG"),
-        "jpg" | "jpeg" => head.starts_with(b"\xff\xd8\xff"),
-        "gif" => head.starts_with(b"GIF8"),
-        "webp" => riff(head, b"WEBP"),
-        "bmp" => head.starts_with(b"BM"),
-        "tif" | "tiff" | "dng" => head.starts_with(b"II*\x00") || head.starts_with(b"MM\x00*"),
-        "exr" => head.starts_with(&[0x76, 0x2f, 0x31, 0x01]),
-        "hdr" => head.starts_with(b"#?"),
-        "pdf" => head.starts_with(b"%PDF-"),
-        "ttf" => head.starts_with(&[0x00, 0x01, 0x00, 0x00]),
-        "otf" => head.starts_with(b"OTTO"),
-        "woff" => head.starts_with(b"wOFF"),
-        "woff2" => head.starts_with(b"wOF2"),
-        _ => text_head(head),
+    if allowed_binary_head(head) {
+        return true;
     }
+    if zip_doc {
+        return false;
+    }
+    matches!(
+        ext.as_str(),
+        "srt"
+            | "vtt"
+            | "ass"
+            | "edl"
+            | "ale"
+            | "otio"
+            | "xml"
+            | "fcpxml"
+            | "fcproj"
+            | "fountain"
+            | "fdx"
+            | "json"
+            | "txt"
+            | "md"
+    ) && text_head(head)
 }
 
 /// Object key for a finished render upload. Confines `name` under Exports/ so
@@ -410,7 +436,7 @@ mod tests {
     }
 
     #[test]
-    fn sniff_matches_claimed_types() {
+    fn sniff_accepts_allowed_types_across_extensions() {
         let ftyp = |b: &[u8]| {
             let mut v = b"\x00\x00\x00\x18ftyp".to_vec();
             v.extend_from_slice(b);
@@ -443,6 +469,8 @@ mod tests {
         assert!(sniff_ok("a.webm", &[0x1a, 0x45, 0xdf, 0xa3]));
         assert!(sniff_ok("a.png", b"\x89PNG\r\n\x1a\nrest"));
         assert!(sniff_ok("a.jpg", b"\xff\xd8\xff\xe0rest"));
+        assert!(sniff_ok("a.png", b"\xff\xd8\xff\xe0rest"));
+        assert!(sniff_ok("a.jpeg", b"\x89PNG\r\n\x1a\nrest"));
         assert!(sniff_ok("a.gif", b"GIF89arest"));
         assert!(sniff_ok("a.webp", b"RIFF\x10\x00\x00\x00WEBPrest"));
         assert!(sniff_ok("a.wav", b"RIFF\x10\x00\x00\x00WAVErest"));
@@ -454,8 +482,8 @@ mod tests {
         assert!(sniff_ok("a.exr", &[0x76, 0x2f, 0x31, 0x01, 0x02]));
         assert!(sniff_ok("a.hdr", b"#?RADIANCE\nrest"));
         assert!(sniff_ok("a.pdf", b"%PDF-1.7 rest"));
-        assert!(!sniff_ok("a.png", b"BMrest"));
-        assert!(!sniff_ok("a.wav", b"RIFF\x10\x00\x00\x00WEBPrest"));
+        assert!(sniff_ok("a.png", b"BMrest"));
+        assert!(sniff_ok("a.wav", b"RIFF\x10\x00\x00\x00WEBPrest"));
         assert!(!sniff_ok("a.exe", b"just text"));
     }
 
@@ -481,7 +509,7 @@ mod tests {
         assert!(sniff_ok("x.vtt", b"WEBVTT\n\n00:00.000 --> 00:01.000\nHi"));
         assert!(sniff_ok("x.srt", &[0xff, 0xfe, b'1', 0x00]));
         assert!(sniff_ok("x.srt", b""));
-        assert!(!sniff_ok("x.srt", b"\x89PNG\r\n\x1a\n"));
+        assert!(sniff_ok("x.srt", b"\x89PNG\r\n\x1a\n"));
         assert!(!sniff_ok("x.json", &[0xff, 0x30, 0x00, 0x00]));
     }
 
