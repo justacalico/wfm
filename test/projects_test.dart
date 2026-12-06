@@ -90,7 +90,8 @@ void main() {
       expect(find.byType(ProjectPage), findsNothing);
     });
 
-    testWidgets('streamer mode redacts project and owner labels', (t) async {
+    testWidgets('streamer mode keeps project names and redacts owners',
+        (t) async {
       installApi(extra: {
         'GET /api/projects': (_) => [
               {
@@ -106,9 +107,8 @@ void main() {
       });
       Privacy.enabled = true;
       await pump(t, const ProjectsPage());
-      expect(find.text('Secret Project'), findsNothing);
+      expect(find.text('Secret Project'), findsOneWidget);
       expect(find.textContaining('Ms Staff'), findsNothing);
-      expect(find.textContaining('Project '), findsWidgets);
       expect(find.textContaining('User '), findsOneWidget);
       Privacy.enabled = false;
     });

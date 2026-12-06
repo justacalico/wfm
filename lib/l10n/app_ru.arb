@@ -895,12 +895,6 @@
       "number": {}
     }
   },
-  "hiddenProject": "Проект {number}",
-  "@hiddenProject": {
-    "placeholders": {
-      "number": {}
-    }
-  },
   "hiddenClass": "Класс {number}",
   "@hiddenClass": {
     "placeholders": {

@@ -895,12 +895,6 @@
       "number": {}
     }
   },
-  "hiddenProject": "项目 {number}",
-  "@hiddenProject": {
-    "placeholders": {
-      "number": {}
-    }
-  },
   "hiddenClass": "班级 {number}",
   "@hiddenClass": {
     "placeholders": {

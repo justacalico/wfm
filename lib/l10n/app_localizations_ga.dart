@@ -1910,11 +1910,6 @@ class AppLocalizationsGa extends AppLocalizations {
   }
 
   @override
-  String hiddenProject(Object number) {
-    return 'Tionscadal $number';
-  }
-
-  @override
   String hiddenClass(Object number) {
     return 'Rang $number';
   }

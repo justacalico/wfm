@@ -1895,11 +1895,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String hiddenProject(Object number) {
-    return 'Project $number';
-  }
-
-  @override
   String hiddenClass(Object number) {
     return 'Class $number';
   }
@@ -3028,11 +3023,6 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
   @override
   String hiddenUser(Object number) {
     return 'User $number';
-  }
-
-  @override
-  String hiddenProject(Object number) {
-    return 'Project $number';
   }
 
   @override

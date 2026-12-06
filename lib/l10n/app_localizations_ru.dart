@@ -1900,11 +1900,6 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String hiddenProject(Object number) {
-    return 'Проект $number';
-  }
-
-  @override
   String hiddenClass(Object number) {
     return 'Класс $number';
   }

@@ -895,12 +895,6 @@
       "number": {}
     }
   },
-  "hiddenProject": "Tionscadal {number}",
-  "@hiddenProject": {
-    "placeholders": {
-      "number": {}
-    }
-  },
   "hiddenClass": "Rang {number}",
   "@hiddenClass": {
     "placeholders": {

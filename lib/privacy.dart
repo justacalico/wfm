@@ -24,8 +24,7 @@ class Privacy {
   }
 
   static String project(AppLocalizations l10n, String seed, String real) {
-    if (!enabled || real.isEmpty) return real;
-    return l10n.hiddenProject(_number(seed.isEmpty ? real : seed));
+    return real;
   }
 
   static String schoolClass(AppLocalizations l10n, String seed, String real) {

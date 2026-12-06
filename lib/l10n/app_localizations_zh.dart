@@ -1866,11 +1866,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String hiddenProject(Object number) {
-    return '项目 $number';
-  }
-
-  @override
   String hiddenClass(Object number) {
     return '班级 $number';
   }
