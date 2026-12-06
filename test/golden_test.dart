@@ -322,6 +322,7 @@ void main() {
     await t.pumpWidget(const SizedBox());
     await pumpWfm(t);
     await tapNav(t, 'Settings');
+    await t.ensureVisible(find.text('FilmCraft shortcuts'));
     await t.tap(find.text('FilmCraft shortcuts'));
     await settle(t);
     await snap(t, '$dir/shortcuts');
@@ -329,6 +330,8 @@ void main() {
     await t.pumpWidget(const SizedBox());
     await pumpWfm(t);
     await tapNav(t, 'Settings');
+    await t.drag(find.byType(Scrollable).last, const Offset(0, -300));
+    await settle(t);
     await t.tap(find.text('ScriptCraft shortcuts'));
     await settle(t);
     await snap(t, '$dir/shortcuts_scriptcraft');
@@ -392,6 +395,10 @@ void main() {
       await tapNav(t, 'Projects');
       await t.tap(find.text('Edit'));
       await settle(t);
+      if (find.text('Cancel export and open').evaluate().isNotEmpty) {
+        await t.tap(find.text('Cancel export and open'));
+        await settle(t);
+      }
       await snap(t, '$dir/web_editor_notice');
       await t.tap(find.text('Open in browser'));
       await settle(t);

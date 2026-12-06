@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:wfm/api.dart';
 import 'package:wfm/main.dart';
 import 'package:wfm/platform.dart';
+import 'package:wfm/prefs.dart';
 import 'package:wfm/privacy.dart';
 import 'package:wfm/progress.dart';
 import 'package:wfm/sessions.dart';
@@ -517,6 +518,57 @@ void main() {
     expect(find.byType(Notice), findsWidgets);
   });
 
+  testWidgets('auto clear local storage preferences save', (t) async {
+    installApi(extra: {'GET *': (_) => []});
+    Prefs.i.resetForTesting();
+    t.view.physicalSize = const Size(800, 1800);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.reset);
+    await goSettings(t);
+    final tile =
+        find.widgetWithText(SwitchListTile, 'Auto-clear local storage');
+    await t.ensureVisible(tile);
+    await t.tap(tile);
+    await settle(t);
+    expect(Prefs.i.getBool('localAutoClear'), isTrue);
+    final days = find.widgetWithText(
+        DropdownButtonFormField<int>, 'Remove copies unused for');
+    await t.ensureVisible(days);
+    await t.tap(days);
+    await settle(t);
+    await t.tap(find.text('7 days').last);
+    await settle(t);
+    expect(Prefs.i.getInt('localAutoClearDays'), 7);
+  });
+
+  testWidgets('owner toggles server logs', (t) async {
+    String? body;
+    installApi(extra: {
+      'PUT /api/settings': (req) {
+        if (body == null) {
+          body = '';
+          return http.Response('{"error":"logs err"}', 500);
+        }
+        body = req.body;
+        return {'ok': true};
+      },
+      'GET *': (_) => [],
+    });
+    t.view.physicalSize = const Size(800, 1800);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.reset);
+    await goSettings(t);
+    final tile = find.widgetWithText(SwitchListTile, 'Server logs');
+    await t.ensureVisible(tile);
+    await t.tap(tile);
+    await settle(t);
+    expect(find.textContaining('logs err'), findsOneWidget);
+    await t.tap(tile);
+    await settle(t);
+    expect(body, contains('"serverLogs":false'));
+    expect(t.widget<SwitchListTile>(tile).value, isFalse);
+  });
+
   testWidgets('owner toggles enforce https and errors revert it', (t) async {
     String? body;
     var fail = false;
@@ -557,7 +609,7 @@ void main() {
       },
       'GET *': (_) => [],
     });
-    t.view.physicalSize = const Size(800, 1500);
+    t.view.physicalSize = const Size(800, 2200);
     t.view.devicePixelRatio = 1.0;
     addTearDown(t.view.reset);
     await goSettings(t);
@@ -619,9 +671,9 @@ void main() {
     t.view.devicePixelRatio = 1.0;
     addTearDown(t.view.reset);
     await goSettings(t);
-    await scrollTo(t, find.text('Storage gate'));
+    final gate = find.widgetWithText(DropdownButtonFormField<String>, 'Mode');
+    await scrollTo(t, gate);
     expect(find.text('Storage gate'), findsOneWidget);
-    final gate = find.byType(DropdownButtonFormField<String>).last;
     await t.tap(gate);
     await settle(t);
     await t.tap(find.text('Percentage free').last);
@@ -711,6 +763,25 @@ void main() {
             .at(1),
         'newpass12');
     await t.pump();
+    expect(t.widget<FilledButton>(find.byType(FilledButton).last).onPressed,
+        isNull);
+    await t.enterText(
+        find
+            .descendant(
+                of: find.byType(AlertDialog), matching: find.byType(TextField))
+            .at(2),
+        'newpass13');
+    await t.pump();
+    expect(find.text('Passwords do not match'), findsOneWidget);
+    expect(t.widget<FilledButton>(find.byType(FilledButton).last).onPressed,
+        isNull);
+    await t.enterText(
+        find
+            .descendant(
+                of: find.byType(AlertDialog), matching: find.byType(TextField))
+            .at(2),
+        'newpass12');
+    await t.pump();
     await t.tap(find.descendant(
         of: find.byType(AlertDialog), matching: find.text('Save')));
     await settle(t);
@@ -742,6 +813,7 @@ void main() {
     await settle(t);
     expect(t.widget<FilledButton>(save).onPressed, isNull);
     await t.enterText(field.at(1), 'newpass12');
+    await t.enterText(field.at(2), 'newpass12');
     await settle(t);
     await t.tap(save);
     await settle(t);
@@ -1063,12 +1135,13 @@ void main() {
     await goSettings(t);
     final tile =
         find.widgetWithText(SwitchListTile, 'Open editors in the browser');
-    await t.scrollUntilVisible(tile, 200,
+    await t.scrollUntilVisible(tile, 500,
         scrollable: find
             .descendant(
                 of: find.byType(SettingsPage),
                 matching: find.byType(Scrollable))
             .first);
+    await t.pumpAndSettle();
     await t.tap(tile);
     await settle(t);
     expect((await SharedPreferences.getInstance()).getBool('editorsExternal'),

@@ -10,6 +10,7 @@ import 'package:wfm/manage.dart';
 import 'package:wfm/privacy.dart';
 import 'package:wfm/main.dart';
 import 'package:wfm/platform.dart';
+import 'package:wfm/prefs.dart';
 import 'package:wfm/projects.dart';
 import 'helpers.dart';
 
@@ -1024,6 +1025,9 @@ void main() {
         },
       });
       Api.i.user = User.fromJson({'role': 'owner'});
+      t.view.physicalSize = const Size(1400, 1200);
+      t.view.devicePixelRatio = 1.0;
+      addTearDown(t.view.reset);
       await pump(t, const AuditTab());
       expect(find.textContaining('login'), findsOneWidget);
       await t.tap(find.text('Projects'));
@@ -1087,6 +1091,9 @@ void main() {
         },
       });
       Api.i.user = User.fromJson({'role': 'owner'});
+      t.view.physicalSize = const Size(1400, 1200);
+      t.view.devicePixelRatio = 1.0;
+      addTearDown(t.view.reset);
       await pump(t, const AuditTab());
       await t.enterText(find.byType(TextField).first, 'upload');
       await t.testTextInput.receiveAction(TextInputAction.done);
@@ -1100,6 +1107,7 @@ void main() {
       await settle(t);
       await t.dragUntilVisible(find.text('Load more'),
           find.byType(Scrollable).last, const Offset(0, -400));
+      await t.ensureVisible(find.text('Load more'));
       await t.tap(find.text('Load more'));
       await settle(t);
       expect(reqs.last['offset'], '200');
@@ -1112,6 +1120,9 @@ void main() {
 
     testWidgets('date range pickers', (t) async {
       installApi(extra: {'GET /api/audit': (_) => []});
+      t.view.physicalSize = const Size(1400, 900);
+      t.view.devicePixelRatio = 1.0;
+      addTearDown(t.view.reset);
       await pump(t, const AuditTab());
       await t.tap(find.byType(ActionChip).first);
       await t.pumpAndSettle();
@@ -1152,6 +1163,7 @@ void main() {
       expect(find.text('Runs on this server'), findsOneWidget);
       expect(find.text('render-box'), findsOneWidget);
       expect(find.textContaining('laptop'), findsOneWidget);
+      expect(find.textContaining('Deletes in'), findsOneWidget);
       expect(find.byIcon(Icons.delete_outline), findsNWidgets(3));
       await t.tap(find.byIcon(Icons.pause_circle_outline).first);
       await settle(t);
@@ -1444,6 +1456,47 @@ void main() {
       await t.tap(find.text('Retry'));
       await settle(t);
       expect(find.textContaining('No local project files'), findsOneWidget);
+    });
+
+    test('auto-clear removes only stale clean local copies', () async {
+      installApi();
+      Api.i.baseUrl = 'http://test';
+      Prefs.i.resetForTesting();
+      Prefs.i.set('localAutoClear', true);
+      Prefs.i.set('localAutoClearDays', 1);
+      const key = 'http_test';
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final old = now - 3 * 86400000;
+      File('${root.path}/local-use.json').writeAsStringSync(jsonEncode({
+        '$key/pold': old,
+        '$key/pdirty': old,
+        '$key/pcraft': old,
+      }));
+      Directory('${root.path}/checkouts/$key/pold').createSync(recursive: true);
+      file('craftdata/$key/pold/cache.bin', [1, 2, 3]);
+      file('checkouts/$key/pdirty/unsynced.bin', [1]);
+      file('craftdata/$key/pcraft/cache.bin', [1, 2]);
+      Directory('${root.path}/checkouts/$key/pnew').createSync(recursive: true);
+
+      final cleared = await autoClearLocalStorage(Api.i);
+      expect(cleared, 2);
+      expect(
+          Directory('${root.path}/checkouts/$key/pold').existsSync(), isFalse);
+      expect(
+          Directory('${root.path}/craftdata/$key/pold').existsSync(), isFalse);
+      expect(
+          Directory('${root.path}/checkouts/$key/pdirty').existsSync(), isTrue);
+      expect(Directory('${root.path}/craftdata/$key/pcraft').existsSync(),
+          isFalse);
+      expect(
+          Directory('${root.path}/checkouts/$key/pnew').existsSync(), isTrue);
+      final use =
+          jsonDecode(File('${root.path}/local-use.json').readAsStringSync());
+      expect(use.containsKey('$key/pnew'), isTrue);
+      expect(use.containsKey('$key/pold'), isFalse);
+
+      Prefs.i.set('localAutoClear', false);
+      expect(await autoClearLocalStorage(Api.i), 0);
     });
 
     testWidgets('delete and clear failures show a snack', (t) async {

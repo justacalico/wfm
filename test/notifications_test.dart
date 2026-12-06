@@ -332,6 +332,53 @@ void main() {
     expect(find.textContaining('boom'), findsWidgets);
   });
 
+  testWidgets('eye toggles read and unread and errors snack', (t) async {
+    final calls = <String>[];
+    installApi(extra: {
+      'GET /api/notifications': (_) => {
+            'list': [
+              notif('n1', 'node_offline', payload: {'name': 'one'}),
+              notif('n2', 'node_offline', payload: {'name': 'two'}, readAt: 9),
+            ],
+            'unread': 1
+          },
+      'POST /api/notifications/n1/read': (_) {
+        calls.add('read');
+        return {'ok': true};
+      },
+      'POST /api/notifications/n2/unread': (_) {
+        calls.add('unread');
+        return {'ok': true};
+      },
+    });
+    await pumpShell(t);
+    Finder eye(String id, IconData icon) => find.descendant(
+        of: find.byKey(ValueKey('notif-$id')), matching: find.byIcon(icon));
+    await t.tap(eye('n1', Icons.visibility_outlined));
+    await settle(t);
+    expect(calls, ['read']);
+    expect(find.text('Mark all read'), findsNothing);
+    await t.tap(eye('n2', Icons.visibility_off_outlined));
+    await settle(t);
+    expect(calls, ['read', 'unread']);
+    expect(find.text('Mark all read'), findsOneWidget);
+
+    installApi(extra: {
+      'GET /api/notifications': (_) => {
+            'list': [
+              notif('n1', 'node_offline', payload: {'name': 'one'})
+            ],
+            'unread': 1
+          },
+      'POST /api/notifications/n1/read': (_) =>
+          http.Response('{"error":"nope"}', 500),
+    });
+    await pump(t, const NotificationsPage());
+    await t.tap(find.byIcon(Icons.visibility_outlined));
+    await settle(t);
+    expect(find.textContaining('nope'), findsWidgets);
+  });
+
   testWidgets('dismiss deletes a notification', (t) async {
     final deleted = <String>[];
     installApi(extra: {
