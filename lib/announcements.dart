@@ -199,8 +199,10 @@ class _AnnouncementsPageState extends State<AnnouncementsPage> {
                               MarkdownBody(
                                   data: Privacy.text(l10n, a.body),
                                   onTapLink: (_, href, __) {
-                                    if (href != null)
-                                      launchUrl(Uri.parse(href));
+                                    final u = href == null
+                                        ? null
+                                        : externalLinkUri(href);
+                                    if (u != null) launchUrl(u);
                                   }),
                               const SizedBox(height: 8),
                               Row(children: [
@@ -341,7 +343,8 @@ class _AnnouncementPageState extends State<AnnouncementPage> {
               MarkdownBody(
                   data: Privacy.text(l10n, a.body),
                   onTapLink: (_, href, __) {
-                    if (href != null) launchUrl(Uri.parse(href));
+                    final u = href == null ? null : externalLinkUri(href);
+                    if (u != null) launchUrl(u);
                   }),
               const SizedBox(height: 16),
               Text(l10n.commentCount(a.commentCount),

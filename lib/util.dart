@@ -54,6 +54,15 @@ bool validUsername(String s) =>
 
 bool validPassword(String s) => s.length >= 8 && s.length <= 256;
 
+Uri? externalLinkUri(String href) {
+  final u = Uri.tryParse(href);
+  if (u == null || !u.hasScheme) return null;
+  return switch (u.scheme.toLowerCase()) {
+    'https' || 'http' || 'mailto' => u,
+    _ => null,
+  };
+}
+
 bool validDisplayName(String s) => s.trim().isNotEmpty && s.trim().length <= 64;
 
 const _thumbExts = {

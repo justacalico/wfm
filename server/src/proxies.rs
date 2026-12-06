@@ -145,9 +145,7 @@ pub fn files_name(path: &str) -> String {
 
 fn rel_matches(stored: &str, rel: &str) -> bool {
     let stored = stored.replace('\\', "/");
-    stored == rel
-        || stored.strip_prefix("/files/") == Some(files_name(rel).as_str())
-        || stored.ends_with(&format!("/{rel}"))
+    stored == rel || stored.strip_prefix("/files/") == Some(files_name(rel).as_str())
 }
 
 fn attach(proxy_rel: &str) -> String {
@@ -522,6 +520,26 @@ mod tests {
             v["project"]["items"]["1"]["kind"]["Media"]["proxy"]["File"]["path"],
             "/files/Raw_A-Roll_Proxies_clip.MOV.proxy.mp4"
         );
+    }
+
+    #[test]
+    fn similarly_named_media_do_not_share_a_proxy() {
+        let doc = serde_json::json!({
+            "project": {"items": {"1": {"kind": {"Media": {
+                "media": {"File": {"path": "Raw/2024/clip.MOV"}},
+                "proxy": null
+            }}}}}
+        });
+        let bytes = serde_json::to_vec(&doc).unwrap();
+        let out = attach_refs(
+            &bytes,
+            &HashMap::from([(
+                "Raw/clip.MOV".to_string(),
+                "Raw/Proxies/clip.MOV.proxy.mp4".to_string(),
+            )]),
+        );
+        let v: Value = serde_json::from_slice(&out).unwrap();
+        assert!(v["project"]["items"]["1"]["kind"]["Media"]["proxy"].is_null());
     }
 
     #[test]
