@@ -116,7 +116,8 @@ async fn main() {
                     tower_http::trace::DefaultOnResponse::new().level(tracing::Level::DEBUG),
                 ),
         )
-        .layer(cors);
+        .layer(cors)
+        .layer(axum::middleware::from_fn(web::security_headers));
 
     let addr: SocketAddr = state
         .cfg

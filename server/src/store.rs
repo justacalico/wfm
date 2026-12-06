@@ -37,6 +37,21 @@ impl From<tokio_rusqlite::Error> for DbError {
 
 pub type DbResult<T> = Result<T, DbError>;
 
+/// Escape user-controlled text for a SQL LIKE pattern using backslash as the
+/// escape character, then append the prefix wildcard.
+pub fn like_prefix_pattern(prefix: &str) -> String {
+    let mut out = String::with_capacity(prefix.len() + 2);
+    for c in prefix.chars() {
+        if matches!(c, '\\' | '%' | '_') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push('/');
+    out.push('%');
+    out
+}
+
 pub enum LockOutcome {
     Acquired(LockInfo),
     Held(LockInfo),

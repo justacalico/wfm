@@ -5157,21 +5157,20 @@ fn write_lock_kind(key: &str) -> &'static str {
 }
 
 /// Reject a write made by a client that lost the edit lock for this file's
-/// domain. Callers without a clientId skip the check (legacy behaviour).
+/// domain. Legacy writes may still create or edit unlocked files, but they
+/// cannot bypass an active lock by omitting clientId.
 async fn check_write_lock(
     s: &AppState,
     project_id: &str,
     key: &str,
     client_id: &str,
 ) -> Result<(), Response> {
-    if client_id.is_empty() {
-        return Ok(());
-    }
     match s.db.lock_get(project_id, write_lock_kind(key)).await {
-        Ok(l) if l.holder != client_id && l.expires_at > AppState::now() => {
+        Ok(l) if l.expires_at > AppState::now() && l.holder != client_id => {
             Err(err(StatusCode::CONFLICT, "lock lost"))
         }
-        _ => Ok(()),
+        Ok(_) | Err(DbError::NotFound) => Ok(()),
+        Err(e) => Err(db_resp(e)),
     }
 }
 
@@ -5413,6 +5412,8 @@ async fn upload_start(
             received: 0,
             touched: AppState::now(),
             hasher: Sha256::new(),
+            base: b.base,
+            write: Arc::new(tokio::sync::Mutex::new(())),
         },
     );
     Json(json!({"id": uid})).into_response()
@@ -5437,6 +5438,12 @@ async fn upload_chunk(
     headers: HeaderMap,
     body: Body,
 ) -> Response {
+    let first = match chunk_upload(&s, &session, &uid) {
+        Some(u) => u,
+        None => return err(StatusCode::NOT_FOUND, "unknown upload"),
+    };
+    let write = first.write.clone();
+    let _write_guard = write.lock().await;
     let u = match chunk_upload(&s, &session, &uid) {
         Some(u) => u,
         None => return err(StatusCode::NOT_FOUND, "unknown upload"),
@@ -5528,6 +5535,12 @@ async fn upload_complete(
     session: Session,
     Path(uid): Path<String>,
 ) -> Response {
+    let first = match chunk_upload(&s, &session, &uid) {
+        Some(u) => u,
+        None => return err(StatusCode::NOT_FOUND, "unknown upload"),
+    };
+    let write = first.write.clone();
+    let _write_guard = write.lock().await;
     let u = match chunk_upload(&s, &session, &uid) {
         Some(u) => u,
         None => return err(StatusCode::NOT_FOUND, "unknown upload"),
@@ -5550,6 +5563,11 @@ async fn upload_complete(
         Ok(p) => p,
         Err(e) => return db_resp(e),
     };
+    if let Err(r) = check_base(&s, &project, &u.key, &u.base).await {
+        let _ = tokio::fs::remove_file(&u.tmp).await;
+        s.chunk_uploads.lock().unwrap().remove(&uid);
+        return r;
+    }
     let digest = hex::encode(u.hasher.finalize());
     let put =
         crate::cas::store_hashed_spool(&s, &project, &u.key, &u.tmp, &digest, u.received).await;
@@ -5582,6 +5600,12 @@ async fn upload_cancel(
     session: Session,
     Path(uid): Path<String>,
 ) -> Response {
+    let first = match chunk_upload(&s, &session, &uid) {
+        Some(u) => u,
+        None => return err(StatusCode::NOT_FOUND, "unknown upload"),
+    };
+    let write = first.write.clone();
+    let _write_guard = write.lock().await;
     let u = match chunk_upload(&s, &session, &uid) {
         Some(u) => u,
         None => return err(StatusCode::NOT_FOUND, "unknown upload"),
@@ -6027,6 +6051,8 @@ async fn zip_download(
         };
         collect_zip(&s, &p, &rel, &mut entries).await;
     }
+    let mut seen = std::collections::HashSet::new();
+    entries.retain(|(path, _)| seen.insert(path.clone()));
     if entries.is_empty() {
         return err(StatusCode::NOT_FOUND, "nothing to zip");
     }
@@ -6118,15 +6144,13 @@ async fn serve_blob(
     };
     // A `start`/`end` query pair asks for a range without the `Range` header, which some
     // browsers cannot send on fetch and some proxies drop.
-    let (start, end, partial) = match range
-        .map(|(a, b)| (a, b.min(size.saturating_sub(1))))
-        .filter(|(a, b)| a <= b)
-    {
-        Some((a, b)) => (a, b, true),
+    let (start, end, partial) = match range.map(|(a, b)| (a, b.min(size.saturating_sub(1)))) {
+        Some((a, b)) if a <= b => (a, b, true),
+        Some(_) => return range_unsatisfiable(size),
         None => match headers.get(header::RANGE).and_then(|v| v.to_str().ok()) {
             Some(r) => match parse_range(r, size) {
                 Some((a, b)) => (a, b, true),
-                None => (0u64, size.saturating_sub(1), false),
+                None => return range_unsatisfiable(size),
             },
             None => (0u64, size.saturating_sub(1), false),
         },
@@ -6158,6 +6182,10 @@ async fn serve_blob(
         HeaderValue::from_str(&len.to_string()).unwrap(),
     );
     h.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    h.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("sandbox"),
+    );
     if partial {
         h.insert(
             header::CONTENT_RANGE,
@@ -6176,12 +6204,26 @@ async fn serve_blob(
                 }
             })
             .collect();
+        let encoded =
+            percent_encoding::utf8_percent_encode(fname, percent_encoding::NON_ALPHANUMERIC)
+                .to_string();
         h.insert(
             header::CONTENT_DISPOSITION,
-            HeaderValue::from_str(&format!("attachment; filename=\"{safe}\"")).unwrap(),
+            HeaderValue::from_str(&format!(
+                "attachment; filename=\"{safe}\"; filename*=UTF-8''{encoded}"
+            ))
+            .unwrap(),
         );
     }
     r
+}
+
+fn range_unsatisfiable(size: u64) -> Response {
+    Response::builder()
+        .status(StatusCode::RANGE_NOT_SATISFIABLE)
+        .header(header::CONTENT_RANGE, format!("bytes */{size}"))
+        .body(Body::empty())
+        .unwrap_or_else(|_| err(StatusCode::INTERNAL_SERVER_ERROR, "range"))
 }
 
 fn parse_range(v: &str, size: u64) -> Option<(u64, u64)> {
@@ -6726,6 +6768,18 @@ mod tests {
             Path(p.id.clone()),
             q,
             h.clone(),
+            b,
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::CONFLICT);
+
+        let (q, h, b) = upload_req("Script/script.fountain", b"Title: T\n\nINT. ROOM");
+        let r = upload_file(
+            State(s.clone()),
+            session(&student),
+            Path(p.id.clone()),
+            q,
+            h,
             b,
         )
         .await;
@@ -8115,6 +8169,68 @@ mod tests {
             s.db.cas_object(&direct.hash).await.unwrap().unwrap().refs,
             2
         );
+    }
+
+    #[tokio::test]
+    async fn chunked_upload_rechecks_base_at_completion() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let student = user(Role::Student);
+        let p = project(&student);
+        s.db.create_project(&p).await.unwrap();
+
+        let start = upload_start(
+            State(s.clone()),
+            session(&student),
+            Path(p.id.clone()),
+            Json(UploadStart {
+                path: "Raw/chunked.mp4".into(),
+                client_id: String::new(),
+                base: "none".into(),
+            }),
+        )
+        .await;
+        let body = axum::body::to_bytes(start.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let uid = serde_json::from_slice::<Value>(&body).unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let chunk = upload_chunk(
+            State(s.clone()),
+            session(&student),
+            Path(uid.clone()),
+            Query(ChunkQuery { offset: 0 }),
+            HeaderMap::new(),
+            Body::from(&b"\x00\x00\x00\x18ftypisomrest"[..]),
+        )
+        .await;
+        assert_eq!(chunk.status(), StatusCode::OK);
+        put_clip(s.clone(), &student, &p, "Raw/chunked.mp4").await;
+        let done = upload_complete(State(s.clone()), session(&student), Path(uid)).await;
+        assert_eq!(done.status(), StatusCode::CONFLICT);
+    }
+
+    #[tokio::test]
+    async fn blob_responses_sandbox_content_and_reject_bad_ranges() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        s.blobs.put("x.bin", 4, &mut &b"test"[..]).await.unwrap();
+        let mut headers = HeaderMap::new();
+        headers.insert(header::RANGE, HeaderValue::from_static("bytes=99-100"));
+        let r = serve_blob(&s, "x.bin", " report.bin", &headers, true, None).await;
+        assert_eq!(r.status(), StatusCode::RANGE_NOT_SATISFIABLE);
+        assert_eq!(r.headers()[header::CONTENT_RANGE], "bytes */4");
+
+        let r = serve_blob(&s, "x.bin", "é report.bin", &HeaderMap::new(), true, None).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert_eq!(r.headers()[header::CONTENT_SECURITY_POLICY], "sandbox");
+        let cd = r.headers()[header::CONTENT_DISPOSITION].to_str().unwrap();
+        assert!(cd.contains("filename*=UTF-8''"), "{cd}");
+        assert!(cd.contains("%C3%A9"), "{cd}");
     }
 
     #[tokio::test]
@@ -11103,10 +11219,17 @@ async fn worker_complete(
         Ok(k) => k,
         Err(e) => return fs_resp(e),
     };
+    if let Some(r) = storage_gate(&s).await {
+        return r;
+    }
     let (tmp, len, hash) = match spool_body(&s, body, s.cfg.max_upload).await {
         Ok(v) => v,
         Err(r) => return r,
     };
+    if quota_exceeded(&s, &project.owner_id, len).await {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        return err(StatusCode::PAYLOAD_TOO_LARGE, "storage quota exceeded");
+    }
     if let Err(r) = sniff_spool(&tmp, &key).await {
         return r;
     }

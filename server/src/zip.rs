@@ -30,7 +30,7 @@ pub fn local_header(name: &str, size: u64) -> Vec<u8> {
     let mut out = Vec::with_capacity(30 + 20 + name.len());
     w32(0x04034b50, &mut out);
     w16(45, &mut out); // version needed: ZIP64
-    w16(1 << 3, &mut out); // data descriptor follows
+    w16((1 << 3) | (1 << 11), &mut out); // data descriptor, UTF-8 name
     w16(0, &mut out); // store
     w16(0, &mut out); // mod time
     w16(0, &mut out); // mod date
@@ -61,7 +61,7 @@ fn central_header(r: &Rec) -> Vec<u8> {
     w32(0x02014b50, &mut out);
     w16(45, &mut out); // version made by
     w16(45, &mut out); // version needed
-    w16(1 << 3, &mut out);
+    w16((1 << 3) | (1 << 11), &mut out);
     w16(0, &mut out);
     w16(0, &mut out);
     w16(0, &mut out);
@@ -129,6 +129,7 @@ mod tests {
     fn headers_and_end_have_expected_records() {
         let h = local_header("Raw/a.mp4", 123);
         assert_eq!(&h[0..4], &[0x50, 0x4b, 0x03, 0x04]);
+        assert_eq!(u16::from_le_bytes([h[6], h[7]]) & (1 << 11), 1 << 11);
         assert_eq!(h.len(), 30 + 9 + 20);
         let dd = data_desc(7, 123);
         assert_eq!(&dd[0..4], &[0x50, 0x4b, 0x07, 0x08]);

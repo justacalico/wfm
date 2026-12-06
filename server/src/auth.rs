@@ -116,6 +116,8 @@ pub struct ChunkUpload {
     pub received: u64,
     pub touched: i64,
     pub hasher: sha2::Sha256,
+    pub base: String,
+    pub write: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl AppState {
