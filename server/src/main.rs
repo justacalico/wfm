@@ -24,7 +24,9 @@ mod logbuf;
 async fn main() {
     use tracing_subscriber::prelude::*;
     tracing_subscriber::registry()
-        .with(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
+        .with(
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
+        )
         .with(tracing_subscriber::fmt::layer())
         .with(logbuf::BufLayer)
         .init();
@@ -79,6 +81,9 @@ async fn main() {
         trusted: RwLock::new(cfg.trusted_proxies.clone()),
         enforce_https: AtomicBool::new(cfg.enforce_https.unwrap_or(false)),
     });
+    if let Ok(Some(v)) = state.db.setting_get("server_logs").await {
+        logbuf::set_enabled(v != "false");
+    }
     if let Ok(Some(v)) = state.db.setting_get("trusted_proxies").await {
         match auth::parse_nets(&v) {
             Ok(nets) => *state.trusted.write().unwrap() = nets,
@@ -102,10 +107,12 @@ async fn main() {
         ))
         .layer(
             tower_http::trace::TraceLayer::new_for_http()
-                .make_span_with(tower_http::trace::DefaultMakeSpan::new()
-                    .level(tracing::Level::INFO))
-                .on_response(tower_http::trace::DefaultOnResponse::new()
-                    .level(tracing::Level::DEBUG)),
+                .make_span_with(
+                    tower_http::trace::DefaultMakeSpan::new().level(tracing::Level::INFO),
+                )
+                .on_response(
+                    tower_http::trace::DefaultOnResponse::new().level(tracing::Level::DEBUG),
+                ),
         )
         .layer(cors);
 

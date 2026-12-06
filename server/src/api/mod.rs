@@ -146,6 +146,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/notifications", get(my_notifications))
         .route("/notifications/read-all", post(notifications_read_all))
         .route("/notifications/{id}/read", post(notification_read))
+        .route("/notifications/{id}/unread", post(notification_unread))
         .route("/notifications/{id}", delete(notification_delete))
         .route("/projects/{id}/links", get(list_links).post(create_link))
         .route("/projects/{id}/links/{lid}", delete(revoke_link))
@@ -199,6 +200,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/renders/{id}/progress", post(render_progress))
         .route("/renders/{id}/finish", post(render_finish))
         .route("/settings", get(get_settings).put(put_settings))
+        .route("/proxy-queue", get(proxy_queue))
         .route("/shortcuts", get(get_shortcuts).put(put_shortcuts))
         .route("/shortcuts/catalog", get(shortcut_catalog))
         .route("/nodes", get(list_nodes).post(create_node))
@@ -1709,7 +1711,10 @@ async fn set_status(
         Err(r) => return r,
     };
     if req.cascade && target.role != Role::Teacher {
-        return err(StatusCode::BAD_REQUEST, "cascade is only valid for teachers");
+        return err(
+            StatusCode::BAD_REQUEST,
+            "cascade is only valid for teachers",
+        );
     }
     let mut cascaded = Vec::new();
     if target.role == Role::Teacher {
@@ -2432,6 +2437,38 @@ fn project_listing(
     v
 }
 
+fn progress_counts(items: &[ProgressItem]) -> (usize, usize) {
+    let mut total = 0;
+    let mut done = 0;
+    fn walk(item: &ProgressItem, total: &mut usize, done: &mut usize) {
+        if item.children.is_empty() {
+            *total += 1;
+            if item.done {
+                *done += 1;
+            }
+        } else {
+            for child in &item.children {
+                walk(child, total, done);
+            }
+        }
+    }
+    for item in items {
+        walk(item, &mut total, &mut done);
+    }
+    (total, done)
+}
+
+async fn attach_progress_listing(s: &Arc<AppState>, row: &mut Value, project_id: &str) {
+    let (total, done) = match s.db.project_progress_get(project_id).await {
+        Ok(Some(body)) => progress_counts(&parse_progress_body(&body)),
+        _ => (0, 0),
+    };
+    if let Some(o) = row.as_object_mut() {
+        o.insert("progressTotal".into(), json!(total));
+        o.insert("progressDone".into(), json!(done));
+    }
+}
+
 fn owner_label(username: &str, name: &str) -> String {
     if name.is_empty() {
         username.into()
@@ -2456,7 +2493,9 @@ async fn list_projects(State(s): State<Arc<AppState>>, session: Session) -> Resp
     }
     let mut out = Vec::new();
     for p in &v {
-        out.push(project_listing(p, "owner", "own", "", false));
+        let mut row = project_listing(p, "owner", "own", "", false);
+        attach_progress_listing(&s, &mut row, &p.id).await;
+        out.push(row);
     }
     let foreign = match s.db.foreign_projects_visible(&session.user).await {
         Ok(v) => v,
@@ -2469,13 +2508,15 @@ async fn list_projects(State(s): State<Arc<AppState>>, session: Session) -> Resp
             "view"
         };
         let name = owner_label(&f.owner_username, &f.owner_name);
-        out.push(project_listing(
+        let mut row = project_listing(
             &f.project,
             access,
             &f.relationship,
             &name,
             session.user.role == Role::Owner || f.in_subtree,
-        ));
+        );
+        attach_progress_listing(&s, &mut row, &f.project.id).await;
+        out.push(row);
     }
     Json(json!(out)).into_response()
 }
@@ -2500,15 +2541,14 @@ async fn account_projects(
             .user_in_subtree(&session.user, &target.id)
             .await
             .unwrap_or(false);
-    let out: Vec<Value> = ps
-        .iter()
-        .map(|p| {
-            let mut j = serde_json::to_value(p).unwrap_or_default();
-            j["access"] = json!("view");
-            j["takeOver"] = json!(take_over);
-            j
-        })
-        .collect();
+    let mut out: Vec<Value> = Vec::new();
+    for p in &ps {
+        let mut j = serde_json::to_value(p).unwrap_or_default();
+        j["access"] = json!("view");
+        j["takeOver"] = json!(take_over);
+        attach_progress_listing(&s, &mut j, &p.id).await;
+        out.push(j);
+    }
     Json(json!(out)).into_response()
 }
 
@@ -3658,6 +3698,18 @@ async fn notification_read(
     }
 }
 
+async fn notification_unread(
+    State(s): State<Arc<AppState>>,
+    session: Session,
+    Path(id): Path<String>,
+) -> Response {
+    match s.db.notification_unread(&session.user.id, &id).await {
+        Ok(true) => Json(json!({"ok": true})).into_response(),
+        Ok(false) => err(StatusCode::NOT_FOUND, "no such notification"),
+        Err(e) => db_resp(e),
+    }
+}
+
 async fn notification_delete(
     State(s): State<Arc<AppState>>,
     session: Session,
@@ -4018,8 +4070,15 @@ async fn update_folder(
         if let Err(e) = s.db.move_folder(&id, &parent).await {
             return db_resp(e);
         }
-        s.audit("project", &session.user, "move_folder", &folder.name, "", "")
-            .await;
+        s.audit(
+            "project",
+            &session.user,
+            "move_folder",
+            &folder.name,
+            "",
+            "",
+        )
+        .await;
     }
     Json(json!({"ok": true})).into_response()
 }
@@ -4919,6 +4978,7 @@ async fn project_manifest(
     let strip = format!("{}/", p.dir);
     let mut out: Vec<files::FileEntry> = Vec::new();
     let mut stack = vec![p.dir.clone()];
+    let mut seen_dirs = std::collections::HashSet::<String>::new();
     let mut guard = 0usize;
     while let Some(pre) = stack.pop() {
         guard += 1;
@@ -4927,7 +4987,20 @@ async fn project_manifest(
         }
         match s.blobs.list(&pre).await {
             Ok((folders, objects)) => {
-                stack.extend(folders);
+                for f in folders {
+                    stack.push(f.clone());
+                    let rel = f.strip_prefix(&strip).unwrap_or(&f).to_string();
+                    if files::clean_rel_key(&rel).is_ok() && seen_dirs.insert(rel.clone()) {
+                        out.push(files::FileEntry {
+                            name: rel.rsplit('/').next().unwrap_or(&rel).to_string(),
+                            path: rel,
+                            kind: "dir".into(),
+                            size: 0,
+                            modified: 0,
+                            rev: String::new(),
+                        });
+                    }
+                }
                 for o in objects {
                     let rel = o.key.strip_prefix(&strip).unwrap_or(&o.key).to_string();
                     if files::clean_rel_key(&rel).is_err() {
@@ -6432,11 +6505,51 @@ mod tests {
         let paths: Vec<&str> = list.iter().filter_map(|e| e["path"].as_str()).collect();
         assert_eq!(
             paths,
-            vec!["Raw/clip.mp4", "Script/script.fountain", "project.fcproj"]
+            vec![
+                "Raw",
+                "Raw/clip.mp4",
+                "Script",
+                "Script/script.fountain",
+                "project.fcproj"
+            ]
         );
-        for e in &list {
+        assert_eq!(list[0]["type"].as_str(), Some("dir"));
+        for e in list.iter().filter(|e| e["type"].as_str() == Some("file")) {
             assert!(!e["rev"].as_str().unwrap_or_default().is_empty());
         }
+    }
+
+    #[tokio::test]
+    async fn render_lock_blocks_filmcraft_edit_lock() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let student = user(Role::Student);
+        let p = project(&student);
+        s.db.create_project(&p).await.unwrap();
+        s.db.lock_acquire(
+            &p.id,
+            "render",
+            "job-1",
+            &student.username,
+            AppState::now() + 60,
+            AppState::now(),
+            false,
+        )
+        .await
+        .unwrap();
+        let r = lock_acquire(
+            State(s.clone()),
+            session(&student),
+            Path(p.id.clone()),
+            Json(LockReq {
+                kind: "edit".into(),
+                client_id: "editor-1".into(),
+                force: true,
+            }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::CONFLICT);
     }
 
     #[tokio::test]
@@ -6633,7 +6746,12 @@ mod tests {
         )
         .await;
         assert_eq!(r.status(), StatusCode::BAD_REQUEST);
-        assert!(s.db.node_by_id(model::INTERNAL_NODE_ID).await.unwrap().internal);
+        assert!(
+            s.db.node_by_id(model::INTERNAL_NODE_ID)
+                .await
+                .unwrap()
+                .internal
+        );
     }
 
     #[tokio::test]
@@ -7162,7 +7280,9 @@ mod tests {
             ("teacher-session", teacher.id.as_str()),
             ("student-session", student.id.as_str()),
         ] {
-            s.db.create_session(token, uid, "csrf", 99, "", "").await.unwrap();
+            s.db.create_session(token, uid, "csrf", 99, "", "")
+                .await
+                .unwrap();
         }
 
         let r = cascade_count(
@@ -7259,9 +7379,8 @@ mod tests {
         assert!(!s.db.user_by_id(&student.id).await.unwrap().disabled);
         assert!(!s.db.user_by_id(&classmate.id).await.unwrap().disabled);
 
-        let rows = s
-            .db
-            .audit_list(
+        let rows =
+            s.db.audit_list(
                 "account",
                 None,
                 &AuditFilter {
@@ -7271,8 +7390,12 @@ mod tests {
             )
             .await
             .unwrap();
-        assert!(rows.iter().any(|r| r.action == "disable_cascade" && r.target == student.username));
-        assert!(rows.iter().any(|r| r.action == "enable_cascade" && r.target == classmate.username));
+        assert!(rows
+            .iter()
+            .any(|r| r.action == "disable_cascade" && r.target == student.username));
+        assert!(rows
+            .iter()
+            .any(|r| r.action == "enable_cascade" && r.target == classmate.username));
     }
 
     #[tokio::test]
@@ -7995,23 +8118,53 @@ mod tests {
             parent_id: parent,
         };
 
-        let r = create_folder(State(s.clone()), session(&owner), Json(make("root", String::new()))).await;
+        let r = create_folder(
+            State(s.clone()),
+            session(&owner),
+            Json(make("root", String::new())),
+        )
+        .await;
         assert_eq!(r.status(), StatusCode::OK);
         let root = body_json(r).await["id"].as_str().unwrap().to_string();
-        let r = create_folder(State(s.clone()), session(&owner), Json(make("child", root.clone()))).await;
+        let r = create_folder(
+            State(s.clone()),
+            session(&owner),
+            Json(make("child", root.clone())),
+        )
+        .await;
         assert_eq!(r.status(), StatusCode::OK);
         let body = body_json(r).await;
         let child = body["id"].as_str().unwrap().to_string();
         assert_eq!(body["parentId"], root);
-        let r = create_folder(State(s.clone()), session(&owner), Json(make("grand", child.clone()))).await;
+        let r = create_folder(
+            State(s.clone()),
+            session(&owner),
+            Json(make("grand", child.clone())),
+        )
+        .await;
         assert_eq!(r.status(), StatusCode::OK);
         let grand = body_json(r).await["id"].as_str().unwrap().to_string();
 
-        let r = create_folder(State(s.clone()), session(&other), Json(make("foreign", String::new()))).await;
+        let r = create_folder(
+            State(s.clone()),
+            session(&other),
+            Json(make("foreign", String::new())),
+        )
+        .await;
         let foreign = body_json(r).await["id"].as_str().unwrap().to_string();
-        let r = create_folder(State(s.clone()), session(&owner), Json(make("bad", foreign))).await;
+        let r = create_folder(
+            State(s.clone()),
+            session(&owner),
+            Json(make("bad", foreign)),
+        )
+        .await;
         assert_eq!(r.status(), StatusCode::FORBIDDEN);
-        let r = create_folder(State(s.clone()), session(&owner), Json(make("bad", "missing".into()))).await;
+        let r = create_folder(
+            State(s.clone()),
+            session(&owner),
+            Json(make("bad", "missing".into())),
+        )
+        .await;
         assert_eq!(r.status(), StatusCode::NOT_FOUND);
 
         let patch = |parent: Option<String>| UpdateFolderReq {
@@ -8079,7 +8232,10 @@ mod tests {
         assert_eq!(s.db.folder_by_id(&child).await.unwrap().parent_id, "");
         assert_eq!(s.db.folder_by_id(&grand).await.unwrap().parent_id, "");
         assert_eq!(s.db.project_by_id(&outer.id).await.unwrap().folder_id, "");
-        assert_eq!(s.db.project_by_id(&nested.id).await.unwrap().folder_id, grand);
+        assert_eq!(
+            s.db.project_by_id(&nested.id).await.unwrap().folder_id,
+            grand
+        );
     }
 
     #[tokio::test]
@@ -8875,6 +9031,7 @@ mod tests {
             allow_outdated_mobile_clients: None,
             proxy_jobs: None,
             proxy_policy: None,
+            server_logs: None,
         })
     }
 
@@ -8901,6 +9058,7 @@ mod tests {
                 allow_outdated_mobile_clients: None,
                 proxy_jobs: None,
                 proxy_policy: None,
+                server_logs: None,
             }),
         )
         .await;
@@ -8924,6 +9082,7 @@ mod tests {
                 allow_outdated_mobile_clients: None,
                 proxy_jobs: None,
                 proxy_policy: None,
+                server_logs: None,
             }),
         )
         .await;
@@ -9096,6 +9255,13 @@ async fn lock_acquire(
         return err(StatusCode::BAD_REQUEST, "bad clientId");
     }
     let now = AppState::now();
+    if matches!(kind.as_str(), "edit" | "docs") {
+        if let Ok(render_lock) = s.db.lock_get(&id, "render").await {
+            if render_lock.expires_at > now {
+                return err(StatusCode::CONFLICT, "export in progress");
+            }
+        }
+    }
     match s
         .db
         .lock_acquire(
@@ -9802,6 +9968,7 @@ async fn get_settings(State(s): State<Arc<AppState>>, session: Session) -> Respo
         "allowOutdatedMobileClients": allow_mobile,
         "proxyJobs": crate::proxies::job_limit(&s).await,
         "proxyPolicy": crate::proxies::policy(&s).await,
+        "serverLogs": s.db.setting_get("server_logs").await.ok().flatten().as_deref() != Some("false"),
     }))
     .into_response()
 }
@@ -9822,6 +9989,21 @@ async fn proxy_status(
     .into_response()
 }
 
+async fn proxy_queue(State(s): State<Arc<AppState>>, session: Session) -> Response {
+    if session.user.role < Role::Admin {
+        return err(StatusCode::FORBIDDEN, "admin only");
+    }
+    let mut jobs: Vec<String> = s
+        .proxy_jobs
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .cloned()
+        .collect();
+    jobs.sort();
+    Json(json!(jobs)).into_response()
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct SettingsReq {
@@ -9837,6 +10019,7 @@ struct SettingsReq {
     allow_outdated_mobile_clients: Option<bool>,
     proxy_jobs: Option<u32>,
     proxy_policy: Option<String>,
+    server_logs: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -9853,6 +10036,16 @@ async fn get_logs(
     let _ = &s;
     if session.user.role != Role::Owner {
         return err(StatusCode::FORBIDDEN, "owner only");
+    }
+    if s.db
+        .setting_get("server_logs")
+        .await
+        .ok()
+        .flatten()
+        .as_deref()
+        == Some("false")
+    {
+        return Json(json!({"entries": []})).into_response();
     }
     let entries = crate::logbuf::tail(q.level.as_deref(), q.after.unwrap_or(0));
     Json(json!({
@@ -9988,6 +10181,15 @@ async fn put_settings(
         if let Err(e) = s.db.setting_set("proxy_policy", policy).await {
             return db_resp(e);
         }
+    }
+    if let Some(v) = req.server_logs {
+        if let Err(e) =
+            s.db.setting_set("server_logs", if v { "true" } else { "false" })
+                .await
+        {
+            return db_resp(e);
+        }
+        crate::logbuf::set_enabled(v);
     }
     if let Some(v) = req.allow_outdated_clients {
         for key in [
@@ -10240,6 +10442,7 @@ async fn create_node(
         id: model::new_id(),
         name: name.clone(),
         disabled: false,
+        disabled_at: 0,
         created_at: AppState::now(),
         last_seen: 0,
         internal: false,

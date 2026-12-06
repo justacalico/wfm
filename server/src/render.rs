@@ -243,9 +243,7 @@ impl Mcp {
     }
 
     async fn exited_error(&mut self) -> String {
-        let status = match tokio::time::timeout(Duration::from_secs(2), self.child.wait())
-            .await
-        {
+        let status = match tokio::time::timeout(Duration::from_secs(2), self.child.wait()).await {
             Ok(Ok(status)) => format!(" ({status})"),
             _ => String::new(),
         };
@@ -416,6 +414,17 @@ pub fn spawn_janitor(state: Arc<AppState>) {
                             }
                         }
                     }
+                    if let Ok(nodes) = state.db.node_list().await {
+                        for n in nodes {
+                            if !n.internal
+                                && n.disabled
+                                && n.disabled_at > 0
+                                && n.disabled_at < now - 30 * 86400
+                            {
+                                let _ = state.db.node_delete(&n.id).await;
+                            }
+                        }
+                    }
                     crate::auth::login_prune(&state.logins);
                     crate::auth::login_prune(&state.link_hits);
                     // Cancel flags only matter while a job runs; purge ids
@@ -434,6 +443,7 @@ pub fn spawn_janitor(state: Arc<AppState>) {
                 }
                 _ = sweep.tick() => {
                     sweep_stale_dirs(&state.cfg.data_dir).await;
+                    crate::proxies::cleanup(&state).await;
                     let now = AppState::now();
                     let stale: Vec<crate::auth::ChunkUpload> = {
                         let mut m = state.chunk_uploads.lock().unwrap();
