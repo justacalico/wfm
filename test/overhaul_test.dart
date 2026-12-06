@@ -58,16 +58,25 @@ void main() {
       'GET /api/storage': (_) => {
             'pools': [
               {'id': 'truenas', 'used': 100, 'total': 1000},
+              {'id': 'truenas-2', 'used': 90, 'total': 1000},
               {'id': 'database', 'used': 0, 'total': 0},
             ],
             'users': [],
           },
+      'GET /api/proxy-queue': (_) =>
+          ['ada/u1/my-film/p1/Raw/Proxies/clip one.mp4.proxy.mp4'],
       'POST /api/storage/resync': (_) => fail
           ? http.Response('{"error":"x"}', 500)
           : {'ok': true, 'checked': 5, 'copied': 2},
     });
     await pump(t, const StorageTab());
     expect(find.text('truenas'), findsOneWidget);
+    expect(find.text('Proxy queue'), findsOneWidget);
+    expect(find.text('clip one.mp4'), findsNothing);
+    await t.tap(find.text('Proxy queue'));
+    await settle(t);
+    expect(find.text('Raw/clip one.mp4'), findsOneWidget);
+    expect(find.text('my-film'), findsOneWidget);
     await t.tap(find.text('Resync nodes'));
     await settle(t);
     await t.tap(find.text('Retry'));
@@ -81,6 +90,21 @@ void main() {
     expect(find.text('No one is using storage yet.'), findsOneWidget);
     await t.tap(find.text('Done'));
     await settle(t);
+  });
+
+  testWidgets('storage resync is hidden with one object pool', (t) async {
+    installApi(extra: {
+      'GET /api/storage': (_) => {
+            'pools': [
+              {'id': 'truenas', 'used': 100, 'total': 1000},
+              {'id': 'database', 'used': 0, 'total': 0},
+            ],
+            'users': [],
+          },
+    });
+    await pump(t, const StorageTab());
+    expect(find.text('truenas'), findsOneWidget);
+    expect(find.text('Resync nodes'), findsNothing);
   });
 
   testWidgets('storage gate banner tripped and untripped', (t) async {
@@ -156,6 +180,9 @@ void main() {
         return {'ok': true};
       },
     });
+    t.view.physicalSize = const Size(1400, 900);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.reset);
     await pump(t, const AuditTab());
     await t.tap(find.byIcon(Icons.delete_sweep_outlined));
     await settle(t);

@@ -11,6 +11,7 @@ import 'package:wfm/platform.dart';
 import 'package:wfm/main.dart';
 import 'package:wfm/prefs.dart';
 import 'package:wfm/privacy.dart';
+import 'package:wfm/progress.dart';
 import 'package:wfm/projects.dart';
 import 'package:wfm/uploads.dart';
 import 'helpers.dart';
@@ -48,6 +49,14 @@ void main() {
     await settle(t);
   }
 
+  Future<void> tapEdit(WidgetTester t) async {
+    await t.tap(find.text('Edit'));
+    await t.pump();
+    final cancel = find.text('Cancel export and open');
+    if (cancel.evaluate().isNotEmpty) await t.tap(cancel);
+    await settle(t);
+  }
+
   Future<void> tapMenuItem(WidgetTester t, String label) async {
     await t.tap(find.descendant(
         of: find.byType(AppBar),
@@ -64,13 +73,12 @@ void main() {
       expect(find.text('Short Film'), findsOneWidget);
       var opened = '';
       openEditorForTesting = (u) => opened = u;
-      await t.tap(find.text('Edit'));
-      await settle(t);
+      await tapEdit(t);
       expect(opened, contains('/filmcraft/wfm.html?project=p1'));
-      await t.tap(find.text('Write script'));
+      await t.tap(find.text('Write'));
       await settle(t);
       expect(opened, contains('/scriptcraft/wfm.html?project=p1'));
-      await t.tap(find.text('Plan storyboard'));
+      await t.tap(find.text('Plan'));
       await settle(t);
       expect(opened, contains('/deckcraft/wfm.html?project=p1'));
       await t.tap(find.text('Short Film'));
@@ -112,20 +120,48 @@ void main() {
       await pump(t, const ProjectsPage());
       var opened = '';
       openEditorForTesting = (u) => opened = u;
-      await t.tap(find.text('Edit'));
-      await settle(t);
+      await tapEdit(t);
       expect(find.text('FilmCraft in the browser'), findsOneWidget);
       expect(opened, '');
       await t.tap(find.text('Open in browser'));
       await settle(t);
       expect(opened, contains('/filmcraft/wfm.html?project=p1'));
-      await t.tap(find.text('Edit'));
-      await settle(t);
+      await tapEdit(t);
       expect(find.text('FilmCraft in the browser'), findsNothing);
-      await t.tap(find.text('Write script'));
+      await t.tap(find.text('Write'));
       await settle(t);
       expect(find.text('FilmCraft in the browser'), findsNothing);
       expect(opened, contains('/scriptcraft/wfm.html?project=p1'));
+    });
+
+    testWidgets('export conflict close keeps the editor closed', (t) async {
+      isNativeAppForTesting = true;
+      addTearDown(() => isNativeAppForTesting = null);
+      installApi();
+      await pump(t, const ProjectsPage());
+      var opened = '';
+      openEditorForTesting = (u) => opened = u;
+      await t.tap(find.text('Edit'));
+      await settle(t);
+      await t.tap(find.text('Close'));
+      await settle(t);
+      expect(opened, '');
+    });
+
+    testWidgets('export conflict check failure shows a snack', (t) async {
+      isNativeAppForTesting = true;
+      addTearDown(() => isNativeAppForTesting = null);
+      installApi(extra: {
+        'GET /api/projects/p1/renders': (_) =>
+            http.Response('{"error":"renders down"}', 500),
+      });
+      await pump(t, const ProjectsPage());
+      var opened = '';
+      openEditorForTesting = (u) => opened = u;
+      await t.tap(find.text('Edit'));
+      await settle(t);
+      expect(opened, '');
+      expect(find.textContaining('renders down'), findsOneWidget);
     });
 
     testWidgets('web filmcraft notice can be cancelled', (t) async {
@@ -135,8 +171,7 @@ void main() {
       await pump(t, const ProjectsPage());
       var opened = '';
       openEditorForTesting = (u) => opened = u;
-      await t.tap(find.text('Edit'));
-      await settle(t);
+      await tapEdit(t);
       await t.tap(find.widgetWithText(TextButton, 'Cancel'));
       await settle(t);
       expect(opened, '');
@@ -153,13 +188,13 @@ void main() {
       await t
           .tap(find.widgetWithText(ListTile, 'Projects').first)
           .then((_) => settle(t));
-      await t.tap(find.text('Write script'));
+      await t.tap(find.text('Write'));
       await settle(t);
       expect(opened, contains('/scriptcraft/wfm.html?project=p1&theme=light'));
       t.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
       addTearDown(t.platformDispatcher.clearPlatformBrightnessTestValue);
       await settle(t);
-      await t.tap(find.text('Plan storyboard'));
+      await t.tap(find.text('Plan'));
       await settle(t);
       expect(opened, contains('/deckcraft/wfm.html?project=p1&theme=dark'));
       await t.binding.setSurfaceSize(const Size(800, 600));
@@ -227,8 +262,7 @@ void main() {
       expect(find.text('Alpha'), findsWidgets);
       var opened = '';
       openEditorForTesting = (u) => opened = u;
-      await t.tap(find.text('Edit'));
-      await settle(t);
+      await tapEdit(t);
       expect(opened, contains('/filmcraft/wfm.html?project=p1'));
       final p = await SharedPreferences.getInstance();
       expect(p.getInt('projectsView'), 1);
@@ -556,18 +590,39 @@ void main() {
             ],
       });
       await pump(t, const ProjectsPage());
-      expect(find.text('Shared with you'), findsOneWidget);
-      expect(find.text('Student project'), findsOneWidget);
+      expect(find.textContaining('Shared with you'), findsOneWidget);
+      expect(find.textContaining('Student project'), findsOneWidget);
       await t.tap(find.byIcon(Icons.view_list));
       await settle(t);
-      expect(find.text('Shared with you'), findsOneWidget);
-      expect(find.text('Student project'), findsOneWidget);
+      expect(find.textContaining('Shared with you'), findsOneWidget);
+      expect(find.textContaining('Student project'), findsOneWidget);
       await t.tap(find.byType(PopupMenuButton<String>).first);
       await settle(t);
       expect(find.text('Share'), findsNothing);
       expect(find.text('Pin project'), findsNothing);
       expect(find.text('Add to folder'), findsNothing);
       expect(find.text('Duplicate'), findsOneWidget);
+    });
+
+    testWidgets('card checklist opens progress and shows percent', (t) async {
+      installApi(extra: {
+        'GET /api/projects': (_) => [
+              {
+                'id': 'p1',
+                'name': 'short-film',
+                'displayName': 'Short Film',
+                'createdAt': 1,
+                'progressDone': 1,
+                'progressTotal': 2
+              }
+            ],
+        'GET /api/projects/p1/progress': (_) => {'items': []},
+      });
+      await pump(t, const ProjectsPage());
+      expect(find.text('50%'), findsOneWidget);
+      await t.tap(find.byTooltip('Progress'));
+      await settle(t);
+      expect(find.byType(ProjectProgressTab), findsOneWidget);
     });
 
     testWidgets('card menu duplicates a project, error then ok', (t) async {
@@ -595,13 +650,12 @@ void main() {
       installApi();
       openEditorForTesting = (_) => throw 'no editor';
       await pump(t, const ProjectsPage());
-      await t.tap(find.text('Edit'));
-      await settle(t);
+      await tapEdit(t);
       expect(find.byType(Notice), findsOneWidget);
-      await t.tap(find.text('Write script'));
+      await t.tap(find.text('Write'));
       await settle(t);
       expect(find.byType(Notice), findsWidgets);
-      await t.tap(find.text('Plan storyboard'));
+      await t.tap(find.text('Plan'));
       await settle(t);
       expect(find.byType(Notice), findsWidgets);
     });
@@ -1463,6 +1517,9 @@ void main() {
     expect(find.text('Edit'), findsNothing);
     expect(find.text('Upload'), findsNothing);
     await t.tap(find.byIcon(Icons.movie_edit));
+    await t.pump();
+    final cancelExport = find.text('Cancel export and open');
+    if (cancelExport.evaluate().isNotEmpty) await t.tap(cancelExport);
     await settle(t);
     expect(opened, contains('/filmcraft/wfm.html?project=p1'));
     await t.tap(find.byIcon(Icons.upload_file));
@@ -1492,7 +1549,7 @@ void main() {
       expect(opened, contains('/scriptcraft/wfm.html?project=p1'));
       await t.tap(find.byIcon(Icons.view_carousel_outlined));
       expect(opened, contains('/deckcraft/wfm.html?project=p1'));
-      await t.tap(find.text('Edit'));
+      await tapEdit(t);
       expect(opened, contains('project=p1'));
 
       await t.tap(find.descendant(
@@ -1539,8 +1596,7 @@ void main() {
       await t.tap(find.byIcon(Icons.edit_note));
       await settle(t);
       expect(find.byType(Notice), findsWidgets);
-      await t.tap(find.text('Edit'));
-      await settle(t);
+      await tapEdit(t);
       expect(find.byType(Notice), findsWidgets);
       await t.tap(find.descendant(
           of: find.byType(AppBar),

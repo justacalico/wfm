@@ -79,14 +79,14 @@ void main() {
     await settle(t);
     expect(find.text('Short Film'), findsOneWidget);
     expect(find.text('Edit'), findsNothing);
-    expect(find.text('Write script'), findsNothing);
-    expect(find.text('Plan storyboard'), findsNothing);
+    expect(find.text('Write'), findsNothing);
+    expect(find.text('Plan'), findsNothing);
     await t.tap(find.text('Short Film'));
     await settle(t);
     expect(find.byType(ProjectPage), findsOneWidget);
     expect(find.byTooltip('Edit'), findsNothing);
-    expect(find.byTooltip('Write script'), findsNothing);
-    expect(find.byTooltip('Plan storyboard'), findsNothing);
+    expect(find.byTooltip('Write'), findsNothing);
+    expect(find.byTooltip('Plan'), findsNothing);
   });
 
   testWidgets('mobile shell shows native nav without downloads', (t) async {

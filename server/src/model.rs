@@ -229,6 +229,8 @@ pub struct RenderNode {
     pub id: String,
     pub name: String,
     pub disabled: bool,
+    #[serde(rename = "disabledAt")]
+    pub disabled_at: i64,
     #[serde(rename = "createdAt")]
     pub created_at: i64,
     #[serde(rename = "lastSeen")]

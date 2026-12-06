@@ -419,13 +419,13 @@ abstract class AppLocalizations {
   /// No description provided for @openScript.
   ///
   /// In en, this message translates to:
-  /// **'Write script'**
+  /// **'Write'**
   String get openScript;
 
   /// No description provided for @openBoards.
   ///
   /// In en, this message translates to:
-  /// **'Plan storyboard'**
+  /// **'Plan'**
   String get openBoards;
 
   /// No description provided for @renameProject.
@@ -3565,6 +3565,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Choose the stages new projects start with.'**
   String get progressTemplateHint;
+
+  /// No description provided for @markRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark read'**
+  String get markRead;
+
+  /// No description provided for @markUnread.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark unread'**
+  String get markUnread;
+
+  /// No description provided for @exportConflictTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Export in progress'**
+  String get exportConflictTitle;
+
+  /// No description provided for @exportConflictBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} is exporting. You cannot edit and export at the same time.'**
+  String exportConflictBody(Object name);
+
+  /// No description provided for @cancelExportOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel export and open'**
+  String get cancelExportOpen;
+
+  /// No description provided for @confirmNewPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm new password'**
+  String get confirmNewPassword;
+
+  /// No description provided for @nodeDeletesIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Deletes in {time}'**
+  String nodeDeletesIn(Object time);
+
+  /// No description provided for @proxyQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Proxy queue'**
+  String get proxyQueue;
+
+  /// No description provided for @proxyQueueCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} in progress'**
+  String proxyQueueCount(Object count);
+
+  /// No description provided for @serverLogs.
+  ///
+  /// In en, this message translates to:
+  /// **'Server logs'**
+  String get serverLogs;
+
+  /// No description provided for @serverLogsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep diagnostic server logs available to the owner.'**
+  String get serverLogsHint;
+
+  /// No description provided for @localAutoClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-clear local storage'**
+  String get localAutoClear;
+
+  /// No description provided for @localAutoClearHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove unused project copies after the chosen time. Projects with unsynced changes are kept.'**
+  String get localAutoClearHint;
+
+  /// No description provided for @localAutoClearAge.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove copies unused for'**
+  String get localAutoClearAge;
+
+  /// No description provided for @localAgeDays.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} days'**
+  String localAgeDays(Object count);
 }
 
 class _AppLocalizationsDelegate

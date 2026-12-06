@@ -939,5 +939,24 @@
       "total": {}
     }
   },
-  "progressTemplateHint": "Roghnaigh na céimeanna a thosaíonn tionscadail nua leo."
+  "progressTemplateHint": "Roghnaigh na céimeanna a thosaíonn tionscadail nua leo.",
+  "markRead": "Marcáil léite",
+  "markUnread": "Marcáil neamhléite",
+  "exportConflictTitle": "Easpórtáil ar siúl",
+  "exportConflictBody": "Tá {name} á easpórtáil. Ní féidir eagarthóireacht agus easpórtáil a dhéanamh ag an am céanna.",
+  "@exportConflictBody": {"placeholders": {"name": {}}},
+  "cancelExportOpen": "Cealaigh an easpórtáil agus oscail",
+  "confirmNewPassword": "Deimhnigh an pasfhocal nua",
+  "nodeDeletesIn": "Scriosfar é in {time}",
+  "@nodeDeletesIn": {"placeholders": {"time": {}}},
+  "proxyQueue": "Scuaine seachfhreastalaí",
+  "proxyQueueCount": "{count} ar siúl",
+  "@proxyQueueCount": {"placeholders": {"count": {}}},
+  "serverLogs": "Logaí freastalaí",
+  "serverLogsHint": "Coinnigh logaí diagnóiseacha an fhreastalaí ar fáil don úinéir.",
+  "localAutoClear": "Glan stóráil áitiúil go huathoibríoch",
+  "localAutoClearHint": "Bain cóipeanna neamhúsáidte tionscadail tar éis an ama roghnaithe. Coinnítear tionscadail le hathruithe neamhshioncronaithe.",
+  "localAutoClearAge": "Bain cóipeanna nár úsáideadh le",
+  "localAgeDays": "{count} lá",
+  "@localAgeDays": {"placeholders": {"count": {}}}
 }

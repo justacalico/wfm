@@ -149,7 +149,7 @@ index 0bed326..0119a71 100644
 +        return false;
 +    }
 +    let at = (position.clamp(0.0, 1.0) * cov.size.saturating_sub(1) as f64) as u64;
-+    !byte_covered(cov, at) || !byte_covered(cov, 0) || !byte_covered(cov, cov.size - 1)
++    !byte_covered(cov, at)
 +}
 +
 +fn media_downloading(app: &FilmcraftApp, item: ItemId, media_time: Tick) -> bool {
@@ -215,7 +215,7 @@ index 0bed326..0119a71 100644
 +        assert!(!coverage_missing_for_position(&cov, 0.6));
 +        assert!(coverage_missing_for_position(&cov, 0.3));
 +        let no_tail = filmcraft_engine::Coverage { size: 100, ranges: vec![(0, 60)] };
-+        assert!(coverage_missing_for_position(&no_tail, 0.5));
++        assert!(!coverage_missing_for_position(&no_tail, 0.5));
 +        let full = filmcraft_engine::Coverage { size: 100, ranges: vec![(0, 100)] };
 +        assert!(!coverage_missing_for_position(&full, 0.5));
 +    }

@@ -1,5 +1,5 @@
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -18,9 +18,9 @@ pub struct LogEntry {
     pub msg: String,
 }
 
-static BUF: LazyLock<Mutex<VecDeque<LogEntry>>> =
-    LazyLock::new(|| Mutex::new(VecDeque::new()));
+static BUF: LazyLock<Mutex<VecDeque<LogEntry>>> = LazyLock::new(|| Mutex::new(VecDeque::new()));
 static SEQ: AtomicU64 = AtomicU64::new(0);
+static ENABLED: AtomicBool = AtomicBool::new(true);
 
 fn level_num(l: &str) -> u8 {
     match l {
@@ -53,6 +53,9 @@ where
     S: Subscriber + for<'a> LookupSpan<'a>,
 {
     fn on_event(&self, e: &Event<'_>, _ctx: Context<'_, S>) {
+        if !ENABLED.load(Ordering::Relaxed) {
+            return;
+        }
         let mut v = MsgVisitor(String::new());
         e.record(&mut v);
         if v.0.is_empty() {
@@ -90,4 +93,11 @@ pub fn tail(level: Option<&str>, after: u64) -> Vec<LogEntry> {
         .filter(|e| e.seq > after && level_num(&e.level) <= cap)
         .cloned()
         .collect()
+}
+
+pub fn set_enabled(enabled: bool) {
+    ENABLED.store(enabled, Ordering::Relaxed);
+    if !enabled {
+        BUF.lock().unwrap_or_else(|p| p.into_inner()).clear();
+    }
 }

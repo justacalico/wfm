@@ -103,6 +103,7 @@ class WfmAppState extends State<WfmApp> {
     if (!mounted) return;
     _prefsReady = true;
     Privacy.enabled = Prefs.i.getBool('streamerMode') ?? false;
+    unawaited(autoClearLocalStorage(Api.i));
     final theme = Prefs.i.getInt('theme');
     themeCtl.value =
         theme != null && theme >= 0 && theme < AppTheme.values.length
@@ -803,7 +804,8 @@ class ShellState extends State<Shell> {
       if (_openUser != null) {
         return UserProjectsPage(user: _openUser!, onBack: closeUser);
       }
-      return _pages(showManage)[_page];
+      final pages = _pages(showManage);
+      return pages[_page < pages.length ? _page : pages.length - 1];
     }
 
     return ValueListenableBuilder<bool>(
@@ -820,7 +822,8 @@ class ShellState extends State<Shell> {
         (Icons.notifications_outlined, l10n.navNotifications),
         (Icons.campaign_outlined, l10n.navAnnouncements),
         if (showManage) (Icons.manage_accounts_outlined, l10n.navManage),
-        if (Api.i.user?.role == 'owner') (Icons.article_outlined, l10n.navLogs),
+        if (Api.i.user?.role == 'owner' && !Privacy.enabled)
+          (Icons.article_outlined, l10n.navLogs),
         if (!isNativeApp) (Icons.download_outlined, l10n.navDownloads),
         (Icons.settings_outlined, l10n.navSettings),
       ];
@@ -834,7 +837,7 @@ class ShellState extends State<Shell> {
         NotificationsPage(),
         AnnouncementsPage(),
         if (showManage) ManagePage(),
-        if (Api.i.user?.role == 'owner') ServerLogsPage(),
+        if (Api.i.user?.role == 'owner' && !Privacy.enabled) ServerLogsPage(),
         if (!isNativeApp) DownloadsPage(),
         SettingsPage(),
       ];
@@ -964,7 +967,7 @@ class ShellState extends State<Shell> {
     final l10n = context.l10n;
     final showManage = _showManage;
     final pages = _pages(showManage);
-    if (_page >= pages.length) _page = 0;
+    if (_page >= pages.length) _page = pages.length - 1;
     return LayoutBuilder(builder: (context, box) {
       if (box.maxWidth < 720) {
         return Scaffold(
@@ -973,14 +976,21 @@ class ShellState extends State<Shell> {
               : null,
           drawer: Drawer(
               child: SafeArea(
-                  child: _navColumn(l10n,
-                      onTap: () => Navigator.of(context).pop()))),
+                  child: ValueListenableBuilder<bool>(
+                      valueListenable: streamerModeCtl,
+                      builder: (context, _, __) => _navColumn(l10n,
+                          onTap: () => Navigator.of(context).pop())))),
           body: _body(showManage),
         );
       }
       return Scaffold(
         body: Row(children: [
-          SizedBox(width: 240, child: SafeArea(child: _navColumn(l10n))),
+          SizedBox(
+              width: 240,
+              child: SafeArea(
+                  child: ValueListenableBuilder<bool>(
+                      valueListenable: streamerModeCtl,
+                      builder: (context, _, __) => _navColumn(l10n)))),
           const VerticalDivider(width: 1),
           Expanded(child: _body(showManage)),
         ]),

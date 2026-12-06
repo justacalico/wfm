@@ -179,10 +179,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get editInFilmcraft => 'Edit';
 
   @override
-  String get openScript => 'Write script';
+  String get openScript => 'Write';
 
   @override
-  String get openBoards => 'Plan storyboard';
+  String get openBoards => 'Plan';
 
   @override
   String get renameProject => 'Rename project';
@@ -1978,6 +1978,61 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get progressTemplateHint =>
       'Choose the stages new projects start with.';
+
+  @override
+  String get markRead => 'Mark read';
+
+  @override
+  String get markUnread => 'Mark unread';
+
+  @override
+  String get exportConflictTitle => 'Export in progress';
+
+  @override
+  String exportConflictBody(Object name) {
+    return '$name is exporting. You cannot edit and export at the same time.';
+  }
+
+  @override
+  String get cancelExportOpen => 'Cancel export and open';
+
+  @override
+  String get confirmNewPassword => 'Confirm new password';
+
+  @override
+  String nodeDeletesIn(Object time) {
+    return 'Deletes in $time';
+  }
+
+  @override
+  String get proxyQueue => 'Proxy queue';
+
+  @override
+  String proxyQueueCount(Object count) {
+    return '$count in progress';
+  }
+
+  @override
+  String get serverLogs => 'Server logs';
+
+  @override
+  String get serverLogsHint =>
+      'Keep diagnostic server logs available to the owner.';
+
+  @override
+  String get localAutoClear => 'Auto-clear local storage';
+
+  @override
+  String get localAutoClearHint =>
+      'Remove unused project copies after the chosen time. Projects with unsynced changes are kept.';
+
+  @override
+  String get localAutoClearAge => 'Remove copies unused for';
+
+  @override
+  String localAgeDays(Object count) {
+    return '$count days';
+  }
 }
 
 /// The translations for English, as used in the United Kingdom (`en_GB`).
@@ -3059,4 +3114,59 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
   @override
   String get progressTemplateHint =>
       'Choose the stages new projects start with.';
+
+  @override
+  String get markRead => 'Mark read';
+
+  @override
+  String get markUnread => 'Mark unread';
+
+  @override
+  String get exportConflictTitle => 'Export in progress';
+
+  @override
+  String exportConflictBody(Object name) {
+    return '$name is exporting. You cannot edit and export at the same time.';
+  }
+
+  @override
+  String get cancelExportOpen => 'Cancel export and open';
+
+  @override
+  String get confirmNewPassword => 'Confirm new password';
+
+  @override
+  String nodeDeletesIn(Object time) {
+    return 'Deletes in $time';
+  }
+
+  @override
+  String get proxyQueue => 'Proxy queue';
+
+  @override
+  String proxyQueueCount(Object count) {
+    return '$count in progress';
+  }
+
+  @override
+  String get serverLogs => 'Server logs';
+
+  @override
+  String get serverLogsHint =>
+      'Keep diagnostic server logs available to the owner.';
+
+  @override
+  String get localAutoClear => 'Auto-clear local storage';
+
+  @override
+  String get localAutoClearHint =>
+      'Remove unused project copies after the chosen time. Projects with unsynced changes are kept.';
+
+  @override
+  String get localAutoClearAge => 'Remove copies unused for';
+
+  @override
+  String localAgeDays(Object count) {
+    return '$count days';
+  }
 }

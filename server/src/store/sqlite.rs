@@ -216,6 +216,7 @@ fn map_node(r: &rusqlite::Row<'_>) -> rusqlite::Result<RenderNode> {
         created_at: r.get(3)?,
         last_seen: r.get(4)?,
         internal: r.get::<_, i64>(5)? != 0,
+        disabled_at: r.get(6)?,
     })
 }
 
@@ -1443,7 +1444,9 @@ impl Db for SqliteDb {
         self.q(move |c| {
             let tx = c.transaction()?;
             let parent: String = tx
-                .query_row("SELECT parent_id FROM folders WHERE id=?", [&id], |r| r.get(0))
+                .query_row("SELECT parent_id FROM folders WHERE id=?", [&id], |r| {
+                    r.get(0)
+                })
                 .optional()?
                 .unwrap_or_default();
             tx.execute("DELETE FROM folders WHERE id=?", [&id])?;
@@ -1786,7 +1789,7 @@ impl Db for SqliteDb {
         let th = token_hash.to_string();
         self.q(move |c| {
                 c.query_row(
-                    "SELECT id,name,disabled,created_at,last_seen,internal FROM render_nodes WHERE token_hash=? AND disabled=0 AND internal=0",
+                    "SELECT id,name,disabled,created_at,last_seen,internal,disabled_at FROM render_nodes WHERE token_hash=? AND disabled=0 AND internal=0",
                     [th],
                     map_node,
                 )
@@ -1799,7 +1802,7 @@ impl Db for SqliteDb {
         let id = id.to_string();
         self.q(move |c| {
                 c.query_row(
-                    "SELECT id,name,disabled,created_at,last_seen,internal FROM render_nodes WHERE id=?",
+                    "SELECT id,name,disabled,created_at,last_seen,internal,disabled_at FROM render_nodes WHERE id=?",
                     [id],
                     map_node,
                 )
@@ -1811,7 +1814,7 @@ impl Db for SqliteDb {
     async fn node_list(&self) -> DbResult<Vec<RenderNode>> {
         self.q(|c| {
                 let mut st = c.prepare(
-                    "SELECT id,name,disabled,created_at,last_seen,internal FROM render_nodes ORDER BY created_at",
+                    "SELECT id,name,disabled,created_at,last_seen,internal,disabled_at FROM render_nodes ORDER BY created_at",
                 )?;
                 let rows = st.query_map([], map_node)?;
                 rows.collect::<rusqlite::Result<Vec<_>>>()
@@ -1837,8 +1840,8 @@ impl Db for SqliteDb {
         let id = id.to_string();
         self.q(move |c| {
             c.execute(
-                "UPDATE render_nodes SET disabled=? WHERE id=?",
-                params![disabled as i64, id],
+                "UPDATE render_nodes SET disabled=?, disabled_at=CASE WHEN ?=1 THEN strftime('%s','now') ELSE 0 END WHERE id=?",
+                params![disabled as i64, disabled as i64, id],
             )
         })
         .await
@@ -2843,6 +2846,19 @@ impl Db for SqliteDb {
         .map_err(dberr)
     }
 
+    async fn notification_unread(&self, user: &str, id: &str) -> DbResult<bool> {
+        let (user, id) = (user.to_string(), id.to_string());
+        self.q(move |c| {
+            c.execute(
+                "UPDATE notifications SET read_at=0 WHERE id=? AND user_id=? AND read_at>0",
+                params![id, user],
+            )
+        })
+        .await
+        .map(|n| n > 0)
+        .map_err(dberr)
+    }
+
     async fn notifications_read_all(&self, user: &str, ts: i64) -> DbResult<()> {
         let user = user.to_string();
         self.q(move |c| {
@@ -2894,7 +2910,7 @@ impl Db for SqliteDb {
     async fn nodes_newly_offline(&self, stale_before: i64) -> DbResult<Vec<RenderNode>> {
         self.q(move |c| {
                 let mut st = c.prepare(
-                    "SELECT id,name,disabled,created_at,last_seen,internal FROM render_nodes WHERE disabled=0 AND internal=0 AND last_seen>0 AND last_seen<? AND offline_notified=0"
+                    "SELECT id,name,disabled,created_at,last_seen,internal,disabled_at FROM render_nodes WHERE disabled=0 AND internal=0 AND last_seen>0 AND last_seen<? AND offline_notified=0"
                 )?;
                 let nodes = st
                     .query_map(params![stale_before], map_node)?
@@ -3130,6 +3146,7 @@ mod tests {
             id: crate::model::new_id(),
             name: name.into(),
             disabled: false,
+            disabled_at: 0,
             created_at: 1,
             last_seen: 0,
             internal: false,
@@ -3160,7 +3177,9 @@ mod tests {
         db.node_set_disabled(crate::model::INTERNAL_NODE_ID, false)
             .await
             .unwrap();
-        db.node_touch(crate::model::INTERNAL_NODE_ID, 10).await.unwrap();
+        db.node_touch(crate::model::INTERNAL_NODE_ID, 10)
+            .await
+            .unwrap();
         assert!(db.nodes_newly_offline(100).await.unwrap().is_empty());
     }
 
@@ -3375,20 +3394,38 @@ mod tests {
             teachers: 0,
             created_at: 1,
         };
-        db.create_user(&user("t", Role::Teacher, "/o/", ""), "h").await.unwrap();
-        db.create_user(&user("ot", Role::Teacher, "/o/", ""), "h").await.unwrap();
+        db.create_user(&user("t", Role::Teacher, "/o/", ""), "h")
+            .await
+            .unwrap();
+        db.create_user(&user("ot", Role::Teacher, "/o/", ""), "h")
+            .await
+            .unwrap();
         db.create_class(&class("c1", "t")).await.unwrap();
         db.create_class(&class("c2", "ot")).await.unwrap();
         db.class_teacher_add("c2", "t", 1).await.unwrap();
-        db.create_user(&user("tree", Role::Student, "/o/t/", ""), "h").await.unwrap();
-        db.create_user(&user("class", Role::Student, "/o/ot/", "c1"), "h").await.unwrap();
-        db.create_user(&user("co", Role::Student, "/o/ot/", "c2"), "h").await.unwrap();
-        db.create_user(&user("ind", Role::Student, "/o/t/", ""), "h").await.unwrap();
-        db.create_user(&user("peer", Role::Teacher, "/o/t/", ""), "h").await.unwrap();
-        db.create_user(&user("out", Role::Student, "/o/ot/", ""), "h").await.unwrap();
+        db.create_user(&user("tree", Role::Student, "/o/t/", ""), "h")
+            .await
+            .unwrap();
+        db.create_user(&user("class", Role::Student, "/o/ot/", "c1"), "h")
+            .await
+            .unwrap();
+        db.create_user(&user("co", Role::Student, "/o/ot/", "c2"), "h")
+            .await
+            .unwrap();
+        db.create_user(&user("ind", Role::Student, "/o/t/", ""), "h")
+            .await
+            .unwrap();
+        db.create_user(&user("peer", Role::Teacher, "/o/t/", ""), "h")
+            .await
+            .unwrap();
+        db.create_user(&user("out", Role::Student, "/o/ot/", ""), "h")
+            .await
+            .unwrap();
         db.set_user_disabled("ind", true).await.unwrap();
         for (token, uid) in [("ts", "tree"), ("cs", "class"), ("is", "ind"), ("tt", "t")] {
-            db.create_session(token, uid, "c", 99, "", "").await.unwrap();
+            db.create_session(token, uid, "c", 99, "", "")
+                .await
+                .unwrap();
         }
 
         assert_eq!(db.teacher_cascade_count("t", true).await.unwrap(), 3);
@@ -3975,6 +4012,11 @@ mod tests {
         assert!(db.notification_read("u1", &v[0].id, 40).await.unwrap());
         assert!(!db.notification_read("u1", &v[0].id, 41).await.unwrap());
         assert_eq!(db.notifications_unread("u1").await.unwrap(), 1);
+        assert!(db.notification_unread("u1", &v[0].id).await.unwrap());
+        assert!(!db.notification_unread("u1", &v[0].id).await.unwrap());
+        assert_eq!(db.notifications_unread("u1").await.unwrap(), 2);
+        assert!(db.notification_read("u1", &v[0].id, 45).await.unwrap());
+        assert_eq!(db.notifications_unread("u1").await.unwrap(), 1);
 
         db.notifications_read_all("u1", 50).await.unwrap();
         assert_eq!(db.notifications_unread("u1").await.unwrap(), 0);
@@ -4028,6 +4070,12 @@ mod tests {
 
         n.disabled = true;
         db.node_set_disabled(&n.id, true).await.unwrap();
+        let first_disabled_at = db.node_by_id(&n.id).await.unwrap().disabled_at;
+        assert!(first_disabled_at > 0);
+        db.node_set_disabled(&n.id, false).await.unwrap();
+        assert_eq!(db.node_by_id(&n.id).await.unwrap().disabled_at, 0);
+        db.node_set_disabled(&n.id, true).await.unwrap();
+        assert!(db.node_by_id(&n.id).await.unwrap().disabled_at >= first_disabled_at);
         db.node_touch(&n.id, 10).await.unwrap();
         assert!(db.nodes_newly_offline(100).await.unwrap().is_empty());
     }

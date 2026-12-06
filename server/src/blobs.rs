@@ -655,8 +655,14 @@ mod tests {
         let b = std::env::temp_dir().join(format!("wfm-multi-{tag}-b-{}", crate::model::new_id()));
         let m = MultiBlobs::new(
             vec![
-                ("a".into(), Arc::new(LocalBlobs::new(a.clone())) as Arc<dyn Blobs>),
-                ("b".into(), Arc::new(LocalBlobs::new(b.clone())) as Arc<dyn Blobs>),
+                (
+                    "a".into(),
+                    Arc::new(LocalBlobs::new(a.clone())) as Arc<dyn Blobs>,
+                ),
+                (
+                    "b".into(),
+                    Arc::new(LocalBlobs::new(b.clone())) as Arc<dyn Blobs>,
+                ),
             ],
             mode,
         );
@@ -755,7 +761,12 @@ impl MultiBlobs {
             .ok_or_else(|| "no storage nodes".to_string())
     }
 
-    async fn copy_to(&self, from: &Arc<dyn Blobs>, to: &Arc<dyn Blobs>, key: &str) -> Result<(), String> {
+    async fn copy_to(
+        &self,
+        from: &Arc<dyn Blobs>,
+        to: &Arc<dyn Blobs>,
+        key: &str,
+    ) -> Result<(), String> {
         let (len, mut stream) = from.get(key).await?;
         let mut buf = Vec::new();
         while let Some(chunk) = stream.next().await {
@@ -766,7 +777,6 @@ impl MultiBlobs {
         }
         to.put(key, len, &mut &buf[..]).await
     }
-
 }
 
 #[async_trait]
@@ -979,7 +989,10 @@ impl Blobs for MultiBlobs {
     }
 }
 
-async fn connect_node(n: &crate::config::MediaNodeCfg, data_dir: &std::path::Path) -> Result<Arc<dyn Blobs>, String> {
+async fn connect_node(
+    n: &crate::config::MediaNodeCfg,
+    data_dir: &std::path::Path,
+) -> Result<Arc<dyn Blobs>, String> {
     match n.kind.as_str() {
         "s3" => Ok(Arc::new(
             S3Blobs::connect(

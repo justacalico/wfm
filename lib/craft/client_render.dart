@@ -251,6 +251,7 @@ Future<void> runClientRender(
   }
 
   var error = '';
+  var finishSent = false;
   try {
     await call('ui.set', {'mode': 'export'});
     params['path'] = outBase;
@@ -355,6 +356,10 @@ Future<void> runClientRender(
           }
         }
         await upPosts;
+        try {
+          await api.renderFinish(job.id, '');
+          finishSent = true;
+        } catch (_) {}
       }
     } else if (canceled) {
       error = 'canceled';
@@ -371,6 +376,6 @@ Future<void> runClientRender(
       await Directory(outDir).delete(recursive: true);
     } catch (_) {}
   }
-  await api.renderFinish(job.id, error);
+  if (!finishSent) await api.renderFinish(job.id, error);
   if (error.isNotEmpty) throw StateError(error);
 }

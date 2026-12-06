@@ -236,7 +236,7 @@ pub async fn attach_document(s: &Arc<AppState>, dir: &str, bytes: &[u8]) -> Vec<
         .clone();
     let mut available = HashMap::new();
     for rel in &paths {
-        if generated_proxy(rel) {
+        if generated_proxy(rel) || rel.starts_with("Exports/") {
             continue;
         }
         let Some(proxy) = proxy_key(rel) else {
@@ -251,6 +251,54 @@ pub async fn attach_document(s: &Arc<AppState>, dir: &str, bytes: &[u8]) -> Vec<
     attach_refs(bytes, &available)
 }
 
+pub async fn cleanup(s: &AppState) {
+    let mut stack = vec![String::new()];
+    let mut guard = 0usize;
+    while let Some(prefix) = stack.pop() {
+        guard += 1;
+        if guard > 10000 {
+            tracing::warn!("proxy cleanup stopped: tree too deep");
+            return;
+        }
+        let (folders, objects) = match s.blobs.list(&prefix).await {
+            Ok(v) => v,
+            Err(e) => {
+                tracing::warn!("proxy cleanup list {prefix}: {e}");
+                continue;
+            }
+        };
+        stack.extend(folders);
+        for object in objects {
+            let key = object.key;
+            if !generated_proxy(&key) {
+                continue;
+            }
+            if s.proxy_jobs
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .contains(&key)
+            {
+                continue;
+            }
+            let export = key.split('/').any(|part| part == "Exports");
+            let original = proxy_original(&key);
+            let small_or_missing = match original.as_deref() {
+                Some(path) => match s.blobs.head(path).await {
+                    Ok(size) => size < 100 * 1024 * 1024,
+                    Err(_) => true,
+                },
+                None => true,
+            };
+            if export || small_or_missing {
+                tracing::info!("proxy cleanup removing {key}");
+                if let Err(e) = s.blobs.delete(&key).await {
+                    tracing::warn!("proxy cleanup remove {key}: {e}");
+                }
+            }
+        }
+    }
+}
+
 pub fn spawn_generate(s: Arc<AppState>, project_dir: String, rel: String) {
     let Some(proxy_rel) = proxy_key(&rel) else {
         return;
@@ -260,8 +308,10 @@ pub fn spawn_generate(s: Arc<AppState>, project_dir: String, rel: String) {
         return;
     }
     tokio::spawn(async move {
-        if let Err(e) = generate(&s, &project_dir, &rel, &proxy_rel).await {
-            tracing::warn!("proxy generate {project_dir}/{rel}: {e}");
+        tracing::info!("proxy generate {project_dir}/{rel} started");
+        match generate(&s, &project_dir, &rel, &proxy_rel).await {
+            Ok(()) => tracing::info!("proxy generate {project_dir}/{rel} done"),
+            Err(e) => tracing::warn!("proxy generate {project_dir}/{rel}: {e}"),
         }
         s.proxy_jobs.lock().unwrap().remove(&job);
     });
@@ -289,6 +339,9 @@ async fn generate(
     let output = tmp.with_extension("mp4");
     let result = async {
         if policy(s).await == "raw" {
+            return Ok(());
+        }
+        if s.blobs.head(&src_key).await? < 100 * 1024 * 1024 {
             return Ok(());
         }
         let _permit = enter_gate(s).await;
@@ -348,7 +401,6 @@ async fn generate(
         if !status.success() {
             return Err("proxy transcode failed".into());
         }
-        s.blobs.head(&src_key).await?;
         let bytes = tokio::fs::read(&output).await.map_err(|e| e.to_string())?;
         let mut cur = std::io::Cursor::new(bytes);
         s.blobs

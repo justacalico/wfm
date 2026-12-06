@@ -186,6 +186,7 @@ fn row_node(r: sqlx::postgres::PgRow) -> RenderNode {
         created_at: r.get("created_at"),
         last_seen: r.get("last_seen"),
         internal: r.get::<i32, _>("internal") != 0,
+        disabled_at: r.get("disabled_at"),
     }
 }
 
@@ -1334,11 +1335,12 @@ impl Db for PgDb {
 
     async fn delete_folder(&self, id: &str) -> DbResult<()> {
         let mut tx = self.pool.begin().await.map_err(map_err)?;
-        let parent: Option<String> = sqlx::query_scalar("SELECT parent_id FROM folders WHERE id=$1")
-            .bind(id)
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(map_err)?;
+        let parent: Option<String> =
+            sqlx::query_scalar("SELECT parent_id FROM folders WHERE id=$1")
+                .bind(id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(map_err)?;
         let parent = parent.unwrap_or_default();
         sqlx::query("DELETE FROM folders WHERE id=$1")
             .bind(id)
@@ -1693,7 +1695,7 @@ impl Db for PgDb {
     }
 
     async fn node_set_disabled(&self, id: &str, disabled: bool) -> DbResult<()> {
-        sqlx::query("UPDATE render_nodes SET disabled=$1 WHERE id=$2")
+        sqlx::query("UPDATE render_nodes SET disabled=$1, disabled_at=CASE WHEN $1<>0 THEN extract(epoch from now())::bigint ELSE 0 END WHERE id=$2")
             .bind(disabled as i32)
             .bind(id)
             .execute(&self.pool)
@@ -2608,6 +2610,16 @@ impl Db for PgDb {
             .map_err(map_err)
     }
 
+    async fn notification_unread(&self, user: &str, id: &str) -> DbResult<bool> {
+        sqlx::query("UPDATE notifications SET read_at=0 WHERE id=$1 AND user_id=$2 AND read_at>0")
+            .bind(id)
+            .bind(user)
+            .execute(&self.pool)
+            .await
+            .map(|r| r.rows_affected() > 0)
+            .map_err(map_err)
+    }
+
     async fn notifications_read_all(&self, user: &str, ts: i64) -> DbResult<()> {
         sqlx::query("UPDATE notifications SET read_at=$1 WHERE user_id=$2 AND read_at=0")
             .bind(ts)
@@ -2648,7 +2660,7 @@ impl Db for PgDb {
     async fn nodes_newly_offline(&self, stale_before: i64) -> DbResult<Vec<RenderNode>> {
         let mut tx = self.pool.begin().await.map_err(map_err)?;
         let nodes = sqlx::query(
-            "SELECT id,name,disabled,created_at,last_seen,internal FROM render_nodes WHERE disabled=0 AND internal=0 AND last_seen>0 AND last_seen<$1 AND offline_notified=0 FOR UPDATE SKIP LOCKED",
+            "SELECT id,name,disabled,created_at,last_seen,internal,disabled_at FROM render_nodes WHERE disabled=0 AND internal=0 AND last_seen>0 AND last_seen<$1 AND offline_notified=0 FOR UPDATE SKIP LOCKED",
         )
         .bind(stale_before)
         .map(row_node)
@@ -2782,6 +2794,7 @@ mod tests {
             id: crate::model::new_id(),
             name: name.into(),
             disabled: false,
+            disabled_at: 0,
             created_at: 1,
             last_seen: 0,
             internal: false,
@@ -2972,13 +2985,23 @@ mod tests {
             parent_id: parent,
             created_at: 1,
         };
-        db.create_folder(&folder("root", String::new())).await.unwrap();
-        db.create_folder(&folder("child", id("root"))).await.unwrap();
-        assert_eq!(db.folder_by_id(&id("child")).await.unwrap().parent_id, id("root"));
+        db.create_folder(&folder("root", String::new()))
+            .await
+            .unwrap();
+        db.create_folder(&folder("child", id("root")))
+            .await
+            .unwrap();
+        assert_eq!(
+            db.folder_by_id(&id("child")).await.unwrap().parent_id,
+            id("root")
+        );
         db.move_folder(&id("child"), "").await.unwrap();
         assert_eq!(db.folder_by_id(&id("child")).await.unwrap().parent_id, "");
         db.move_folder(&id("child"), &id("root")).await.unwrap();
-        assert_eq!(db.folder_by_id(&id("child")).await.unwrap().parent_id, id("root"));
+        assert_eq!(
+            db.folder_by_id(&id("child")).await.unwrap().parent_id,
+            id("root")
+        );
 
         let p = Project {
             id: id("project"),
@@ -2999,7 +3022,10 @@ mod tests {
         db.create_project(&p).await.unwrap();
         db.delete_folder(&id("root")).await.unwrap();
         assert_eq!(db.folder_by_id(&id("child")).await.unwrap().parent_id, "");
-        assert_eq!(db.project_by_id(&p.id).await.unwrap().folder_id, id("child"));
+        assert_eq!(
+            db.project_by_id(&p.id).await.unwrap().folder_id,
+            id("child")
+        );
     }
 
     #[tokio::test]
@@ -3031,8 +3057,12 @@ mod tests {
         };
         let teacher = id("t");
         let other = id("ot");
-        db.create_user(&user("t", Role::Teacher, "/o/".into(), String::new()), "h").await.unwrap();
-        db.create_user(&user("ot", Role::Teacher, "/o/".into(), String::new()), "h").await.unwrap();
+        db.create_user(&user("t", Role::Teacher, "/o/".into(), String::new()), "h")
+            .await
+            .unwrap();
+        db.create_user(&user("ot", Role::Teacher, "/o/".into(), String::new()), "h")
+            .await
+            .unwrap();
         for (cid, owner) in [(id("c1"), teacher.clone()), (id("c2"), other.clone())] {
             db.create_class(&Class {
                 id: cid,
@@ -3047,18 +3077,57 @@ mod tests {
             .unwrap();
         }
         db.class_teacher_add(&id("c2"), &teacher, 1).await.unwrap();
-        db.create_user(&user("tree", Role::Student, format!("/o/{teacher}/"), String::new()), "h").await.unwrap();
-        db.create_user(&user("class", Role::Student, "/o/ot/".into(), id("c1")), "h").await.unwrap();
-        db.create_user(&user("co", Role::Student, "/o/ot/".into(), id("c2")), "h").await.unwrap();
-        db.create_user(&user("ind", Role::Student, format!("/o/{teacher}/"), String::new()), "h").await.unwrap();
-        db.create_user(&user("peer", Role::Teacher, format!("/o/{teacher}/"), String::new()), "h").await.unwrap();
+        db.create_user(
+            &user(
+                "tree",
+                Role::Student,
+                format!("/o/{teacher}/"),
+                String::new(),
+            ),
+            "h",
+        )
+        .await
+        .unwrap();
+        db.create_user(
+            &user("class", Role::Student, "/o/ot/".into(), id("c1")),
+            "h",
+        )
+        .await
+        .unwrap();
+        db.create_user(&user("co", Role::Student, "/o/ot/".into(), id("c2")), "h")
+            .await
+            .unwrap();
+        db.create_user(
+            &user(
+                "ind",
+                Role::Student,
+                format!("/o/{teacher}/"),
+                String::new(),
+            ),
+            "h",
+        )
+        .await
+        .unwrap();
+        db.create_user(
+            &user(
+                "peer",
+                Role::Teacher,
+                format!("/o/{teacher}/"),
+                String::new(),
+            ),
+            "h",
+        )
+        .await
+        .unwrap();
         db.set_user_disabled(&id("ind"), true).await.unwrap();
         for (token, uid) in [
             (id("ts"), id("tree")),
             (id("cs"), id("class")),
             (id("tt"), teacher.clone()),
         ] {
-            db.create_session(&token, &uid, "c", 99, "", "").await.unwrap();
+            db.create_session(&token, &uid, "c", 99, "", "")
+                .await
+                .unwrap();
         }
 
         assert_eq!(db.teacher_cascade_count(&teacher, true).await.unwrap(), 3);
@@ -3073,7 +3142,10 @@ mod tests {
         assert!(db.session_user(&id("cs"), 1).await.is_err());
         assert!(db.session_user(&id("tt"), 1).await.is_err());
         assert_eq!(db.teacher_cascade_count(&teacher, false).await.unwrap(), 3);
-        let changed = db.set_teacher_disabled(&teacher, false, true).await.unwrap();
+        let changed = db
+            .set_teacher_disabled(&teacher, false, true)
+            .await
+            .unwrap();
         assert_eq!(changed.len(), 3);
         for n in ["tree", "class", "co"] {
             assert!(!db.user_by_id(&id(n)).await.unwrap().disabled);
