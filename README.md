@@ -122,6 +122,24 @@ to all the rest, so losing one node loses nothing. Each node's usage shows as
 its own pool under Manage > Storage, and admins can run Resync there to copy
 objects a replica is missing.
 
+Project files are logical references to content-addressed objects. Identical
+bytes are stored once as `cas/sha256/<first-two>/<rest>` even when several
+users or projects reference them. Copies, project duplication, templates,
+moves, and render exports copy or replace those references rather than copying
+media bytes. Physical bytes are reclaimed only after every logical reference
+has been removed.
+
+User quotas still count logical file sizes. Deduplication lowers the server's
+physical storage use, but it does not give a user extra logical quota.
+
+The instant pre-upload check is deliberately owner-scoped. After an upload the
+bytes can deduplicate globally because the uploader already sent them, but a
+no-transfer hit is only allowed when the requesting user already owns a
+logical reference to the same hash and size. This avoids turning the endpoint
+into an oracle for other users' content. The check is authenticated, rate
+limited, validates the stored bytes for the requested file type, and otherwise
+falls back to the normal upload path.
+
 Owners should turn on the storage gate under Settings > Server: uploads and
 renders are refused once a pool's free space drops below a percentage or an
 absolute GB threshold, which keeps a shared bucket or a small disk from being

@@ -166,6 +166,62 @@ fn map_project(r: &rusqlite::Row<'_>) -> rusqlite::Result<Project> {
     })
 }
 
+fn map_project_file(r: &rusqlite::Row<'_>) -> rusqlite::Result<ProjectFile> {
+    Ok(ProjectFile {
+        project_id: r.get(0)?,
+        path: r.get(1)?,
+        hash: r.get(2)?,
+        size: r.get::<_, i64>(3)? as u64,
+        modified: r.get(4)?,
+        rev: r.get(5)?,
+    })
+}
+
+fn map_cas_object(r: &rusqlite::Row<'_>) -> rusqlite::Result<CasObject> {
+    Ok(CasObject {
+        hash: r.get(0)?,
+        size: r.get::<_, i64>(1)? as u64,
+        refs: r.get(2)?,
+        pins: r.get(3)?,
+        state: r.get(4)?,
+        created_at: r.get(5)?,
+        updated_at: r.get(6)?,
+    })
+}
+
+fn map_cas_proxy(r: &rusqlite::Row<'_>) -> rusqlite::Result<CasProxy> {
+    Ok(CasProxy {
+        original_hash: r.get(0)?,
+        proxy_hash: r.get(1)?,
+        size: r.get::<_, i64>(2)? as u64,
+        created_at: r.get(3)?,
+    })
+}
+
+fn sqlite_conflict() -> rusqlite::Error {
+    rusqlite::Error::SqliteFailure(
+        rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_CONSTRAINT),
+        Some("conflict".into()),
+    )
+}
+
+fn cas_inc(tx: &rusqlite::Transaction<'_>, hash: &str, size: u64, ts: i64) -> rusqlite::Result<()> {
+    tx.execute(
+        "INSERT INTO cas_objects(hash,size,refs,pins,state,created_at,updated_at) VALUES(?,?,1,0,'ready',?,?)
+         ON CONFLICT(hash) DO UPDATE SET refs=refs+1,state='ready',updated_at=excluded.updated_at",
+        params![hash, size as i64, ts, ts],
+    )?;
+    Ok(())
+}
+
+fn cas_dec(tx: &rusqlite::Transaction<'_>, hash: &str, ts: i64) -> rusqlite::Result<()> {
+    tx.execute(
+        "UPDATE cas_objects SET refs=MAX(refs-1,0),updated_at=? WHERE hash=?",
+        params![ts, hash],
+    )?;
+    Ok(())
+}
+
 fn map_foreign_project(r: &rusqlite::Row<'_>) -> rusqlite::Result<ForeignProject> {
     Ok(ForeignProject {
         project: map_project(r)?,
@@ -1213,6 +1269,504 @@ impl Db for SqliteDb {
         .map_err(dberr)
     }
 
+    async fn file_ref(&self, project: &str, path: &str) -> DbResult<Option<ProjectFile>> {
+        let (project, path) = (project.to_string(), path.to_string());
+        self.q(move |c| {
+            c.query_row(
+                "SELECT project_id,path,hash,size,modified,rev FROM project_files WHERE project_id=? AND path=?",
+                params![project, path],
+                map_project_file,
+            )
+            .optional()
+        })
+        .await
+        .map_err(dberr)
+    }
+
+    async fn file_refs_project(&self, project: &str) -> DbResult<Vec<ProjectFile>> {
+        let project = project.to_string();
+        self.q(move |c| {
+            let mut st = c.prepare(
+                "SELECT project_id,path,hash,size,modified,rev FROM project_files WHERE project_id=? ORDER BY path",
+            )?;
+            let rows = st.query_map([project], map_project_file)?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .await
+        .map_err(dberr)
+    }
+
+    async fn file_refs_hash_owner(&self, owner: &str, hash: &str) -> DbResult<i64> {
+        let (owner, hash) = (owner.to_string(), hash.to_string());
+        self.q(move |c| {
+            c.query_row(
+                "SELECT COUNT(*) FROM project_files f JOIN projects p ON p.id=f.project_id WHERE p.owner_id=? AND f.hash=?",
+                params![owner, hash],
+                |r| r.get(0),
+            )
+        })
+        .await
+        .map_err(dberr)
+    }
+
+    async fn file_ref_put(
+        &self,
+        project: &str,
+        path: &str,
+        hash: &str,
+        size: u64,
+        modified: i64,
+        rev: &str,
+        unpin: bool,
+    ) -> DbResult<()> {
+        let (project, path, hash, rev) = (
+            project.to_string(),
+            path.to_string(),
+            hash.to_string(),
+            rev.to_string(),
+        );
+        self.q(move |c| {
+            let tx = c.transaction()?;
+            let old = tx
+                .query_row(
+                    "SELECT hash FROM project_files WHERE project_id=? AND path=?",
+                    params![&project, &path],
+                    |r| r.get::<_, String>(0),
+                )
+                .optional()?;
+            let changed = old.as_deref() != Some(hash.as_str());
+            tx.execute(
+                "INSERT INTO project_files(project_id,path,hash,size,modified,rev) VALUES(?,?,?,?,?,?)
+                 ON CONFLICT(project_id,path) DO UPDATE SET hash=excluded.hash,size=excluded.size,modified=excluded.modified,rev=excluded.rev",
+                params![&project, &path, &hash, size as i64, modified, &rev],
+            )?;
+            if changed {
+                cas_inc(&tx, &hash, size, modified)?;
+                if let Some(old) = old {
+                    cas_dec(&tx, &old, modified)?;
+                }
+            }
+            if unpin {
+                tx.execute(
+                    "UPDATE cas_objects SET pins=MAX(pins-1,0),state='ready',updated_at=? WHERE hash=?",
+                    params![modified, &hash],
+                )?;
+            } else {
+                tx.execute(
+                    "UPDATE cas_objects SET state='ready',updated_at=? WHERE hash=?",
+                    params![modified, &hash],
+                )?;
+            }
+            tx.commit()
+        })
+        .await
+        .map_err(dberr)
+    }
+
+    async fn file_ref_insert_missing(
+        &self,
+        project: &str,
+        path: &str,
+        hash: &str,
+        size: u64,
+        modified: i64,
+        rev: &str,
+    ) -> DbResult<bool> {
+        let (project, path, hash, rev) = (
+            project.to_string(),
+            path.to_string(),
+            hash.to_string(),
+            rev.to_string(),
+        );
+        self.q(move |c| {
+            let tx = c.transaction()?;
+            let n = tx.execute(
+                "INSERT OR IGNORE INTO project_files(project_id,path,hash,size,modified,rev) VALUES(?,?,?,?,?,?)",
+                params![&project, &path, &hash, size as i64, modified, &rev],
+            )?;
+            if n > 0 {
+                cas_inc(&tx, &hash, size, modified)?;
+            }
+            tx.commit()?;
+            Ok(n > 0)
+        })
+        .await
+        .map_err(dberr)
+    }
+
+    async fn file_ref_delete(&self, project: &str, path: &str) -> DbResult<Option<ProjectFile>> {
+        let (project, path) = (project.to_string(), path.to_string());
+        self.q(move |c| {
+            let tx = c.transaction()?;
+            let old = tx
+                .query_row(
+                    "SELECT project_id,path,hash,size,modified,rev FROM project_files WHERE project_id=? AND path=?",
+                    params![&project, &path],
+                    map_project_file,
+                )
+                .optional()?;
+            if let Some(f) = &old {
+                tx.execute(
+                    "DELETE FROM project_files WHERE project_id=? AND path=?",
+                    params![&project, &path],
+                )?;
+                cas_dec(&tx, &f.hash, std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0))?;
+            }
+            tx.commit()?;
+            Ok(old)
+        })
+        .await
+        .map_err(dberr)
+    }
+
+    async fn file_ref_delete_prefix(
+        &self,
+        project: &str,
+        path: &str,
+    ) -> DbResult<Vec<ProjectFile>> {
+        let (project, path) = (project.to_string(), path.to_string());
+        self.q(move |c| {
+            let tx = c.transaction()?;
+            let like = format!("{path}/%");
+            let mut st = tx.prepare(
+                "SELECT project_id,path,hash,size,modified,rev FROM project_files WHERE project_id=? AND (path=? OR path LIKE ?) ORDER BY path",
+            )?;
+            let rows = st
+                .query_map(params![&project, &path, &like], map_project_file)?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            drop(st);
+            tx.execute(
+                "DELETE FROM project_files WHERE project_id=? AND (path=? OR path LIKE ?)",
+                params![&project, &path, &like],
+            )?;
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
+            for f in &rows {
+                cas_dec(&tx, &f.hash, now)?;
+            }
+            tx.commit()?;
+            Ok(rows)
+        })
+        .await
+        .map_err(dberr)
+    }
+
+    async fn file_ref_move_prefix(&self, project: &str, from: &str, to: &str) -> DbResult<u64> {
+        let (project, from, to) = (project.to_string(), from.to_string(), to.to_string());
+        self.q(move |c| {
+            let tx = c.transaction()?;
+            let like = format!("{from}/%");
+            let mut st = tx.prepare(
+                "SELECT path FROM project_files WHERE project_id=? AND (path=? OR path LIKE ?) ORDER BY path",
+            )?;
+            let sources: Vec<String> = st
+                .query_map(params![&project, &from, &like], |r| r.get(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            drop(st);
+            if sources.is_empty() {
+                return Ok(0);
+            }
+            let mut st = tx.prepare("SELECT path FROM project_files WHERE project_id=?")?;
+            let existing: std::collections::HashSet<String> = st
+                .query_map([&project], |r| r.get::<_, String>(0))?
+                .collect::<rusqlite::Result<_>>()?;
+            drop(st);
+            let moving: std::collections::HashSet<String> = sources.iter().cloned().collect();
+            let mut moves = Vec::new();
+            for src in &sources {
+                let dst = if src == &from {
+                    to.clone()
+                } else {
+                    format!("{}{}", to, &src[from.len()..])
+                };
+                if existing.contains(&dst) && !moving.contains(&dst) {
+                    return Err(sqlite_conflict());
+                }
+                moves.push((src.clone(), dst));
+            }
+            for (src, dst) in &moves {
+                tx.execute(
+                    "UPDATE project_files SET path=? WHERE project_id=? AND path=?",
+                    params![dst, &project, src],
+                )?;
+            }
+            tx.commit()?;
+            Ok(moves.len() as u64)
+        })
+        .await
+        .map_err(dberr)
+    }
+
+    async fn file_refs_copy(&self, src_project: &str, dst_project: &str) -> DbResult<()> {
+        let (src, dst) = (src_project.to_string(), dst_project.to_string());
+        self.q(move |c| {
+            let tx = c.transaction()?;
+            let mut st = tx.prepare(
+                "SELECT project_id,path,hash,size,modified,rev FROM project_files WHERE project_id=? ORDER BY path",
+            )?;
+            let rows = st
+                .query_map([&src], map_project_file)?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            drop(st);
+            for f in rows {
+                tx.execute(
+                    "INSERT INTO project_files(project_id,path,hash,size,modified,rev) VALUES(?,?,?,?,?,?)",
+                    params![&dst, f.path, &f.hash, f.size as i64, f.modified, f.rev],
+                )?;
+                cas_inc(&tx, &f.hash, f.size, f.modified)?;
+            }
+            tx.commit()
+        })
+        .await
+        .map_err(dberr)
+    }
+
+    async fn file_refs_delete_project(&self, project: &str) -> DbResult<()> {
+        let project = project.to_string();
+        self.q(move |c| {
+            let tx = c.transaction()?;
+            let mut st = tx.prepare("SELECT hash FROM project_files WHERE project_id=?")?;
+            let hashes = st
+                .query_map([&project], |r| r.get::<_, String>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            drop(st);
+            tx.execute("DELETE FROM project_files WHERE project_id=?", [&project])?;
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
+            for h in hashes {
+                cas_dec(&tx, &h, now)?;
+            }
+            tx.execute("DELETE FROM cas_migrated WHERE project_id=?", [&project])?;
+            tx.commit()
+        })
+        .await
+        .map_err(dberr)
+    }
+
+    async fn project_file_bytes(&self, project: &str) -> DbResult<u64> {
+        let project = project.to_string();
+        self.q(move |c| {
+            c.query_row(
+                "SELECT COALESCE(SUM(size),0) FROM project_files WHERE project_id=?",
+                [project],
+                |r| r.get::<_, i64>(0),
+            )
+        })
+        .await
+        .map(|v| v as u64)
+        .map_err(dberr)
+    }
+
+    async fn cas_object(&self, hash: &str) -> DbResult<Option<CasObject>> {
+        let hash = hash.to_string();
+        self.q(move |c| {
+            c.query_row(
+                "SELECT hash,size,refs,pins,state,created_at,updated_at FROM cas_objects WHERE hash=?",
+                [hash],
+                map_cas_object,
+            )
+            .optional()
+        })
+        .await
+        .map_err(dberr)
+    }
+
+    async fn cas_pin_upload(&self, hash: &str, size: u64, ts: i64) -> DbResult<()> {
+        let hash = hash.to_string();
+        self.q(move |c| {
+            let tx = c.transaction()?;
+            let row = tx
+                .query_row(
+                    "SELECT size,state FROM cas_objects WHERE hash=?",
+                    [&hash],
+                    |r| Ok((r.get::<_, i64>(0)? as u64, r.get::<_, String>(1)?)),
+                )
+                .optional()?;
+            match row {
+                None => {
+                    tx.execute(
+                        "INSERT INTO cas_objects(hash,size,refs,pins,state,created_at,updated_at) VALUES(?,?,0,1,'missing',?,?)",
+                        params![&hash, size as i64, ts, ts],
+                    )?;
+                }
+                Some((sz, state)) if sz == size && state != "collecting" => {
+                    tx.execute(
+                        "UPDATE cas_objects SET pins=pins+1,updated_at=? WHERE hash=?",
+                        params![ts, &hash],
+                    )?;
+                }
+                _ => return Err(sqlite_conflict()),
+            }
+            tx.commit()
+        })
+        .await
+        .map_err(dberr)
+    }
+
+    async fn cas_pin_existing(&self, hash: &str, size: u64, ts: i64) -> DbResult<bool> {
+        let hash = hash.to_string();
+        self.q(move |c| {
+            let tx = c.transaction()?;
+            let row = tx
+                .query_row(
+                    "SELECT size,state FROM cas_objects WHERE hash=?",
+                    [&hash],
+                    |r| Ok((r.get::<_, i64>(0)? as u64, r.get::<_, String>(1)?)),
+                )
+                .optional()?;
+            let hit = match row {
+                Some((sz, state)) if sz == size && state == "ready" => true,
+                Some((_, state)) if state == "collecting" => return Err(sqlite_conflict()),
+                _ => false,
+            };
+            if hit {
+                tx.execute(
+                    "UPDATE cas_objects SET pins=pins+1,updated_at=? WHERE hash=?",
+                    params![ts, &hash],
+                )?;
+            }
+            tx.commit()?;
+            Ok(hit)
+        })
+        .await
+        .map_err(dberr)
+    }
+
+    async fn cas_unpin(&self, hash: &str, ready: bool, ts: i64) -> DbResult<()> {
+        let hash = hash.to_string();
+        self.q(move |c| {
+            if ready {
+                c.execute(
+                    "UPDATE cas_objects SET pins=MAX(pins-1,0),state='ready',updated_at=? WHERE hash=?",
+                    params![ts, hash],
+                )
+            } else {
+                c.execute(
+                    "UPDATE cas_objects SET pins=MAX(pins-1,0),updated_at=? WHERE hash=?",
+                    params![ts, hash],
+                )
+            }
+        })
+        .await
+        .map(|_| ())
+        .map_err(dberr)
+    }
+
+    async fn cas_collect_candidates(&self, before: i64, limit: i64) -> DbResult<Vec<CasObject>> {
+        self.q(move |c| {
+            let mut st = c.prepare(
+                "SELECT hash,size,refs,pins,state,created_at,updated_at FROM cas_objects WHERE refs=0 AND pins=0 AND state IN('ready','collecting') AND updated_at<? ORDER BY updated_at LIMIT ?",
+            )?;
+            let rows = st.query_map(params![before, limit], map_cas_object)?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .await
+        .map_err(dberr)
+    }
+
+    async fn cas_mark_collecting(&self, hash: &str, ts: i64) -> DbResult<bool> {
+        let hash = hash.to_string();
+        self.q(move |c| {
+            c.execute(
+                "UPDATE cas_objects SET state='collecting',updated_at=? WHERE hash=? AND refs=0 AND pins=0 AND state='ready'",
+                params![ts, hash],
+            )
+        })
+        .await
+        .map(|n| n > 0)
+        .map_err(dberr)
+    }
+
+    async fn cas_finish_collecting(&self, hash: &str, ts: i64) -> DbResult<()> {
+        let hash = hash.to_string();
+        self.q(move |c| {
+            c.execute(
+                "UPDATE cas_objects SET state=CASE WHEN refs=0 AND pins=0 THEN 'missing' ELSE 'ready' END,updated_at=? WHERE hash=? AND state='collecting'",
+                params![ts, hash],
+            )
+        })
+        .await
+        .map(|_| ())
+        .map_err(dberr)
+    }
+
+    async fn cas_reset_pins(&self, before: i64) -> DbResult<u64> {
+        self.q(move |c| {
+            c.execute(
+                "UPDATE cas_objects SET pins=0,updated_at=? WHERE pins>0 AND updated_at<?",
+                params![before, before],
+            )
+        })
+        .await
+        .map(|n| n as u64)
+        .map_err(dberr)
+    }
+
+    async fn cas_proxy_get(&self, original_hash: &str) -> DbResult<Option<CasProxy>> {
+        let hash = original_hash.to_string();
+        self.q(move |c| {
+            c.query_row(
+                "SELECT original_hash,proxy_hash,size,created_at FROM cas_proxies WHERE original_hash=?",
+                [hash],
+                map_cas_proxy,
+            )
+            .optional()
+        })
+        .await
+        .map_err(dberr)
+    }
+
+    async fn cas_proxy_put(
+        &self,
+        original_hash: &str,
+        proxy_hash: &str,
+        size: u64,
+        ts: i64,
+    ) -> DbResult<()> {
+        let (original_hash, proxy_hash) = (original_hash.to_string(), proxy_hash.to_string());
+        self.q(move |c| {
+            c.execute(
+                "INSERT INTO cas_proxies(original_hash,proxy_hash,size,created_at) VALUES(?,?,?,?) ON CONFLICT(original_hash) DO UPDATE SET proxy_hash=excluded.proxy_hash,size=excluded.size,created_at=excluded.created_at",
+                params![original_hash, proxy_hash, size as i64, ts],
+            )
+        })
+        .await
+        .map(|_| ())
+        .map_err(dberr)
+    }
+
+    async fn cas_migration_done(&self, project: &str) -> DbResult<bool> {
+        let project = project.to_string();
+        self.q(move |c| {
+            c.query_row(
+                "SELECT 1 FROM cas_migrated WHERE project_id=?",
+                [project],
+                |_| Ok(()),
+            )
+            .optional()
+            .map(|v| v.is_some())
+        })
+        .await
+        .map_err(dberr)
+    }
+
+    async fn cas_migration_mark(&self, project: &str, ts: i64) -> DbResult<()> {
+        let project = project.to_string();
+        self.q(move |c| {
+            c.execute(
+                "INSERT INTO cas_migrated(project_id,done_at) VALUES(?,?) ON CONFLICT(project_id) DO UPDATE SET done_at=excluded.done_at",
+                params![project, ts],
+            )
+        })
+        .await
+        .map(|_| ())
+        .map_err(dberr)
+    }
+
     async fn progress_template_get(&self, user_id: &str) -> DbResult<Option<String>> {
         let user_id = user_id.to_string();
         self.q(move |c| {
@@ -1364,6 +1918,20 @@ impl Db for SqliteDb {
         let id = id.to_string();
         self.q(move |c| {
             let tx = c.transaction()?;
+            let mut st = tx.prepare("SELECT hash FROM project_files WHERE project_id=?")?;
+            let hashes = st
+                .query_map([&id], |r| r.get::<_, String>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            drop(st);
+            tx.execute("DELETE FROM project_files WHERE project_id=?", [&id])?;
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
+            for hash in hashes {
+                cas_dec(&tx, &hash, now)?;
+            }
+            tx.execute("DELETE FROM cas_migrated WHERE project_id=?", [&id])?;
             tx.execute("DELETE FROM projects WHERE id=?", [&id])?;
             tx.execute("DELETE FROM locks WHERE project_id=?", [&id])?;
             tx.execute("DELETE FROM render_jobs WHERE project_id=?", [&id])?;

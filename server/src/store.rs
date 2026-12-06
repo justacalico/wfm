@@ -151,6 +151,60 @@ pub trait Db: Send + Sync {
     ) -> DbResult<()>;
     async fn set_project_submit_allowed(&self, id: &str, allowed: bool) -> DbResult<()>;
 
+    // content-addressed project files
+    async fn file_ref(&self, project: &str, path: &str) -> DbResult<Option<ProjectFile>>;
+    async fn file_refs_project(&self, project: &str) -> DbResult<Vec<ProjectFile>>;
+    async fn file_refs_hash_owner(&self, owner: &str, hash: &str) -> DbResult<i64>;
+    async fn file_ref_put(
+        &self,
+        project: &str,
+        path: &str,
+        hash: &str,
+        size: u64,
+        modified: i64,
+        rev: &str,
+        unpin: bool,
+    ) -> DbResult<()>;
+    async fn file_ref_insert_missing(
+        &self,
+        project: &str,
+        path: &str,
+        hash: &str,
+        size: u64,
+        modified: i64,
+        rev: &str,
+    ) -> DbResult<bool>;
+    async fn file_ref_delete(&self, project: &str, path: &str) -> DbResult<Option<ProjectFile>>;
+    async fn file_ref_delete_prefix(&self, project: &str, path: &str)
+        -> DbResult<Vec<ProjectFile>>;
+    async fn file_ref_move_prefix(&self, project: &str, from: &str, to: &str) -> DbResult<u64>;
+    async fn file_refs_copy(&self, src_project: &str, dst_project: &str) -> DbResult<()>;
+    async fn file_refs_delete_project(&self, project: &str) -> DbResult<()>;
+    async fn project_file_bytes(&self, project: &str) -> DbResult<u64>;
+
+    // canonical object reference counts and upload pins
+    async fn cas_object(&self, hash: &str) -> DbResult<Option<CasObject>>;
+    async fn cas_pin_upload(&self, hash: &str, size: u64, ts: i64) -> DbResult<()>;
+    async fn cas_pin_existing(&self, hash: &str, size: u64, ts: i64) -> DbResult<bool>;
+    async fn cas_unpin(&self, hash: &str, ready: bool, ts: i64) -> DbResult<()>;
+    async fn cas_collect_candidates(&self, before: i64, limit: i64) -> DbResult<Vec<CasObject>>;
+    async fn cas_mark_collecting(&self, hash: &str, ts: i64) -> DbResult<bool>;
+    async fn cas_finish_collecting(&self, hash: &str, ts: i64) -> DbResult<()>;
+    async fn cas_reset_pins(&self, before: i64) -> DbResult<u64>;
+
+    // derived proxy cache shared by identical originals
+    async fn cas_proxy_get(&self, original_hash: &str) -> DbResult<Option<CasProxy>>;
+    async fn cas_proxy_put(
+        &self,
+        original_hash: &str,
+        proxy_hash: &str,
+        size: u64,
+        ts: i64,
+    ) -> DbResult<()>;
+
+    async fn cas_migration_done(&self, project: &str) -> DbResult<bool>;
+    async fn cas_migration_mark(&self, project: &str, ts: i64) -> DbResult<()>;
+
     // progress checklists
     async fn progress_template_get(&self, user_id: &str) -> DbResult<Option<String>>;
     async fn progress_template_set(&self, user_id: &str, body: &str, ts: i64) -> DbResult<()>;

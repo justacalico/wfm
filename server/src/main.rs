@@ -1,6 +1,7 @@
 mod api;
 mod auth;
 mod blobs;
+mod cas;
 mod config;
 mod files;
 mod model;
@@ -96,6 +97,7 @@ async fn main() {
         }
     }
 
+    cas::spawn_migration(state.clone());
     render::spawn_janitor(state.clone());
     render::spawn_internal_worker(state.clone());
     let cors = web::cors_layer(&state);

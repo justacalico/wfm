@@ -19,6 +19,7 @@ import 'prefs.dart';
 import 'craft/client_render.dart';
 import 'craft/runner.dart';
 import 'craft/sync.dart';
+import 'hash.dart';
 import 'main.dart';
 import 'updater.dart';
 import 'util.dart';
@@ -790,10 +791,24 @@ Future<void> uploadPicked(Api api, String pid, String path, PickedFile f,
   final disk = f.path;
   if (disk == null) {
     onProgress?.call(0, f.bytes.length);
+    try {
+      final hash = await sha256Bytes(f.bytes);
+      if (await api.instantUpload(pid, path, hash, f.bytes.length)) {
+        onProgress?.call(f.bytes.length, f.bytes.length);
+        return;
+      }
+    } catch (_) {}
     await api.upload(pid, path, f.bytes);
     onProgress?.call(f.bytes.length, f.bytes.length);
     return;
   }
+  try {
+    final hash = await sha256Stream(File(disk).openRead());
+    if (await api.instantUpload(pid, path, hash, f.size)) {
+      onProgress?.call(f.size, f.size);
+      return;
+    }
+  } catch (_) {}
   await api.uploadChunkedStream(
       pid, path, f.size, (a, b) => File(disk).openRead(a, b), onProgress);
 }
