@@ -2,6 +2,14 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.80.4 - 2026-12-06
+#### Bug Fixes
+- (**app**) 收紧链接和代理匹配 - (abefce7) - calico
+- (**server**) 修复上传竞争和响应安全 - (dc2e418) - calico
+- (**sync**) 校验未跟踪文件内容 - (29599ef) - calico
+
+- - -
+
 ## v0.80.3 - 2026-12-06
 #### Bug Fixes
 - (**server**) 续传中断的 S3 下载 - (b9247b7) - calico
