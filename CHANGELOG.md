@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.80.0 - 2026-12-06
+#### Features
+- 内容寻址媒体去重 - (783314b) - calico
+
+- - -
+
 ## v0.79.0 - 2026-12-06
 #### Features
 - 改进服务器管理界面 - (ad0ac94) - calico
