@@ -68,7 +68,7 @@ class Caps {
 class Project {
   final String id, name, displayName, folderId, ownerId, ownerName, access;
   final String relationship;
-  final int createdAt, lastActivity;
+  final int createdAt, lastActivity, progressDone, progressTotal;
   final bool pinned, template, canTakeOver, submitAllowed;
   final String status, reviewedBy;
   final int submittedAt;
@@ -83,6 +83,8 @@ class Project {
         relationship = j['relationship'] ?? '',
         createdAt = j['createdAt'] ?? 0,
         lastActivity = j['lastActivity'] ?? j['createdAt'] ?? 0,
+        progressDone = j['progressDone'] as int? ?? 0,
+        progressTotal = j['progressTotal'] as int? ?? 0,
         pinned = j['pinned'] ?? false,
         template = j['template'] ?? false,
         canTakeOver = j['takeOver'] == true,
@@ -111,6 +113,8 @@ class Project {
         'relationship': relationship,
         'createdAt': createdAt,
         'lastActivity': lastActivity,
+        'progressDone': progressDone,
+        'progressTotal': progressTotal,
         'pinned': pinned,
         'template': template ?? this.template,
         'takeOver': canTakeOver,
@@ -270,14 +274,15 @@ class RenderInfo {
 class RenderNode {
   final String id, name;
   final bool disabled, internal;
-  final int createdAt, lastSeen;
+  final int createdAt, lastSeen, disabledAt;
   RenderNode.fromJson(Map<String, dynamic> j)
       : id = j['id'] ?? '',
         name = j['name'] ?? '',
         disabled = j['disabled'] ?? false,
         internal = j['internal'] ?? false,
         createdAt = j['createdAt'] ?? 0,
-        lastSeen = j['lastSeen'] ?? 0;
+        lastSeen = j['lastSeen'] ?? 0,
+        disabledAt = j['disabledAt'] ?? 0;
 }
 
 class ProjectComment {
@@ -531,6 +536,7 @@ class ServerSettings {
   bool allowOutdatedMobileClients;
   final int proxyJobs;
   final String proxyPolicy;
+  bool serverLogs;
   ServerSettings.fromJson(Map<String, dynamic> j)
       : trustedProxies = j['trustedProxies'] ?? '',
         backupCount = j['backupCount'] as int? ?? 5,
@@ -546,7 +552,28 @@ class ServerSettings {
         allowOutdatedMobileClients =
             _outdatedJsonBool(j, 'allowOutdatedMobileClients'),
         proxyJobs = j['proxyJobs'] as int? ?? 2,
-        proxyPolicy = j['proxyPolicy'] ?? 'user';
+        proxyPolicy = j['proxyPolicy'] ?? 'user',
+        serverLogs = j['serverLogs'] ?? true;
+}
+
+class ProxyQueueItem {
+  ProxyQueueItem(String path) {
+    final parts = path.split('/');
+    project = parts.length > 4 ? parts[2] : '';
+    final rel = parts.length > 4 ? parts.sublist(4).join('/') : path;
+    file = proxyQueueOriginal(rel);
+  }
+  late final String project;
+  late final String file;
+}
+
+String proxyQueueOriginal(String path) {
+  if (!path.toLowerCase().endsWith('.proxy.mp4')) return path;
+  final parts = path.split('/');
+  final at = parts.lastIndexWhere((p) => p.toLowerCase() == 'proxies');
+  if (at < 0) return path;
+  final joined = [...parts.sublist(0, at), ...parts.sublist(at + 1)].join('/');
+  return joined.substring(0, joined.length - '.proxy.mp4'.length);
 }
 
 class ProxyStatus {
@@ -857,6 +884,14 @@ class Api {
   Future<void> saveSettings(String trustedProxies) =>
       put('/settings', {'trustedProxies': trustedProxies});
 
+  Future<void> saveServerLogs(bool enabled) async {
+    final s = await serverSettings();
+    await put('/settings', {
+      'trustedProxies': s.trustedProxies,
+      'serverLogs': enabled,
+    });
+  }
+
   Future<void> saveEnforceHttps(bool enforce) async {
     final s = await serverSettings();
     await put('/settings', {
@@ -912,6 +947,11 @@ class Api {
       'proxyPolicy': policy,
     });
   }
+
+  Future<List<ProxyQueueItem>> proxyQueue() async => [
+        for (final e in (await get('/proxy-queue')) as List)
+          ProxyQueueItem('$e')
+      ];
 
   Future<ProxyStatus> proxyStatus(String pid) async =>
       ProxyStatus.fromJson(await get('/projects/$pid/proxy-status'));
@@ -1544,6 +1584,9 @@ class Api {
 
   Future<void> notificationRead(String id) =>
       post('/notifications/$id/read', {});
+
+  Future<void> notificationUnread(String id) =>
+      post('/notifications/$id/unread', {});
 
   Future<void> notificationDelete(String id) => del('/notifications/$id');
 
