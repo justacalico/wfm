@@ -187,7 +187,7 @@ class SchoolClass {
 }
 
 class FileEntry {
-  final String name, path, type, rev;
+  final String name, path, type, rev, sha256;
   final int size, modified;
   FileEntry.fromJson(Map<String, dynamic> j)
       : name = j['name'] ?? '',
@@ -195,7 +195,8 @@ class FileEntry {
         type = j['type'] ?? 'file',
         size = j['size'] ?? 0,
         modified = j['modified'] ?? 0,
-        rev = j['rev'] ?? '';
+        rev = j['rev'] ?? '',
+        sha256 = j['sha256'] ?? '';
   bool get isDir => type == 'dir';
 }
 

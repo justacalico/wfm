@@ -4893,6 +4893,7 @@ async fn list_files(
                 size: 0,
                 modified: 0,
                 rev: String::new(),
+                sha256: String::new(),
             })
             .collect();
         return Json(json!(out)).into_response();

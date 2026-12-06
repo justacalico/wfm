@@ -359,6 +359,8 @@ pub struct FileEntry {
     pub size: u64,
     pub modified: i64,
     pub rev: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub sha256: String,
 }
 
 pub fn valid_project_name_or_err(name: &str) -> Result<String, FsError> {

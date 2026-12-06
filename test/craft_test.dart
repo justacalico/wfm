@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:wfm/api.dart';
@@ -55,6 +56,7 @@ class _Store {
                     'rev': rev(e.key),
                     'size': e.value.length,
                     'modified': 0,
+                    'sha256': sha256.convert(e.value).toString(),
                   },
               ],
         'GET /api/projects/$pid/download': (req) {
@@ -304,7 +306,7 @@ void main() {
     );
   });
 
-  test('push adopts an untracked copy the server already has', () async {
+  test('push adopts an untracked copy only when hashes match', () async {
     store.files['a.txt'] = utf8.encode('same bytes');
     store.revs['a.txt'] = 3;
     w('a.txt', 'same bytes');
@@ -314,6 +316,26 @@ void main() {
     expect(store.uploads, 0);
     // Adopted into the manifest: a later server delete removes it locally.
     expect(eng.checkout.manifest['a.txt']?.rev, 'r3');
+  });
+
+  test('push keeps the server copy aside for a same-size content mismatch',
+      () async {
+    store.files['a.txt'] = utf8.encode('remote-aa');
+    store.revs['a.txt'] = 3;
+    store.staleOnce = {'a.txt'};
+    w('a.txt', 'local-bbb');
+    final eng = SyncEngine(api, pid, 'c1', Checkout(dir));
+    final res = await eng.push();
+    expect(res.pushed, 1);
+    expect(res.conflicts, ['a.txt']);
+    expect(utf8.decode(store.files['a.txt']!), 'local-bbb');
+    expect(
+      dir
+          .listSync()
+          .map((e) => e.path.split('/').last)
+          .where((n) => n.contains('conflict')),
+      isNotEmpty,
+    );
   });
 
   test('push updates an untracked local file over the server rev', () async {

@@ -43,7 +43,7 @@ pub async fn read_key(s: &AppState, project: &Project, rel: &str) -> Result<Stri
     s.blobs.head(&legacy).await.map(|_| legacy)
 }
 
-fn entry(path: String, size: u64, modified: i64, rev: String) -> FileEntry {
+fn entry(path: String, size: u64, modified: i64, rev: String, sha256: String) -> FileEntry {
     FileEntry {
         name: path.rsplit('/').next().unwrap_or(&path).to_string(),
         path,
@@ -51,6 +51,7 @@ fn entry(path: String, size: u64, modified: i64, rev: String) -> FileEntry {
         size,
         modified,
         rev,
+        sha256,
     }
 }
 
@@ -62,6 +63,7 @@ fn dir_entry(path: String) -> FileEntry {
         size: 0,
         modified: 0,
         rev: String::new(),
+        sha256: String::new(),
     }
 }
 
@@ -110,7 +112,10 @@ pub async fn project_entries(s: &AppState, project: &Project) -> Result<Vec<File
             for d in parents(&rel) {
                 dirs.insert(d);
             }
-            (rel.clone(), entry(rel, o.size, o.modified, o.rev))
+            (
+                rel.clone(),
+                entry(rel, o.size, o.modified, o.rev, String::new()),
+            )
         })
         .collect();
     for f in
@@ -121,7 +126,10 @@ pub async fn project_entries(s: &AppState, project: &Project) -> Result<Vec<File
         for d in parents(&f.path) {
             dirs.insert(d);
         }
-        files_out.insert(f.path.clone(), entry(f.path, f.size, f.modified, f.rev));
+        files_out.insert(
+            f.path.clone(),
+            entry(f.path, f.size, f.modified, f.rev, f.hash),
+        );
     }
     let mut out: Vec<FileEntry> = dirs.into_iter().map(dir_entry).collect();
     out.extend(files_out.into_values());

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../api.dart';
+import '../hash.dart';
 
 class SyncEntry {
   SyncEntry({required this.rev, required this.size, required this.mtime});
@@ -356,11 +357,13 @@ class SyncEngine {
       var base = checkout.manifest[rel]?.rev;
       final e = remote[rel];
       if (base == null && e != null) {
-        // An untracked local copy of a file the server already holds:
-        // leftovers a doc-only pull never recorded. Same size means the same
-        // bytes, so take the remote rev and skip the upload entirely.
+        // An untracked local copy of a file the server already holds can only
+        // be adopted after proving the bytes are identical. Otherwise leave the
+        // base as "none" so the normal 409 path keeps the server copy aside.
         final st0 = await f.stat();
-        if (st0.size == e.size) {
+        if (st0.size == e.size &&
+            e.sha256.isNotEmpty &&
+            await sha256Stream(f.openRead()) == e.sha256) {
           checkout.manifest[rel] = SyncEntry(
             rev: e.rev,
             size: st0.size,
@@ -368,7 +371,6 @@ class SyncEngine {
           );
           continue;
         }
-        base = e.rev;
       }
       await _put(rel, f, base ?? 'none', res.conflicts);
       final st = await f.stat();
