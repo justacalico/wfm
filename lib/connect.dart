@@ -26,7 +26,7 @@ String releaseUrl(String version) =>
 String normalizeServerUrl(String raw) {
   var u = raw.trim();
   if (u.isEmpty) return u;
-  if (!u.contains('://')) u = 'http://$u';
+  if (!u.contains('://')) u = 'https://$u';
   while (u.endsWith('/')) {
     u = u.substring(0, u.length - 1);
   }

@@ -1427,16 +1427,16 @@ impl Db for SqliteDb {
         let (project, path) = (project.to_string(), path.to_string());
         self.q(move |c| {
             let tx = c.transaction()?;
-            let like = format!("{path}/%");
+            let like = crate::store::like_prefix_pattern(&path);
             let mut st = tx.prepare(
-                "SELECT project_id,path,hash,size,modified,rev FROM project_files WHERE project_id=? AND (path=? OR path LIKE ?) ORDER BY path",
+                "SELECT project_id,path,hash,size,modified,rev FROM project_files WHERE project_id=? AND (path=? OR path LIKE ? ESCAPE '\\') ORDER BY path",
             )?;
             let rows = st
                 .query_map(params![&project, &path, &like], map_project_file)?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             drop(st);
             tx.execute(
-                "DELETE FROM project_files WHERE project_id=? AND (path=? OR path LIKE ?)",
+                "DELETE FROM project_files WHERE project_id=? AND (path=? OR path LIKE ? ESCAPE '\\')",
                 params![&project, &path, &like],
             )?;
             let now = std::time::SystemTime::now()
@@ -1457,9 +1457,9 @@ impl Db for SqliteDb {
         let (project, from, to) = (project.to_string(), from.to_string(), to.to_string());
         self.q(move |c| {
             let tx = c.transaction()?;
-            let like = format!("{from}/%");
+            let like = crate::store::like_prefix_pattern(&from);
             let mut st = tx.prepare(
-                "SELECT path FROM project_files WHERE project_id=? AND (path=? OR path LIKE ?) ORDER BY path",
+                "SELECT path FROM project_files WHERE project_id=? AND (path=? OR path LIKE ? ESCAPE '\\') ORDER BY path",
             )?;
             let sources: Vec<String> = st
                 .query_map(params![&project, &from, &like], |r| r.get(0))?
@@ -3931,6 +3931,21 @@ mod tests {
         db.delete_user("u").await.unwrap();
         assert!(db.user_by_id("u").await.is_err());
         assert!(db.session_user("t", 1).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn file_prefix_operations_do_not_treat_names_as_like_patterns() {
+        let db = connect(":memory:").await.unwrap();
+        db.file_ref_put("p", "Raw/a%/one.mp4", "h1", 10, 1, "r1", false)
+            .await
+            .unwrap();
+        db.file_ref_put("p", "Raw/aX/two.mp4", "h2", 10, 1, "r2", false)
+            .await
+            .unwrap();
+        let removed = db.file_ref_delete_prefix("p", "Raw/a%").await.unwrap();
+        assert_eq!(removed.len(), 1);
+        assert_eq!(removed[0].path, "Raw/a%/one.mp4");
+        assert!(db.file_ref("p", "Raw/aX/two.mp4").await.unwrap().is_some());
     }
 
     #[tokio::test]

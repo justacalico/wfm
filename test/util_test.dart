@@ -198,6 +198,15 @@ void main() {
     installDropHandler((_) {});
   });
 
+  test('external markdown links use safe schemes', () {
+    expect(externalLinkUri('https://example.com/x')?.host, 'example.com');
+    expect(externalLinkUri('http://example.com')?.scheme, 'http');
+    expect(externalLinkUri('mailto:a@example.com')?.scheme, 'mailto');
+    expect(externalLinkUri('javascript:alert(1)'), isNull);
+    expect(externalLinkUri('file:///etc/passwd'), isNull);
+    expect(externalLinkUri('/relative/path'), isNull);
+  });
+
   test('fmtDur', () {
     expect(fmtDur(5), '5s');
     expect(fmtDur(90), '1m');

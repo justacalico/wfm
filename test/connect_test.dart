@@ -81,7 +81,7 @@ void main() {
 
   test('normalizeServerUrl fixes user input', () {
     expect(normalizeServerUrl('  '), '');
-    expect(normalizeServerUrl('wfm.school'), 'http://wfm.school');
+    expect(normalizeServerUrl('wfm.school'), 'https://wfm.school');
     expect(normalizeServerUrl('http://a/b//'), 'http://a/b');
     expect(normalizeServerUrl('https://x/'), 'https://x');
   });
@@ -220,7 +220,7 @@ void main() {
     await t.testTextInput.receiveAction(TextInputAction.done);
     await settle(t, 20);
     final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString('server'), 'http://wfm.school');
+    expect(prefs.getString('server'), 'https://wfm.school');
   });
 
   testWidgets('connect page jumps to update on mismatch', (t) async {
@@ -235,7 +235,7 @@ void main() {
     await settle(t);
     expect(find.byType(UpdatePage), findsOneWidget);
     expect((await SharedPreferences.getInstance()).getString('server'),
-        'http://a.b');
+        'https://a.b');
   });
 
   testWidgets('connect page reports a non-wfm server', (t) async {

@@ -1334,21 +1334,21 @@ impl Db for PgDb {
     ) -> DbResult<Vec<ProjectFile>> {
         let mut tx = self.pool.begin().await.map_err(map_err)?;
         let rows = sqlx::query(
-            "SELECT * FROM project_files WHERE project_id=$1 AND (path=$2 OR path LIKE $3) ORDER BY path FOR UPDATE",
+            "SELECT * FROM project_files WHERE project_id=$1 AND (path=$2 OR path LIKE $3 ESCAPE '\\') ORDER BY path FOR UPDATE",
         )
         .bind(project)
         .bind(path)
-        .bind(format!("{path}/%"))
+        .bind(crate::store::like_prefix_pattern(path))
         .fetch_all(&mut *tx)
         .await
         .map_err(map_err)?
         .into_iter()
         .map(row_project_file)
         .collect::<Vec<_>>();
-        sqlx::query("DELETE FROM project_files WHERE project_id=$1 AND (path=$2 OR path LIKE $3)")
+        sqlx::query("DELETE FROM project_files WHERE project_id=$1 AND (path=$2 OR path LIKE $3 ESCAPE '\\')")
             .bind(project)
             .bind(path)
-            .bind(format!("{path}/%"))
+            .bind(crate::store::like_prefix_pattern(path))
             .execute(&mut *tx)
             .await
             .map_err(map_err)?;
@@ -1366,11 +1366,11 @@ impl Db for PgDb {
     async fn file_ref_move_prefix(&self, project: &str, from: &str, to: &str) -> DbResult<u64> {
         let mut tx = self.pool.begin().await.map_err(map_err)?;
         let sources: Vec<String> = sqlx::query_scalar(
-            "SELECT path FROM project_files WHERE project_id=$1 AND (path=$2 OR path LIKE $3) ORDER BY path FOR UPDATE",
+            "SELECT path FROM project_files WHERE project_id=$1 AND (path=$2 OR path LIKE $3 ESCAPE '\\') ORDER BY path FOR UPDATE",
         )
         .bind(project)
         .bind(from)
-        .bind(format!("{from}/%"))
+        .bind(crate::store::like_prefix_pattern(from))
         .fetch_all(&mut *tx)
         .await
         .map_err(map_err)?;
@@ -3638,8 +3638,25 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(db.cas_object("h1").await.unwrap().unwrap().refs, 1);
+        db.file_ref_put(&project.id, "Raw/a%/one.mp4", "h3", 10, 1, "r4", false)
+            .await
+            .unwrap();
+        db.file_ref_put(&project.id, "Raw/aX/two.mp4", "h4", 10, 1, "r5", false)
+            .await
+            .unwrap();
+        let escaped = db
+            .file_ref_delete_prefix(&project.id, "Raw/a%")
+            .await
+            .unwrap();
+        assert_eq!(escaped.len(), 1);
+        assert_eq!(escaped[0].path, "Raw/a%/one.mp4");
+        assert!(db
+            .file_ref(&project.id, "Raw/aX/two.mp4")
+            .await
+            .unwrap()
+            .is_some());
         let removed = db.file_ref_delete_prefix(&project.id, "Raw").await.unwrap();
-        assert_eq!(removed.len(), 2);
+        assert_eq!(removed.len(), 3);
         assert_eq!(db.cas_object("h1").await.unwrap().unwrap().refs, 0);
         assert_eq!(db.cas_object("h2").await.unwrap().unwrap().refs, 0);
     }

@@ -928,15 +928,9 @@ impl MultiBlobs {
         to: &Arc<dyn Blobs>,
         key: &str,
     ) -> Result<(), String> {
-        let (len, mut stream) = from.get(key).await?;
-        let mut buf = Vec::new();
-        while let Some(chunk) = stream.next().await {
-            buf.extend_from_slice(&chunk.map_err(|e| e.to_string())?);
-        }
-        if buf.len() as u64 != len {
-            return Err(format!("short read on {key}"));
-        }
-        to.put(key, len, &mut &buf[..]).await
+        let (len, stream) = from.get(key).await?;
+        let mut reader = tokio_util::io::StreamReader::new(stream);
+        to.put(key, len, &mut reader).await
     }
 }
 

@@ -7,7 +7,7 @@ use axum::http::{header, HeaderValue, StatusCode, Uri};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::get;
-use axum::{middleware, Router};
+use axum::Router;
 use rust_embed::RustEmbed;
 
 use crate::auth::{cookie_token, err, AppState};
@@ -166,7 +166,7 @@ pub async fn enforce_https(
 
 /// Security headers on every response. CSP allows the wasm the Flutter
 /// renderer and ffmpeg.wasm need, blob workers/media for the editor.
-async fn security_headers(req: axum::extract::Request, next: Next) -> Response {
+pub(crate) async fn security_headers(req: axum::extract::Request, next: Next) -> Response {
     let path = req.uri().path().to_string();
     let mut resp = next.run(req).await;
     let h = resp.headers_mut();
@@ -230,7 +230,6 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/deckcraft/{*path}", get(deckcraft_asset))
         .with_state(state.clone())
         .layer(tower_http::compression::CompressionLayer::new())
-        .layer(middleware::from_fn(security_headers))
 }
 
 pub fn cors_layer(state: &AppState) -> tower_http::cors::CorsLayer {
@@ -416,10 +415,25 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[tokio::test]
+    async fn security_headers_cover_api_routes() {
+        use tower::ServiceExt;
+        let app = Router::new()
+            .route("/api/x", get(|| async { "ok" }))
+            .layer(axum::middleware::from_fn(security_headers));
+        let r = app
+            .oneshot(Request::get("/api/x").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(r.headers()[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+        assert_eq!(r.headers()[header::CACHE_CONTROL], "no-store");
+        assert_eq!(r.headers()[header::REFERRER_POLICY], "same-origin");
+    }
+
     fn enforce_app(s: &Arc<AppState>) -> Router {
         Router::new()
             .route("/x/{*p}", get(|| async { "ok" }))
-            .layer(middleware::from_fn_with_state(
+            .layer(axum::middleware::from_fn_with_state(
                 s.clone(),
                 super::enforce_https,
             ))
