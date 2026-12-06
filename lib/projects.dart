@@ -30,6 +30,38 @@ String? _theme(BuildContext c) {
 Future<void> _openCraft(BuildContext context, String url,
     {String? projectName}) async {
   if (isMobile) return;
+  if (url.contains('/filmcraft/') && !url.contains('render=')) {
+    final pid = Uri.parse(url).queryParameters['project'] ?? '';
+    if (pid.isNotEmpty) {
+      try {
+        final active = (await Api.i.renders(pid)).where((j) => j.active);
+        if (active.isNotEmpty) {
+          if (!context.mounted) return;
+          final job = active.first;
+          final cancel = await showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: Text(ctx.l10n.exportConflictTitle),
+              content: Text(ctx.l10n.exportConflictBody(job.outputName)),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(ctx, false),
+                    child: Text(ctx.l10n.close)),
+                FilledButton(
+                    onPressed: () => Navigator.pop(ctx, true),
+                    child: Text(ctx.l10n.cancelExportOpen)),
+              ],
+            ),
+          );
+          if (cancel != true) return;
+          await Api.i.cancelRender(job.id);
+        }
+      } catch (e) {
+        if (context.mounted) snack(context, e);
+        return;
+      }
+    }
+  }
   if (!isNativeApp && url.contains('/filmcraft/')) {
     final prefs = await SharedPreferences.getInstance();
     if (!(prefs.getBool('filmcraftWebNotice') ?? false)) {
@@ -301,6 +333,16 @@ class _ProjectsPageState extends State<ProjectsPage> {
     }
   }
 
+  void _openProject(BuildContext c, Project p, {int tab = 0}) {
+    final shell = c.findAncestorStateOfType<ShellState>();
+    if (shell != null) {
+      shell.openProject(p, tab: tab);
+    } else {
+      Navigator.of(c).push(MaterialPageRoute(
+          builder: (_) => ProjectPage(project: p, initialTab: tab)));
+    }
+  }
+
   String _relationshipLabel(AppLocalizations l10n, Project p) =>
       switch (p.relationship) {
         'shared' => l10n.sharedWithYou,
@@ -369,6 +411,24 @@ class _ProjectsPageState extends State<ProjectsPage> {
         label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       );
 
+  Widget _progressLabel(BuildContext c, Project p) {
+    if (p.progressTotal == 0) return const SizedBox.shrink();
+    final pct = (p.progressDone / p.progressTotal * 100).round();
+    return Padding(
+      padding: const EdgeInsets.only(right: 4),
+      child: Text('$pct%', style: Theme.of(c).textTheme.labelSmall),
+    );
+  }
+
+  Widget _progressButton(BuildContext c, AppLocalizations l10n, Project p) =>
+      IconButton(
+        iconSize: 18,
+        visualDensity: VisualDensity.compact,
+        tooltip: l10n.progress,
+        icon: const Icon(Icons.checklist_outlined),
+        onPressed: () => _openProject(c, p, tab: 3),
+      );
+
   Widget _actions(BuildContext c, AppLocalizations l10n, Project p,
       {bool expand = false}) {
     if (isMobile) return const SizedBox.shrink();
@@ -393,15 +453,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () {
-          final shell = c.findAncestorStateOfType<ShellState>();
-          if (shell != null) {
-            shell.openProject(p);
-          } else {
-            Navigator.of(c).push(
-                MaterialPageRoute(builder: (_) => ProjectPage(project: p)));
-          }
-        },
+        onTap: () => _openProject(c, p),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child:
@@ -414,6 +466,8 @@ class _ProjectsPageState extends State<ProjectsPage> {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis),
               ),
+              _progressLabel(c, p),
+              _progressButton(c, l10n, p),
               _menu(c, l10n, p),
             ]),
             Text(
@@ -421,13 +475,9 @@ class _ProjectsPageState extends State<ProjectsPage> {
                   l10n.editedAgo(fmtAgo(l10n, p.lastActivity)),
                   if (p.ownerName.isNotEmpty)
                     l10n.ownedBy(Privacy.user(l10n, p.ownerId, p.ownerName)),
+                  if (relationship.isNotEmpty) relationship,
                 ].join('  ·  '),
                 style: Theme.of(c).textTheme.bodySmall),
-            if (relationship.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: tagChip(c, relationship),
-              ),
             if (p.status != 'draft')
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -450,15 +500,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () {
-          final shell = c.findAncestorStateOfType<ShellState>();
-          if (shell != null) {
-            shell.openProject(p);
-          } else {
-            Navigator.of(c).push(
-                MaterialPageRoute(builder: (_) => ProjectPage(project: p)));
-          }
-        },
+        onTap: () => _openProject(c, p),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Row(children: [
@@ -471,13 +513,12 @@ class _ProjectsPageState extends State<ProjectsPage> {
                             fontWeight: FontWeight.bold, fontSize: 16),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis),
-                    Text(l10n.editedAgo(fmtAgo(l10n, p.lastActivity)),
+                    Text(
+                        [
+                          l10n.editedAgo(fmtAgo(l10n, p.lastActivity)),
+                          if (relationship.isNotEmpty) relationship,
+                        ].join('  ·  '),
                         style: Theme.of(c).textTheme.bodySmall),
-                    if (relationship.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: tagChip(c, relationship),
-                      ),
                     if (p.status != 'draft')
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
@@ -489,6 +530,8 @@ class _ProjectsPageState extends State<ProjectsPage> {
                       ),
                   ]),
             ),
+            _progressLabel(c, p),
+            _progressButton(c, l10n, p),
             _menu(c, l10n, p),
             Flexible(
                 child: FittedBox(
