@@ -368,3 +368,5 @@ Future<void> clearLocalUsage(Api api) async {
   final hook = clearLocalUsageForTesting;
   if (hook != null) await hook(api);
 }
+
+Future<int> autoClearLocalStorage(Api api) async => 0;

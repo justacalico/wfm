@@ -16,6 +16,8 @@ class Prefs {
     'projectsSort',
     'filesView',
     'streamerMode',
+    'localAutoClear',
+    'localAutoClearDays',
   };
 
   final _pending = <String, Object?>{};

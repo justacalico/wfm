@@ -18,6 +18,7 @@ import 'craft/log.dart';
 import 'prefs.dart';
 import 'craft/client_render.dart';
 import 'craft/runner.dart';
+import 'craft/sync.dart';
 import 'main.dart';
 import 'updater.dart';
 import 'util.dart';
@@ -324,6 +325,79 @@ Future<void> deleteLocalProject(Api api, String projectId) async {
   }
 }
 
+File _localUseFile(Directory root) => File(p.join(root.path, 'local-use.json'));
+
+Future<Map<String, int>> _readLocalUse(Directory root) async {
+  try {
+    final body = await _localUseFile(root).readAsString();
+    final decoded = jsonDecode(body);
+    if (decoded is! Map) return {};
+    return {
+      for (final e in decoded.entries)
+        if (e.value is num) '${e.key}': (e.value as num).toInt(),
+    };
+  } catch (_) {
+    return {};
+  }
+}
+
+Future<void> _writeLocalUse(Directory root, Map<String, int> use) async {
+  final f = _localUseFile(root);
+  await f.parent.create(recursive: true);
+  await f.writeAsString(jsonEncode(use));
+}
+
+Future<void> markLocalProjectUsed(Api api, String projectId) async {
+  if (!isDesktop) return;
+  try {
+    final root = await appSupport();
+    final use = await _readLocalUse(root);
+    use['${serverKey(api.baseUrl)}/$projectId'] =
+        DateTime.now().millisecondsSinceEpoch;
+    await _writeLocalUse(root, use);
+  } catch (_) {}
+}
+
+Future<int> autoClearLocalStorage(Api api) async {
+  if (!isDesktop || (Prefs.i.getBool('localAutoClear') ?? false) != true) {
+    return 0;
+  }
+  final days = Prefs.i.getInt('localAutoClearDays') ?? 30;
+  final cutoff = DateTime.now().millisecondsSinceEpoch - days * 86400000;
+  final root = await appSupport();
+  final key = serverKey(api.baseUrl);
+  final use = await _readLocalUse(root);
+  final active = runnerFor(api).runs.keys.toSet();
+  var changed = false;
+  var cleared = 0;
+  for (final row in await localUsage(api)) {
+    final useKey = '$key/${row.projectId}';
+    final last = use[useKey];
+    if (last == null) {
+      use[useKey] = DateTime.now().millisecondsSinceEpoch;
+      changed = true;
+      continue;
+    }
+    if (last > cutoff || active.any((k) => k.endsWith(':${row.projectId}'))) {
+      continue;
+    }
+    final checkout = await checkoutDirFor(api, row.projectId);
+    try {
+      if (checkout.existsSync()) {
+        final copy = Checkout(checkout);
+        await copy.load();
+        if ((await copy.scan()).isNotEmpty) continue;
+      }
+      await deleteLocalProject(api, row.projectId);
+      use.remove(useKey);
+      changed = true;
+      cleared++;
+    } catch (_) {}
+  }
+  if (changed) await _writeLocalUse(root, use);
+  return cleared;
+}
+
 Future<void> clearLocalUsage(Api api) async {
   final hook = clearLocalUsageForTesting;
   if (hook != null) {
@@ -462,6 +536,7 @@ Future<void> quitForDesktopUpdate() {
 }
 
 Future<void> launchClientRender(Api api, String pid, RenderJob job) async {
+  unawaited(markLocalProjectUsed(api, pid));
   final exe = await craftBinary('wfm-filmcraft');
   final dir = await checkoutDirFor(api, pid);
   await runClientRender(api, pid, job, runnerFor(api), dir, exe,
@@ -544,6 +619,7 @@ Future<void> _openHosted(
 
 Future<void> _openFilmcraft(BuildContext context, Api api, String pid,
     String? projectName, CraftLog log) async {
+  unawaited(markLocalProjectUsed(api, pid));
   final l10n = context.l10n;
   final exe = await craftBinary('wfm-filmcraft');
   log.add('editor binary: ${exe.isEmpty ? 'none' : exe}');
