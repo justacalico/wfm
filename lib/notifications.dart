@@ -68,6 +68,30 @@ class _NotificationsPageState extends State<NotificationsPage> {
     }
   }
 
+  Future<void> _toggleRead(AppNotification n) async {
+    final unread = n.readAt != 0;
+    try {
+      if (unread) {
+        await Api.i.notificationUnread(n.id);
+      } else {
+        await Api.i.notificationRead(n.id);
+      }
+      if (!mounted) return;
+      setState(() {
+        if (unread) {
+          n.readAt = 0;
+          _unread++;
+        } else {
+          n.readAt = 1;
+          if (_unread > 0) _unread--;
+        }
+      });
+      context.findAncestorStateOfType<ShellState>()?.refreshNotifs();
+    } catch (e) {
+      if (mounted) snack(context, e);
+    }
+  }
+
   Future<bool> _dismiss(AppNotification n) async {
     try {
       await Api.i.notificationDelete(n.id);
@@ -225,6 +249,17 @@ class _NotificationsPageState extends State<NotificationsPage> {
                                       color:
                                           Theme.of(context).colorScheme.error),
                                 ),
+                              IconButton(
+                                tooltip: n.readAt == 0
+                                    ? l10n.markRead
+                                    : l10n.markUnread,
+                                icon: Icon(
+                                    n.readAt == 0
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
+                                    size: 18),
+                                onPressed: () => _toggleRead(n),
+                              ),
                               IconButton(
                                 tooltip: l10n.dismissNotification,
                                 icon: const Icon(Icons.close, size: 18),
