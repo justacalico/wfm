@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.80.3 - 2026-12-06
+#### Bug Fixes
+- (**server**) 续传中断的 S3 下载 - (b9247b7) - calico
+
+- - -
+
 ## v0.80.2 - 2026-12-06
 #### Bug Fixes
 - (**upload**) 允许重命名的安全媒体类型 - (c83e5d3) - calico
