@@ -387,6 +387,120 @@ fn s3_err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
+fn content_range_start(v: Option<&reqwest::header::HeaderValue>) -> Option<u64> {
+    let value = v?
+        .to_str()
+        .ok()?
+        .strip_prefix("bytes ")?
+        .split('/')
+        .next()?;
+    let (start, _) = value.split_once('-')?;
+    start.parse().ok()
+}
+
+async fn open_s3_range(
+    bucket: &s3::Bucket,
+    key: &str,
+    start: u64,
+    end: u64,
+) -> Result<reqwest::Response, String> {
+    use s3::request::Request as _;
+
+    let command = s3::command::Command::GetObjectRange {
+        start,
+        end: Some(end),
+    };
+    let request = s3::request::tokio_backend::ReqwestRequest::new(bucket, key, command)
+        .await
+        .map_err(s3_err)?;
+    let resp = request.response().await.map_err(s3_err)?;
+    if resp.status() != reqwest::StatusCode::PARTIAL_CONTENT {
+        return Err(format!("s3 range: http {}", resp.status()));
+    }
+    let actual = content_range_start(resp.headers().get(reqwest::header::CONTENT_RANGE));
+    if actual != Some(start) {
+        return Err(format!("s3 range started at {actual:?}, expected {start}"));
+    }
+    Ok(resp)
+}
+
+fn s3_range_stream(bucket: s3::Bucket, key: String, start: u64, end: u64) -> ByteStream {
+    Box::pin(async_stream::try_stream! {
+        let mut pos = start;
+        let mut attempts = 0u32;
+        let mut stalled = 0u32;
+        let mut last_error = String::new();
+        let mut etag: Option<String> = None;
+        while pos <= end {
+            attempts += 1;
+            if attempts > 64 {
+                Err(std::io::Error::other(format!(
+                    "s3 stream interrupted repeatedly: {last_error}"
+                )))?;
+            }
+            let before = pos;
+            let failure = match open_s3_range(&bucket, &key, pos, end).await {
+                Ok(resp) => {
+                    let current_etag = resp
+                        .headers()
+                        .get(reqwest::header::ETAG)
+                        .and_then(|v| v.to_str().ok())
+                        .map(str::to_owned);
+                    if let Some(current) = current_etag {
+                        if etag.as_ref().is_some_and(|expected| *expected != current) {
+                            Err(std::io::Error::other("s3 object changed during download"))?;
+                        }
+                        etag.get_or_insert(current);
+                    }
+                    let mut failure = None;
+                    let mut body = resp.bytes_stream();
+                    while let Some(item) = body.next().await {
+                        match item {
+                            Ok(bytes) => {
+                                let remaining = end + 1 - pos;
+                                if bytes.len() as u64 > remaining {
+                                    Err(std::io::Error::other(
+                                        "s3 returned more bytes than requested",
+                                    ))?;
+                                }
+                                if !bytes.is_empty() {
+                                    pos += bytes.len() as u64;
+                                    yield bytes;
+                                }
+                            }
+                            Err(e) => {
+                                failure = Some(e.to_string());
+                                break;
+                            }
+                        }
+                    }
+                    failure
+                }
+                Err(e) => Some(e),
+            };
+            if pos > end {
+                break;
+            }
+            if pos == before {
+                stalled += 1;
+            } else {
+                stalled = 0;
+            }
+            last_error = failure.unwrap_or_else(|| "response ended early".into());
+            if stalled >= 6 {
+                Err(std::io::Error::other(format!(
+                    "s3 stream stalled: {last_error}"
+                )))?;
+            }
+            tracing::warn!("s3 stream {key} interrupted at byte {pos}; resuming");
+            tokio::time::sleep(std::time::Duration::from_millis(
+                100 * (1 << stalled.min(4)),
+            ))
+            .await;
+        }
+    })
+}
+
 #[async_trait]
 impl Blobs for S3Blobs {
     async fn put(
@@ -405,21 +519,14 @@ impl Blobs for S3Blobs {
     }
 
     async fn get(&self, key: &str) -> Result<(u64, ByteStream), String> {
-        let resp = self
-            .bucket
-            .get_object_stream(self.key(key))
-            .await
-            .map_err(s3_err)?;
-        if !(200..300).contains(&resp.status_code) {
-            return Err("not found".into());
+        let len = self.head(key).await?;
+        if len == 0 {
+            return Ok((0, Box::pin(futures::stream::empty())));
         }
-        // ResponseDataStream carries no headers; a HEAD is the only way to
-        // learn the object's size.
-        let len = self.head(key).await.unwrap_or(0);
-        let stream = resp
-            .bytes
-            .map(|r| r.map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string())));
-        Ok((len, Box::pin(stream)))
+        Ok((
+            len,
+            s3_range_stream(self.bucket.clone(), self.key(key), 0, len - 1),
+        ))
     }
 
     async fn get_range(
@@ -429,20 +536,15 @@ impl Blobs for S3Blobs {
         end: u64,
     ) -> Result<(u64, u64, ByteStream), String> {
         let total = self.head(key).await?;
-        // Bridge get_object_range_to_writer into a byte stream so large
-        // ranges are not buffered in memory.
-        let (mut w, r) = tokio::io::duplex(4 * 1024 * 1024);
-        let (bucket, key) = (self.bucket.clone(), self.key(key));
-        tokio::spawn(async move {
-            if let Err(e) = bucket
-                .get_object_range_to_writer(&key, start, Some(end), &mut w)
-                .await
-            {
-                tracing::warn!("s3 range stream {key}: {e}");
-            }
-        });
-        let stream = tokio_util::io::ReaderStream::with_capacity(r, 1024 * 1024);
-        Ok((total, end, Box::pin(stream)))
+        let end = end.min(total.saturating_sub(1));
+        if start > end || total == 0 {
+            return Err("range".into());
+        }
+        Ok((
+            total,
+            end,
+            s3_range_stream(self.bucket.clone(), self.key(key), start, end),
+        ))
     }
 
     async fn head(&self, key: &str) -> Result<u64, String> {
@@ -630,8 +732,67 @@ fn chrono_ts(s: &str) -> i64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{chrono_ts, Blobs, LocalBlobs, MultiBlobs, NodeMode};
+    use super::{chrono_ts, s3_range_stream, Blobs, LocalBlobs, MultiBlobs, NodeMode};
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+
+    fn range_start(v: &str) -> u64 {
+        v.strip_prefix("bytes=")
+            .and_then(|v| v.split('-').next())
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0)
+    }
+
+    async fn short_range_response(
+        axum::extract::State(seen): axum::extract::State<Arc<AtomicUsize>>,
+        headers: axum::http::HeaderMap,
+    ) -> axum::response::Response {
+        use axum::http::{header, StatusCode};
+        seen.fetch_add(1, Ordering::Relaxed);
+        let start = headers
+            .get(header::RANGE)
+            .and_then(|v| v.to_str().ok())
+            .map(range_start)
+            .unwrap_or(0);
+        let end = if start == 0 { 399 } else { 999 };
+        let body: Vec<u8> = (start..=end).map(|p| (p % 251) as u8).collect();
+        axum::response::Response::builder()
+            .status(StatusCode::PARTIAL_CONTENT)
+            .header(header::CONTENT_RANGE, format!("bytes {start}-999/1000"))
+            .header(header::CONTENT_LENGTH, body.len())
+            .body(axum::body::Body::from(body))
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn s3_range_stream_resumes_after_a_short_response() {
+        let seen = Arc::new(AtomicUsize::new(0));
+        let app = axum::Router::new()
+            .fallback(short_range_response)
+            .with_state(seen.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+        let region = s3::Region::Custom {
+            region: "us-east-1".into(),
+            endpoint: format!("http://{addr}"),
+        };
+        let creds = s3::creds::Credentials::new(Some("a"), Some("b"), None, None, None).unwrap();
+        let bucket = s3::Bucket::new("media", region, creds)
+            .unwrap()
+            .with_path_style();
+        let mut stream = s3_range_stream(*bucket, "big.bin".into(), 0, 999);
+        let mut got = Vec::new();
+        while let Some(chunk) = futures::StreamExt::next(&mut stream).await {
+            got.extend_from_slice(&chunk.unwrap());
+        }
+        server.abort();
+        let want: Vec<u8> = (0..=999u64).map(|p| (p % 251) as u8).collect();
+        assert_eq!(got, want);
+        assert!(seen.load(Ordering::Relaxed) >= 2);
+    }
 
     #[tokio::test]
     async fn local_rename_fails_when_destination_exists() {
