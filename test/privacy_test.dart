@@ -33,8 +33,7 @@ void main() {
     expect(Privacy.user(l10n, 'u1', 'Ada Lovelace'), fake);
     expect(Privacy.user(l10n, '', 'ada'), matches(r'^User [0-9]{4}$'));
     expect(Privacy.user(l10n, 'u1', ''), '');
-    expect(Privacy.project(l10n, 'p1', 'Secret Project'),
-        matches(r'^Project [0-9]{4}$'));
+    expect(Privacy.project(l10n, 'p1', 'Secret Project'), 'Secret Project');
     expect(Privacy.project(l10n, 'p1', ''), '');
     expect(Privacy.schoolClass(l10n, 'c1', 'Period 1'),
         matches(r'^Class [0-9]{4}$'));
@@ -45,11 +44,11 @@ void main() {
     expect(Privacy.person(l10n, 'u1', 'ada', ''), fake);
     expect(Privacy.personDetail(l10n, 'u1', 'ada', 'Ada Lovelace'), fake);
     expect(Privacy.userLabel(l10n, u), fake);
-    expect(Privacy.projectLabel(l10n, p), Privacy.project(l10n, 'p1', 'x'));
+    expect(Privacy.projectLabel(l10n, p), 'Secret Project');
     expect(Privacy.classLabel(l10n, c), Privacy.schoolClass(l10n, 'c1', 'x'));
   });
 
-  test('notifications use fake people projects and redacted names', () {
+  test('notifications use fake people and keep project names', () {
     final l10n = AppLocalizationsEn();
     final n = AppNotification.fromJson({
       'id': 'n1',
@@ -63,8 +62,7 @@ void main() {
     Privacy.enabled = true;
     final text = notifText(l10n, n);
     expect(text, isNot(contains('ada')));
-    expect(text, isNot(contains('Secret Project')));
+    expect(text, contains('Secret Project'));
     expect(text, contains('User '));
-    expect(text, contains('Project '));
   });
 }

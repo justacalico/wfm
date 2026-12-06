@@ -3422,12 +3422,6 @@ abstract class AppLocalizations {
   /// **'User {number}'**
   String hiddenUser(Object number);
 
-  /// No description provided for @hiddenProject.
-  ///
-  /// In en, this message translates to:
-  /// **'Project {number}'**
-  String hiddenProject(Object number);
-
   /// No description provided for @hiddenClass.
   ///
   /// In en, this message translates to:

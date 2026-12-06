@@ -928,12 +928,6 @@
       "number": {}
     }
   },
-  "hiddenProject": "Project {number}",
-  "@hiddenProject": {
-    "placeholders": {
-      "number": {}
-    }
-  },
   "hiddenClass": "Class {number}",
   "@hiddenClass": {
     "placeholders": {
