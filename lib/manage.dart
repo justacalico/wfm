@@ -1134,77 +1134,74 @@ class _AuditTabState extends State<AuditTab> {
     return Column(children: [
       Padding(
         padding: const EdgeInsets.all(12),
-        child: Row(children: [
-          SegmentedButton<String>(
-            segments: [
-              ButtonSegment(value: 'account', label: Text(l10n.accounts)),
-              if (Api.i.user?.isOwner ?? false)
-                ButtonSegment(value: 'project', label: Text(l10n.projects)),
-            ],
-            selected: {_scope},
-            onSelectionChanged: (s) {
-              _scope = s.first;
-              _items = null;
-              _load();
-            },
-          ),
-          const Spacer(),
-          if (Api.i.user?.isOwner ?? false)
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(children: [
+            SegmentedButton<String>(
+              segments: [
+                ButtonSegment(value: 'account', label: Text(l10n.accounts)),
+                if (Api.i.user?.isOwner ?? false)
+                  ButtonSegment(value: 'project', label: Text(l10n.projects)),
+              ],
+              selected: {_scope},
+              onSelectionChanged: (s) {
+                _scope = s.first;
+                _items = null;
+                _load();
+              },
+            ),
+            const SizedBox(width: 12),
+            SizedBox(
+                width: 130,
+                child: TextField(
+                    controller: _action,
+                    decoration: InputDecoration(
+                        labelText: l10n.action,
+                        isDense: true,
+                        border: const OutlineInputBorder()),
+                    onSubmitted: (_) => _apply())),
+            const SizedBox(width: 8),
+            SizedBox(
+                width: 130,
+                child: TextField(
+                    controller: _actor,
+                    decoration: InputDecoration(
+                        labelText: l10n.actor,
+                        isDense: true,
+                        border: const OutlineInputBorder()),
+                    onSubmitted: (_) => _apply())),
+            const SizedBox(width: 8),
+            ActionChip(
+                avatar: const Icon(Icons.date_range, size: 18),
+                label: Text(_from == 0
+                    ? l10n.from
+                    : '${l10n.from} ${fmtTime(l10n, _from)}'),
+                onPressed: () => _pick(true)),
+            const SizedBox(width: 8),
+            ActionChip(
+                avatar: const Icon(Icons.date_range, size: 18),
+                label: Text(
+                    _to == 0 ? l10n.to : '${l10n.to} ${fmtTime(l10n, _to)}'),
+                onPressed: () => _pick(false)),
             IconButton(
-                icon: const Icon(Icons.delete_sweep_outlined),
-                tooltip: l10n.wipeAudit,
-                onPressed: _wipe),
-          IconButton(
-              icon: const Icon(Icons.refresh),
-              tooltip: l10n.refresh,
-              onPressed: _load),
-        ]),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-        child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              SizedBox(
-                  width: 140,
-                  child: TextField(
-                      controller: _action,
-                      decoration: InputDecoration(
-                          labelText: l10n.action,
-                          isDense: true,
-                          border: const OutlineInputBorder()),
-                      onSubmitted: (_) => _apply())),
-              SizedBox(
-                  width: 140,
-                  child: TextField(
-                      controller: _actor,
-                      decoration: InputDecoration(
-                          labelText: l10n.actor,
-                          isDense: true,
-                          border: const OutlineInputBorder()),
-                      onSubmitted: (_) => _apply())),
-              ActionChip(
-                  avatar: const Icon(Icons.date_range, size: 18),
-                  label: Text(_from == 0
-                      ? l10n.from
-                      : '${l10n.from} ${fmtTime(l10n, _from)}'),
-                  onPressed: () => _pick(true)),
-              ActionChip(
-                  avatar: const Icon(Icons.date_range, size: 18),
-                  label: Text(
-                      _to == 0 ? l10n.to : '${l10n.to} ${fmtTime(l10n, _to)}'),
-                  onPressed: () => _pick(false)),
+                icon: const Icon(Icons.search),
+                tooltip: l10n.applyFilters,
+                onPressed: _apply),
+            IconButton(
+                icon: const Icon(Icons.filter_alt_off),
+                tooltip: l10n.clearFilters,
+                onPressed: _clearFilters),
+            if (Api.i.user?.isOwner ?? false)
               IconButton(
-                  icon: const Icon(Icons.search),
-                  tooltip: l10n.applyFilters,
-                  onPressed: _apply),
-              IconButton(
-                  icon: const Icon(Icons.filter_alt_off),
-                  tooltip: l10n.clearFilters,
-                  onPressed: _clearFilters),
-            ]),
+                  icon: const Icon(Icons.delete_sweep_outlined),
+                  tooltip: l10n.wipeAudit,
+                  onPressed: _wipe),
+            IconButton(
+                icon: const Icon(Icons.refresh),
+                tooltip: l10n.refresh,
+                onPressed: _load),
+          ]),
+        ),
       ),
       const Divider(height: 1),
       Expanded(
@@ -1374,7 +1371,16 @@ class _NodesTabState extends State<NodesTab> {
                         opacity: n.disabled ? 0.5 : 1,
                         child: Text(n.internal
                             ? l10n.internalNodeSubtitle
-                            : l10n.lastSeen(fmtAgo(l10n, n.lastSeen))),
+                            : [
+                                l10n.lastSeen(fmtAgo(l10n, n.lastSeen)),
+                                if (n.disabled && n.disabledAt > 0)
+                                  l10n.nodeDeletesIn(fmtDur((n.disabledAt +
+                                          30 * 86400 -
+                                          DateTime.now()
+                                                  .millisecondsSinceEpoch ~/
+                                              1000)
+                                      .clamp(0, 30 * 86400))),
+                              ].join(' · ')),
                       ),
                       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                         IconButton(
@@ -1424,6 +1430,7 @@ class StorageTab extends StatefulWidget {
 
 class _StorageTabState extends State<StorageTab> {
   StorageStats? _stats;
+  List<ProxyQueueItem> _proxyQueue = [];
   String _err = '';
 
   @override
@@ -1435,8 +1442,11 @@ class _StorageTabState extends State<StorageTab> {
   Future<void> _load() async {
     try {
       final v = await Api.i.storageStats();
+      final queue =
+          await Api.i.proxyQueue().catchError((_) => <ProxyQueueItem>[]);
       setState(() {
         _stats = v;
+        _proxyQueue = queue;
         _err = '';
       });
     } catch (e) {
@@ -1503,12 +1513,34 @@ class _StorageTabState extends State<StorageTab> {
       body: stats == null
           ? const Center(child: CircularProgressIndicator())
           : ListView(padding: const EdgeInsets.all(16), children: [
-              Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton.icon(
-                      onPressed: _resync,
-                      icon: const Icon(Icons.sync),
-                      label: Text(l10n.storageResync))),
+              if (stats.pools.where((p) => p.id != 'database').length > 1)
+                Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                        onPressed: _resync,
+                        icon: const Icon(Icons.sync),
+                        label: Text(l10n.storageResync))),
+              if (_proxyQueue.isNotEmpty)
+                Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: ExpansionTile(
+                    leading: const Icon(Icons.movie_outlined),
+                    title: Text(l10n.proxyQueue),
+                    subtitle: Text(l10n.proxyQueueCount(_proxyQueue.length)),
+                    children: [
+                      for (final job in _proxyQueue)
+                        ListTile(
+                            dense: true,
+                            title: Text(job.file,
+                                maxLines: 1, overflow: TextOverflow.ellipsis),
+                            subtitle: job.project.isEmpty
+                                ? null
+                                : Text(job.project,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis)),
+                    ],
+                  ),
+                ),
               if (stats.gate.mode != 'off')
                 Card(
                   color: stats.gate.tripped
