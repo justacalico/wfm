@@ -2,6 +2,22 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.79.0 - 2026-12-06
+#### Features
+- 改进服务器管理界面 - (ad0ac94) - calico
+- 改进设置和本地存储清理 - (6d09664) - calico
+- 添加通知已读控制 - (c90bf1d) - calico
+- 改进项目卡片和编辑冲突处理 - (0d25917) - calico
+- 添加客户端功能接口 - (ac5faf5) - calico
+- 完善项目通知代理和节点后端 - (db6b1b1) - calico
+- 添加清理功能所需文案 - (d7764b3) - calico
+#### Bug Fixes
+- 避免媒体下载提示闪烁 - (bd1633e) - calico
+- 上传输出后立即完成渲染 - (578d5ec) - calico
+- 加强隐私模式日志保护 - (c72c095) - calico
+
+- - -
+
 ## v0.78.0 - 2026-12-05
 #### Features
 - 添加项目进度模板和清单 - (d440b4e) - calico
