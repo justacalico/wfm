@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.86.1 - 2026-12-07
+#### Bug Fixes
+- (**server**) 跳过导出代理生成 - (041514f) - calico
+
+- - -
+
 ## v0.86.0 - 2026-12-07
 #### Features
 - (**youtube**) 添加账号连接和上传 - (7e183d5) - calico
