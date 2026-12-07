@@ -906,6 +906,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get changePhoto => 'Change photo';
 
   @override
+  String get photoOptions => 'Photo options';
+
+  @override
+  String get removePhoto => 'Remove photo';
+
+  @override
   String get action => 'Action';
 
   @override
@@ -2188,6 +2194,12 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get changePhoto => 'Change photo';
+
+  @override
+  String get photoOptions => 'Photo options';
+
+  @override
+  String get removePhoto => 'Remove photo';
 
   @override
   String get action => 'Action';

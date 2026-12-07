@@ -900,6 +900,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get changePhoto => '更换头像';
 
   @override
+  String get photoOptions => '头像选项';
+
+  @override
+  String get removePhoto => '移除头像';
+
+  @override
   String get action => '操作';
 
   @override

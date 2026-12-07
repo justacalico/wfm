@@ -52,6 +52,8 @@
   "sessions": "Sessions",
   "revoke": "Revoke",
   "changePhoto": "Change photo",
+  "photoOptions": "Photo options",
+  "removePhoto": "Remove photo",
   "action": "Action",
   "actor": "Actor",
   "from": "From",

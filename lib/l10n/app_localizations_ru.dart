@@ -911,6 +911,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get changePhoto => 'Изменить фото';
 
   @override
+  String get photoOptions => 'Действия с фото';
+
+  @override
+  String get removePhoto => 'Удалить фото';
+
+  @override
   String get action => 'Действие';
 
   @override
