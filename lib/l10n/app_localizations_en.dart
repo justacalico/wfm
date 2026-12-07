@@ -431,6 +431,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get unpinProject => 'Unpin project';
 
   @override
+  String get preload => 'Preload';
+
+  @override
   String get listView => 'List view';
 
   @override
@@ -1131,6 +1134,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get projectDuplicated => 'Copy created';
 
   @override
+  String get projectPreloaded => 'Project preloaded';
+
+  @override
+  String get preloadBusy => 'Close the editor before preloading this project.';
+
+  @override
   String get projectGone => 'This project no longer exists.';
 
   @override
@@ -1755,6 +1764,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get opDuplicating => 'Duplicating project';
 
   @override
+  String get opPreloading => 'Preloading project';
+
+  @override
   String get opTakingOver => 'Taking over project';
 
   @override
@@ -2089,6 +2101,9 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
   String get unpinProject => 'Unpin project';
 
   @override
+  String get preload => 'Preload';
+
+  @override
   String get listView => 'List view';
 
   @override
@@ -2386,6 +2401,12 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get projectDuplicated => 'Copy created';
+
+  @override
+  String get projectPreloaded => 'Project preloaded';
+
+  @override
+  String get preloadBusy => 'Close the editor before preloading this project.';
 
   @override
   String get comments => 'Comments';
@@ -2910,6 +2931,9 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get opDuplicating => 'Duplicating project';
+
+  @override
+  String get opPreloading => 'Preloading project';
 
   @override
   String get opTakingOver => 'Taking over project';

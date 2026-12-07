@@ -437,6 +437,9 @@ class AppLocalizationsGa extends AppLocalizations {
   String get unpinProject => 'Díghreamaigh tionscadal';
 
   @override
+  String get preload => 'Réamhlódáil';
+
+  @override
   String get listView => 'Amharc liosta';
 
   @override
@@ -1141,6 +1144,13 @@ class AppLocalizationsGa extends AppLocalizations {
   String get projectDuplicated => 'Cóip cruthaithe';
 
   @override
+  String get projectPreloaded => 'Tionscadal réamhlódáilte';
+
+  @override
+  String get preloadBusy =>
+      'Dún an t-eagarthóir sula réamhlódálann tú an tionscadal seo.';
+
+  @override
   String get projectGone => 'Níl an tionscadal seo ann a thuilleadh.';
 
   @override
@@ -1767,6 +1777,9 @@ class AppLocalizationsGa extends AppLocalizations {
 
   @override
   String get opDuplicating => 'Tionscadal á dhúbailt';
+
+  @override
+  String get opPreloading => 'Tionscadal á réamhlódáil';
 
   @override
   String get opTakingOver => 'Tionscadal á ghlacadh thar';

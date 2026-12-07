@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -32,6 +34,8 @@ void main() {
     openEditorForTesting = null;
     pickFilesForTesting = null;
     isMobileForTesting = null;
+    isDesktopForTesting = null;
+    resetPreloadsForTesting();
     picksFromPhotoLibraryForTesting = null;
     lastPickPhotosForTesting = null;
     mediaPlayerForTesting = null;
@@ -67,6 +71,17 @@ void main() {
   }
 
   group('ProjectsPage', () {
+    Future<void> finishPreload(WidgetTester t) async {
+      for (var i = 0; i < 50; i++) {
+        final op = Api.i.ops.ops.where((o) => o.id == 'preload-p1').firstOrNull;
+        if (op == null || op.state != 0) break;
+        await t
+            .runAsync(() => Future.delayed(const Duration(milliseconds: 10)));
+        await t.pump();
+      }
+      await settle(t);
+    }
+
     testWidgets('lists projects and opens one', (t) async {
       installApi();
       await pump(t, const ProjectsPage());
@@ -480,6 +495,75 @@ void main() {
       await t.tap(find.text('Pin project'));
       await settle(t);
       expect(bodies['p1'], contains('"pinned":true'));
+    });
+
+    testWidgets('card menu preloads a project', (t) async {
+      final support = Directory.systemTemp.createTempSync('wfm-preload-test');
+      appSupportForTesting = support.path;
+      addTearDown(() {
+        appSupportForTesting = null;
+        support.deleteSync(recursive: true);
+      });
+      installApi(extra: {
+        'GET /api/projects/p1/manifest': (_) => [
+              {
+                'name': 'clip.mp4',
+                'path': 'Raw/clip.mp4',
+                'type': 'file',
+                'rev': 'r1',
+                'size': 4,
+                'modified': 0,
+              },
+            ],
+        'GET /api/projects/p1/download': (_) =>
+            http.Response.bytes(utf8.encode('clip'), 200),
+      })
+        ..baseUrl = 'http://test';
+      await pump(t, const ProjectsPage());
+      await t.tap(find.byType(PopupMenuButton<String>).first);
+      await settle(t);
+      await t.tap(find.text('Preload'));
+      await finishPreload(t);
+      expect(
+        File('${support.path}/checkouts/http_test/p1/Raw/clip.mp4')
+            .readAsStringSync(),
+        'clip',
+      );
+      expect(find.text('Project preloaded'), findsWidgets);
+    });
+
+    testWidgets('card menu preload reports failures', (t) async {
+      final support = Directory.systemTemp.createTempSync('wfm-preload-test');
+      appSupportForTesting = support.path;
+      addTearDown(() {
+        appSupportForTesting = null;
+        support.deleteSync(recursive: true);
+      });
+      installApi(extra: {
+        'GET /api/projects/p1/manifest': (_) =>
+            http.Response('{"error":"down"}', 500),
+      });
+      await pump(t, const ProjectsPage());
+      await t.tap(find.byType(PopupMenuButton<String>).first);
+      await settle(t);
+      await t.tap(find.text('Preload'));
+      await finishPreload(t);
+      expect(find.text('down'), findsWidgets);
+    });
+
+    testWidgets('card menu preload explains when the project is busy',
+        (t) async {
+      final api = installApi()..baseUrl = 'http://test';
+      final active = Completer<void>();
+      installPreloadForTesting(api, 'p1', active.future);
+      await pump(t, const ProjectsPage());
+      await t.tap(find.byType(PopupMenuButton<String>).first);
+      await settle(t);
+      await t.tap(find.text('Preload'));
+      await settle(t);
+      expect(find.text('Close the editor before preloading this project.'),
+          findsWidgets);
+      active.complete();
     });
 
     testWidgets('card render button opens the render dialog', (t) async {

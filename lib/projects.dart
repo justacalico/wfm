@@ -333,6 +333,21 @@ class _ProjectsPageState extends State<ProjectsPage> {
     }
   }
 
+  Future<void> _preload(Project p) async {
+    final id = 'preload-${p.id}';
+    if (Api.i.ops.busy(id)) return;
+    try {
+      await Api.i.ops.run(id, context.l10n.opPreloading, 0,
+          (op) => preloadProject(Api.i, p.id, onProgress: op.setProgress));
+      if (mounted) snack(context, context.l10n.projectPreloaded);
+    } catch (e) {
+      if (mounted) {
+        snack(
+            context, e is PreloadBusyException ? context.l10n.preloadBusy : e);
+      }
+    }
+  }
+
   void _openProject(BuildContext c, Project p, {int tab = 0}) {
     final shell = c.findAncestorStateOfType<ShellState>();
     if (shell != null) {
@@ -371,6 +386,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
               }),
             'pin' => _togglePin(p),
             'take' => _takeOver(p),
+            'preload' => _preload(p),
             'dup' => _duplicate(p),
             _ => _addToFolder(p),
           },
@@ -392,6 +408,8 @@ class _ProjectsPageState extends State<ProjectsPage> {
                 PopupMenuItem(value: 'folder', child: Text(l10n.addToFolder)),
               ],
             ],
+            if (isDesktop)
+              PopupMenuItem(value: 'preload', child: Text(l10n.preload)),
             PopupMenuItem(value: 'dup', child: Text(l10n.duplicate)),
           ],
         ),

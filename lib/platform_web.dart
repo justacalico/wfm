@@ -399,3 +399,14 @@ Future<void> clearLocalUsage(Api api) async {
 }
 
 Future<int> autoClearLocalStorage(Api api) async => 0;
+
+class PreloadBusyException implements Exception {}
+
+void resetPreloadsForTesting() {}
+
+void installPreloadForTesting(
+    Api api, String projectId, Future<void> preload) {}
+
+Future<void> preloadProject(Api api, String projectId,
+        {void Function(int done, int total)? onProgress}) async =>
+    throw UnsupportedError('preload needs the desktop app');

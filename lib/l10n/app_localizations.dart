@@ -866,6 +866,12 @@ abstract class AppLocalizations {
   /// **'Unpin project'**
   String get unpinProject;
 
+  /// No description provided for @preload.
+  ///
+  /// In en, this message translates to:
+  /// **'Preload'**
+  String get preload;
+
   /// No description provided for @listView.
   ///
   /// In en, this message translates to:
@@ -2114,6 +2120,18 @@ abstract class AppLocalizations {
   /// **'Copy created'**
   String get projectDuplicated;
 
+  /// No description provided for @projectPreloaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Project preloaded'**
+  String get projectPreloaded;
+
+  /// No description provided for @preloadBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Close the editor before preloading this project.'**
+  String get preloadBusy;
+
   /// No description provided for @projectGone.
   ///
   /// In en, this message translates to:
@@ -3175,6 +3193,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Duplicating project'**
   String get opDuplicating;
+
+  /// No description provided for @opPreloading.
+  ///
+  /// In en, this message translates to:
+  /// **'Preloading project'**
+  String get opPreloading;
 
   /// No description provided for @opTakingOver.
   ///

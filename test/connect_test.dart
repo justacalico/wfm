@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';
@@ -10,6 +11,7 @@ import 'package:wfm/api.dart';
 import 'package:wfm/connect.dart';
 import 'package:wfm/craft/log.dart';
 import 'package:wfm/craft/runner.dart';
+import 'package:wfm/craft/sync.dart';
 import 'package:wfm/l10n/app_localizations_en.dart';
 import 'package:wfm/main.dart';
 import 'package:wfm/platform_io.dart';
@@ -66,6 +68,7 @@ void main() {
     isNativeAppForTesting = null;
     isDesktopForTesting = null;
     isMobileForTesting = null;
+    resetPreloadsForTesting();
   });
 
   tearDown(() async {
@@ -501,6 +504,43 @@ void main() {
         '${tmp.path}/craftdata/https_a_b/p9');
   });
 
+  test('preloadProject fills the project checkout', () async {
+    final api = installApi(extra: {
+      'GET /api/projects/p1/manifest': (_) => [
+            {
+              'name': 'clip.mp4',
+              'path': 'Raw/clip.mp4',
+              'type': 'file',
+              'rev': 'r1',
+              'size': 4,
+              'modified': 0,
+            },
+          ],
+      'GET /api/projects/p1/download': (_) =>
+          http.Response.bytes(utf8.encode('clip'), 200),
+    })
+      ..baseUrl = 'http://test';
+    final progress = <String>[];
+    await preloadProject(api, 'p1',
+        onProgress: (done, total) => progress.add('$done/$total'));
+    final f = File('${tmp.path}/checkouts/http_test/p1/Raw/clip.mp4');
+    expect(f.readAsStringSync(), 'clip');
+    expect(progress, ['1/1']);
+    expect(preloadInProgress(api, 'p1'), isNull);
+  });
+
+  test('preloadProject refuses a locally open project', () async {
+    final api = installApi()..baseUrl = 'http://test';
+    final runner = CraftRunner(api);
+    craftRunnerForTesting = runner;
+    final checkout = Checkout(tmp);
+    final engine = SyncEngine(api, 'p1', 'c1', checkout);
+    runner.runs['filmcraft:p1'] = CraftRun(
+        'filmcraft', 'p1', 'r1', _Proc(), engine, checkout, CraftLog('test'));
+    expect(
+        () => preloadProject(api, 'p1'), throwsA(isA<PreloadBusyException>()));
+  });
+
   test('craftDir honors the seam, env and dev staging dir', () async {
     Directory('desktop/craft').createSync(recursive: true);
     craftDirForTesting = null;
@@ -659,6 +699,123 @@ void main() {
       await drainIo(t, 1);
     }
     expect(craftRunnerForTesting!.runs, isEmpty);
+  });
+
+  testWidgets('filmcraft open waits for a running preload', (t) async {
+    final preload = Completer<void>();
+    final proc = _Proc();
+    final api = installApi(extra: {
+      'POST /api/projects/p1/locks': (_) => {'acquired': true},
+      'GET /api/projects/p1/manifest': (_) => [
+            {
+              'name': 'project.fcproj',
+              'path': 'project.fcproj',
+              'type': 'file',
+              'rev': 'r1',
+              'size': 2,
+              'modified': 0,
+            },
+          ],
+      'GET /api/projects/p1/download': (_) =>
+          http.Response.bytes('{}'.codeUnits, 200),
+    })
+      ..baseUrl = 'http://test';
+    installPreloadForTesting(api, 'p1', preload.future);
+    File('${tmp.path}/wfm-filmcraft').createSync();
+    craftDirForTesting = tmp.path;
+    List<String>? spawned;
+    craftRunnerForTesting =
+        CraftRunner(api, spawn: (e, a, {workingDirectory, env}) async {
+      spawned = [e, ...a];
+      File(env!['WFM_READY_FILE']!).createSync(recursive: true);
+      return proc;
+    }, readyTimeout: const Duration(milliseconds: 20));
+    await t.pumpWidget(launcher((ctx) =>
+        openEditor(ctx, api, '${api.baseUrl}/filmcraft/wfm.html?project=p1')));
+    await t.tap(find.text('go'));
+    for (var i = 0;
+        i < 50 && find.textContaining('waiting for preload').evaluate().isEmpty;
+        i++) {
+      await t.runAsync(() => Future.delayed(const Duration(milliseconds: 10)));
+      await t.pump();
+    }
+    expect(find.textContaining('waiting for preload'), findsOneWidget);
+    preload.complete();
+    for (var i = 0; i < 50 && spawned == null; i++) {
+      await drainIo(t, 1);
+    }
+    expect(spawned, isNotNull);
+    await drainIo(t);
+    expect(find.byType(AlertDialog), findsNothing);
+    for (var i = 0;
+        i < 50 && (craftRunnerForTesting?.runs.isEmpty ?? true);
+        i++) {
+      await drainIo(t, 1);
+    }
+    proc.done.complete(0);
+    for (var i = 0;
+        i < 50 && (craftRunnerForTesting?.runs.isNotEmpty ?? false);
+        i++) {
+      await drainIo(t, 1);
+    }
+  });
+
+  testWidgets('filmcraft open continues when a running preload fails',
+      (t) async {
+    final preload = Completer<void>();
+    final proc = _Proc();
+    final api = installApi(extra: {
+      'POST /api/projects/p1/locks': (_) => {'acquired': true},
+      'GET /api/projects/p1/manifest': (_) => [
+            {
+              'name': 'project.fcproj',
+              'path': 'project.fcproj',
+              'type': 'file',
+              'rev': 'r1',
+              'size': 2,
+              'modified': 0,
+            },
+          ],
+      'GET /api/projects/p1/download': (_) =>
+          http.Response.bytes('{}'.codeUnits, 200),
+    })
+      ..baseUrl = 'http://test';
+    installPreloadForTesting(api, 'p1', preload.future);
+    File('${tmp.path}/wfm-filmcraft').createSync();
+    craftDirForTesting = tmp.path;
+    List<String>? spawned;
+    craftRunnerForTesting =
+        CraftRunner(api, spawn: (e, a, {workingDirectory, env}) async {
+      spawned = [e, ...a];
+      File(env!['WFM_READY_FILE']!).createSync(recursive: true);
+      return proc;
+    }, readyTimeout: const Duration(milliseconds: 20));
+    await t.pumpWidget(launcher((ctx) =>
+        openEditor(ctx, api, '${api.baseUrl}/filmcraft/wfm.html?project=p1')));
+    await t.tap(find.text('go'));
+    for (var i = 0;
+        i < 50 && find.textContaining('waiting for preload').evaluate().isEmpty;
+        i++) {
+      await t.runAsync(() => Future.delayed(const Duration(milliseconds: 10)));
+      await t.pump();
+    }
+    expect(find.textContaining('waiting for preload'), findsOneWidget);
+    preload.completeError(ApiException(500, 'down'));
+    for (var i = 0; i < 50 && spawned == null; i++) {
+      await drainIo(t, 1);
+    }
+    expect(spawned, isNotNull);
+    for (var i = 0;
+        i < 50 && (craftRunnerForTesting?.runs.isEmpty ?? true);
+        i++) {
+      await drainIo(t, 1);
+    }
+    proc.done.complete(0);
+    for (var i = 0;
+        i < 50 && (craftRunnerForTesting?.runs.isNotEmpty ?? false);
+        i++) {
+      await drainIo(t, 1);
+    }
   });
 
   testWidgets('filmcraft lock take-over asks the user first', (t) async {

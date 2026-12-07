@@ -567,6 +567,105 @@ void main() {
     expect(await first, 1);
   });
 
+  test('preload stages the whole project tree', () async {
+    store.files['project.fcproj'] = utf8.encode('{}');
+    store.revs['project.fcproj'] = 1;
+    store.files['Raw/clip.mp4'] = utf8.encode('clip');
+    store.revs['Raw/clip.mp4'] = 2;
+    store.files['Exports/done.mp4'] = utf8.encode('render');
+    store.revs['Exports/done.mp4'] = 3;
+    final co = Checkout(dir);
+    final eng = SyncEngine(api, pid, 'c1', co);
+    final progress = <String>[];
+    eng.onProgress = (rel, done, total) => progress.add('$rel:$done/$total');
+    final res = await eng.preload();
+    expect(res.pulled, 3);
+    expect(File('${dir.path}/project.fcproj').readAsStringSync(), '{}');
+    expect(File('${dir.path}/Raw/clip.mp4').readAsStringSync(), 'clip');
+    expect(File('${dir.path}/Exports/done.mp4').readAsStringSync(), 'render');
+    expect(co.manifest['Raw/clip.mp4']?.rev, 'r2');
+    expect(co.manifest['Exports/done.mp4']?.rev, 'r3');
+    expect(await co.scan(), isEmpty);
+    expect(progress, [
+      'project.fcproj:1/3',
+      'Raw/clip.mp4:2/3',
+      'Exports/done.mp4:3/3',
+    ]);
+  });
+
+  test('preload preserves local work and drops only clean deleted files',
+      () async {
+    for (final name in ['a.txt', 'c.txt', 'd.txt', 'e.txt', 'f.txt']) {
+      store.files[name] = utf8.encode('$name-v1');
+      store.revs[name] = 1;
+    }
+    final co = Checkout(dir);
+    final eng = SyncEngine(api, pid, 'c1', co);
+    await eng.pull();
+    w('a.txt', 'local-edit');
+    w('e.txt', 'deleted-local-edit');
+    store.files['a.txt'] = utf8.encode('a.txt-v2');
+    store.revs['a.txt'] = 2;
+    store.files['c.txt'] = utf8.encode('c.txt-v2');
+    store.revs['c.txt'] = 2;
+    store.files.remove('d.txt');
+    store.revs.remove('d.txt');
+    store.files.remove('e.txt');
+    store.revs.remove('e.txt');
+    store.files['b.txt'] = utf8.encode('b-remote');
+    store.revs['b.txt'] = 1;
+    w('b.txt', 'b-local');
+    final res = await eng.preload();
+    expect(res.pulled, 1);
+    expect(File('${dir.path}/a.txt').readAsStringSync(), 'local-edit');
+    expect(File('${dir.path}/b.txt').readAsStringSync(), 'b-local');
+    expect(File('${dir.path}/c.txt').readAsStringSync(), 'c.txt-v2');
+    expect(File('${dir.path}/d.txt').existsSync(), isFalse);
+    expect(File('${dir.path}/e.txt').readAsStringSync(), 'deleted-local-edit');
+    expect(File('${dir.path}/f.txt').readAsStringSync(), 'f.txt-v1');
+    expect(co.manifest.containsKey('d.txt'), isFalse);
+  });
+
+  test('preload keeps a file staged locally mid-download', () async {
+    final api2 = Api(
+      FakeClient({
+        'GET /api/projects/$pid/manifest': (_) => [
+              {
+                'name': 'a.txt',
+                'path': 'a.txt',
+                'type': 'file',
+                'rev': 'r1',
+                'size': 6,
+                'modified': 0,
+              },
+            ],
+        'GET /api/projects/$pid/download': (_) {
+          w('a.txt', 'local-staged');
+          return http.Response.bytes(utf8.encode('remote'), 200);
+        },
+      }),
+    )..baseUrl = 'http://test';
+    final co = Checkout(dir);
+    final eng = SyncEngine(api2, pid, 'c1', co);
+    final res = await eng.preload();
+    expect(res.pulled, 0);
+    expect(File('${dir.path}/a.txt').readAsStringSync(), 'local-staged');
+    expect(File('${dir.path}/.wfm/preload.part').existsSync(), isFalse);
+    expect(co.manifest.containsKey('a.txt'), isFalse);
+  });
+
+  test('preload drops a torn partial and reports the failure', () async {
+    store.files['a.txt'] = utf8.encode('remote');
+    store.revs['a.txt'] = 1;
+    store.failDownloads.add('a.txt');
+    final co = Checkout(dir);
+    final eng = SyncEngine(api, pid, 'c1', co);
+    await expectLater(eng.preload(), throwsA(isA<ApiException>()));
+    expect(File('${dir.path}/.wfm/preload.part').existsSync(), isFalse);
+    expect(File('${dir.path}/a.txt').existsSync(), isFalse);
+    expect(co.manifest.containsKey('a.txt'), isFalse);
+  });
+
   test('conflictPath nests inside the parent folder', () {
     final co = Checkout(dir);
     expect(co.conflictPath('Raw/a.mp4', 5), 'Raw/a (conflict 5).mp4');
