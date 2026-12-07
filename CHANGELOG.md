@@ -2,6 +2,14 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.86.0 - 2026-12-07
+#### Features
+- (**youtube**) 添加账号连接和上传 - (7e183d5) - calico
+#### Bug Fixes
+- (**ci**) 固定 Docker 构建的 Flutter 版本 - (f02373f) - calico, *Devin*
+
+- - -
+
 ## v0.85.0 - 2026-12-07
 #### Features
 - 允许清除头像 - (2327a14) - calico
