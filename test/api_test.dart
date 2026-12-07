@@ -145,6 +145,53 @@ void main() {
       expect(a.actor, 'x');
       expect(a.detail, 'd');
     });
+
+    test('YouTube models parse and expose state', () {
+      final emptyConn = YouTubeConnection.fromJson({});
+      expect(emptyConn.configured, isFalse);
+      expect(emptyConn.connected, isFalse);
+      final conn = YouTubeConnection.fromJson({
+        'configured': true,
+        'connected': true,
+        'channelId': 'c1',
+        'channelTitle': 'School',
+        'connectedAt': 4,
+      });
+      expect(conn.channelId, 'c1');
+      expect(conn.channelTitle, 'School');
+      expect(conn.connectedAt, 4);
+      final empty = YouTubeUpload.fromJson({});
+      expect(empty.privacy, 'private');
+      expect(empty.active, isFalse);
+      expect(empty.needsReconnect, isFalse);
+      final upload = YouTubeUpload.fromJson({
+        'id': 'y1',
+        'userId': 'u1',
+        'projectId': 'p1',
+        'renderId': 'r1',
+        'sourcePath': 'Exports/final.mp4',
+        'title': 'Final',
+        'description': 'desc',
+        'privacy': 'unlisted',
+        'status': 'uploading',
+        'error': 'network_error',
+        'videoId': 'v1',
+        'progress': 0.4,
+        'attempts': 2,
+        'createdAt': 1,
+        'updatedAt': 2,
+        'finishedAt': 3,
+      });
+      expect(upload.active, isTrue);
+      expect(upload.progress, .4);
+      expect(upload.attempts, 2);
+      expect(upload.finishedAt, 3);
+      for (final status in ['queued', 'processing']) {
+        expect(YouTubeUpload.fromJson({'status': status}).active, isTrue);
+      }
+      expect(YouTubeUpload.fromJson({'status': 'auth_required'}).needsReconnect,
+          isTrue);
+    });
   });
 
   group('Api', () {
@@ -157,6 +204,32 @@ void main() {
         'GET /api/setup': {'needsSetup': false}
       }));
       expect(await api2.needsSetup(), isFalse);
+    });
+
+    test('youtube endpoints', () async {
+      final bodies = <String>[];
+      final api = Api(FakeClient({
+        'GET /api/youtube/connection': (_) =>
+            {'configured': true, 'connected': true, 'channelTitle': 'School'},
+        'GET /api/youtube/uploads': (_) => [
+              {'id': 'y1', 'status': 'queued'}
+            ],
+        'POST /api/renders/r1/youtube': (req) {
+          bodies.add(req.body);
+          return {'id': 'y1', 'status': 'queued'};
+        },
+        'POST /api/youtube/disconnect': (_) => {'ok': true},
+      }));
+      api.baseUrl = 'https://wfm.test';
+      expect(api.youTubeConnectUrl(), 'https://wfm.test/api/youtube/connect');
+      expect((await api.youTubeConnection()).channelTitle, 'School');
+      expect((await api.youTubeUploads()).single.id, 'y1');
+      final upload = await api.createYouTubeUpload('r1',
+          title: 'Title', description: 'Desc', privacy: 'public');
+      expect(upload.id, 'y1');
+      expect(jsonDecode(bodies.single),
+          {'title': 'Title', 'description': 'Desc', 'privacy': 'public'});
+      await api.disconnectYouTube();
     });
 
     test('setupOwner with and without proxies', () async {

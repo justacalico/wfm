@@ -960,19 +960,70 @@
   "markUnread": "Отметить непрочитанным",
   "exportConflictTitle": "Идёт экспорт",
   "exportConflictBody": "{name} экспортируется. Нельзя одновременно редактировать и экспортировать.",
-  "@exportConflictBody": {"placeholders": {"name": {}}},
+  "@exportConflictBody": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "cancelExportOpen": "Отменить экспорт и открыть",
   "confirmNewPassword": "Подтвердите новый пароль",
   "nodeDeletesIn": "Удаление через {time}",
-  "@nodeDeletesIn": {"placeholders": {"time": {}}},
+  "@nodeDeletesIn": {
+    "placeholders": {
+      "time": {}
+    }
+  },
   "proxyQueue": "Очередь прокси",
   "proxyQueueCount": "В работе: {count}",
-  "@proxyQueueCount": {"placeholders": {"count": {}}},
+  "@proxyQueueCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
   "serverLogs": "Журналы сервера",
   "serverLogsHint": "Сохранять диагностические журналы сервера для владельца.",
   "localAutoClear": "Автоочистка локального хранилища",
   "localAutoClearHint": "Удалять неиспользуемые копии проектов после выбранного срока. Проекты с несинхронизированными изменениями сохраняются.",
   "localAutoClearAge": "Удалять копии, не использовавшиеся",
   "localAgeDays": "{count} дн.",
-  "@localAgeDays": {"placeholders": {"count": {}}}
+  "@localAgeDays": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "youTube": "YouTube",
+  "youTubeSettingsHint": "Подключите аккаунт, чтобы загружать готовые рендеры.",
+  "youTubeNotConfigured": "Загрузка в YouTube не настроена на этом сервере.",
+  "youTubeNotConnected": "Подключите аккаунт YouTube, чтобы включить загрузку.",
+  "youTubeConnected": "Подключено",
+  "youTubeConnectedAs": "Подключено как {channel}",
+  "@youTubeConnectedAs": {
+    "placeholders": {
+      "channel": {}
+    }
+  },
+  "youTubeLoadError": "Не удалось загрузить подключение YouTube.",
+  "youTubeDisconnect": "Отключить",
+  "youTubeUpload": "Загрузить в YouTube",
+  "youTubeTitle": "Название",
+  "youTubeTitleRequired": "Введите название.",
+  "youTubeDescription": "Описание",
+  "youTubePrivacy": "Конфиденциальность",
+  "youTubePrivacyPrivate": "Личное",
+  "youTubePrivacyUnlisted": "По ссылке",
+  "youTubePrivacyPublic": "Открытое",
+  "youTubeUploadStarted": "Загрузка в YouTube поставлена в очередь",
+  "youTubeStatusQueued": "В очереди YouTube",
+  "youTubeStatusUploading": "Загружается в YouTube",
+  "youTubeStatusProcessing": "Обрабатывается в YouTube",
+  "youTubeStatusPublished": "Опубликовано в YouTube",
+  "youTubeStatusFailed": "Ошибка загрузки в YouTube",
+  "youTubeReconnect": "Переподключить YouTube",
+  "youTubeErrorAuth": "Авторизация YouTube истекла. Подключите аккаунт снова.",
+  "youTubeErrorQuota": "Квота загрузок YouTube исчерпана. Попробуйте позже.",
+  "youTubeErrorMetadata": "YouTube отклонил сведения о видео.",
+  "youTubeErrorNetwork": "Загрузка прервана. Она продолжится автоматически.",
+  "youTubeErrorExport": "Экспортированного файла больше нет в проекте.",
+  "youTubeErrorUnsupported": "Этот тип экспорта нельзя загрузить в YouTube.",
+  "youTubeErrorApi": "Не удалось загрузить видео в YouTube. Попробуйте позже."
 }

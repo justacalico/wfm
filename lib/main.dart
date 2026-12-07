@@ -475,7 +475,7 @@ Future<bool> confirm(BuildContext context, String title, String body) async =>
 /// The gate minus the deep-link parse: shell when signed in, setup or login
 /// otherwise. Dead public links (expired invite, revoked share link) bounce
 /// the user back through this instead of leaving them on an error page.
-Future<Widget> homeGate() async {
+Future<Widget> homeGate({bool openSettings = false}) async {
   try {
     if (isNativeApp) {
       final gate = await nativeGate(Api.i);
@@ -489,7 +489,7 @@ Future<Widget> homeGate() async {
     if (u == null) return const LoginPage();
     await Api.i.roles().catchError((_) => Api.i.caps);
     await Prefs.i.load();
-    return const Shell();
+    return Shell(openSettings: openSettings);
   } catch (e) {
     return GateError(e);
   }
@@ -530,6 +530,7 @@ class _GateState extends State<Gate> {
     if (i >= 0 && i + l.length < p.length) {
       return LinkPage(token: p.substring(i + l.length));
     }
+    if (p.endsWith('/app/settings')) return homeGate(openSettings: true);
     return homeGate();
   }
 
@@ -744,7 +745,8 @@ class _LoginPageState extends State<LoginPage> {
 }
 
 class Shell extends StatefulWidget {
-  const Shell({super.key});
+  final bool openSettings;
+  const Shell({super.key, this.openSettings = false});
   @override
   State<Shell> createState() => ShellState();
 }
@@ -761,6 +763,13 @@ class ShellState extends State<Shell> {
   @override
   void initState() {
     super.initState();
+    if (widget.openSettings) {
+      var page = 5;
+      if (_showManage) page++;
+      if (Api.i.user?.role == 'owner' && !Privacy.enabled) page++;
+      if (!isNativeApp) page++;
+      _page = page;
+    }
     refreshShared();
     refreshNotifs();
   }

@@ -226,6 +226,10 @@ FakeClient sessionClient({Map<String, dynamic> extra = const {}}) =>
               'lastSeen': DateTime.now().millisecondsSinceEpoch ~/ 1000
             },
           ],
+      'GET /api/youtube/connection': (_) =>
+          {'configured': true, 'connected': false, 'channelTitle': ''},
+      'GET /api/youtube/uploads': (_) => <dynamic>[],
+      'POST /api/youtube/disconnect': (_) => {'ok': true},
       'POST *': (_) => {'ok': true},
       'PATCH *': (_) => {'ok': true},
       'PUT *': (_) => {'ok': true},

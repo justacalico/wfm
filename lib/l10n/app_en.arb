@@ -993,19 +993,70 @@
   "markUnread": "Mark unread",
   "exportConflictTitle": "Export in progress",
   "exportConflictBody": "{name} is exporting. You cannot edit and export at the same time.",
-  "@exportConflictBody": {"placeholders": {"name": {}}},
+  "@exportConflictBody": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "cancelExportOpen": "Cancel export and open",
   "confirmNewPassword": "Confirm new password",
   "nodeDeletesIn": "Deletes in {time}",
-  "@nodeDeletesIn": {"placeholders": {"time": {}}},
+  "@nodeDeletesIn": {
+    "placeholders": {
+      "time": {}
+    }
+  },
   "proxyQueue": "Proxy queue",
   "proxyQueueCount": "{count} in progress",
-  "@proxyQueueCount": {"placeholders": {"count": {}}},
+  "@proxyQueueCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
   "serverLogs": "Server logs",
   "serverLogsHint": "Keep diagnostic server logs available to the owner.",
   "localAutoClear": "Auto-clear local storage",
   "localAutoClearHint": "Remove unused project copies after the chosen time. Projects with unsynced changes are kept.",
   "localAutoClearAge": "Remove copies unused for",
   "localAgeDays": "{count} days",
-  "@localAgeDays": {"placeholders": {"count": {}}}
+  "@localAgeDays": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "youTube": "YouTube",
+  "youTubeSettingsHint": "Connect your account to upload finished renders.",
+  "youTubeNotConfigured": "YouTube uploads are not configured on this server.",
+  "youTubeNotConnected": "Connect your YouTube account to enable uploads.",
+  "youTubeConnected": "Connected",
+  "youTubeConnectedAs": "Connected as {channel}",
+  "@youTubeConnectedAs": {
+    "placeholders": {
+      "channel": {}
+    }
+  },
+  "youTubeLoadError": "Could not load the YouTube connection.",
+  "youTubeDisconnect": "Disconnect",
+  "youTubeUpload": "Upload to YouTube",
+  "youTubeTitle": "Title",
+  "youTubeTitleRequired": "Enter a title.",
+  "youTubeDescription": "Description",
+  "youTubePrivacy": "Privacy",
+  "youTubePrivacyPrivate": "Private",
+  "youTubePrivacyUnlisted": "Unlisted",
+  "youTubePrivacyPublic": "Public",
+  "youTubeUploadStarted": "YouTube upload queued",
+  "youTubeStatusQueued": "Queued for YouTube",
+  "youTubeStatusUploading": "Uploading to YouTube",
+  "youTubeStatusProcessing": "Processing on YouTube",
+  "youTubeStatusPublished": "Published on YouTube",
+  "youTubeStatusFailed": "YouTube upload failed",
+  "youTubeReconnect": "Reconnect YouTube",
+  "youTubeErrorAuth": "YouTube authorization expired. Reconnect the account.",
+  "youTubeErrorQuota": "The YouTube upload quota is exhausted. Try again later.",
+  "youTubeErrorMetadata": "YouTube rejected the video details.",
+  "youTubeErrorNetwork": "The upload was interrupted. It will resume automatically.",
+  "youTubeErrorExport": "The exported file is no longer in the project.",
+  "youTubeErrorUnsupported": "This export type cannot be uploaded to YouTube.",
+  "youTubeErrorApi": "The YouTube upload failed. Try again later."
 }

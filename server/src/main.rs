@@ -10,6 +10,7 @@ mod render;
 mod store;
 mod web;
 mod worker;
+mod youtube;
 mod zip;
 
 use std::collections::{HashMap, HashSet};
@@ -79,6 +80,7 @@ async fn main() {
         update_check: Mutex::new(None),
         downloads: Mutex::new(None),
         proxy_jobs: Mutex::new(HashSet::new()),
+        youtube_states: Mutex::new(HashMap::new()),
         trusted: RwLock::new(cfg.trusted_proxies.clone()),
         enforce_https: AtomicBool::new(cfg.enforce_https.unwrap_or(false)),
     });
@@ -100,6 +102,7 @@ async fn main() {
     cas::spawn_migration(state.clone());
     render::spawn_janitor(state.clone());
     render::spawn_internal_worker(state.clone());
+    youtube::spawn_worker(state.clone());
     let cors = web::cors_layer(&state);
     let app = api::router(state.clone())
         .merge(web::router(state.clone()))

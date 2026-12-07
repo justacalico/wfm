@@ -960,19 +960,70 @@
   "markUnread": "标记为未读",
   "exportConflictTitle": "导出正在进行",
   "exportConflictBody": "{name} 正在导出。不能同时编辑和导出。",
-  "@exportConflictBody": {"placeholders": {"name": {}}},
+  "@exportConflictBody": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "cancelExportOpen": "取消导出并打开",
   "confirmNewPassword": "确认新密码",
   "nodeDeletesIn": "将于 {time} 后删除",
-  "@nodeDeletesIn": {"placeholders": {"time": {}}},
+  "@nodeDeletesIn": {
+    "placeholders": {
+      "time": {}
+    }
+  },
   "proxyQueue": "代理队列",
   "proxyQueueCount": "{count} 个正在进行",
-  "@proxyQueueCount": {"placeholders": {"count": {}}},
+  "@proxyQueueCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
   "serverLogs": "服务器日志",
   "serverLogsHint": "为所有者保留诊断服务器日志。",
   "localAutoClear": "自动清理本地存储",
   "localAutoClearHint": "在选定时间后移除未使用的项目副本。保留有未同步更改的项目。",
   "localAutoClearAge": "移除未使用时间达到",
   "localAgeDays": "{count} 天的副本",
-  "@localAgeDays": {"placeholders": {"count": {}}}
+  "@localAgeDays": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "youTube": "YouTube",
+  "youTubeSettingsHint": "连接你的账号以上传完成的渲染。",
+  "youTubeNotConfigured": "此服务器未配置 YouTube 上传。",
+  "youTubeNotConnected": "连接你的 YouTube 账号以上传视频。",
+  "youTubeConnected": "已连接",
+  "youTubeConnectedAs": "已连接为 {channel}",
+  "@youTubeConnectedAs": {
+    "placeholders": {
+      "channel": {}
+    }
+  },
+  "youTubeLoadError": "无法加载 YouTube 连接。",
+  "youTubeDisconnect": "断开连接",
+  "youTubeUpload": "上传到 YouTube",
+  "youTubeTitle": "标题",
+  "youTubeTitleRequired": "请输入标题。",
+  "youTubeDescription": "简介",
+  "youTubePrivacy": "隐私",
+  "youTubePrivacyPrivate": "不公开",
+  "youTubePrivacyUnlisted": "不公开列出",
+  "youTubePrivacyPublic": "公开",
+  "youTubeUploadStarted": "YouTube 上传已排队",
+  "youTubeStatusQueued": "已加入 YouTube 队列",
+  "youTubeStatusUploading": "正在上传到 YouTube",
+  "youTubeStatusProcessing": "YouTube 正在处理",
+  "youTubeStatusPublished": "已在 YouTube 发布",
+  "youTubeStatusFailed": "YouTube 上传失败",
+  "youTubeReconnect": "重新连接 YouTube",
+  "youTubeErrorAuth": "YouTube 授权已过期。请重新连接账号。",
+  "youTubeErrorQuota": "YouTube 上传配额已用完。请稍后重试。",
+  "youTubeErrorMetadata": "YouTube 拒绝了视频信息。",
+  "youTubeErrorNetwork": "上传中断。系统会自动继续。",
+  "youTubeErrorExport": "导出的文件已不在项目中。",
+  "youTubeErrorUnsupported": "此导出类型无法上传到 YouTube。",
+  "youTubeErrorApi": "YouTube 上传失败。请稍后重试。"
 }

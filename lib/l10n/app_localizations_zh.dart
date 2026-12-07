@@ -2058,4 +2058,96 @@ class AppLocalizationsZh extends AppLocalizations {
   String localAgeDays(Object count) {
     return '$count 天的副本';
   }
+
+  @override
+  String get youTube => 'YouTube';
+
+  @override
+  String get youTubeSettingsHint => '连接你的账号以上传完成的渲染。';
+
+  @override
+  String get youTubeNotConfigured => '此服务器未配置 YouTube 上传。';
+
+  @override
+  String get youTubeNotConnected => '连接你的 YouTube 账号以上传视频。';
+
+  @override
+  String get youTubeConnected => '已连接';
+
+  @override
+  String youTubeConnectedAs(Object channel) {
+    return '已连接为 $channel';
+  }
+
+  @override
+  String get youTubeLoadError => '无法加载 YouTube 连接。';
+
+  @override
+  String get youTubeDisconnect => '断开连接';
+
+  @override
+  String get youTubeUpload => '上传到 YouTube';
+
+  @override
+  String get youTubeTitle => '标题';
+
+  @override
+  String get youTubeTitleRequired => '请输入标题。';
+
+  @override
+  String get youTubeDescription => '简介';
+
+  @override
+  String get youTubePrivacy => '隐私';
+
+  @override
+  String get youTubePrivacyPrivate => '不公开';
+
+  @override
+  String get youTubePrivacyUnlisted => '不公开列出';
+
+  @override
+  String get youTubePrivacyPublic => '公开';
+
+  @override
+  String get youTubeUploadStarted => 'YouTube 上传已排队';
+
+  @override
+  String get youTubeStatusQueued => '已加入 YouTube 队列';
+
+  @override
+  String get youTubeStatusUploading => '正在上传到 YouTube';
+
+  @override
+  String get youTubeStatusProcessing => 'YouTube 正在处理';
+
+  @override
+  String get youTubeStatusPublished => '已在 YouTube 发布';
+
+  @override
+  String get youTubeStatusFailed => 'YouTube 上传失败';
+
+  @override
+  String get youTubeReconnect => '重新连接 YouTube';
+
+  @override
+  String get youTubeErrorAuth => 'YouTube 授权已过期。请重新连接账号。';
+
+  @override
+  String get youTubeErrorQuota => 'YouTube 上传配额已用完。请稍后重试。';
+
+  @override
+  String get youTubeErrorMetadata => 'YouTube 拒绝了视频信息。';
+
+  @override
+  String get youTubeErrorNetwork => '上传中断。系统会自动继续。';
+
+  @override
+  String get youTubeErrorExport => '导出的文件已不在项目中。';
+
+  @override
+  String get youTubeErrorUnsupported => '此导出类型无法上传到 YouTube。';
+
+  @override
+  String get youTubeErrorApi => 'YouTube 上传失败。请稍后重试。';
 }

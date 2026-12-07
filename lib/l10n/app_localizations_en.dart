@@ -2095,6 +2095,106 @@ class AppLocalizationsEn extends AppLocalizations {
   String localAgeDays(Object count) {
     return '$count days';
   }
+
+  @override
+  String get youTube => 'YouTube';
+
+  @override
+  String get youTubeSettingsHint =>
+      'Connect your account to upload finished renders.';
+
+  @override
+  String get youTubeNotConfigured =>
+      'YouTube uploads are not configured on this server.';
+
+  @override
+  String get youTubeNotConnected =>
+      'Connect your YouTube account to enable uploads.';
+
+  @override
+  String get youTubeConnected => 'Connected';
+
+  @override
+  String youTubeConnectedAs(Object channel) {
+    return 'Connected as $channel';
+  }
+
+  @override
+  String get youTubeLoadError => 'Could not load the YouTube connection.';
+
+  @override
+  String get youTubeDisconnect => 'Disconnect';
+
+  @override
+  String get youTubeUpload => 'Upload to YouTube';
+
+  @override
+  String get youTubeTitle => 'Title';
+
+  @override
+  String get youTubeTitleRequired => 'Enter a title.';
+
+  @override
+  String get youTubeDescription => 'Description';
+
+  @override
+  String get youTubePrivacy => 'Privacy';
+
+  @override
+  String get youTubePrivacyPrivate => 'Private';
+
+  @override
+  String get youTubePrivacyUnlisted => 'Unlisted';
+
+  @override
+  String get youTubePrivacyPublic => 'Public';
+
+  @override
+  String get youTubeUploadStarted => 'YouTube upload queued';
+
+  @override
+  String get youTubeStatusQueued => 'Queued for YouTube';
+
+  @override
+  String get youTubeStatusUploading => 'Uploading to YouTube';
+
+  @override
+  String get youTubeStatusProcessing => 'Processing on YouTube';
+
+  @override
+  String get youTubeStatusPublished => 'Published on YouTube';
+
+  @override
+  String get youTubeStatusFailed => 'YouTube upload failed';
+
+  @override
+  String get youTubeReconnect => 'Reconnect YouTube';
+
+  @override
+  String get youTubeErrorAuth =>
+      'YouTube authorization expired. Reconnect the account.';
+
+  @override
+  String get youTubeErrorQuota =>
+      'The YouTube upload quota is exhausted. Try again later.';
+
+  @override
+  String get youTubeErrorMetadata => 'YouTube rejected the video details.';
+
+  @override
+  String get youTubeErrorNetwork =>
+      'The upload was interrupted. It will resume automatically.';
+
+  @override
+  String get youTubeErrorExport =>
+      'The exported file is no longer in the project.';
+
+  @override
+  String get youTubeErrorUnsupported =>
+      'This export type cannot be uploaded to YouTube.';
+
+  @override
+  String get youTubeErrorApi => 'The YouTube upload failed. Try again later.';
 }
 
 /// The translations for English, as used in the United Kingdom (`en_GB`).
@@ -3254,4 +3354,104 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
   String localAgeDays(Object count) {
     return '$count days';
   }
+
+  @override
+  String get youTube => 'YouTube';
+
+  @override
+  String get youTubeSettingsHint =>
+      'Connect your account to upload finished renders.';
+
+  @override
+  String get youTubeNotConfigured =>
+      'YouTube uploads are not configured on this server.';
+
+  @override
+  String get youTubeNotConnected =>
+      'Connect your YouTube account to enable uploads.';
+
+  @override
+  String get youTubeConnected => 'Connected';
+
+  @override
+  String youTubeConnectedAs(Object channel) {
+    return 'Connected as $channel';
+  }
+
+  @override
+  String get youTubeLoadError => 'Could not load the YouTube connection.';
+
+  @override
+  String get youTubeDisconnect => 'Disconnect';
+
+  @override
+  String get youTubeUpload => 'Upload to YouTube';
+
+  @override
+  String get youTubeTitle => 'Title';
+
+  @override
+  String get youTubeTitleRequired => 'Enter a title.';
+
+  @override
+  String get youTubeDescription => 'Description';
+
+  @override
+  String get youTubePrivacy => 'Privacy';
+
+  @override
+  String get youTubePrivacyPrivate => 'Private';
+
+  @override
+  String get youTubePrivacyUnlisted => 'Unlisted';
+
+  @override
+  String get youTubePrivacyPublic => 'Public';
+
+  @override
+  String get youTubeUploadStarted => 'YouTube upload queued';
+
+  @override
+  String get youTubeStatusQueued => 'Queued for YouTube';
+
+  @override
+  String get youTubeStatusUploading => 'Uploading to YouTube';
+
+  @override
+  String get youTubeStatusProcessing => 'Processing on YouTube';
+
+  @override
+  String get youTubeStatusPublished => 'Published on YouTube';
+
+  @override
+  String get youTubeStatusFailed => 'YouTube upload failed';
+
+  @override
+  String get youTubeReconnect => 'Reconnect YouTube';
+
+  @override
+  String get youTubeErrorAuth =>
+      'YouTube authorization expired. Reconnect the account.';
+
+  @override
+  String get youTubeErrorQuota =>
+      'The YouTube upload quota is exhausted. Try again later.';
+
+  @override
+  String get youTubeErrorMetadata => 'YouTube rejected the video details.';
+
+  @override
+  String get youTubeErrorNetwork =>
+      'The upload was interrupted. It will resume automatically.';
+
+  @override
+  String get youTubeErrorExport =>
+      'The exported file is no longer in the project.';
+
+  @override
+  String get youTubeErrorUnsupported =>
+      'This export type cannot be uploaded to YouTube.';
+
+  @override
+  String get youTubeErrorApi => 'The YouTube upload failed. Try again later.';
 }

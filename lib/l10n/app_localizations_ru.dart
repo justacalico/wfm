@@ -2100,4 +2100,105 @@ class AppLocalizationsRu extends AppLocalizations {
   String localAgeDays(Object count) {
     return '$count дн.';
   }
+
+  @override
+  String get youTube => 'YouTube';
+
+  @override
+  String get youTubeSettingsHint =>
+      'Подключите аккаунт, чтобы загружать готовые рендеры.';
+
+  @override
+  String get youTubeNotConfigured =>
+      'Загрузка в YouTube не настроена на этом сервере.';
+
+  @override
+  String get youTubeNotConnected =>
+      'Подключите аккаунт YouTube, чтобы включить загрузку.';
+
+  @override
+  String get youTubeConnected => 'Подключено';
+
+  @override
+  String youTubeConnectedAs(Object channel) {
+    return 'Подключено как $channel';
+  }
+
+  @override
+  String get youTubeLoadError => 'Не удалось загрузить подключение YouTube.';
+
+  @override
+  String get youTubeDisconnect => 'Отключить';
+
+  @override
+  String get youTubeUpload => 'Загрузить в YouTube';
+
+  @override
+  String get youTubeTitle => 'Название';
+
+  @override
+  String get youTubeTitleRequired => 'Введите название.';
+
+  @override
+  String get youTubeDescription => 'Описание';
+
+  @override
+  String get youTubePrivacy => 'Конфиденциальность';
+
+  @override
+  String get youTubePrivacyPrivate => 'Личное';
+
+  @override
+  String get youTubePrivacyUnlisted => 'По ссылке';
+
+  @override
+  String get youTubePrivacyPublic => 'Открытое';
+
+  @override
+  String get youTubeUploadStarted => 'Загрузка в YouTube поставлена в очередь';
+
+  @override
+  String get youTubeStatusQueued => 'В очереди YouTube';
+
+  @override
+  String get youTubeStatusUploading => 'Загружается в YouTube';
+
+  @override
+  String get youTubeStatusProcessing => 'Обрабатывается в YouTube';
+
+  @override
+  String get youTubeStatusPublished => 'Опубликовано в YouTube';
+
+  @override
+  String get youTubeStatusFailed => 'Ошибка загрузки в YouTube';
+
+  @override
+  String get youTubeReconnect => 'Переподключить YouTube';
+
+  @override
+  String get youTubeErrorAuth =>
+      'Авторизация YouTube истекла. Подключите аккаунт снова.';
+
+  @override
+  String get youTubeErrorQuota =>
+      'Квота загрузок YouTube исчерпана. Попробуйте позже.';
+
+  @override
+  String get youTubeErrorMetadata => 'YouTube отклонил сведения о видео.';
+
+  @override
+  String get youTubeErrorNetwork =>
+      'Загрузка прервана. Она продолжится автоматически.';
+
+  @override
+  String get youTubeErrorExport =>
+      'Экспортированного файла больше нет в проекте.';
+
+  @override
+  String get youTubeErrorUnsupported =>
+      'Этот тип экспорта нельзя загрузить в YouTube.';
+
+  @override
+  String get youTubeErrorApi =>
+      'Не удалось загрузить видео в YouTube. Попробуйте позже.';
 }

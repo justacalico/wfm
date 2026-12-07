@@ -960,19 +960,70 @@
   "markUnread": "Marcáil neamhléite",
   "exportConflictTitle": "Easpórtáil ar siúl",
   "exportConflictBody": "Tá {name} á easpórtáil. Ní féidir eagarthóireacht agus easpórtáil a dhéanamh ag an am céanna.",
-  "@exportConflictBody": {"placeholders": {"name": {}}},
+  "@exportConflictBody": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "cancelExportOpen": "Cealaigh an easpórtáil agus oscail",
   "confirmNewPassword": "Deimhnigh an pasfhocal nua",
   "nodeDeletesIn": "Scriosfar é in {time}",
-  "@nodeDeletesIn": {"placeholders": {"time": {}}},
+  "@nodeDeletesIn": {
+    "placeholders": {
+      "time": {}
+    }
+  },
   "proxyQueue": "Scuaine seachfhreastalaí",
   "proxyQueueCount": "{count} ar siúl",
-  "@proxyQueueCount": {"placeholders": {"count": {}}},
+  "@proxyQueueCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
   "serverLogs": "Logaí freastalaí",
   "serverLogsHint": "Coinnigh logaí diagnóiseacha an fhreastalaí ar fáil don úinéir.",
   "localAutoClear": "Glan stóráil áitiúil go huathoibríoch",
   "localAutoClearHint": "Bain cóipeanna neamhúsáidte tionscadail tar éis an ama roghnaithe. Coinnítear tionscadail le hathruithe neamhshioncronaithe.",
   "localAutoClearAge": "Bain cóipeanna nár úsáideadh le",
   "localAgeDays": "{count} lá",
-  "@localAgeDays": {"placeholders": {"count": {}}}
+  "@localAgeDays": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "youTube": "YouTube",
+  "youTubeSettingsHint": "Ceangail do chuntas chun rindreálacha críochnaithe a uaslódáil.",
+  "youTubeNotConfigured": "Níl uaslódálacha YouTube cumraithe ar an bhfreastalaí seo.",
+  "youTubeNotConnected": "Ceangail do chuntas YouTube chun uaslódálacha a chumasú.",
+  "youTubeConnected": "Ceangailte",
+  "youTubeConnectedAs": "Ceangailte mar {channel}",
+  "@youTubeConnectedAs": {
+    "placeholders": {
+      "channel": {}
+    }
+  },
+  "youTubeLoadError": "Níorbh fhéidir an nasc YouTube a lódáil.",
+  "youTubeDisconnect": "Dícheangail",
+  "youTubeUpload": "Uaslódáil chuig YouTube",
+  "youTubeTitle": "Teideal",
+  "youTubeTitleRequired": "Cuir teideal isteach.",
+  "youTubeDescription": "Cur síos",
+  "youTubePrivacy": "Príobháideachas",
+  "youTubePrivacyPrivate": "Príobháideach",
+  "youTubePrivacyUnlisted": "Neamhliostaithe",
+  "youTubePrivacyPublic": "Poiblí",
+  "youTubeUploadStarted": "Cuireadh an uaslódáil YouTube sa scuaine",
+  "youTubeStatusQueued": "I scuaine YouTube",
+  "youTubeStatusUploading": "Á uaslódáil chuig YouTube",
+  "youTubeStatusProcessing": "Á phróiseáil ag YouTube",
+  "youTubeStatusPublished": "Foilsithe ar YouTube",
+  "youTubeStatusFailed": "Theip ar an uaslódáil YouTube",
+  "youTubeReconnect": "Athcheangail YouTube",
+  "youTubeErrorAuth": "Tá údarú YouTube imithe in éag. Athcheangail an cuntas.",
+  "youTubeErrorQuota": "Tá cuóta uaslódála YouTube ídithe. Bain triail eile as níos déanaí.",
+  "youTubeErrorMetadata": "Dhiúltaigh YouTube do shonraí an fhisceáin.",
+  "youTubeErrorNetwork": "Cuireadh isteach ar an uaslódáil. Tosóidh sí arís go huathoibríoch.",
+  "youTubeErrorExport": "Níl an comhad easpórtáilte sa tionscadal a thuilleadh.",
+  "youTubeErrorUnsupported": "Ní féidir an cineál easpórtála seo a uaslódáil chuig YouTube.",
+  "youTubeErrorApi": "Theip ar an uaslódáil YouTube. Bain triail eile as níos déanaí."
 }

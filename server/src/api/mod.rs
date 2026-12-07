@@ -3,7 +3,7 @@ use std::sync::Arc;
 use axum::body::{Body, Bytes};
 use axum::extract::{Path, Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
-use axum::response::{IntoResponse, Response};
+use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{delete, get, patch, post, put};
 use axum::{Json, Router};
 use futures::StreamExt;
@@ -205,6 +205,12 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/logs", get(get_logs))
         .route("/renders/{id}/progress", post(render_progress))
         .route("/renders/{id}/finish", post(render_finish))
+        .route("/youtube/connection", get(youtube_connection))
+        .route("/youtube/connect", get(youtube_connect))
+        .route("/youtube/callback", get(youtube_callback))
+        .route("/youtube/disconnect", post(youtube_disconnect))
+        .route("/youtube/uploads", get(list_youtube_uploads))
+        .route("/renders/{id}/youtube", post(create_youtube_upload))
         .route("/settings", get(get_settings).put(put_settings))
         .route("/proxy-queue", get(proxy_queue))
         .route("/shortcuts", get(get_shortcuts).put(put_shortcuts))
@@ -6316,6 +6322,13 @@ mod tests {
                 trusted_proxies: vec![],
                 media_nodes: vec![],
                 media_mode: "spread".into(),
+                youtube_client_id: String::new(),
+                youtube_client_secret: String::new(),
+                youtube_redirect_uri: String::new(),
+                youtube_token_key: String::new(),
+                youtube_api_base: String::new(),
+                youtube_oauth_base: String::new(),
+                youtube_upload_base: String::new(),
             },
             db: futures::executor::block_on(crate::store::sqlite::connect(":memory:")).unwrap(),
             blobs: Arc::new(crate::blobs::LocalBlobs::new(dir.join("blobs"))),
@@ -6328,6 +6341,7 @@ mod tests {
             update_check: Mutex::new(None),
             downloads: Mutex::new(None),
             proxy_jobs: Mutex::new(HashSet::new()),
+            youtube_states: Mutex::new(HashMap::new()),
             trusted: RwLock::new(vec![]),
             enforce_https: std::sync::atomic::AtomicBool::new(false),
         })
@@ -6378,6 +6392,43 @@ mod tests {
             csrf: "c".into(),
             token_hash: "t".into(),
         }
+    }
+
+    fn done_render(project: &Project, user: &User, output: &str, status: &str) -> RenderJob {
+        RenderJob {
+            id: model::new_id(),
+            project_id: project.id.clone(),
+            user_id: user.id.clone(),
+            status: status.into(),
+            status_text: String::new(),
+            mode: "server".into(),
+            spec: "{}".into(),
+            output_name: output.into(),
+            progress: 1.0,
+            error: String::new(),
+            worker: "local-0".into(),
+            attempts: 1,
+            created_at: AppState::now(),
+            finished_at: AppState::now(),
+        }
+    }
+
+    async fn put_export(s: &Arc<AppState>, project: &Project, path: &str, bytes: &[u8]) {
+        let hash = hex::encode(Sha256::digest(bytes));
+        let key = crate::cas::object_key(&hash);
+        let disk = s.cfg.data_dir.join("blobs").join(&key);
+        std::fs::create_dir_all(disk.parent().unwrap()).unwrap();
+        std::fs::write(disk, bytes).unwrap();
+        s.db.file_ref_put(&project.id, path, &hash, bytes.len() as u64, 1, "r1", false)
+            .await
+            .unwrap();
+    }
+
+    fn configure_youtube(s: &mut Arc<AppState>) {
+        let state = Arc::get_mut(s).unwrap();
+        state.cfg.youtube_client_id = "client".into();
+        state.cfg.youtube_client_secret = "secret".into();
+        state.cfg.youtube_token_key = "test-key".into();
     }
 
     fn patch_body(template: Option<bool>) -> Json<UpdateProjectReq> {
@@ -7008,6 +7059,309 @@ mod tests {
         assert_eq!(jobs[0]["projectId"], json!(own_project.id));
         assert_eq!(jobs[0]["userId"], json!(student.id));
         assert_eq!(jobs[0]["projectName"], json!("p"));
+    }
+
+    #[tokio::test]
+    async fn youtube_connection_oauth_state_and_disconnect_are_scoped() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut s = state(&dir);
+        configure_youtube(&mut s);
+        let student = user(Role::Student);
+        s.db.create_user(&student, "h").await.unwrap();
+
+        let r = youtube_connection(State(s.clone()), session(&student)).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let v = body_json(r).await;
+        assert_eq!(v["configured"], true);
+        assert_eq!(v["connected"], false);
+
+        let conn = model::YouTubeConnection {
+            user_id: student.id.clone(),
+            access_token_enc: "encrypted-access".into(),
+            refresh_token_enc: "encrypted-refresh".into(),
+            expires_at: 1,
+            scope: "scope".into(),
+            channel_id: "cid".into(),
+            channel_title: "Channel".into(),
+            connected_at: 1,
+            updated_at: 1,
+        };
+        s.db.youtube_conn_put(&conn).await.unwrap();
+        let r = youtube_connection(State(s.clone()), session(&student)).await;
+        let v = body_json(r).await;
+        assert_eq!(v["connected"], true);
+        assert_eq!(v["channelTitle"], "Channel");
+        assert!(!v.to_string().contains("encrypted-access"));
+        assert!(!v.to_string().contains("encrypted-refresh"));
+
+        let r = youtube_disconnect(State(s.clone()), session(&student)).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert!(s.db.youtube_conn_get(&student.id).await.unwrap().is_none());
+        let audit =
+            s.db.audit_list(
+                "account",
+                None,
+                &AuditFilter {
+                    action: "youtube_disconnected".into(),
+                    limit: 10,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(audit.len(), 1);
+
+        let r = youtube_connect(State(s.clone()), session(&student), HeaderMap::new()).await;
+        assert_eq!(r.status(), StatusCode::TEMPORARY_REDIRECT);
+        let location = r.headers()[header::LOCATION].to_str().unwrap().to_string();
+        assert!(location.starts_with("https://accounts.google.com/o/oauth2/v2/auth?"));
+        assert!(location.contains("access_type=offline"));
+        assert!(location.contains("prompt=consent"));
+        let oauth_state = location
+            .split("state=")
+            .nth(1)
+            .unwrap()
+            .split('&')
+            .next()
+            .unwrap()
+            .to_string();
+
+        let bad = youtube_callback(
+            State(s.clone()),
+            session(&student),
+            HeaderMap::new(),
+            Query(YouTubeCallbackQuery {
+                code: "code".into(),
+                state: "wrong".into(),
+                error: String::new(),
+            }),
+        )
+        .await;
+        assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
+
+        let other = user(Role::Student);
+        let wrong_user = youtube_callback(
+            State(s.clone()),
+            session(&other),
+            HeaderMap::new(),
+            Query(YouTubeCallbackQuery {
+                code: "code".into(),
+                state: oauth_state.clone(),
+                error: String::new(),
+            }),
+        )
+        .await;
+        assert_eq!(wrong_user.status(), StatusCode::BAD_REQUEST);
+
+        let r = youtube_connect(State(s.clone()), session(&student), HeaderMap::new()).await;
+        let location = r.headers()[header::LOCATION].to_str().unwrap().to_string();
+        let oauth_state = location
+            .split("state=")
+            .nth(1)
+            .unwrap()
+            .split('&')
+            .next()
+            .unwrap()
+            .to_string();
+        let r = youtube_callback(
+            State(s.clone()),
+            session(&student),
+            HeaderMap::new(),
+            Query(YouTubeCallbackQuery {
+                code: "code".into(),
+                state: oauth_state,
+                error: String::new(),
+            }),
+        )
+        .await;
+        assert!(r.status().is_redirection());
+        let audit =
+            s.db.audit_list(
+                "account",
+                None,
+                &AuditFilter {
+                    action: "youtube_connect_failed".into(),
+                    limit: 10,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(audit.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn youtube_upload_creation_enforces_ownership_metadata_and_files() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut s = state(&dir);
+        configure_youtube(&mut s);
+        let student = user(Role::Student);
+        let other = user(Role::Student);
+        s.db.create_user(&student, "h").await.unwrap();
+        s.db.create_user(&other, "h").await.unwrap();
+        let p = project(&student);
+        s.db.create_project(&p).await.unwrap();
+        put_export(&s, &p, "Exports/final.mp4", b"video").await;
+        let render = done_render(&p, &student, "final", "done");
+        s.db.job_create(&render).await.unwrap();
+
+        let bad = create_youtube_upload(
+            State(s.clone()),
+            session(&student),
+            Path(render.id.clone()),
+            Json(YouTubeUploadReq {
+                title: "x".repeat(101),
+                description: String::new(),
+                privacy: "private".into(),
+            }),
+        )
+        .await;
+        assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
+        let bad = create_youtube_upload(
+            State(s.clone()),
+            session(&student),
+            Path(render.id.clone()),
+            Json(YouTubeUploadReq {
+                title: "final".into(),
+                description: String::new(),
+                privacy: "school".into(),
+            }),
+        )
+        .await;
+        assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
+
+        let forbidden = create_youtube_upload(
+            State(s.clone()),
+            session(&other),
+            Path(render.id.clone()),
+            Json(YouTubeUploadReq {
+                title: "final".into(),
+                description: String::new(),
+                privacy: "private".into(),
+            }),
+        )
+        .await;
+        assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
+
+        let created = create_youtube_upload(
+            State(s.clone()),
+            session(&student),
+            Path(render.id.clone()),
+            Json(YouTubeUploadReq {
+                title: String::new(),
+                description: "description".into(),
+                privacy: "unlisted".into(),
+            }),
+        )
+        .await;
+        assert_eq!(created.status(), StatusCode::OK);
+        let v = body_json(created).await;
+        assert_eq!(v["title"], "final");
+        assert_eq!(v["privacy"], "unlisted");
+        assert_eq!(v["status"], "queued");
+        assert!(v.get("uploadUrlEnc").is_none());
+        assert!(!v.to_string().contains("upload_url_enc"));
+        let uploads =
+            s.db.youtube_uploads_by_user(&student.id, 0, 10)
+                .await
+                .unwrap();
+        assert_eq!(uploads.len(), 1);
+        assert_eq!(uploads[0].source_path, "Exports/final.mp4");
+
+        let duplicate = create_youtube_upload(
+            State(s.clone()),
+            session(&student),
+            Path(render.id.clone()),
+            Json(YouTubeUploadReq {
+                title: "again".into(),
+                description: String::new(),
+                privacy: "private".into(),
+            }),
+        )
+        .await;
+        assert_eq!(duplicate.status(), StatusCode::CONFLICT);
+
+        let audit =
+            s.db.audit_list(
+                "project",
+                None,
+                &AuditFilter {
+                    action: "youtube_upload_created".into(),
+                    limit: 10,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(audit.len(), 1);
+        let listed = list_youtube_uploads(
+            State(s.clone()),
+            session(&student),
+            Query(ListRendersQuery {
+                offset: 0,
+                limit: None,
+            }),
+        )
+        .await;
+        assert_eq!(listed.status(), StatusCode::OK);
+        let rows = body_json(listed).await;
+        assert_eq!(rows.as_array().unwrap().len(), 1);
+        assert!(!rows.to_string().contains("upload_url_enc"));
+
+        let p2 = project(&student);
+        s.db.create_project(&p2).await.unwrap();
+        put_export(&s, &p2, "Exports/final.srt", b"subtitle").await;
+        let unsupported = done_render(&p2, &student, "final", "done");
+        s.db.job_create(&unsupported).await.unwrap();
+        let r = create_youtube_upload(
+            State(s.clone()),
+            session(&student),
+            Path(unsupported.id.clone()),
+            Json(YouTubeUploadReq {
+                title: "final".into(),
+                description: String::new(),
+                privacy: "private".into(),
+            }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
+
+        let p3 = project(&student);
+        s.db.create_project(&p3).await.unwrap();
+        let missing = done_render(&p3, &student, "missing", "done");
+        s.db.job_create(&missing).await.unwrap();
+        let r = create_youtube_upload(
+            State(s.clone()),
+            session(&student),
+            Path(missing.id.clone()),
+            Json(YouTubeUploadReq {
+                title: "missing".into(),
+                description: String::new(),
+                privacy: "private".into(),
+            }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::NOT_FOUND);
+
+        let p4 = project(&student);
+        s.db.create_project(&p4).await.unwrap();
+        put_export(&s, &p4, "Exports/running.mp4", b"video").await;
+        let running = done_render(&p4, &student, "running", "running");
+        s.db.job_create(&running).await.unwrap();
+        let r = create_youtube_upload(
+            State(s.clone()),
+            session(&student),
+            Path(running.id.clone()),
+            Json(YouTubeUploadReq {
+                title: "running".into(),
+                description: String::new(),
+                privacy: "private".into(),
+            }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::CONFLICT);
     }
 
     #[test]
@@ -10034,6 +10388,257 @@ async fn lock_release(
     };
     let _ = s.db.lock_release(&id, &q.kind, &q.client_id).await;
     Json(json!({"ok": true})).into_response()
+}
+
+// ---------- YouTube uploads ----------
+
+async fn youtube_connection(State(s): State<Arc<AppState>>, session: Session) -> Response {
+    match s.db.youtube_conn_get(&session.user.id).await {
+        Ok(conn) => Json(json!({
+            "configured": crate::youtube::configured(&s.cfg),
+            "connected": conn.is_some(),
+            "channelId": conn.as_ref().map(|c| c.channel_id.as_str()).unwrap_or(""),
+            "channelTitle": conn.as_ref().map(|c| c.channel_title.as_str()).unwrap_or(""),
+            "connectedAt": conn.as_ref().map(|c| c.connected_at).unwrap_or(0),
+        }))
+        .into_response(),
+        Err(e) => db_resp(e),
+    }
+}
+
+async fn youtube_connect(
+    State(s): State<Arc<AppState>>,
+    session: Session,
+    headers: HeaderMap,
+) -> Response {
+    if !crate::youtube::configured(&s.cfg) {
+        return err(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "YouTube uploads are not configured",
+        );
+    }
+    let now = AppState::now();
+    let oauth_state = model::new_token();
+    {
+        let mut states = s.youtube_states.lock().unwrap();
+        states.retain(|_, (_, expires)| *expires > now);
+        states.insert(oauth_state.clone(), (session.user.id.clone(), now + 600));
+    }
+    let redirect = crate::youtube::redirect_uri(&s.cfg, &headers);
+    Redirect::temporary(&crate::youtube::auth_url(&s.cfg, &oauth_state, &redirect)).into_response()
+}
+
+#[derive(Deserialize)]
+struct YouTubeCallbackQuery {
+    #[serde(default)]
+    code: String,
+    #[serde(default)]
+    state: String,
+    #[serde(default)]
+    error: String,
+}
+
+async fn youtube_callback(
+    State(s): State<Arc<AppState>>,
+    session: Session,
+    headers: HeaderMap,
+    Query(q): Query<YouTubeCallbackQuery>,
+) -> Response {
+    if !q.error.is_empty() {
+        return Redirect::to("/app/settings").into_response();
+    }
+    let now = AppState::now();
+    let valid = {
+        let mut states = s.youtube_states.lock().unwrap();
+        states.retain(|_, (_, expires)| *expires > now);
+        states
+            .remove(&q.state)
+            .map(|(uid, _)| uid == session.user.id)
+            .unwrap_or(false)
+    };
+    if !valid || q.code.is_empty() {
+        return err(StatusCode::BAD_REQUEST, "bad OAuth state");
+    }
+    let redirect = crate::youtube::redirect_uri(&s.cfg, &headers);
+    match crate::youtube::complete_oauth(&s, &session.user.id, &q.code, &redirect).await {
+        Ok(_) => {
+            s.audit(
+                "account",
+                &session.user,
+                "youtube_connected",
+                &session.user.username,
+                "",
+                "",
+            )
+            .await;
+            Redirect::to("/app/settings").into_response()
+        }
+        Err(e) => {
+            s.audit(
+                "account",
+                &session.user,
+                "youtube_connect_failed",
+                &session.user.username,
+                e.0,
+                "",
+            )
+            .await;
+            Redirect::to("/app/settings").into_response()
+        }
+    }
+}
+
+async fn youtube_disconnect(State(s): State<Arc<AppState>>, session: Session) -> Response {
+    match s.db.youtube_conn_get(&session.user.id).await {
+        Ok(Some(conn)) => {
+            crate::youtube::revoke_connection(&s.cfg, &conn).await;
+        }
+        Ok(None) => {}
+        Err(e) => return db_resp(e),
+    }
+    if let Err(e) = s.db.youtube_conn_delete(&session.user.id).await {
+        return db_resp(e);
+    }
+    s.audit(
+        "account",
+        &session.user,
+        "youtube_disconnected",
+        &session.user.username,
+        "",
+        "",
+    )
+    .await;
+    Json(json!({"ok": true})).into_response()
+}
+
+async fn list_youtube_uploads(
+    State(s): State<Arc<AppState>>,
+    session: Session,
+    Query(q): Query<ListRendersQuery>,
+) -> Response {
+    let limit = q.limit.unwrap_or(50).clamp(1, 200);
+    match s
+        .db
+        .youtube_uploads_by_user(&session.user.id, q.offset.max(0), limit)
+        .await
+    {
+        Ok(v) => Json(json!(v)).into_response(),
+        Err(e) => db_resp(e),
+    }
+}
+
+#[derive(Deserialize)]
+struct YouTubeUploadReq {
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    description: String,
+    #[serde(default)]
+    privacy: String,
+}
+
+async fn create_youtube_upload(
+    State(s): State<Arc<AppState>>,
+    session: Session,
+    Path(id): Path<String>,
+    Json(req): Json<YouTubeUploadReq>,
+) -> Response {
+    if !crate::youtube::configured(&s.cfg) {
+        return err(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "YouTube uploads are not configured",
+        );
+    }
+    let render = match s.db.job_by_id(&id).await {
+        Ok(j) => j,
+        Err(DbError::NotFound) => return err(StatusCode::NOT_FOUND, "render not found"),
+        Err(e) => return db_resp(e),
+    };
+    if render.user_id != session.user.id {
+        return err(StatusCode::FORBIDDEN, "not your render");
+    }
+    if render.status != "done" {
+        return err(StatusCode::CONFLICT, "render is not complete");
+    }
+    let project = match read_project(&s, &session, &render.project_id).await {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let entries = match crate::cas::list_entries(&s, &project, "Exports").await {
+        Ok(v) => v,
+        Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e),
+    };
+    let mut matches: Vec<_> = entries
+        .into_iter()
+        .filter(|e| e.kind == "file")
+        .filter(|e| {
+            e.name == render.output_name || e.name.starts_with(&format!("{}.", render.output_name))
+        })
+        .collect();
+    matches.sort_by(|a, b| b.size.cmp(&a.size));
+    let Some(file) = matches.into_iter().next() else {
+        return err(StatusCode::NOT_FOUND, crate::youtube::EXPORT_MISSING);
+    };
+    if !crate::youtube::supported_export(&file.path) {
+        return err(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            crate::youtube::UNSUPPORTED_FILE_TYPE,
+        );
+    }
+    let title = if req.title.trim().is_empty() {
+        render.output_name.clone()
+    } else {
+        req.title.trim().to_string()
+    };
+    let privacy = if req.privacy.is_empty() {
+        "private"
+    } else {
+        req.privacy.as_str()
+    };
+    if !crate::youtube::validate_metadata(&title, &req.description, privacy) {
+        return err(StatusCode::BAD_REQUEST, crate::youtube::INVALID_METADATA);
+    }
+    if let Ok(existing) = s.db.youtube_uploads_by_user(&session.user.id, 0, 200).await {
+        if existing.iter().any(|u| {
+            u.render_id == render.id
+                && matches!(u.status.as_str(), "queued" | "uploading" | "processing")
+        }) {
+            return err(StatusCode::CONFLICT, "YouTube upload already queued");
+        }
+    }
+    let now = AppState::now();
+    let upload = model::YouTubeUpload {
+        id: model::new_id(),
+        user_id: session.user.id.clone(),
+        project_id: project.id.clone(),
+        render_id: render.id.clone(),
+        source_path: file.path.clone(),
+        title,
+        description: req.description,
+        privacy: privacy.into(),
+        status: "queued".into(),
+        progress: 0.0,
+        error: String::new(),
+        upload_url_enc: String::new(),
+        video_id: String::new(),
+        attempts: 0,
+        created_at: now,
+        updated_at: now,
+        finished_at: 0,
+    };
+    if let Err(e) = s.db.youtube_upload_create(&upload).await {
+        return db_resp(e);
+    }
+    s.audit(
+        "project",
+        &session.user,
+        "youtube_upload_created",
+        &project.display_name,
+        &upload.title,
+        "",
+    )
+    .await;
+    Json(json!(upload)).into_response()
 }
 
 // ---------- renders ----------

@@ -264,6 +264,46 @@ fn map_job(r: &rusqlite::Row<'_>) -> rusqlite::Result<RenderJob> {
 
 const JOB_COLS: &str = "id,project_id,user_id,status,mode,spec,output_name,progress,error,worker,attempts,created_at,finished_at,status_text";
 
+fn map_youtube_conn(r: &rusqlite::Row<'_>) -> rusqlite::Result<YouTubeConnection> {
+    Ok(YouTubeConnection {
+        user_id: r.get(0)?,
+        access_token_enc: r.get(1)?,
+        refresh_token_enc: r.get(2)?,
+        expires_at: r.get(3)?,
+        scope: r.get(4)?,
+        channel_id: r.get(5)?,
+        channel_title: r.get(6)?,
+        connected_at: r.get(7)?,
+        updated_at: r.get(8)?,
+    })
+}
+
+const YOUTUBE_CONN_COLS: &str = "user_id,access_token_enc,refresh_token_enc,expires_at,scope,channel_id,channel_title,connected_at,updated_at";
+
+fn map_youtube_upload(r: &rusqlite::Row<'_>) -> rusqlite::Result<YouTubeUpload> {
+    Ok(YouTubeUpload {
+        id: r.get(0)?,
+        user_id: r.get(1)?,
+        project_id: r.get(2)?,
+        render_id: r.get(3)?,
+        source_path: r.get(4)?,
+        title: r.get(5)?,
+        description: r.get(6)?,
+        privacy: r.get(7)?,
+        status: r.get(8)?,
+        progress: r.get(9)?,
+        error: r.get(10)?,
+        upload_url_enc: r.get(11)?,
+        video_id: r.get(12)?,
+        attempts: r.get(13)?,
+        created_at: r.get(14)?,
+        updated_at: r.get(15)?,
+        finished_at: r.get(16)?,
+    })
+}
+
+const YOUTUBE_UPLOAD_COLS: &str = "id,user_id,project_id,render_id,source_path,title,description,privacy,status,progress,error,upload_url_enc,video_id,attempts,created_at,updated_at,finished_at";
+
 fn map_node(r: &rusqlite::Row<'_>) -> rusqlite::Result<RenderNode> {
     Ok(RenderNode {
         id: r.get(0)?,
@@ -654,6 +694,8 @@ impl Db for SqliteDb {
             )?;
             tx.execute("DELETE FROM classes WHERE owner_id=?", [&id])?;
             tx.execute("DELETE FROM progress_templates WHERE user_id=?", [&id])?;
+            tx.execute("DELETE FROM youtube_connections WHERE user_id=?", [&id])?;
+            tx.execute("DELETE FROM youtube_uploads WHERE user_id=?", [&id])?;
             tx.execute("DELETE FROM users WHERE id=?", [&id])?;
             tx.commit()
         })
@@ -2348,6 +2390,165 @@ impl Db for SqliteDb {
             .await
             .map(|n| n as u64)
             .map_err(dberr)
+    }
+
+    async fn youtube_conn_get(&self, user_id: &str) -> DbResult<Option<YouTubeConnection>> {
+        let uid = user_id.to_string();
+        self.q(move |c| {
+            c.query_row(
+                &format!("SELECT {YOUTUBE_CONN_COLS} FROM youtube_connections WHERE user_id=?"),
+                [uid],
+                map_youtube_conn,
+            )
+            .optional()
+        })
+        .await
+        .map_err(dberr)
+    }
+
+    async fn youtube_conn_put(&self, conn: &YouTubeConnection) -> DbResult<()> {
+        let conn = conn.clone();
+        self.q(move |c| {
+            c.execute(
+                "INSERT INTO youtube_connections(user_id,access_token_enc,refresh_token_enc,expires_at,scope,channel_id,channel_title,connected_at,updated_at)
+                 VALUES(?,?,?,?,?,?,?,?,?)
+                 ON CONFLICT(user_id) DO UPDATE SET access_token_enc=excluded.access_token_enc,refresh_token_enc=excluded.refresh_token_enc,
+                   expires_at=excluded.expires_at,scope=excluded.scope,channel_id=excluded.channel_id,channel_title=excluded.channel_title,updated_at=excluded.updated_at",
+                params![
+                    conn.user_id,
+                    conn.access_token_enc,
+                    conn.refresh_token_enc,
+                    conn.expires_at,
+                    conn.scope,
+                    conn.channel_id,
+                    conn.channel_title,
+                    conn.connected_at,
+                    conn.updated_at
+                ],
+            )
+            .map(|_| ())
+        })
+        .await
+        .map_err(dberr)
+    }
+
+    async fn youtube_conn_delete(&self, user_id: &str) -> DbResult<()> {
+        let uid = user_id.to_string();
+        self.q(move |c| c.execute("DELETE FROM youtube_connections WHERE user_id=?", [uid]))
+            .await
+            .map(|_| ())
+            .map_err(dberr)
+    }
+
+    async fn youtube_upload_create(&self, upload: &YouTubeUpload) -> DbResult<()> {
+        let u = upload.clone();
+        self.q(move |c| {
+            c.execute(
+                "INSERT INTO youtube_uploads(id,user_id,project_id,render_id,source_path,title,description,privacy,status,progress,error,upload_url_enc,video_id,attempts,created_at,updated_at,finished_at)
+                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                params![
+                    u.id,
+                    u.user_id,
+                    u.project_id,
+                    u.render_id,
+                    u.source_path,
+                    u.title,
+                    u.description,
+                    u.privacy,
+                    u.status,
+                    u.progress,
+                    u.error,
+                    u.upload_url_enc,
+                    u.video_id,
+                    u.attempts,
+                    u.created_at,
+                    u.updated_at,
+                    u.finished_at
+                ],
+            )
+            .map(|_| ())
+        })
+        .await
+        .map_err(dberr)
+    }
+
+    async fn youtube_upload_by_id(&self, id: &str) -> DbResult<YouTubeUpload> {
+        let id = id.to_string();
+        self.q(move |c| {
+            c.query_row(
+                &format!("SELECT {YOUTUBE_UPLOAD_COLS} FROM youtube_uploads WHERE id=?"),
+                [id],
+                map_youtube_upload,
+            )
+        })
+        .await
+        .map_err(dberr)
+    }
+
+    async fn youtube_uploads_by_user(
+        &self,
+        user_id: &str,
+        offset: i64,
+        limit: i64,
+    ) -> DbResult<Vec<YouTubeUpload>> {
+        let uid = user_id.to_string();
+        self.q(move |c| {
+            let mut st = c.prepare(&format!(
+                "SELECT {YOUTUBE_UPLOAD_COLS} FROM youtube_uploads WHERE user_id=? ORDER BY created_at DESC LIMIT ? OFFSET ?"
+            ))?;
+            let rows = st.query_map(params![uid, limit, offset], map_youtube_upload)?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .await
+        .map_err(dberr)
+    }
+
+    async fn youtube_uploads_active(&self) -> DbResult<Vec<YouTubeUpload>> {
+        self.q(|c| {
+            let mut st = c.prepare(&format!(
+                "SELECT {YOUTUBE_UPLOAD_COLS} FROM youtube_uploads WHERE status IN ('queued','uploading','processing') ORDER BY created_at"
+            ))?;
+            let rows = st.query_map([], map_youtube_upload)?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .await
+        .map_err(dberr)
+    }
+
+    async fn youtube_upload_save(&self, upload: &YouTubeUpload) -> DbResult<()> {
+        let u = upload.clone();
+        self.q(move |c| {
+            c.execute(
+                "UPDATE youtube_uploads SET status=?,progress=?,error=?,upload_url_enc=?,video_id=?,attempts=?,updated_at=?,finished_at=? WHERE id=?",
+                params![
+                    u.status,
+                    u.progress,
+                    u.error,
+                    u.upload_url_enc,
+                    u.video_id,
+                    u.attempts,
+                    u.updated_at,
+                    u.finished_at,
+                    u.id
+                ],
+            )
+            .map(|_| ())
+        })
+        .await
+        .map_err(dberr)
+    }
+
+    async fn youtube_upload_progress(&self, id: &str, progress: f64, ts: i64) -> DbResult<()> {
+        let id = id.to_string();
+        self.q(move |c| {
+            c.execute(
+                "UPDATE youtube_uploads SET progress=?,updated_at=? WHERE id=? AND status='uploading'",
+                params![progress, ts, id],
+            )
+            .map(|_| ())
+        })
+        .await
+        .map_err(dberr)
     }
 
     async fn node_create(&self, n: &RenderNode, token_hash: &str) -> DbResult<()> {
@@ -5014,5 +5215,88 @@ mod tests {
         ] {
             assert_eq!(db.setting_get(key).await.unwrap().as_deref(), Some("false"));
         }
+    }
+    fn youtube_upload(id: &str, user: &str, status: &str) -> YouTubeUpload {
+        YouTubeUpload {
+            id: id.into(),
+            user_id: user.into(),
+            project_id: "p".into(),
+            render_id: "r".into(),
+            source_path: "Exports/a.mp4".into(),
+            title: "a".into(),
+            description: String::new(),
+            privacy: "private".into(),
+            status: status.into(),
+            progress: 0.0,
+            error: String::new(),
+            upload_url_enc: "encrypted-session".into(),
+            video_id: String::new(),
+            attempts: 0,
+            created_at: 1,
+            updated_at: 1,
+            finished_at: 0,
+        }
+    }
+
+    #[tokio::test]
+    async fn youtube_connection_and_uploads_roundtrip() {
+        let db = connect(":memory:").await.unwrap();
+        assert!(db.youtube_conn_get("u").await.unwrap().is_none());
+        let conn = YouTubeConnection {
+            user_id: "u".into(),
+            access_token_enc: "enc-access".into(),
+            refresh_token_enc: "enc-refresh".into(),
+            expires_at: 10,
+            scope: "scope".into(),
+            channel_id: "cid".into(),
+            channel_title: "Channel".into(),
+            connected_at: 1,
+            updated_at: 1,
+        };
+        db.youtube_conn_put(&conn).await.unwrap();
+        let got = db.youtube_conn_get("u").await.unwrap().unwrap();
+        assert_eq!(got.access_token_enc, "enc-access");
+        assert_eq!(got.refresh_token_enc, "enc-refresh");
+        assert_eq!(got.channel_title, "Channel");
+        let mut replacement = got.clone();
+        replacement.access_token_enc = "enc-access-2".into();
+        replacement.updated_at = 2;
+        db.youtube_conn_put(&replacement).await.unwrap();
+        assert_eq!(
+            db.youtube_conn_get("u")
+                .await
+                .unwrap()
+                .unwrap()
+                .access_token_enc,
+            "enc-access-2"
+        );
+
+        let mut upload = youtube_upload("y1", "u", "queued");
+        db.youtube_upload_create(&upload).await.unwrap();
+        let got = db.youtube_upload_by_id("y1").await.unwrap();
+        assert_eq!(got.upload_url_enc, "encrypted-session");
+        assert_eq!(db.youtube_uploads_active().await.unwrap().len(), 1);
+        db.youtube_upload_progress("y1", 0.4, 2).await.unwrap();
+        assert_eq!(
+            db.youtube_upload_by_id("y1").await.unwrap().progress,
+            0.0,
+            "progress is only mutable while uploading"
+        );
+        upload.status = "uploading".into();
+        db.youtube_upload_save(&upload).await.unwrap();
+        db.youtube_upload_progress("y1", 0.4, 2).await.unwrap();
+        assert_eq!(db.youtube_upload_by_id("y1").await.unwrap().progress, 0.4);
+        upload.progress = 1.0;
+        upload.status = "published".into();
+        upload.video_id = "video".into();
+        upload.finished_at = 3;
+        db.youtube_upload_save(&upload).await.unwrap();
+        assert!(db.youtube_uploads_active().await.unwrap().is_empty());
+        assert_eq!(
+            db.youtube_uploads_by_user("u", 0, 10).await.unwrap()[0].video_id,
+            "video"
+        );
+        db.youtube_conn_delete("u").await.unwrap();
+        assert!(db.youtube_conn_get("u").await.unwrap().is_none());
     }
 }

@@ -3781,6 +3781,186 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count} days'**
   String localAgeDays(Object count);
+
+  /// No description provided for @youTube.
+  ///
+  /// In en, this message translates to:
+  /// **'YouTube'**
+  String get youTube;
+
+  /// No description provided for @youTubeSettingsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect your account to upload finished renders.'**
+  String get youTubeSettingsHint;
+
+  /// No description provided for @youTubeNotConfigured.
+  ///
+  /// In en, this message translates to:
+  /// **'YouTube uploads are not configured on this server.'**
+  String get youTubeNotConfigured;
+
+  /// No description provided for @youTubeNotConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect your YouTube account to enable uploads.'**
+  String get youTubeNotConnected;
+
+  /// No description provided for @youTubeConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
+  String get youTubeConnected;
+
+  /// No description provided for @youTubeConnectedAs.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected as {channel}'**
+  String youTubeConnectedAs(Object channel);
+
+  /// No description provided for @youTubeLoadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the YouTube connection.'**
+  String get youTubeLoadError;
+
+  /// No description provided for @youTubeDisconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect'**
+  String get youTubeDisconnect;
+
+  /// No description provided for @youTubeUpload.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload to YouTube'**
+  String get youTubeUpload;
+
+  /// No description provided for @youTubeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Title'**
+  String get youTubeTitle;
+
+  /// No description provided for @youTubeTitleRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a title.'**
+  String get youTubeTitleRequired;
+
+  /// No description provided for @youTubeDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Description'**
+  String get youTubeDescription;
+
+  /// No description provided for @youTubePrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy'**
+  String get youTubePrivacy;
+
+  /// No description provided for @youTubePrivacyPrivate.
+  ///
+  /// In en, this message translates to:
+  /// **'Private'**
+  String get youTubePrivacyPrivate;
+
+  /// No description provided for @youTubePrivacyUnlisted.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlisted'**
+  String get youTubePrivacyUnlisted;
+
+  /// No description provided for @youTubePrivacyPublic.
+  ///
+  /// In en, this message translates to:
+  /// **'Public'**
+  String get youTubePrivacyPublic;
+
+  /// No description provided for @youTubeUploadStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'YouTube upload queued'**
+  String get youTubeUploadStarted;
+
+  /// No description provided for @youTubeStatusQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued for YouTube'**
+  String get youTubeStatusQueued;
+
+  /// No description provided for @youTubeStatusUploading.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading to YouTube'**
+  String get youTubeStatusUploading;
+
+  /// No description provided for @youTubeStatusProcessing.
+  ///
+  /// In en, this message translates to:
+  /// **'Processing on YouTube'**
+  String get youTubeStatusProcessing;
+
+  /// No description provided for @youTubeStatusPublished.
+  ///
+  /// In en, this message translates to:
+  /// **'Published on YouTube'**
+  String get youTubeStatusPublished;
+
+  /// No description provided for @youTubeStatusFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'YouTube upload failed'**
+  String get youTubeStatusFailed;
+
+  /// No description provided for @youTubeReconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect YouTube'**
+  String get youTubeReconnect;
+
+  /// No description provided for @youTubeErrorAuth.
+  ///
+  /// In en, this message translates to:
+  /// **'YouTube authorization expired. Reconnect the account.'**
+  String get youTubeErrorAuth;
+
+  /// No description provided for @youTubeErrorQuota.
+  ///
+  /// In en, this message translates to:
+  /// **'The YouTube upload quota is exhausted. Try again later.'**
+  String get youTubeErrorQuota;
+
+  /// No description provided for @youTubeErrorMetadata.
+  ///
+  /// In en, this message translates to:
+  /// **'YouTube rejected the video details.'**
+  String get youTubeErrorMetadata;
+
+  /// No description provided for @youTubeErrorNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'The upload was interrupted. It will resume automatically.'**
+  String get youTubeErrorNetwork;
+
+  /// No description provided for @youTubeErrorExport.
+  ///
+  /// In en, this message translates to:
+  /// **'The exported file is no longer in the project.'**
+  String get youTubeErrorExport;
+
+  /// No description provided for @youTubeErrorUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'This export type cannot be uploaded to YouTube.'**
+  String get youTubeErrorUnsupported;
+
+  /// No description provided for @youTubeErrorApi.
+  ///
+  /// In en, this message translates to:
+  /// **'The YouTube upload failed. Try again later.'**
+  String get youTubeErrorApi;
 }
 
 class _AppLocalizationsDelegate

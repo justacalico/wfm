@@ -89,6 +89,33 @@ Everything is a flag or env var (`wfm --help`):
 - `WFM_TRUSTED_PROXIES` - comma-separated proxy IPs/CIDRs. Off by default; when
   set, `X-Forwarded-For` is only honored from those addresses. Owners can
   change it later under Settings > Server, and first-time setup offers it too.
+- `WFM_YOUTUBE_CLIENT_ID` / `WFM_YOUTUBE_CLIENT_SECRET` - enable account-linked
+  YouTube uploads. `WFM_YOUTUBE_REDIRECT_URI` and `WFM_YOUTUBE_TOKEN_KEY` are
+  optional.
+
+### YouTube uploads
+
+Users can connect their own YouTube account under Settings and upload finished
+renders from the render queue. To enable it:
+
+1. Create a Google Cloud project and enable the YouTube Data API v3.
+2. Configure the OAuth consent screen with the YouTube upload and read-only
+   scopes. While the consent screen is in testing mode, add each Google account
+   that should connect as a test user. Then create a web OAuth client.
+3. Add an authorized redirect URI such as
+   `https://wfm.example.com/api/youtube/callback`. For a local test server use
+   `http://localhost:8080/api/youtube/callback`.
+4. Set `WFM_YOUTUBE_CLIENT_ID` and `WFM_YOUTUBE_CLIENT_SECRET`, then restart
+   WFM. Set `WFM_YOUTUBE_REDIRECT_URI` to the exact public callback URI when
+   the server is behind a proxy or the host cannot be inferred correctly.
+5. Set `WFM_YOUTUBE_TOKEN_KEY` to a long random value to encrypt stored tokens.
+   If it is unset, the OAuth client secret is used as the encryption secret.
+
+WFM requests upload access plus read-only access. The read-only scope is used
+to show the channel name and processing state. Tokens are encrypted in the
+database and are never sent back to the browser after the OAuth callback.
+YouTube's default upload quota is limited per project each day, so quota
+failures are shown to the user and usually mean trying again later.
 
 ### Databases
 
