@@ -2093,6 +2093,24 @@ impl Db for PgDb {
         .map_err(map_err)
     }
 
+    async fn jobs_by_user(
+        &self,
+        user_id: &str,
+        offset: i64,
+        limit: i64,
+    ) -> DbResult<Vec<RenderJob>> {
+        sqlx::query(
+            "SELECT * FROM render_jobs WHERE user_id=$1 ORDER BY created_at DESC LIMIT $2 OFFSET $3",
+        )
+        .bind(user_id)
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(&self.pool)
+        .await
+        .map(|rows| rows.into_iter().map(row_job).collect())
+        .map_err(map_err)
+    }
+
     async fn job_delete(&self, id: &str) -> DbResult<()> {
         sqlx::query("DELETE FROM render_jobs WHERE id=$1")
             .bind(id)

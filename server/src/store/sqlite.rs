@@ -2227,6 +2227,24 @@ impl Db for SqliteDb {
             .map_err(dberr)
     }
 
+    async fn jobs_by_user(
+        &self,
+        user_id: &str,
+        offset: i64,
+        limit: i64,
+    ) -> DbResult<Vec<RenderJob>> {
+        let uid = user_id.to_string();
+        self.q(move |c| {
+                let mut st = c.prepare(&format!(
+                    "SELECT {JOB_COLS} FROM render_jobs WHERE user_id=? ORDER BY created_at DESC LIMIT ? OFFSET ?"
+                ))?;
+                let rows = st.query_map(params![uid, limit, offset], map_job)?;
+                rows.collect::<rusqlite::Result<Vec<_>>>()
+            })
+            .await
+            .map_err(dberr)
+    }
+
     async fn job_delete(&self, id: &str) -> DbResult<()> {
         let id = id.to_string();
         self.q(move |c| c.execute("DELETE FROM render_jobs WHERE id=?", [id]))
@@ -3655,9 +3673,17 @@ mod tests {
             ["j2", "j1"]
         );
         assert_eq!(ids(db.jobs_by_project("p", 2, 2).await.unwrap()), ["j0"]);
+        let mut other = job("j3");
+        other.user_id = "other".into();
+        other.status = "done".into();
+        other.created_at = 3;
+        db.job_create(&other).await.unwrap();
+        assert_eq!(ids(db.jobs_by_user("u", 0, 2).await.unwrap()), ["j2", "j1"]);
+        assert_eq!(ids(db.jobs_by_user("u", 2, 2).await.unwrap()), ["j0"]);
+        assert_eq!(ids(db.jobs_by_user("other", 0, 50).await.unwrap()), ["j3"]);
         db.job_delete("j0").await.unwrap();
         assert!(db.job_by_id("j0").await.is_err());
-        assert_eq!(db.jobs_by_project("p", 0, 50).await.unwrap().len(), 2);
+        assert_eq!(db.jobs_by_project("p", 0, 50).await.unwrap().len(), 3);
     }
 
     #[tokio::test]

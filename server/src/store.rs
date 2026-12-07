@@ -283,6 +283,12 @@ pub trait Db: Send + Sync {
         offset: i64,
         limit: i64,
     ) -> DbResult<Vec<RenderJob>>;
+    async fn jobs_by_user(
+        &self,
+        user_id: &str,
+        offset: i64,
+        limit: i64,
+    ) -> DbResult<Vec<RenderJob>>;
     async fn job_delete(&self, id: &str) -> DbResult<()>;
     async fn job_next_queued(&self) -> DbResult<Option<RenderJob>>;
     async fn job_claim(&self, id: &str, worker: &str, lease_until: i64) -> DbResult<bool>;
