@@ -447,6 +447,8 @@ jobs:
           context: .
           file: server/Dockerfile
           push: true
+          build-args: |
+            FLUTTER_VERSION=${{ env.FLUTTER_VERSION }}
           tags: ${{ steps.meta.outputs.tags }}
           cache-from: type=registry,ref=registry.gitlab.com/httpanimations/wfm:buildcache
           cache-to: type=registry,ref=registry.gitlab.com/httpanimations/wfm:buildcache,mode=max
