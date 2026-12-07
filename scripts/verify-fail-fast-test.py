@@ -4,14 +4,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 workflow = (ROOT / ".github" / "workflows" / "build.yml").read_text(encoding="utf-8")
 
-start = workflow.find("\n  cancel-on-verify-failure:\n")
-if start < 0:
+lines = workflow.splitlines(keepends=True)
+try:
+    start = lines.index("  cancel-on-verify-failure:\n")
+except ValueError:
     raise SystemExit("cancel-on-verify-failure job is missing")
-start += 1
-end = workflow.find("\n  filmcraft:\n", start)
-if end < 0:
-    raise SystemExit("cancel-on-verify-failure must be a top-level job before filmcraft")
-block = workflow[start:end]
+end = len(lines)
+for index in range(start + 1, len(lines)):
+    line = lines[index]
+    if line.startswith("  ") and not line.startswith("   ") and line.strip().endswith(":"):
+        end = index
+        break
+block = "".join(lines[start:end])
 
 required = [
     "    name: Cancel remaining jobs on verify failure\n",
