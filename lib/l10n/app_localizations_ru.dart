@@ -433,6 +433,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get unpinProject => 'Открепить проект';
 
   @override
+  String get preload => 'Предзагрузка';
+
+  @override
   String get listView => 'Список';
 
   @override
@@ -1136,6 +1139,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get projectDuplicated => 'Копия создана';
 
   @override
+  String get projectPreloaded => 'Проект предзагружен';
+
+  @override
+  String get preloadBusy => 'Перед предзагрузкой закройте редактор.';
+
+  @override
   String get projectGone => 'Этот проект больше не существует.';
 
   @override
@@ -1758,6 +1767,9 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get opDuplicating => ' ';
+
+  @override
+  String get opPreloading => 'Предзагрузка проекта';
 
   @override
   String get opTakingOver => ' ';

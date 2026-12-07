@@ -413,6 +413,45 @@ Future<void> clearLocalUsage(Api api) async {
   }
 }
 
+class PreloadBusyException implements Exception {}
+
+final _preloads = <String, Future<void>>{};
+
+String _preloadKey(Api api, String projectId) =>
+    '${serverKey(api.baseUrl)}:$projectId';
+
+Future<void>? preloadInProgress(Api api, String projectId) =>
+    _preloads[_preloadKey(api, projectId)];
+
+void resetPreloadsForTesting() => _preloads.clear();
+
+void installPreloadForTesting(Api api, String projectId, Future<void> preload) {
+  _preloads[_preloadKey(api, projectId)] = preload;
+}
+
+Future<void> preloadProject(Api api, String projectId,
+    {void Function(int done, int total)? onProgress}) {
+  if (runnerFor(api).hasProject(projectId) ||
+      preloadInProgress(api, projectId) != null) {
+    throw PreloadBusyException();
+  }
+  final key = _preloadKey(api, projectId);
+  final work = () async {
+    unawaited(markLocalProjectUsed(api, projectId));
+    final dir = await checkoutDirFor(api, projectId);
+    await dir.create(recursive: true);
+    final checkout = Checkout(dir);
+    final engine = SyncEngine(api, projectId, 'preload', checkout);
+    engine.onProgress = (_, done, total) => onProgress?.call(done, total);
+    await engine.preload();
+  }()
+      .whenComplete(() {
+    _preloads.remove(key);
+  });
+  _preloads[key] = work;
+  return work;
+}
+
 class SpawnedUpdater {
   final Object process;
   const SpawnedUpdater(this.process);
@@ -716,10 +755,21 @@ Future<void> _openFilmcraft(BuildContext context, Api api, String pid,
 
   final navCtx = Navigator.of(context, rootNavigator: true).context;
   final dir = await checkoutDirFor(api, pid);
+  final dataDir = (await craftDataDirFor(api, pid)).path;
   log.add('checkout: ${dir.path}');
+  final preloading = preloadInProgress(api, pid);
+  if (preloading != null) {
+    log.add('waiting for preload');
+    try {
+      await preloading;
+      log.add('preload done');
+    } catch (e) {
+      log.add('preload failed: $e');
+    }
+  }
   try {
     await runnerFor(api).open('filmcraft', pid, dir, exe,
-        dataDir: (await craftDataDirFor(api, pid)).path,
+        dataDir: dataDir,
         projectName: projectName,
         pullMedia: false,
         log: log,

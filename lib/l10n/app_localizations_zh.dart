@@ -429,6 +429,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get unpinProject => '取消置顶';
 
   @override
+  String get preload => '预加载';
+
+  @override
   String get listView => '列表视图';
 
   @override
@@ -1123,6 +1126,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get projectDuplicated => '已创建副本';
 
   @override
+  String get projectPreloaded => '项目已预加载';
+
+  @override
+  String get preloadBusy => '预加载前请关闭编辑器。';
+
+  @override
   String get projectGone => '该项目已不存在。';
 
   @override
@@ -1727,6 +1736,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get opDuplicating => '正在复制项目';
+
+  @override
+  String get opPreloading => '正在预加载项目';
 
   @override
   String get opTakingOver => '正在接管项目';

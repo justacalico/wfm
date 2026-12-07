@@ -200,6 +200,10 @@ class CraftRunner {
   /// a parallel open that would trip over the first one's lock.
   final _pending = <String>{};
 
+  bool hasProject(String projectId) =>
+      _pending.any((k) => k.endsWith(':$projectId')) ||
+      runs.keys.any((k) => k.endsWith(':$projectId'));
+
   /// Acquiring the lock, pulling the doc eagerly, spawning the binary and
   /// arming sync. [takeOver] decides whether a held lock is forced; it gets
   /// the conflict detail from the server. Every step lands in [log] (and

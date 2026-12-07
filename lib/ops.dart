@@ -6,7 +6,7 @@ class Op {
   final String id;
   final String label;
   int done = 0;
-  final int total;
+  int total;
   int state = 0;
   Object? error;
   final void Function() poke;
@@ -14,6 +14,12 @@ class Op {
 
   void bump() {
     done++;
+    poke();
+  }
+
+  void setProgress(int done, int total) {
+    this.done = done;
+    this.total = total;
     poke();
   }
 }

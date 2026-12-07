@@ -173,6 +173,77 @@ class SyncEngine {
   Future<SyncResult> pull({bool docOnly = false}) =>
       _enqueue(() => _pull(docOnly: docOnly));
 
+  Future<SyncResult> preload() => _enqueue(_preload);
+
+  Future<SyncResult> _preload() async {
+    phase = 'pull';
+    final res = SyncResult();
+    await checkout.load();
+    final remote = {
+      for (final e in await api.manifest(projectId))
+        if (!e.isDir) e.path: e,
+    };
+    for (final rel in checkout.manifest.keys.toList()) {
+      if (remote.containsKey(rel)) continue;
+      final st = await checkout.stat(rel);
+      if (st == null || !checkout.dirty(rel, st)) {
+        if (st != null) await checkout.file(rel).delete();
+        checkout.manifest.remove(rel);
+      }
+    }
+
+    var done = 0;
+    final total = remote.length;
+    for (final e in remote.values) {
+      done++;
+      final known = checkout.manifest[e.path];
+      final st = await checkout.stat(e.path);
+      final clean = known != null &&
+          st != null &&
+          known.rev == e.rev &&
+          !checkout.dirty(e.path, st);
+      final replaceable =
+          known != null && (st == null || !checkout.dirty(e.path, st));
+      final fetch = !clean && (replaceable || (known == null && st == null));
+      if (fetch) {
+        if (await _preloadOne(e)) res.pulled++;
+      }
+      onProgress?.call(e.path, done, total);
+    }
+    await checkout.save();
+    return res;
+  }
+
+  Future<bool> _preloadOne(FileEntry e) async {
+    const tmp = '.wfm/preload.part';
+    try {
+      await _fetch(e, tmp);
+      checkout.manifest.remove(tmp);
+      final known = checkout.manifest[e.path];
+      final st = await checkout.stat(e.path);
+      if (st != null && (known == null || checkout.dirty(e.path, st))) {
+        await checkout.file(tmp).delete();
+        return false;
+      }
+      if (st != null) await checkout.file(e.path).delete();
+      final dest = checkout.file(e.path);
+      await dest.parent.create(recursive: true);
+      final landed =
+          await checkout.file(tmp).rename(dest.path).then((f) => f.stat());
+      checkout.manifest[e.path] = SyncEntry(
+        rev: e.rev,
+        size: landed.size,
+        mtime: landed.modified.millisecondsSinceEpoch,
+      );
+      await checkout.save();
+      return true;
+    } catch (_) {
+      final f = checkout.file(tmp);
+      if (f.existsSync()) await f.delete();
+      rethrow;
+    }
+  }
+
   Future<SyncResult> _pull({bool docOnly = false}) async {
     phase = 'pull';
     final res = SyncResult();
