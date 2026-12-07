@@ -264,6 +264,59 @@ void main() {
       await t.binding.setSurfaceSize(const Size(800, 600));
     });
 
+    testWidgets('resizing keeps the project tab and folder path', (t) async {
+      installApi(extra: {
+        'GET /api/projects/p1/files': (req) {
+          if ((req.url.queryParameters['path'] ?? '') == 'Raw') {
+            return [
+              {'name': 'inner', 'path': 'Raw/inner', 'type': 'dir'},
+              {
+                'name': 'inside.mp4',
+                'path': 'Raw/inside.mp4',
+                'type': 'file',
+                'size': 2048,
+                'modified': 1
+              },
+            ];
+          }
+          return [
+            {'name': 'Raw', 'path': 'Raw', 'type': 'dir'},
+            {
+              'name': 'root.mp4',
+              'path': 'root.mp4',
+              'type': 'file',
+              'size': 2048,
+              'modified': 1
+            },
+          ];
+        },
+      });
+      await t.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      await t.pumpWidget(const WfmApp());
+      await settle(t);
+      await t.tap(find.widgetWithText(ListTile, 'Projects').first);
+      await settle(t);
+      await t.tap(find.text('Short Film'));
+      await settle(t);
+
+      await t.tap(find.text('Raw'));
+      await settle(t);
+      expect(find.text('inside.mp4'), findsOneWidget);
+      await t.binding.setSurfaceSize(const Size(600, 800));
+      await settle(t);
+      expect(find.text('inside.mp4'), findsOneWidget);
+      expect(find.text('root.mp4'), findsNothing);
+
+      await t.tap(find.text('Renders'));
+      await settle(t);
+      expect(find.text('final'), findsOneWidget);
+      await t.binding.setSurfaceSize(const Size(1280, 800));
+      await settle(t);
+      expect(find.text('final'), findsOneWidget);
+      expect(find.text('root.mp4'), findsNothing);
+    });
+
     testWidgets('list view toggle persists and restores', (t) async {
       installApi(extra: {
         'GET /api/projects': (_) => [
