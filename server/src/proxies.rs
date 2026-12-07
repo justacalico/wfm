@@ -137,6 +137,13 @@ pub fn proxy_key(path: &str) -> Option<String> {
     })
 }
 
+fn proxy_target(path: &str) -> Option<String> {
+    if path.starts_with("Exports/") {
+        return None;
+    }
+    proxy_key(path)
+}
+
 pub fn files_name(path: &str) -> String {
     path.chars()
         .map(|c| if c == '/' || c == '\\' { '_' } else { c })
@@ -246,10 +253,7 @@ pub async fn attach_document(s: &Arc<AppState>, dir: &str, bytes: &[u8]) -> Vec<
         .clone();
     let mut available = HashMap::new();
     for rel in &paths {
-        if generated_proxy(rel) || rel.starts_with("Exports/") {
-            continue;
-        }
-        let Some(proxy) = proxy_key(rel) else {
+        let Some(proxy) = proxy_target(rel) else {
             continue;
         };
         if existing.contains(proxy.as_str()) || jobs.contains(&format!("{dir}/{proxy}")) {
@@ -310,7 +314,7 @@ pub async fn cleanup(s: &AppState) {
 }
 
 pub fn spawn_generate(s: Arc<AppState>, project_dir: String, rel: String) {
-    let Some(proxy_rel) = proxy_key(&rel) else {
+    let Some(proxy_rel) = proxy_target(&rel) else {
         return;
     };
     let job = format!("{project_dir}/{proxy_rel}");
@@ -497,6 +501,20 @@ mod tests {
         assert_eq!(
             proxy_original("Proxies/clip.MOV.proxy.mp4").as_deref(),
             Some("clip.MOV")
+        );
+    }
+
+    #[test]
+    fn exports_are_not_proxy_targets() {
+        assert!(proxy_target("Exports/final.mp4").is_none());
+        assert!(proxy_target("Exports/Versions/final.mp4").is_none());
+        assert_eq!(
+            proxy_target("Raw/Exports/final.mp4").as_deref(),
+            Some("Raw/Exports/Proxies/final.mp4.proxy.mp4")
+        );
+        assert_eq!(
+            proxy_target("Raw/clip.mp4").as_deref(),
+            Some("Raw/Proxies/clip.mp4.proxy.mp4")
         );
     }
 
