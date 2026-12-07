@@ -223,11 +223,24 @@ class SessionInfo {
 }
 
 class RenderJob {
-  final String id, status, statusText, outputName, error, worker, mode, spec;
+  final String id,
+      projectId,
+      projectName,
+      userId,
+      status,
+      statusText,
+      outputName,
+      error,
+      worker,
+      mode,
+      spec;
   final double progress;
   final int createdAt, finishedAt;
   RenderJob.fromJson(Map<String, dynamic> j)
       : id = j['id'] ?? '',
+        projectId = j['projectId'] ?? '',
+        projectName = j['projectName'] ?? '',
+        userId = j['userId'] ?? '',
         status = j['status'] ?? '',
         statusText = j['statusText'] ?? '',
         outputName = j['outputName'] ?? 'export',
@@ -1377,6 +1390,13 @@ class Api {
         for (final e
             in (await get('/projects/$pid/renders?offset=$offset&limit=$limit'))
                 as List)
+          RenderJob.fromJson(e)
+      ];
+
+  Future<List<RenderJob>> myRenders({int offset = 0, int limit = 100}) async =>
+      [
+        for (final e
+            in (await get('/renders?offset=$offset&limit=$limit')) as List)
           RenderJob.fromJson(e)
       ];
 
