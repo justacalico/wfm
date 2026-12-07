@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.80.5 - 2026-12-07
+#### Bug Fixes
+- (**filmcraft**) 修复原生导入目录路径 - (5665b1e) - calico
+
+- - -
+
 ## v0.80.4 - 2026-12-06
 #### Bug Fixes
 - (**app**) 收紧链接和代理匹配 - (abefce7) - calico
