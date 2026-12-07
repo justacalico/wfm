@@ -1087,6 +1087,13 @@ class AppLocalizationsRu extends AppLocalizations {
   String get markAllRead => 'Отметить все прочитанными';
 
   @override
+  String get deleteAllNotifications => 'Удалить все';
+
+  @override
+  String get deleteAllNotificationsConfirm =>
+      'Удалить все уведомления? Это действие нельзя отменить.';
+
+  @override
   String get dismissNotification => 'Скрыть';
 
   @override

@@ -1093,6 +1093,13 @@ class AppLocalizationsGa extends AppLocalizations {
   String get markAllRead => 'Marcáil gach ceann mar léite';
 
   @override
+  String get deleteAllNotifications => 'Scrios uile';
+
+  @override
+  String get deleteAllNotificationsConfirm =>
+      'Scrios gach fógra? Ní féidir é seo a chur ar ceal.';
+
+  @override
   String get dismissNotification => 'Díbh';
 
   @override

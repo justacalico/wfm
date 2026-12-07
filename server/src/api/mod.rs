@@ -144,7 +144,10 @@ pub fn router(state: Arc<AppState>) -> Router {
             "/announcements/{id}/comments/{cid}",
             patch(edit_ann_comment).delete(delete_ann_comment),
         )
-        .route("/notifications", get(my_notifications))
+        .route(
+            "/notifications",
+            get(my_notifications).delete(notifications_delete_all),
+        )
         .route("/notifications/read-all", post(notifications_read_all))
         .route("/notifications/{id}/read", post(notification_read))
         .route("/notifications/{id}/unread", post(notification_unread))
@@ -3712,6 +3715,13 @@ async fn notification_delete(
     match s.db.notification_delete(&session.user.id, &id).await {
         Ok(true) => Json(json!({"ok": true})).into_response(),
         Ok(false) => err(StatusCode::NOT_FOUND, "no such notification"),
+        Err(e) => db_resp(e),
+    }
+}
+
+async fn notifications_delete_all(State(s): State<Arc<AppState>>, session: Session) -> Response {
+    match s.db.notifications_delete_all(&session.user.id).await {
+        Ok(()) => Json(json!({"ok": true})).into_response(),
         Err(e) => db_resp(e),
     }
 }
@@ -9109,6 +9119,34 @@ mod tests {
         assert_eq!(r.status(), StatusCode::OK);
         let t = body(r).await;
         assert!(t.contains(&student.id.as_str()) || t.contains("projectName"));
+    }
+
+    #[tokio::test]
+    async fn notifications_delete_all_scopes_to_user() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let owner = user(Role::Student);
+        let other = user(Role::Student);
+        s.db.notify(&owner.id, "one", "{}", 1).await.unwrap();
+        s.db.notify(&owner.id, "two", "{}", 2).await.unwrap();
+        s.db.notify(&other.id, "other", "{}", 3).await.unwrap();
+
+        let r = notifications_delete_all(State(s.clone()), session(&owner)).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert!(s
+            .db
+            .notifications_for(&owner.id, 0, 10)
+            .await
+            .unwrap()
+            .is_empty());
+        assert_eq!(
+            s.db.notifications_for(&other.id, 0, 10)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
     }
 
     fn body(r: Response) -> impl std::future::Future<Output = String> {

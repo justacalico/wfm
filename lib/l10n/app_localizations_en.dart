@@ -1082,6 +1082,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get markAllRead => 'Mark all read';
 
   @override
+  String get deleteAllNotifications => 'Delete all';
+
+  @override
+  String get deleteAllNotificationsConfirm =>
+      'Delete all notifications? This cannot be undone.';
+
+  @override
   String get dismissNotification => 'Dismiss';
 
   @override
@@ -2355,6 +2362,13 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get markAllRead => 'Mark all read';
+
+  @override
+  String get deleteAllNotifications => 'Delete all';
+
+  @override
+  String get deleteAllNotificationsConfirm =>
+      'Delete all notifications? This cannot be undone.';
 
   @override
   String notifShareInvite(Object from, Object project) {

@@ -2048,6 +2048,18 @@ abstract class AppLocalizations {
   /// **'Mark all read'**
   String get markAllRead;
 
+  /// No description provided for @deleteAllNotifications.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete all'**
+  String get deleteAllNotifications;
+
+  /// No description provided for @deleteAllNotificationsConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete all notifications? This cannot be undone.'**
+  String get deleteAllNotificationsConfirm;
+
   /// No description provided for @dismissNotification.
   ///
   /// In en, this message translates to:
