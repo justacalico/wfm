@@ -2284,6 +2284,7 @@ void main() {
         (t) async {
       var opened = '';
       openExternalForTesting = (u) => opened = u;
+      mediaPlayerForTesting = (_, __) => const Text('player');
       installApi(extra: {
         'GET /api/projects/p1/files': (_) => [
               {
@@ -2313,10 +2314,8 @@ void main() {
       await t.tap(find.text('clip.mp4'));
       await settle(t);
       expect(find.byType(Dialog), findsOneWidget);
-      await t.tap(find.text('Play in browser'));
-      await settle(t);
-      expect(opened, contains('download?path=clip.mp4'));
-      expect(opened, isNot(contains('dl=true')));
+      expect(find.text('player'), findsOneWidget);
+      expect(opened, isEmpty);
       await t.tap(find.byTooltip('Download'));
       await settle(t);
       expect(opened, contains('dl=true'));

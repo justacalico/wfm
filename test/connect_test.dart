@@ -14,6 +14,7 @@ import 'package:wfm/craft/runner.dart';
 import 'package:wfm/craft/sync.dart';
 import 'package:wfm/l10n/app_localizations_en.dart';
 import 'package:wfm/main.dart';
+import 'package:wfm/native_media_player.dart';
 import 'package:wfm/platform_io.dart';
 import 'package:wfm/updater.dart';
 import 'package:window_manager/window_manager.dart';
@@ -955,13 +956,9 @@ void main() {
     await spawnHelper('/bin/true', [], {});
   });
 
-  testWidgets('mediaPlayer offers an external open button', (t) async {
-    String? url;
-    openExternalForTesting = (u) => url = u;
-    await t.pumpWidget(testApp(
-        mediaPlayer('http://m/x.mp4', audio: false, openLabel: 'Open')));
-    await t.tap(find.text('Open'));
-    expect(url, 'http://m/x.mp4');
+  test('mediaPlayer builds a native player', () {
+    expect(mediaPlayer('http://m/x.mp4', audio: false, openLabel: 'Open'),
+        isA<NativeMediaPlayer>());
   });
 
   testWidgets('titlebar buttons drive the window controls', (t) async {
