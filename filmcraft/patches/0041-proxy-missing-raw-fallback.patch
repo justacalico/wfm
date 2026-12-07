@@ -1,0 +1,348 @@
+diff --git a/crates/engine/src/media_pool.rs b/crates/engine/src/media_pool.rs
+index 2f592ef..ea42562 100644
+--- a/crates/engine/src/media_pool.rs
++++ b/crates/engine/src/media_pool.rs
+@@ -49,11 +49,19 @@ pub struct OfflineMedia {
+     pub error: String,
+ }
+ 
++/// A proxy that was missing when playback last tried it. The item plays its full-resolution
++/// media until the proxy opens.
++#[derive(Clone, Debug, PartialEq)]
++pub struct ProxyFallback {
++    pub path: String,
++}
++
+ pub struct MediaPool {
+     /// item → (reference key, source)
+     sources: RwLock<HashMap<ItemId, (String, SharedSource)>>,
+     proxies: RwLock<HashMap<ItemId, (String, SharedSource)>>,
+     offline: Arc<RwLock<HashMap<ItemId, OfflineStatus>>>,
++    proxy_fallbacks: RwLock<HashMap<ItemId, ProxyFallback>>,
+     use_proxies: AtomicBool,
+     /// 0 = users choose, 1 = proxies forced, 2 = full resolution forced (the host's server policy).
+     proxy_policy: AtomicU8,
+@@ -73,6 +81,7 @@ impl Default for MediaPool {
+             sources: RwLock::new(HashMap::new()),
+             proxies: RwLock::new(HashMap::new()),
+             offline: Arc::new(RwLock::new(HashMap::new())),
++            proxy_fallbacks: RwLock::new(HashMap::new()),
+             use_proxies: AtomicBool::new(false),
+             proxy_policy: AtomicU8::new(0),
+             failures: Arc::default(),
+@@ -184,6 +193,7 @@ impl MediaPool {
+         self.sources.write().unwrap_or_else(PoisonError::into_inner).remove(&item);
+         self.proxies.write().unwrap_or_else(PoisonError::into_inner).remove(&item);
+         self.offline.write().unwrap_or_else(PoisonError::into_inner).remove(&item);
++        self.proxy_fallbacks.write().unwrap_or_else(PoisonError::into_inner).remove(&item);
+     }
+ 
+     /// Record the media and proxy paths of `p`, loaded from the document at `document` (None: one
+@@ -239,6 +249,7 @@ impl MediaPool {
+         self.sources.write().unwrap_or_else(PoisonError::into_inner).clear();
+         self.proxies.write().unwrap_or_else(PoisonError::into_inner).clear();
+         self.offline.write().unwrap_or_else(PoisonError::into_inner).clear();
++        self.proxy_fallbacks.write().unwrap_or_else(PoisonError::into_inner).clear();
+     }
+ 
+     pub fn cached(&self, item: ItemId) -> Option<SharedSource> {
+@@ -255,7 +266,9 @@ impl MediaPool {
+     }
+ 
+     pub fn set_use_proxies(&self, on: bool) {
+-        self.use_proxies.store(on, Ordering::Relaxed);
++        if self.use_proxies.swap(on, Ordering::Relaxed) != on {
++            self.proxy_fallbacks.write().unwrap_or_else(PoisonError::into_inner).clear();
++        }
+     }
+ 
+     /// The host's proxy policy: 0 users choose, 1 proxies forced, 2 full resolution forced.
+@@ -264,7 +277,9 @@ impl MediaPool {
+     }
+ 
+     pub fn set_proxy_policy(&self, policy: u8) {
+-        self.proxy_policy.store(policy, Ordering::Relaxed);
++        if self.proxy_policy.swap(policy, Ordering::Relaxed) != policy {
++            self.proxy_fallbacks.write().unwrap_or_else(PoisonError::into_inner).clear();
++        }
+     }
+ 
+     /// Whether playback resolves proxies right now: the user's choice unless the host forces one side.
+@@ -294,6 +309,11 @@ impl MediaPool {
+         self.offline.read().unwrap_or_else(PoisonError::into_inner).get(&item).cloned()
+     }
+ 
++    /// The proxy whose failure made `item` fall back to full-resolution media, if one did.
++    pub fn proxy_fallback(&self, item: ItemId) -> Option<ProxyFallback> {
++        self.proxy_fallbacks.read().unwrap_or_else(PoisonError::into_inner).get(&item).cloned()
++    }
++
+     /// Open a file through the registered openers.
+     pub fn open_bytes(&self, name: &str, bytes: Arc<[u8]>) -> Result<SharedSource, MediaError> {
+         let openers = self.openers.read().unwrap_or_else(PoisonError::into_inner).clone();
+@@ -417,6 +437,7 @@ impl MediaPool {
+         }
+         match self.follow_media(path).and_then(|file| self.open_file(&file, services)) {
+             Ok(s) => {
++                self.proxy_fallbacks.write().unwrap_or_else(PoisonError::into_inner).remove(&item);
+                 // a proxy with fewer audio streams than the original (say one track of an OBS
+                 // recording's seven) still stands in for the picture; the audio comes from the
+                 // original, so every clip keeps the stream it plays
+@@ -433,13 +454,14 @@ impl MediaPool {
+                 self.proxies.write().unwrap_or_else(PoisonError::into_inner).insert(item, (key, src.clone()));
+                 Some(src)
+             }
+-            Err(_) if filmcraft_media::pending::is_set() => {
+-                Some(Arc::new(SlateSource::new(m.info.clone(), &file_name(path), OfflineReason::ProxyMissing)))
+-            }
++            Err(_) if filmcraft_media::pending::is_set() => Some(Arc::new(PendingSource { info: m.info.clone() })),
+             Err(e) if matches!(e, MediaError::Offline(_)) => {
+-                // a missing proxy (still generating, or generation failed) shows why instead of
+-                // silently costing the full-resolution download; the Raw choice still opens it
+-                Some(Arc::new(SlateSource::new(m.info.clone(), &file_name(path), OfflineReason::ProxyMissing)))
++                log::warn!("proxy missing: {path}: {e}; using full-resolution media");
++                self.proxy_fallbacks.write().unwrap_or_else(PoisonError::into_inner).insert(
++                    item,
++                    ProxyFallback { path: path.to_string() },
++                );
++                None
+             }
+             Err(e) => {
+                 // an unreadable proxy falls back to the full-resolution media
+@@ -503,7 +525,6 @@ impl PoolProvider {
+                     OfflineReason::Missing => "missing",
+                     OfflineReason::MadeOffline => "offline",
+                     OfflineReason::Unreadable => "unreadable",
+-                    OfflineReason::ProxyMissing => "missing",
+                 };
+                 let name = self.project.item(id).map(|i| i.name.clone()).unwrap_or_default();
+                 Some(OfflineMedia { item: id.0, name, path: st.path, status, error: st.error })
+@@ -587,6 +608,26 @@ impl MediaSource for SlateSource {
+     }
+ }
+ 
++/// A source whose bytes are still arriving. Every request stays pending, so the frame server
++/// retries it rather than caching a failure while the real file is opened again on the next pass.
++struct PendingSource {
++    info: MediaInfo,
++}
++
++impl MediaSource for PendingSource {
++    fn info(&self) -> &MediaInfo {
++        &self.info
++    }
++    fn video_frame(&self, _: FrameRequest) -> filmcraft_media::Result<Arc<VideoFrame>> {
++        filmcraft_media::pending::mark();
++        Err(MediaError::Decode("media data is still loading".into()))
++    }
++    fn audio(&self, _: i64, _: usize, _: u32) -> filmcraft_media::Result<AudioBuffer> {
++        filmcraft_media::pending::mark();
++        Err(MediaError::Decode("media data is still loading".into()))
++    }
++}
++
+ /// A file's source whose picture shows the unreadable slate for each frame its decoder reports as
+ /// unsupported (H.264 High 4:2:2, a codec without a decoder...), instead of no picture at all,
+ /// and marks the item unreadable with the reason, so the monitors and the Project panel say why
+@@ -825,6 +866,49 @@ mod tests {
+         }
+     }
+ 
++    fn attach_proxy(s: &mut crate::Session, item: ItemId, path: &std::path::Path) {
++        let mut p = (*s.project).clone();
++        p.item_mut(item).unwrap().as_media_mut().unwrap().proxy = Some(MediaRef::File { path: path.to_string_lossy().into_owned() });
++        s.project = Arc::new(p);
++    }
++
++    /// With proxies on, only the item whose proxy cannot be found reads its original. An item
++    /// whose proxy opens still reads the proxy, and the fallback clears once the missing file appears.
++    #[test]
++    fn missing_proxies_fall_back_per_item_and_recover() {
++        let dir = crate::media_test_util::tmp_dir("proxy-fallback");
++        let raw_a = dir.join("a.mov");
++        let raw_b = dir.join("b.mov");
++        let proxy_a = dir.join("a-proxy.mov");
++        let proxy_b = dir.join("b-proxy.mov");
++        crate::media_test_util::make_movie(&raw_a, filmcraft_media::DemoScene::Aurora, 64, 36, 12);
++        crate::media_test_util::make_movie(&raw_b, filmcraft_media::DemoScene::OceanSunset, 64, 36, 12);
++        crate::media_test_util::make_movie(&proxy_b, filmcraft_media::DemoScene::OceanSunset, 32, 18, 12);
++        let (mut s, items, _) = crate::media_test_util::session_with(&[&raw_a, &raw_b]);
++        s.media.set_use_proxies(true);
++        attach_proxy(&mut s, items[0], &proxy_a);
++        attach_proxy(&mut s, items[1], &proxy_b);
++
++        let fallback = s.media.source_for(&s.project, items[0], &*s.services).unwrap();
++        let raw = s.media.full_res_source(&s.project, items[0], &*s.services).unwrap();
++        assert!(Arc::ptr_eq(&fallback, &raw), "the missing proxy's item uses full-resolution media");
++        let st = s.media.proxy_fallback(items[0]).unwrap();
++        assert_eq!(st.path, proxy_a.to_string_lossy());
++
++        let proxied = s.media.source_for(&s.project, items[1], &*s.services).unwrap();
++        let other_raw = s.media.full_res_source(&s.project, items[1], &*s.services).unwrap();
++        assert!(!Arc::ptr_eq(&proxied, &other_raw), "an available proxy is still used");
++        assert!(s.media.proxy_fallback(items[1]).is_none());
++        let req = FrameRequest { time: filmcraft_time::Tick::ZERO, scale: 1.0 };
++        assert_eq!((proxied.video_frame(req).unwrap().width, proxied.video_frame(req).unwrap().height), (32, 18));
++
++        crate::media_test_util::make_movie(&proxy_a, filmcraft_media::DemoScene::Aurora, 32, 18, 12);
++        let recovered = s.media.source_for(&s.project, items[0], &*s.services).unwrap();
++        assert!(s.media.proxy_fallback(items[0]).is_none(), "the proxy is retried instead of sticking to raw");
++        assert!(!Arc::ptr_eq(&recovered, &raw));
++        assert_eq!((recovered.video_frame(req).unwrap().width, recovered.video_frame(req).unwrap().height), (32, 18));
++    }
++
+     /// A file the host is still fetching gets its own copy once the bytes are there, instead of
+     /// the job reading the monitors' source to its end.
+     #[test]
+diff --git a/crates/render/src/offline.rs b/crates/render/src/offline.rs
+index a8bbe56..bec1e81 100644
+--- a/crates/render/src/offline.rs
++++ b/crates/render/src/offline.rs
+@@ -26,8 +26,6 @@ pub enum OfflineReason {
+     MadeOffline,
+     /// The file is there but couldn't be read or decoded.
+     Unreadable,
+-    /// The clip's proxy isn't there (still generating, or generation failed).
+-    ProxyMissing,
+ }
+ 
+ impl OfflineReason {
+@@ -36,7 +34,6 @@ impl OfflineReason {
+             OfflineReason::Missing => "MEDIA NOT FOUND",
+             OfflineReason::MadeOffline => "MEDIA SET OFFLINE",
+             OfflineReason::Unreadable => "MEDIA UNREADABLE",
+-            OfflineReason::ProxyMissing => "PROXY NOT FOUND",
+         }
+     }
+ }
+diff --git a/crates/ui-egui/src/panels/project_views.rs b/crates/ui-egui/src/panels/project_views.rs
+index 155ff62..a2dc873 100644
+--- a/crates/ui-egui/src/panels/project_views.rs
++++ b/crates/ui-egui/src/panels/project_views.rs
+@@ -5,7 +5,7 @@
+ 
+ use egui::{Align2, Color32, Rect, Sense, Stroke, StrokeKind, pos2, vec2};
+ use filmcraft_engine::project_panel::{self as pp, Card, SortSpec, ViewMode};
+-use filmcraft_project::{Bin, BinEntry, BinId, ItemId, ItemKind};
++use filmcraft_project::{Bin, BinEntry, BinId, ItemId, ItemKind, MediaRef};
+ use filmcraft_time::Tick;
+ use serde_json::json;
+ 
+@@ -41,13 +41,15 @@ pub struct Badge {
+     pub proxy: bool,
+     /// Proxies are enabled (the badge is lit).
+     pub proxy_on: bool,
++    /// The proxy is missing, so playback uses the full-resolution media.
++    pub proxy_fallback: bool,
+ }
+ 
+ /// An item's badges in the Project panel, read from its media (a subclip reads its parent's):
+ /// offline, with the word the badge shows and, for an Unreadable file, the error the media pool
+ /// recorded; then whether a proxy is attached and whether proxies are on.
+ pub fn media_badge(app: &FilmcraftApp, it: &filmcraft_project::ProjectItem) -> Badge {
+-    let mut b = Badge { offline: false, offline_text: "", offline_reason: None, proxy: false, proxy_on: false };
++    let mut b = Badge { offline: false, offline_text: "", offline_reason: None, proxy: false, proxy_on: false, proxy_fallback: false };
+     let target = match &it.kind {
+         ItemKind::Subclip { parent, .. } => app.session.project.item(*parent),
+         _ => Some(it),
+@@ -68,13 +70,17 @@ pub fn media_badge(app: &FilmcraftApp, it: &filmcraft_project::ProjectItem) -> B
+         }
+     }
+     b.proxy = m.proxy.is_some();
+-    b.proxy_on = app.session.media.use_proxies();
++    b.proxy_on = app.session.media.effective_use_proxies();
++    b.proxy_fallback = b.proxy_on
++        && match &m.proxy {
++            Some(MediaRef::File { path }) => app.session.media.proxy_fallback(id).is_some_and(|f| f.path == *path),
++            _ => false,
++        };
+     b
+ }
+ 
+ /// Paint the List view's offline icon and proxy chip from `at`, and register the offline badge.
+ fn paint_badges(app: &mut FilmcraftApp, ui: &egui::Ui, b: &Badge, at: egui::Pos2, pre: &str, id: ItemId) {
+-    let t = app.tokens;
+     let mut x = at.x;
+     if b.offline {
+         let r = Rect::from_center_size(pos2(x + 7.0, at.y), vec2(13.0, 13.0));
+@@ -84,8 +90,7 @@ fn paint_badges(app: &mut FilmcraftApp, ui: &egui::Ui, b: &Badge, at: egui::Pos2
+     }
+     if b.proxy {
+         let pr = Rect::from_min_size(pos2(x, at.y - 7.0), vec2(16.0, 14.0));
+-        ui.painter().rect_filled(pr, 2.0, if b.proxy_on { t.accent } else { Color32::from_gray(70) });
+-        ui.painter().text(pr.center(), Align2::CENTER_CENTER, "P", Tokens::ui(10.0), Color32::WHITE);
++        paint_proxy_badge(app, ui, pr, pre, id, b);
+     }
+ }
+ 
+@@ -108,6 +113,24 @@ fn name_room(b: &Badge, name_r: Rect) -> (Rect, bool) {
+     (text_r, fits)
+ }
+ 
++/// Paint the proxy chip. A missing proxy turns into an amber R chip: playback falls back to
++/// full-resolution media for only that item, and the hover text says why.
++fn paint_proxy_badge(app: &mut FilmcraftApp, ui: &egui::Ui, rect: Rect, pre: &str, id: ItemId, badge: &Badge) {
++    let fill = if badge.proxy_fallback {
++        Color32::from_rgb(0xb7, 0x74, 0x2c)
++    } else if badge.proxy_on {
++        app.tokens.accent
++    } else {
++        Color32::from_gray(70)
++    };
++    let label = if badge.proxy_fallback { "R" } else { "P" };
++    let text = if badge.proxy_fallback { tl!("Proxy missing, using raw") } else { tl!("Proxy attached") };
++    ui.painter().rect_filled(rect, 2.0, fill);
++    ui.painter().text(rect.center(), Align2::CENTER_CENTER, label, Tokens::ui(10.0), Color32::WHITE);
++    app.auto.add(&format!("{pre}.item.{}.proxy", id.0), rect, text);
++    ui.interact(rect, egui::Id::unique((pre, "proxy", id.0)), Sense::hover()).on_hover_text(text);
++}
++
+ /// Register the offline badge drawn at `rect`. An Unreadable badge shows on hover why the file
+ /// cannot be read, such as "no decoder for Apple Intermediate Codec video" (#3646).
+ fn offline_badge(app: &mut FilmcraftApp, ui: &egui::Ui, rect: Rect, pre: &str, id: ItemId, badge: &Badge) {
+@@ -996,9 +1019,7 @@ fn card(app: &mut FilmcraftApp, ui: &mut egui::Ui, r: Rect, id: ItemId, pre: &st
+     }
+     if badge.proxy {
+         let pr = Rect::from_min_size(pos2(th.max.x - 22.0, th.min.y + 4.0), vec2(18.0, 14.0));
+-        ui.painter().rect_filled(pr, 2.0, if badge.proxy_on { t.accent } else { Color32::from_gray(70) });
+-        ui.painter().text(pr.center(), Align2::CENTER_CENTER, "P", Tokens::ui(10.0), Color32::WHITE);
+-        app.auto.add(&format!("{pre}.item.{}.proxy", id.0), pr, "Proxy attached");
++        paint_proxy_badge(app, ui, pr, pre, id, &badge);
+     }
+     let f = font(app);
+     let ty = th.max.y + 11.0;
+diff --git a/crates/ui-egui/src/panels/timeline/clips.rs b/crates/ui-egui/src/panels/timeline/clips.rs
+index c436667..942dc91 100644
+--- a/crates/ui-egui/src/panels/timeline/clips.rs
++++ b/crates/ui-egui/src/panels/timeline/clips.rs
+@@ -113,6 +113,19 @@ fn lighten(c: Color32, f: f32) -> Color32 {
+     Color32::from_rgb(l(c.r()), l(c.g()), l(c.b()))
+ }
+ 
++fn proxy_fallback(app: &FilmcraftApp, it: &TrackItem) -> bool {
++    if !app.session.media.effective_use_proxies() {
++        return false;
++    }
++    let Some((media, m, _)) = app.session.project.resolve_media(it.item) else {
++        return false;
++    };
++    match &m.proxy {
++        Some(filmcraft_engine::project::MediaRef::File { path }) => app.session.media.proxy_fallback(media).is_some_and(|f| f.path == *path),
++        _ => false,
++    }
++}
++
+ /// Whether a clip lies inside the sequence In/Out range (Premiere brightens those).
+ fn in_range(app: &FilmcraftApp, it: &TrackItem) -> bool {
+     let Some(q) = app.session.active_sequence() else { return false };
+@@ -268,6 +281,10 @@ pub(super) fn draw_clip(
+         let speed = format!("[{}%]", ((if it.reverse { -1.0 } else { 1.0 }) * it.speed * 100.0).round());
+         label = if label.is_empty() { speed } else { format!("{label} {speed}") };
+     }
++    if proxy_fallback(app, it) {
++        let note = tl!("Proxy missing, using raw");
++        label = if label.is_empty() { note.into() } else { format!("{note} · {label}") };
++    }
+     if w > 24.0 && !label.is_empty() {
+         clip_p.text(
+             pos2(body.min.x + 6.0, body.min.y + 8.5),
