@@ -426,6 +426,61 @@ void main() {
     expect(find.textContaining('two went offline'), findsNothing);
   });
 
+  testWidgets('delete all confirms and clears notifications', (t) async {
+    var deleted = 0;
+    installApi(extra: {
+      'GET /api/notifications': (_) => {
+            'list': [
+              notif('n1', 'node_offline', payload: {'name': 'one'}),
+            ],
+            'unread': 1
+          },
+      'DELETE /api/notifications': (_) {
+        deleted++;
+        return {'ok': true};
+      },
+    });
+    await pump(t, const NotificationsPage());
+    expect(find.text('Delete all'), findsOneWidget);
+
+    await t.tap(find.text('Delete all'));
+    await settle(t);
+    expect(find.byType(AlertDialog), findsOneWidget);
+    await t.tap(find.text('Cancel'));
+    await settle(t);
+    expect(deleted, 0);
+    expect(find.textContaining('one went offline'), findsOneWidget);
+
+    await t.tap(find.text('Delete all'));
+    await settle(t);
+    await t.tap(find.text('Confirm'));
+    await settle(t);
+    expect(deleted, 1);
+    expect(find.text('No notifications yet'), findsOneWidget);
+    expect(find.text('Delete all'), findsNothing);
+    expect(find.text('Mark all read'), findsNothing);
+  });
+
+  testWidgets('delete all error keeps notifications', (t) async {
+    installApi(extra: {
+      'GET /api/notifications': (_) => {
+            'list': [
+              notif('n1', 'node_offline', payload: {'name': 'one'}),
+            ],
+            'unread': 0
+          },
+      'DELETE /api/notifications': (_) =>
+          http.Response('{"error":"nope"}', 500),
+    });
+    await pump(t, const NotificationsPage());
+    await t.tap(find.text('Delete all'));
+    await settle(t);
+    await t.tap(find.text('Confirm'));
+    await settle(t);
+    expect(find.textContaining('nope'), findsWidgets);
+    expect(find.textContaining('one went offline'), findsOneWidget);
+  });
+
   testWidgets('empty state and retry', (t) async {
     var fail = true;
     installApi(extra: {

@@ -1074,6 +1074,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get markAllRead => '全部标为已读';
 
   @override
+  String get deleteAllNotifications => '全部删除';
+
+  @override
+  String get deleteAllNotificationsConfirm => '删除所有通知？此操作无法撤销。';
+
+  @override
   String get dismissNotification => '清除';
 
   @override

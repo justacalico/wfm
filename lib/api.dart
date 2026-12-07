@@ -1622,6 +1622,8 @@ class Api {
 
   Future<void> notificationDelete(String id) => del('/notifications/$id');
 
+  Future<void> notificationsDeleteAll() => del('/notifications');
+
   Future<void> notificationsReadAll() => post('/notifications/read-all', {});
 
   Future<List<Invite>> invites() async =>

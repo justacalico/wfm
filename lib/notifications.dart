@@ -68,6 +68,25 @@ class _NotificationsPageState extends State<NotificationsPage> {
     }
   }
 
+  Future<void> _deleteAll() async {
+    if (!await confirm(context, context.l10n.deleteAllNotifications,
+        context.l10n.deleteAllNotificationsConfirm)) {
+      return;
+    }
+    try {
+      await Api.i.notificationsDeleteAll();
+      if (!mounted) return;
+      setState(() {
+        _list = [];
+        _unread = 0;
+        _more = false;
+      });
+      context.findAncestorStateOfType<ShellState>()?.refreshNotifs();
+    } catch (e) {
+      if (mounted) snack(context, e);
+    }
+  }
+
   Future<void> _toggleRead(AppNotification n) async {
     final unread = n.readAt != 0;
     try {
@@ -209,6 +228,12 @@ class _NotificationsPageState extends State<NotificationsPage> {
               onPressed: _readAll,
               icon: const Icon(Icons.done_all, size: 18),
               label: Text(l10n.markAllRead),
+            ),
+          if (list?.isNotEmpty == true)
+            TextButton.icon(
+              onPressed: _deleteAll,
+              icon: const Icon(Icons.delete_outline, size: 18),
+              label: Text(l10n.deleteAllNotifications),
             ),
           const SizedBox(width: 8),
         ],

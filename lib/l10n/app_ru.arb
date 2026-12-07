@@ -498,6 +498,8 @@
   "noNotifications": "Пока нет уведомлений",
   "noSessions": "Нет сеансов.",
   "markAllRead": "Отметить все прочитанными",
+  "deleteAllNotifications": "Удалить все",
+  "deleteAllNotificationsConfirm": "Удалить все уведомления? Это действие нельзя отменить.",
   "dismissNotification": "Скрыть",
   "notifShareInvite": "{from} пригласил(а) вас в {project}",
   "notifShareAuto": "{from} поделился(ась) с вами проектом {project}",

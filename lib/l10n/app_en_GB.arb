@@ -111,6 +111,8 @@
   "navNotifications": "Notifications",
   "noNotifications": "No notifications yet",
   "markAllRead": "Mark all read",
+  "deleteAllNotifications": "Delete all",
+  "deleteAllNotificationsConfirm": "Delete all notifications? This cannot be undone.",
   "notifShareInvite": "{from} invited you to {project}",
   "notifShareAuto": "{from} shared {project} with you",
   "notifShareAccepted": "{from} accepted your invite to {project}",
