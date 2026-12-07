@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.80.6 - 2026-12-07
+#### Bug Fixes
+- (**filmcraft**) 代理缺失时回退原始媒体 - (d54d79b) - HttpAnimations
+
+- - -
+
 ## v0.80.5 - 2026-12-07
 #### Bug Fixes
 - (**filmcraft**) 修复原生导入目录路径 - (5665b1e) - calico
