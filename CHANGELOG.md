@@ -2,6 +2,15 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.83.0 - 2026-12-07
+#### Features
+- (**api**) 查询用户渲染任务 - (6fdca16) - calico
+- (**l10n**) 添加渲染队列文案 - (f534f4e) - calico
+- (**nav**) 添加渲染队列浮层 - (762e198) - calico
+- (**server**) 添加用户渲染任务接口 - (7bb7f1a) - calico
+
+- - -
+
 ## v0.82.1 - 2026-12-07
 #### Bug Fixes
 - (**app**) 调整窗口大小时保留项目状态 - (cda7d26) - calico
