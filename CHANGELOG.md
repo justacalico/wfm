@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.82.1 - 2026-12-07
+#### Bug Fixes
+- (**app**) 调整窗口大小时保留项目状态 - (cda7d26) - calico
+
+- - -
+
 ## v0.82.0 - 2026-12-07
 #### Features
 - (**app**) 添加原生媒体播放 - (09dcd64) - calico
