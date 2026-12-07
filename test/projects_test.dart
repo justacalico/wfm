@@ -2779,6 +2779,7 @@ void main() {
       await pump(t, Scaffold(body: RendersTab(project: p1)));
       expect(find.textContaining('Encoding frames'), findsOneWidget);
       progress = 0.505;
+      await t.runAsync(() => Future.delayed(const Duration(milliseconds: 10)));
       await t.pump(const Duration(seconds: 5));
       await settle(t);
       expect(find.textContaining('left'), findsOneWidget);
