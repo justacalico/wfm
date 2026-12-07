@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.82.0 - 2026-12-07
+#### Features
+- (**app**) 添加原生媒体播放 - (09dcd64) - calico
+
+- - -
+
 ## v0.81.0 - 2026-12-07
 #### Features
 - (**app**) 添加项目预加载 - (10f37ea) - calico
