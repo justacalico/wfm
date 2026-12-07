@@ -451,6 +451,8 @@
   "destFolder": "Destination folder",
   "selectedCount": "{n} selected",
   "changePhoto": "Change photo",
+  "photoOptions": "Photo options",
+  "removePhoto": "Remove photo",
   "action": "Action",
   "actor": "Actor",
   "from": "From",

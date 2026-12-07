@@ -436,6 +436,8 @@
   "destFolder": "Fillteán sprice",
   "selectedCount": "{n} roghnaithe",
   "changePhoto": "Athraigh grianghraf",
+  "photoOptions": "Roghanna grianghraf",
+  "removePhoto": "Bain grianghraf",
   "action": "Gníomh",
   "actor": "Aisteoir",
   "from": "Ó",

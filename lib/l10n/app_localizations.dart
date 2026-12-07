@@ -1712,6 +1712,18 @@ abstract class AppLocalizations {
   /// **'Change photo'**
   String get changePhoto;
 
+  /// No description provided for @photoOptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo options'**
+  String get photoOptions;
+
+  /// No description provided for @removePhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove photo'**
+  String get removePhoto;
+
   /// No description provided for @action.
   ///
   /// In en, this message translates to:

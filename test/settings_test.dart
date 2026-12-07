@@ -54,7 +54,9 @@ void main() {
         ];
     await goSettings(t);
     expect(find.byType(CircleAvatar), findsWidgets);
-    await t.tap(find.byTooltip('Change photo'));
+    await t.tap(find.byTooltip('Photo options'));
+    await settle(t);
+    await t.tap(find.text('Change photo').last);
     await settle(t);
     expect(Api.i.user!.avatar, 'avatars/u1/x.png');
   });
@@ -66,12 +68,56 @@ void main() {
     });
     pickFilesForTesting = () async => [PickedFile('me.png', Uint8List(4))];
     await goSettings(t);
-    await t.tap(find.byTooltip('Change photo'));
+    await t.tap(find.byTooltip('Photo options'));
+    await settle(t);
+    await t.tap(find.text('Change photo').last);
     await settle(t);
     expect(find.byType(Notice), findsWidgets);
     pickFilesForTesting = () async => [];
-    await t.tap(find.byTooltip('Change photo'));
+    await t.tap(find.byTooltip('Photo options'));
     await settle(t);
+    await t.tap(find.text('Change photo').last);
+    await settle(t);
+  });
+
+  testWidgets('avatar can be cleared and returns to initials', (t) async {
+    final withAvatar = {...userJson, 'avatar': 'avatars/u1/x.png'};
+    var cleared = false;
+    installApi(extra: {
+      'GET /api/me': (_) =>
+          {'csrf': 'tok', 'user': cleared ? userJson : withAvatar},
+      'DELETE /api/me/avatar': (_) {
+        cleared = true;
+        return {'ok': true};
+      },
+    });
+    await goSettings(t);
+    expect(Api.i.user!.hasAvatar, isTrue);
+    await t.tap(find.byTooltip('Photo options'));
+    await settle(t);
+    await t.tap(find.text('Remove photo'));
+    await settle(t);
+    expect(cleared, isTrue);
+    expect(Api.i.user!.hasAvatar, isFalse);
+    await t.tap(find.byTooltip('Photo options'));
+    await settle(t);
+    expect(find.text('Remove photo'), findsNothing);
+    await t.tapAt(const Offset(8, 8));
+    await settle(t);
+  });
+
+  testWidgets('avatar clear errors snack', (t) async {
+    final withAvatar = {...userJson, 'avatar': 'avatars/u1/x.png'};
+    installApi(extra: {
+      'GET /api/me': (_) => {'csrf': 'tok', 'user': withAvatar},
+      'DELETE /api/me/avatar': (_) => http.Response('{"error":"nope"}', 500),
+    });
+    await goSettings(t);
+    await t.tap(find.byTooltip('Photo options'));
+    await settle(t);
+    await t.tap(find.text('Remove photo'));
+    await settle(t);
+    expect(find.byType(Notice), findsWidgets);
   });
 
   testWidgets('shows user line, language and theme pickers', (t) async {

@@ -436,6 +436,8 @@
   "destFolder": "目标文件夹",
   "selectedCount": "已选 {n} 项",
   "changePhoto": "更换头像",
+  "photoOptions": "头像选项",
+  "removePhoto": "移除头像",
   "action": "操作",
   "actor": "操作者",
   "from": "开始",

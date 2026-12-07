@@ -917,6 +917,12 @@ class AppLocalizationsGa extends AppLocalizations {
   String get changePhoto => 'Athraigh grianghraf';
 
   @override
+  String get photoOptions => 'Roghanna grianghraf';
+
+  @override
+  String get removePhoto => 'Bain grianghraf';
+
+  @override
   String get action => 'Gníomh';
 
   @override

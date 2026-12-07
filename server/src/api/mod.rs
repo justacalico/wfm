@@ -47,7 +47,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/logout", post(logout))
         .route("/handoff", get(handoff_redeem).post(handoff_create))
         .route("/me", get(me))
-        .route("/me/avatar", put(upload_avatar))
+        .route("/me/avatar", put(upload_avatar).delete(delete_avatar))
         .route("/users/{id}/avatar", get(avatar))
         .route("/me/password", post(change_password))
         .route("/me/preferences", get(get_preferences).put(put_preferences))
@@ -781,6 +781,26 @@ async fn upload_avatar(
     )
     .await;
     Json(json!({"ok": true, "avatar": key})).into_response()
+}
+
+async fn delete_avatar(State(s): State<Arc<AppState>>, session: Session) -> Response {
+    if session.user.avatar.is_empty() {
+        return err(StatusCode::NOT_FOUND, "no avatar");
+    }
+    if let Err(e) = s.db.set_user_avatar(&session.user.id, "").await {
+        return db_resp(e);
+    }
+    let _ = s.blobs.delete(&session.user.avatar).await;
+    s.audit(
+        "account",
+        &session.user,
+        "clear_avatar",
+        &session.user.username,
+        "",
+        &session.user.lineage,
+    )
+    .await;
+    Json(json!({"ok": true})).into_response()
 }
 
 async fn avatar(
@@ -6448,6 +6468,28 @@ mod tests {
             headers,
             Body::from(body),
         )
+    }
+
+    #[tokio::test]
+    async fn clear_avatar_removes_key_and_blob() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+
+        let key = "avatars/u/x.png".to_string();
+        let mut u = user(Role::Student);
+        u.avatar = key.clone();
+        s.db.create_user(&u, "h").await.unwrap();
+        s.blobs.put(&key, 4, &mut &b"test"[..]).await.unwrap();
+
+        let r = delete_avatar(State(s.clone()), session(&u)).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert!(s.db.user_by_id(&u.id).await.unwrap().avatar.is_empty());
+        assert!(s.blobs.head(&key).await.is_err());
+
+        let blank = user(Role::Student);
+        let r = delete_avatar(State(s.clone()), session(&blank)).await;
+        assert_eq!(r.status(), StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]

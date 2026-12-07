@@ -1320,6 +1320,8 @@ class Api {
   Future<void> uploadAvatar(Uint8List bytes) =>
       putFile('/me/avatar', bytes, {});
 
+  Future<void> clearAvatar() => del('/me/avatar');
+
   Future<void> mkdir(String pid, String path, {String clientId = ''}) =>
       post('/projects/$pid/files/mkdir', {'path': path, 'clientId': clientId});
 

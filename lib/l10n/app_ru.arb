@@ -436,6 +436,8 @@
   "destFolder": "Папка назначения",
   "selectedCount": "Выбрано: {n}",
   "changePhoto": "Изменить фото",
+  "photoOptions": "Действия с фото",
+  "removePhoto": "Удалить фото",
   "action": "Действие",
   "actor": "Автор",
   "from": "От",
