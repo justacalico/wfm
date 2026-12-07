@@ -223,6 +223,86 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('done render queues YouTube upload and reconnect surfaces',
+      (t) async {
+    final bodies = <String>[];
+    final uploads = <Map<String, dynamic>>[];
+    String? opened;
+    openExternalForTesting = (u) => opened = u;
+    installApi(extra: {
+      'GET /api/renders': (_) => [
+            renderJob(
+                id: 'r3',
+                status: 'done',
+                output: 'final',
+                projectName: 'Short Film'),
+          ],
+      'GET /api/youtube/uploads': (_) => uploads,
+      'POST /api/renders/r3/youtube': (req) {
+        bodies.add(req.body);
+        final upload = {
+          'id': 'y1',
+          'userId': 'u1',
+          'projectId': 'p1',
+          'renderId': 'r3',
+          'sourcePath': 'Exports/final.mp4',
+          'title': 'final',
+          'description': '',
+          'privacy': 'private',
+          'status': 'queued',
+          'progress': 0,
+          'error': '',
+          'videoId': '',
+          'attempts': 0,
+          'createdAt': 1,
+          'updatedAt': 1,
+          'finishedAt': 0,
+        };
+        uploads.add(upload);
+        return upload;
+      },
+    });
+    await pumpQueue(t);
+    await openQueue(t);
+    await t.tap(find.byIcon(Icons.cloud_upload_outlined));
+    await settle(t);
+    expect(find.text('Upload to YouTube'), findsOneWidget);
+    await t.tap(find.widgetWithText(FilledButton, 'Upload'));
+    await settle(t);
+    expect(bodies.single, contains('"title":"final"'));
+    await openQueue(t);
+    expect(find.textContaining('Queued for YouTube'), findsOneWidget);
+
+    uploads.single['status'] = 'auth_required';
+    uploads.single['error'] = 'auth_required';
+    await t.tap(find.byTooltip('Refresh'));
+    await settle(t);
+    expect(find.text('Reconnect YouTube'), findsOneWidget);
+    await t.tap(find.text('Reconnect YouTube'));
+    await settle(t);
+    expect(opened, '/api/youtube/connect');
+
+    openExternalForTesting = (_) => throw StateError('no browser');
+    await t.tap(find.text('Reconnect YouTube'));
+    await settle(t);
+    expect(find.text('Bad state: no browser'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('render queue still loads when YouTube uploads fail', (t) async {
+    installApi(extra: {
+      'GET /api/renders': (_) => [
+            renderJob(id: 'r3', status: 'done', output: 'final'),
+          ],
+      'GET /api/youtube/uploads': (_) =>
+          http.Response('{"error":"offline"}', 500),
+    });
+    await pumpQueue(t);
+    await openQueue(t);
+    expect(find.text('final'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('queue entry opens project renders inside the shell', (t) async {
     installApi(extra: {
       'GET /api/renders': (_) => [

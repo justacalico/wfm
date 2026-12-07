@@ -267,6 +267,56 @@ pub struct RenderNode {
     pub internal: bool,
 }
 
+#[derive(Clone, Serialize)]
+pub struct YouTubeConnection {
+    pub user_id: String,
+    #[serde(skip)]
+    pub access_token_enc: String,
+    #[serde(skip)]
+    pub refresh_token_enc: String,
+    #[serde(rename = "expiresAt")]
+    pub expires_at: i64,
+    pub scope: String,
+    #[serde(rename = "channelId")]
+    pub channel_id: String,
+    #[serde(rename = "channelTitle")]
+    pub channel_title: String,
+    #[serde(rename = "connectedAt")]
+    pub connected_at: i64,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: i64,
+}
+
+#[derive(Clone, Serialize)]
+pub struct YouTubeUpload {
+    pub id: String,
+    #[serde(rename = "userId")]
+    pub user_id: String,
+    #[serde(rename = "projectId")]
+    pub project_id: String,
+    #[serde(rename = "renderId")]
+    pub render_id: String,
+    #[serde(rename = "sourcePath")]
+    pub source_path: String,
+    pub title: String,
+    pub description: String,
+    pub privacy: String,
+    pub status: String,
+    pub progress: f64,
+    pub error: String,
+    #[serde(skip)]
+    pub upload_url_enc: String,
+    #[serde(rename = "videoId")]
+    pub video_id: String,
+    pub attempts: i64,
+    #[serde(rename = "createdAt")]
+    pub created_at: i64,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: i64,
+    #[serde(rename = "finishedAt")]
+    pub finished_at: i64,
+}
+
 pub const INTERNAL_NODE_ID: &str = "internal";
 pub const INTERNAL_WORKER_NAME: &str = "local-0";
 

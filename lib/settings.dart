@@ -11,6 +11,7 @@ import 'sessions.dart';
 import 'shortcuts.dart';
 import 'util.dart';
 import 'version_check.dart';
+import 'youtube.dart';
 
 final langNames = <Locale?, String>{
   null: '',
@@ -310,6 +311,7 @@ class _SettingsPageState extends State<SettingsPage> {
             onTap: () => Navigator.of(context)
                 .push(MaterialPageRoute(builder: (_) => const SessionsPage())),
           ),
+          const YouTubeSettingsTile(),
           section(l10n.preferencesSection),
           SwitchListTile(
             dense: true,

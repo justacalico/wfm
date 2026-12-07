@@ -2099,4 +2099,106 @@ class AppLocalizationsGa extends AppLocalizations {
   String localAgeDays(Object count) {
     return '$count lá';
   }
+
+  @override
+  String get youTube => 'YouTube';
+
+  @override
+  String get youTubeSettingsHint =>
+      'Ceangail do chuntas chun rindreálacha críochnaithe a uaslódáil.';
+
+  @override
+  String get youTubeNotConfigured =>
+      'Níl uaslódálacha YouTube cumraithe ar an bhfreastalaí seo.';
+
+  @override
+  String get youTubeNotConnected =>
+      'Ceangail do chuntas YouTube chun uaslódálacha a chumasú.';
+
+  @override
+  String get youTubeConnected => 'Ceangailte';
+
+  @override
+  String youTubeConnectedAs(Object channel) {
+    return 'Ceangailte mar $channel';
+  }
+
+  @override
+  String get youTubeLoadError => 'Níorbh fhéidir an nasc YouTube a lódáil.';
+
+  @override
+  String get youTubeDisconnect => 'Dícheangail';
+
+  @override
+  String get youTubeUpload => 'Uaslódáil chuig YouTube';
+
+  @override
+  String get youTubeTitle => 'Teideal';
+
+  @override
+  String get youTubeTitleRequired => 'Cuir teideal isteach.';
+
+  @override
+  String get youTubeDescription => 'Cur síos';
+
+  @override
+  String get youTubePrivacy => 'Príobháideachas';
+
+  @override
+  String get youTubePrivacyPrivate => 'Príobháideach';
+
+  @override
+  String get youTubePrivacyUnlisted => 'Neamhliostaithe';
+
+  @override
+  String get youTubePrivacyPublic => 'Poiblí';
+
+  @override
+  String get youTubeUploadStarted => 'Cuireadh an uaslódáil YouTube sa scuaine';
+
+  @override
+  String get youTubeStatusQueued => 'I scuaine YouTube';
+
+  @override
+  String get youTubeStatusUploading => 'Á uaslódáil chuig YouTube';
+
+  @override
+  String get youTubeStatusProcessing => 'Á phróiseáil ag YouTube';
+
+  @override
+  String get youTubeStatusPublished => 'Foilsithe ar YouTube';
+
+  @override
+  String get youTubeStatusFailed => 'Theip ar an uaslódáil YouTube';
+
+  @override
+  String get youTubeReconnect => 'Athcheangail YouTube';
+
+  @override
+  String get youTubeErrorAuth =>
+      'Tá údarú YouTube imithe in éag. Athcheangail an cuntas.';
+
+  @override
+  String get youTubeErrorQuota =>
+      'Tá cuóta uaslódála YouTube ídithe. Bain triail eile as níos déanaí.';
+
+  @override
+  String get youTubeErrorMetadata =>
+      'Dhiúltaigh YouTube do shonraí an fhisceáin.';
+
+  @override
+  String get youTubeErrorNetwork =>
+      'Cuireadh isteach ar an uaslódáil. Tosóidh sí arís go huathoibríoch.';
+
+  @override
+  String get youTubeErrorExport =>
+      'Níl an comhad easpórtáilte sa tionscadal a thuilleadh.';
+
+  @override
+  String get youTubeErrorUnsupported =>
+      'Ní féidir an cineál easpórtála seo a uaslódáil chuig YouTube.';
+
+  @override
+  String get youTubeErrorApi =>
+      'Theip ar an uaslódáil YouTube. Bain triail eile as níos déanaí.';
 }

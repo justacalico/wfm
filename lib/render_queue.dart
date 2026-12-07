@@ -10,6 +10,7 @@ import 'main.dart';
 import 'platform.dart';
 import 'privacy.dart';
 import 'util.dart';
+import 'youtube.dart';
 
 class RenderQueueButton extends StatefulWidget {
   final VoidCallback? onNavigate;
@@ -21,8 +22,9 @@ class RenderQueueButton extends StatefulWidget {
 
 class _QueueState {
   final List<RenderJob>? jobs;
+  final List<YouTubeUpload> uploads;
   final Object? error;
-  const _QueueState({this.jobs, this.error});
+  const _QueueState({this.jobs, this.uploads = const [], this.error});
 }
 
 class _RenderQueueButtonState extends State<RenderQueueButton> {
@@ -49,8 +51,12 @@ class _RenderQueueButtonState extends State<RenderQueueButton> {
   Future<void> _load() async {
     try {
       final jobs = await Api.i.myRenders();
+      var uploads = const <YouTubeUpload>[];
+      try {
+        uploads = await Api.i.youTubeUploads();
+      } catch (_) {}
       if (!mounted) return;
-      _state.value = _QueueState(jobs: jobs);
+      _state.value = _QueueState(jobs: jobs, uploads: uploads);
     } catch (e) {
       if (!mounted) return;
       _state.value = _QueueState(error: e);
@@ -75,6 +81,8 @@ class _RenderQueueButtonState extends State<RenderQueueButton> {
           onRefresh: _load,
           onCancel: _cancel,
           onDownload: _download,
+          onUpload: _uploadToYouTube,
+          onReconnect: _connectYouTube,
           onOpen: _openProject,
         );
         return Stack(children: [
@@ -125,6 +133,21 @@ class _RenderQueueButtonState extends State<RenderQueueButton> {
       await openExternal(Api.i.downloadUrl(
           job.projectId, 'Exports/${matches.first.name}',
           dl: true));
+    } catch (e) {
+      if (mounted) snack(context, e);
+    }
+  }
+
+  Future<void> _uploadToYouTube(RenderJob job) async {
+    _close();
+    final upload = await showDialog<YouTubeUpload>(
+        context: context, builder: (_) => YouTubeUploadDialog(job: job));
+    if (upload != null) await _load();
+  }
+
+  Future<void> _connectYouTube() async {
+    try {
+      await openExternal(Api.i.youTubeConnectUrl());
     } catch (e) {
       if (mounted) snack(context, e);
     }
@@ -183,6 +206,8 @@ class _RenderQueueFlyout extends StatelessWidget {
   final Future<void> Function() onRefresh;
   final void Function(RenderJob) onCancel;
   final void Function(RenderJob) onDownload;
+  final void Function(RenderJob) onUpload;
+  final VoidCallback onReconnect;
   final void Function(RenderJob) onOpen;
 
   const _RenderQueueFlyout({
@@ -190,6 +215,8 @@ class _RenderQueueFlyout extends StatelessWidget {
     required this.onRefresh,
     required this.onCancel,
     required this.onDownload,
+    required this.onUpload,
+    required this.onReconnect,
     required this.onOpen,
   });
 
@@ -259,6 +286,12 @@ class _RenderQueueFlyout extends StatelessWidget {
                           job: job,
                           onCancel: onCancel,
                           onDownload: onDownload,
+                          onUpload: onUpload,
+                          onReconnect: onReconnect,
+                          uploads: [
+                            for (final upload in value.uploads)
+                              if (upload.renderId == job.id) upload,
+                          ],
                           onOpen: onOpen,
                         ),
                     ]),
@@ -288,13 +321,19 @@ class _RenderJobRow extends StatelessWidget {
   final RenderJob job;
   final void Function(RenderJob) onCancel;
   final void Function(RenderJob) onDownload;
+  final void Function(RenderJob) onUpload;
+  final VoidCallback onReconnect;
   final void Function(RenderJob) onOpen;
+  final List<YouTubeUpload> uploads;
 
   const _RenderJobRow({
     required this.job,
     required this.onCancel,
     required this.onDownload,
+    required this.onUpload,
+    required this.onReconnect,
     required this.onOpen,
+    required this.uploads,
   });
 
   @override
@@ -356,17 +395,27 @@ class _RenderJobRow extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(color: cs.error, fontSize: 12)),
                       ),
+                    if (uploads.isNotEmpty)
+                      YouTubeUploadLine(
+                          upload: uploads.first, onReconnect: onReconnect),
                   ]),
             ),
             const SizedBox(width: 4),
             Column(mainAxisSize: MainAxisSize.min, children: [
-              if (job.status == 'done')
+              if (job.status == 'done') ...[
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.cloud_upload_outlined, size: 20),
+                  tooltip: l10n.youTubeUpload,
+                  onPressed: () => onUpload(job),
+                ),
                 IconButton(
                   visualDensity: VisualDensity.compact,
                   icon: const Icon(Icons.download, size: 20),
                   tooltip: l10n.download,
                   onPressed: () => onDownload(job),
                 ),
+              ],
               if (job.active)
                 IconButton(
                   visualDensity: VisualDensity.compact,

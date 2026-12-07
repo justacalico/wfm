@@ -254,6 +254,54 @@ class RenderJob {
   bool get active => status == 'queued' || status == 'running';
 }
 
+class YouTubeConnection {
+  final bool configured, connected;
+  final String channelId, channelTitle;
+  final int connectedAt;
+  YouTubeConnection.fromJson(Map<String, dynamic> j)
+      : configured = j['configured'] ?? false,
+        connected = j['connected'] ?? false,
+        channelId = j['channelId'] ?? '',
+        channelTitle = j['channelTitle'] ?? '',
+        connectedAt = j['connectedAt'] ?? 0;
+}
+
+class YouTubeUpload {
+  final String id,
+      userId,
+      projectId,
+      renderId,
+      sourcePath,
+      title,
+      description,
+      privacy,
+      status,
+      error,
+      videoId;
+  final double progress;
+  final int attempts, createdAt, updatedAt, finishedAt;
+  YouTubeUpload.fromJson(Map<String, dynamic> j)
+      : id = j['id'] ?? '',
+        userId = j['userId'] ?? '',
+        projectId = j['projectId'] ?? '',
+        renderId = j['renderId'] ?? '',
+        sourcePath = j['sourcePath'] ?? '',
+        title = j['title'] ?? '',
+        description = j['description'] ?? '',
+        privacy = j['privacy'] ?? 'private',
+        status = j['status'] ?? '',
+        error = j['error'] ?? '',
+        videoId = j['videoId'] ?? '',
+        progress = (j['progress'] ?? 0).toDouble(),
+        attempts = j['attempts'] ?? 0,
+        createdAt = j['createdAt'] ?? 0,
+        updatedAt = j['updatedAt'] ?? 0,
+        finishedAt = j['finishedAt'] ?? 0;
+  bool get active =>
+      status == 'queued' || status == 'uploading' || status == 'processing';
+  bool get needsReconnect => status == 'auth_required';
+}
+
 class LogEntry {
   final int seq, ts;
   final String level, msg;
@@ -1428,6 +1476,32 @@ class Api {
       RenderJob.fromJson(await post('/renders/$id/retry', {}));
 
   Future<void> deleteRender(String id) => del('/renders/$id');
+
+  String youTubeConnectUrl() => '$baseUrl/api/youtube/connect';
+
+  Future<YouTubeConnection> youTubeConnection() async =>
+      YouTubeConnection.fromJson(await get('/youtube/connection'));
+
+  Future<List<YouTubeUpload>> youTubeUploads(
+          {int offset = 0, int limit = 100}) async =>
+      [
+        for (final e
+            in (await get('/youtube/uploads?offset=$offset&limit=$limit'))
+                as List)
+          YouTubeUpload.fromJson(e)
+      ];
+
+  Future<YouTubeUpload> createYouTubeUpload(String renderId,
+          {required String title,
+          required String description,
+          required String privacy}) async =>
+      YouTubeUpload.fromJson(await post('/renders/$renderId/youtube', {
+        'title': title,
+        'description': description,
+        'privacy': privacy,
+      }));
+
+  Future<void> disconnectYouTube() => post('/youtube/disconnect', {});
 
   Future<List<User>> accounts() async =>
       [for (final e in (await get('/accounts')) as List) User.fromJson(e)];

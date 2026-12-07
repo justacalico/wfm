@@ -315,6 +315,22 @@ pub trait Db: Send + Sync {
     async fn job_requeue_stale(&self, now: i64) -> DbResult<u64>;
     async fn job_fail_stale(&self, now: i64) -> DbResult<u64>;
 
+    // YouTube account links and uploads
+    async fn youtube_conn_get(&self, user_id: &str) -> DbResult<Option<YouTubeConnection>>;
+    async fn youtube_conn_put(&self, conn: &YouTubeConnection) -> DbResult<()>;
+    async fn youtube_conn_delete(&self, user_id: &str) -> DbResult<()>;
+    async fn youtube_upload_create(&self, upload: &YouTubeUpload) -> DbResult<()>;
+    async fn youtube_upload_by_id(&self, id: &str) -> DbResult<YouTubeUpload>;
+    async fn youtube_uploads_by_user(
+        &self,
+        user_id: &str,
+        offset: i64,
+        limit: i64,
+    ) -> DbResult<Vec<YouTubeUpload>>;
+    async fn youtube_uploads_active(&self) -> DbResult<Vec<YouTubeUpload>>;
+    async fn youtube_upload_save(&self, upload: &YouTubeUpload) -> DbResult<()>;
+    async fn youtube_upload_progress(&self, id: &str, progress: f64, ts: i64) -> DbResult<()>;
+
     // render nodes
     async fn node_create(&self, n: &RenderNode, token_hash: &str) -> DbResult<()>;
     async fn node_by_token(&self, token_hash: &str) -> DbResult<RenderNode>;

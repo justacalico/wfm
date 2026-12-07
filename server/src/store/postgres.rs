@@ -241,6 +241,42 @@ fn row_job(r: sqlx::postgres::PgRow) -> RenderJob {
     }
 }
 
+fn row_youtube_conn(r: sqlx::postgres::PgRow) -> YouTubeConnection {
+    YouTubeConnection {
+        user_id: r.get("user_id"),
+        access_token_enc: r.get("access_token_enc"),
+        refresh_token_enc: r.get("refresh_token_enc"),
+        expires_at: r.get("expires_at"),
+        scope: r.get("scope"),
+        channel_id: r.get("channel_id"),
+        channel_title: r.get("channel_title"),
+        connected_at: r.get("connected_at"),
+        updated_at: r.get("updated_at"),
+    }
+}
+
+fn row_youtube_upload(r: sqlx::postgres::PgRow) -> YouTubeUpload {
+    YouTubeUpload {
+        id: r.get("id"),
+        user_id: r.get("user_id"),
+        project_id: r.get("project_id"),
+        render_id: r.get("render_id"),
+        source_path: r.get("source_path"),
+        title: r.get("title"),
+        description: r.get("description"),
+        privacy: r.get("privacy"),
+        status: r.get("status"),
+        progress: r.get("progress"),
+        error: r.get("error"),
+        upload_url_enc: r.get("upload_url_enc"),
+        video_id: r.get("video_id"),
+        attempts: r.get::<i32, _>("attempts") as i64,
+        created_at: r.get("created_at"),
+        updated_at: r.get("updated_at"),
+        finished_at: r.get("finished_at"),
+    }
+}
+
 fn row_node(r: sqlx::postgres::PgRow) -> RenderNode {
     RenderNode {
         id: r.get("id"),
@@ -663,6 +699,16 @@ impl Db for PgDb {
             .execute(&mut *tx)
             .await
             .map_err(map_err)?;
+        for q in [
+            "DELETE FROM youtube_connections WHERE user_id=$1",
+            "DELETE FROM youtube_uploads WHERE user_id=$1",
+        ] {
+            sqlx::query(q)
+                .bind(id)
+                .execute(&mut *tx)
+                .await
+                .map_err(map_err)?;
+        }
         sqlx::query("DELETE FROM users WHERE id=$1")
             .bind(id)
             .execute(&mut *tx)
@@ -2204,6 +2250,143 @@ impl Db for PgDb {
         .execute(&self.pool)
         .await
         .map(|r| r.rows_affected())
+        .map_err(map_err)
+    }
+
+    async fn youtube_conn_get(&self, user_id: &str) -> DbResult<Option<YouTubeConnection>> {
+        sqlx::query("SELECT * FROM youtube_connections WHERE user_id=$1")
+            .bind(user_id)
+            .fetch_optional(&self.pool)
+            .await
+            .map(|r| r.map(row_youtube_conn))
+            .map_err(map_err)
+    }
+
+    async fn youtube_conn_put(&self, conn: &YouTubeConnection) -> DbResult<()> {
+        sqlx::query(
+            "INSERT INTO youtube_connections(user_id,access_token_enc,refresh_token_enc,expires_at,scope,channel_id,channel_title,connected_at,updated_at)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
+             ON CONFLICT(user_id) DO UPDATE SET access_token_enc=excluded.access_token_enc,refresh_token_enc=excluded.refresh_token_enc,
+               expires_at=excluded.expires_at,scope=excluded.scope,channel_id=excluded.channel_id,channel_title=excluded.channel_title,updated_at=excluded.updated_at",
+        )
+        .bind(&conn.user_id)
+        .bind(&conn.access_token_enc)
+        .bind(&conn.refresh_token_enc)
+        .bind(conn.expires_at)
+        .bind(&conn.scope)
+        .bind(&conn.channel_id)
+        .bind(&conn.channel_title)
+        .bind(conn.connected_at)
+        .bind(conn.updated_at)
+        .execute(&self.pool)
+        .await
+        .map(|_| ())
+        .map_err(map_err)
+    }
+
+    async fn youtube_conn_delete(&self, user_id: &str) -> DbResult<()> {
+        sqlx::query("DELETE FROM youtube_connections WHERE user_id=$1")
+            .bind(user_id)
+            .execute(&self.pool)
+            .await
+            .map(|_| ())
+            .map_err(map_err)
+    }
+
+    async fn youtube_upload_create(&self, upload: &YouTubeUpload) -> DbResult<()> {
+        sqlx::query(
+            "INSERT INTO youtube_uploads(id,user_id,project_id,render_id,source_path,title,description,privacy,status,progress,error,upload_url_enc,video_id,attempts,created_at,updated_at,finished_at)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)",
+        )
+        .bind(&upload.id)
+        .bind(&upload.user_id)
+        .bind(&upload.project_id)
+        .bind(&upload.render_id)
+        .bind(&upload.source_path)
+        .bind(&upload.title)
+        .bind(&upload.description)
+        .bind(&upload.privacy)
+        .bind(&upload.status)
+        .bind(upload.progress)
+        .bind(&upload.error)
+        .bind(&upload.upload_url_enc)
+        .bind(&upload.video_id)
+        .bind(upload.attempts as i32)
+        .bind(upload.created_at)
+        .bind(upload.updated_at)
+        .bind(upload.finished_at)
+        .execute(&self.pool)
+        .await
+        .map(|_| ())
+        .map_err(map_err)
+    }
+
+    async fn youtube_upload_by_id(&self, id: &str) -> DbResult<YouTubeUpload> {
+        sqlx::query("SELECT * FROM youtube_uploads WHERE id=$1")
+            .bind(id)
+            .fetch_one(&self.pool)
+            .await
+            .map(row_youtube_upload)
+            .map_err(map_err)
+    }
+
+    async fn youtube_uploads_by_user(
+        &self,
+        user_id: &str,
+        offset: i64,
+        limit: i64,
+    ) -> DbResult<Vec<YouTubeUpload>> {
+        sqlx::query(
+            "SELECT * FROM youtube_uploads WHERE user_id=$1 ORDER BY created_at DESC LIMIT $2 OFFSET $3",
+        )
+        .bind(user_id)
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(&self.pool)
+        .await
+        .map(|rows| rows.into_iter().map(row_youtube_upload).collect())
+        .map_err(map_err)
+    }
+
+    async fn youtube_uploads_active(&self) -> DbResult<Vec<YouTubeUpload>> {
+        sqlx::query(
+            "SELECT * FROM youtube_uploads WHERE status IN ('queued','uploading','processing') ORDER BY created_at",
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map(|rows| rows.into_iter().map(row_youtube_upload).collect())
+        .map_err(map_err)
+    }
+
+    async fn youtube_upload_save(&self, upload: &YouTubeUpload) -> DbResult<()> {
+        sqlx::query(
+            "UPDATE youtube_uploads SET status=$1,progress=$2,error=$3,upload_url_enc=$4,video_id=$5,attempts=$6,updated_at=$7,finished_at=$8 WHERE id=$9",
+        )
+        .bind(&upload.status)
+        .bind(upload.progress)
+        .bind(&upload.error)
+        .bind(&upload.upload_url_enc)
+        .bind(&upload.video_id)
+        .bind(upload.attempts as i32)
+        .bind(upload.updated_at)
+        .bind(upload.finished_at)
+        .bind(&upload.id)
+        .execute(&self.pool)
+        .await
+        .map(|_| ())
+        .map_err(map_err)
+    }
+
+    async fn youtube_upload_progress(&self, id: &str, progress: f64, ts: i64) -> DbResult<()> {
+        sqlx::query(
+            "UPDATE youtube_uploads SET progress=$1,updated_at=$2 WHERE id=$3 AND status='uploading'",
+        )
+        .bind(progress)
+        .bind(ts)
+        .bind(id)
+        .execute(&self.pool)
+        .await
+        .map(|_| ())
         .map_err(map_err)
     }
 
@@ -3803,5 +3986,100 @@ mod tests {
         }
         assert!(db.user_by_id(&id("ind")).await.unwrap().disabled);
         assert!(!db.user_by_id(&id("peer")).await.unwrap().disabled);
+    }
+    #[tokio::test]
+    async fn youtube_rows_roundtrip_and_delete_with_user() {
+        let url = match std::env::var("WFM_TEST_PG") {
+            Ok(u) if !u.is_empty() => u,
+            _ => return,
+        };
+        let _guard = PG_TEST_LOCK.lock().await;
+        let db = connect(&url).await.unwrap();
+        let suffix = &crate::model::new_id()[..8];
+        let user_id = format!("youtube-u-{suffix}");
+        let upload_id = format!("youtube-y-{suffix}");
+        let user = User {
+            id: user_id.clone(),
+            username: user_id.clone(),
+            display_name: "u".into(),
+            role: Role::Student,
+            role_name: "student".into(),
+            student_id: String::new(),
+            note: String::new(),
+            disabled: false,
+            avatar: String::new(),
+            quota_bytes: 0,
+            created_by: String::new(),
+            class_id: String::new(),
+            lineage: "/".into(),
+            created_at: 1,
+            last_login: 0,
+        };
+        db.create_user(&user, "h").await.unwrap();
+        db.youtube_conn_put(&YouTubeConnection {
+            user_id: user_id.clone(),
+            access_token_enc: "enc-access".into(),
+            refresh_token_enc: "enc-refresh".into(),
+            expires_at: 1,
+            scope: "scope".into(),
+            channel_id: String::new(),
+            channel_title: String::new(),
+            connected_at: 1,
+            updated_at: 1,
+        })
+        .await
+        .unwrap();
+        assert_eq!(
+            db.youtube_conn_get(&user_id)
+                .await
+                .unwrap()
+                .unwrap()
+                .refresh_token_enc,
+            "enc-refresh"
+        );
+        db.youtube_upload_create(&YouTubeUpload {
+            id: upload_id.clone(),
+            user_id: user_id.clone(),
+            project_id: "p".into(),
+            render_id: "r".into(),
+            source_path: "Exports/a.mp4".into(),
+            title: "a".into(),
+            description: String::new(),
+            privacy: "private".into(),
+            status: "queued".into(),
+            progress: 0.0,
+            error: String::new(),
+            upload_url_enc: "encrypted-session".into(),
+            video_id: String::new(),
+            attempts: 0,
+            created_at: 1,
+            updated_at: 1,
+            finished_at: 0,
+        })
+        .await
+        .unwrap();
+        assert!(db
+            .youtube_uploads_active()
+            .await
+            .unwrap()
+            .iter()
+            .any(|u| u.id == upload_id));
+        let mut upload = db.youtube_upload_by_id(&upload_id).await.unwrap();
+        upload.status = "uploading".into();
+        db.youtube_upload_save(&upload).await.unwrap();
+        db.youtube_upload_progress(&upload_id, 0.5, 2)
+            .await
+            .unwrap();
+        assert_eq!(
+            db.youtube_upload_by_id(&upload_id).await.unwrap().progress,
+            0.5
+        );
+        db.delete_user(&user_id).await.unwrap();
+        assert!(db.youtube_conn_get(&user_id).await.unwrap().is_none());
+        assert!(db
+            .youtube_uploads_by_user(&user_id, 0, 10)
+            .await
+            .unwrap()
+            .is_empty());
     }
 }

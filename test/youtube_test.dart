@@ -1,0 +1,254 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wfm/api.dart';
+import 'package:wfm/l10n/app_localizations_en.dart';
+import 'package:wfm/main.dart';
+import 'package:wfm/platform.dart';
+import 'package:wfm/youtube.dart';
+
+import 'helpers.dart';
+
+Map<String, dynamic> uploadJson({
+  String id = 'y1',
+  String status = 'queued',
+  double progress = 0,
+  String error = '',
+}) =>
+    {
+      'id': id,
+      'userId': 'u1',
+      'projectId': 'p1',
+      'renderId': 'r1',
+      'sourcePath': 'Exports/final.mp4',
+      'title': 'Final',
+      'description': 'Description',
+      'privacy': 'private',
+      'status': status,
+      'progress': progress,
+      'error': error,
+      'videoId': '',
+      'attempts': 0,
+      'createdAt': 1,
+      'updatedAt': 1,
+      'finishedAt': 0,
+    };
+
+void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({'server': 'http://test'});
+    openExternalForTesting = null;
+  });
+
+  tearDown(() => openExternalForTesting = null);
+
+  Future<void> pumpTile(WidgetTester t) async {
+    await t.pumpWidget(testApp(const Scaffold(body: YouTubeSettingsTile())));
+    await settle(t);
+  }
+
+  testWidgets('OAuth return deep link opens settings', (t) async {
+    installApi();
+    await t.pumpWidget(WfmApp(uri: Uri.parse('/app/settings')));
+    await settle(t, 20);
+    expect(find.byType(YouTubeSettingsTile), findsOneWidget);
+  });
+
+  testWidgets('settings tile connects, refreshes, and disconnects', (t) async {
+    var connected = false;
+    var disconnects = 0;
+    String? opened;
+    openExternalForTesting = (url) => opened = url;
+    installApi(extra: {
+      'GET /api/youtube/connection': (_) => {
+            'configured': true,
+            'connected': connected,
+            'channelTitle': connected ? 'School Channel' : '',
+            'connectedAt': 1,
+          },
+      'POST /api/youtube/disconnect': (_) {
+        disconnects++;
+        connected = false;
+        return {'ok': true};
+      },
+    });
+    await pumpTile(t);
+    expect(find.text('Connect your YouTube account to enable uploads.'),
+        findsOneWidget);
+    await t.tap(find.text('Connect'));
+    await settle(t);
+    expect(opened, '/api/youtube/connect');
+
+    connected = true;
+    await t.tap(find.byTooltip('Refresh'));
+    await settle(t);
+    expect(find.text('Connected as School Channel'), findsOneWidget);
+    await t.tap(find.text('Disconnect'));
+    await settle(t);
+    expect(disconnects, 1);
+    expect(find.text('Connect your YouTube account to enable uploads.'),
+        findsOneWidget);
+  });
+
+  testWidgets('settings tile covers unconfigured, errors, and retry',
+      (t) async {
+    var mode = 'unconfigured';
+    installApi(extra: {
+      'GET /api/youtube/connection': (_) => switch (mode) {
+            'unconfigured' => {'configured': false, 'connected': false},
+            'error' => http.Response('{"error":"offline"}', 500),
+            _ => {
+                'configured': true,
+                'connected': true,
+                'channelTitle': '',
+                'connectedAt': 1,
+              },
+          },
+      'POST /api/youtube/disconnect': (_) =>
+          http.Response('{"error":"cannot"}', 500),
+    });
+    await pumpTile(t);
+    expect(find.text('YouTube uploads are not configured on this server.'),
+        findsOneWidget);
+    expect(find.text('Connect'), findsNothing);
+
+    mode = 'error';
+    await t.tap(find.byTooltip('Refresh'));
+    await settle(t);
+    expect(find.text('Could not load the YouTube connection.'), findsOneWidget);
+
+    mode = 'connected';
+    await t.tap(find.byTooltip('Retry'));
+    await settle(t);
+    expect(find.text('Connected'), findsOneWidget);
+    await t.tap(find.text('Disconnect'));
+    await settle(t);
+    expect(find.text('cannot'), findsOneWidget);
+  });
+
+  testWidgets('connect launch failure surfaces a notice', (t) async {
+    openExternalForTesting = (_) => throw StateError('no browser');
+    installApi();
+    await pumpTile(t);
+    await t.tap(find.text('Connect'));
+    await settle(t);
+    expect(find.text('Bad state: no browser'), findsOneWidget);
+  });
+
+  testWidgets('upload dialog validates, submits metadata, and cancels',
+      (t) async {
+    final bodies = <Map<String, dynamic>>[];
+    installApi(extra: {
+      'POST /api/renders/r1/youtube': (req) {
+        bodies.add(jsonDecode(req.body));
+        return uploadJson();
+      },
+    });
+    final job = RenderJob.fromJson({'id': 'r1', 'outputName': 'final.mp4'});
+    await t.pumpWidget(testApp(Scaffold(body: YouTubeUploadDialog(job: job))));
+    await settle(t);
+    expect(t.widget<TextField>(find.byType(TextField).first).controller!.text,
+        'final');
+
+    await t.enterText(find.byType(TextField).first, '');
+    await t.tap(find.widgetWithText(FilledButton, 'Upload'));
+    await settle(t);
+    expect(find.text('Enter a title.'), findsOneWidget);
+    expect(bodies, isEmpty);
+
+    await t.enterText(find.byType(TextField).first, '  Premiere  ');
+    await t.enterText(find.byType(TextField).at(1), '  School edit  ');
+    await t.tap(find.byType(DropdownButtonFormField<String>));
+    await settle(t);
+    await t.tap(find.text('Unlisted').last);
+    await settle(t);
+    await t.tap(find.widgetWithText(FilledButton, 'Upload'));
+    await settle(t);
+    expect(bodies.single, {
+      'title': 'Premiere',
+      'description': 'School edit',
+      'privacy': 'unlisted'
+    });
+    expect(find.text('YouTube upload queued'), findsOneWidget);
+  });
+
+  testWidgets('upload dialog server failure resets and cancel closes',
+      (t) async {
+    var fail = true;
+    installApi(extra: {
+      'POST /api/renders/r1/youtube': (_) => fail
+          ? http.Response('{"error":"youtube_auth_required"}', 500)
+          : uploadJson(),
+    });
+    final job = RenderJob.fromJson({'id': 'r1', 'outputName': 'final'});
+    await t.pumpWidget(testApp(Scaffold(body: YouTubeUploadDialog(job: job))));
+    await settle(t);
+    await t.tap(find.widgetWithText(FilledButton, 'Upload'));
+    await settle(t);
+    expect(find.text('youtube_auth_required'), findsOneWidget);
+    expect(find.byType(AlertDialog), findsOneWidget);
+    fail = false;
+    await t.tap(find.text('Cancel'));
+    await settle(t);
+  });
+
+  testWidgets('upload lines show every state and reconnect action', (t) async {
+    var reconnects = 0;
+    final statuses = [
+      ('queued', 0.0, ''),
+      ('uploading', .4, ''),
+      ('processing', .95, ''),
+      ('published', 1.0, ''),
+      ('failed', 1.0, 'quota_exceeded'),
+      ('auth_required', 0.0, 'auth_required'),
+      ('other', 0.0, 'custom error'),
+    ];
+    await t.pumpWidget(testApp(Scaffold(
+        body: SingleChildScrollView(
+            child: Column(children: [
+      for (final (status, progress, error) in statuses)
+        YouTubeUploadLine(
+          upload: YouTubeUpload.fromJson(uploadJson(
+              id: status, status: status, progress: progress, error: error)),
+          onReconnect: () => reconnects++,
+        ),
+      YouTubeUploadLine(
+          upload: YouTubeUpload.fromJson(uploadJson(
+              id: 'm', status: 'failed', error: 'invalid_metadata'))),
+      YouTubeUploadLine(
+          upload: YouTubeUpload.fromJson(
+              uploadJson(id: 'n', status: 'failed', error: 'network_error'))),
+    ])))));
+    await settle(t);
+    expect(find.textContaining('Queued for YouTube'), findsOneWidget);
+    expect(find.textContaining('Uploading to YouTube'), findsOneWidget);
+    expect(find.textContaining('Processing on YouTube'), findsOneWidget);
+    expect(find.textContaining('Published on YouTube'), findsOneWidget);
+    expect(find.textContaining('YouTube upload failed'), findsNWidgets(4));
+    expect(find.text('The YouTube upload quota is exhausted. Try again later.'),
+        findsOneWidget);
+    expect(find.text('YouTube rejected the video details.'), findsOneWidget);
+    expect(
+        find.text('The upload was interrupted. It will resume automatically.'),
+        findsOneWidget);
+    expect(find.text('custom error'), findsOneWidget);
+    await t.tap(find.text('Reconnect YouTube'));
+    await settle(t);
+    expect(reconnects, 1);
+  });
+
+  test('label helpers fall back to raw values', () {
+    final l10n = AppLocalizationsEn();
+    expect(youTubeUploadStatusLabel(l10n, 'odd'), 'odd');
+    expect(youTubeUploadErrorLabel(l10n, 'odd'), 'odd');
+    expect(youTubeUploadErrorLabel(l10n, 'export_missing'),
+        'The exported file is no longer in the project.');
+    expect(youTubeUploadErrorLabel(l10n, 'unsupported_file_type'),
+        'This export type cannot be uploaded to YouTube.');
+    expect(youTubeUploadErrorLabel(l10n, 'youtube_api'),
+        'The YouTube upload failed. Try again later.');
+  });
+}

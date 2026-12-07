@@ -32,6 +32,13 @@ pub struct Config {
     pub media_nodes: Vec<MediaNodeCfg>,
     pub media_mode: String,
     pub trusted_proxies: Vec<ipnet::IpNet>,
+    pub youtube_client_id: String,
+    pub youtube_client_secret: String,
+    pub youtube_redirect_uri: String,
+    pub youtube_token_key: String,
+    pub youtube_api_base: String,
+    pub youtube_oauth_base: String,
+    pub youtube_upload_base: String,
 }
 
 #[derive(Clone, serde::Deserialize)]
@@ -185,6 +192,19 @@ impl Config {
             media_mode: env("WFM_MEDIA_MODE", "spread"),
             trusted_proxies: crate::auth::parse_nets(&env("WFM_TRUSTED_PROXIES", ""))
                 .unwrap_or_default(),
+            youtube_client_id: env("WFM_YOUTUBE_CLIENT_ID", ""),
+            youtube_client_secret: env("WFM_YOUTUBE_CLIENT_SECRET", ""),
+            youtube_redirect_uri: env("WFM_YOUTUBE_REDIRECT_URI", ""),
+            youtube_token_key: env("WFM_YOUTUBE_TOKEN_KEY", ""),
+            youtube_api_base: env(
+                "WFM_YOUTUBE_API_BASE",
+                "https://youtube.googleapis.com/youtube/v3",
+            ),
+            youtube_oauth_base: env("WFM_YOUTUBE_OAUTH_BASE", "https://oauth2.googleapis.com"),
+            youtube_upload_base: env(
+                "WFM_YOUTUBE_UPLOAD_BASE",
+                "https://youtube.googleapis.com/upload/youtube/v3",
+            ),
             worker: None,
         };
 
@@ -316,7 +336,8 @@ impl Config {
                          WFM_MAX_UPLOAD_MB WFM_SECURE_COOKIES WFM_CORS_ORIGINS \
                          WFM_FILMCRAFT_CLI \
                          WFM_ENFORCE_HTTPS WFM_SESSION_DAYS WFM_LOCK_TTL WFM_WORKER_TOKEN \
-                         WFM_TRUSTED_PROXIES"
+                         WFM_TRUSTED_PROXIES WFM_YOUTUBE_CLIENT_ID WFM_YOUTUBE_CLIENT_SECRET \
+                         WFM_YOUTUBE_REDIRECT_URI WFM_YOUTUBE_TOKEN_KEY"
                     );
                     std::process::exit(0);
                 }
