@@ -100,6 +100,7 @@ jobs:
       - name: Test release job gate
         run: |
           python3 scripts/check-release-jobs-test.py
+          python3 scripts/verify-fail-fast-test.py
           bash scripts/platform-release-build-test.sh
 
       - name: Install cocogitto
@@ -184,6 +185,20 @@ jobs:
         run: |
           cd server
           cargo test --locked --features postgres -- --test-threads=1
+
+  cancel-on-verify-failure:
+    name: Cancel remaining jobs on verify failure
+    needs: [verify]
+    if: ${{ always() && needs.verify.result == 'failure' }}
+    permissions:
+      actions: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Cancel workflow run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
   filmcraft:
     name: Build FilmCraft bundle
