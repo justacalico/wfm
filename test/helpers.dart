@@ -132,6 +132,7 @@ FakeClient sessionClient({Map<String, dynamic> extra = const {}}) =>
               'modified': 0
             },
           ],
+      'GET /api/renders': (_) => <dynamic>[],
       'POST /api/renders/r2/cancel': (_) => {'ok': true},
       'GET /api/projects/p1/renders': (_) => [
             {

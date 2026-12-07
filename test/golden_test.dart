@@ -104,6 +104,44 @@ void main() {
             'createdAt': 1700000000,
           },
         ],
+    'GET /api/renders': (_) => [
+          {
+            'id': 'rq1',
+            'projectId': 'p1',
+            'projectName': 'Short Film',
+            'userId': 'u1',
+            'status': 'running',
+            'statusText': 'Encoding frames',
+            'outputName': 'final-cut',
+            'progress': .62,
+            'error': '',
+            'createdAt': 1700000000,
+          },
+          {
+            'id': 'rq2',
+            'projectId': 'p1',
+            'projectName': 'Short Film',
+            'userId': 'u1',
+            'status': 'done',
+            'statusText': '',
+            'outputName': 'review-copy',
+            'progress': 1,
+            'error': '',
+            'createdAt': 1699999000,
+          },
+          {
+            'id': 'rq3',
+            'projectId': 'p1',
+            'projectName': 'Short Film',
+            'userId': 'u1',
+            'status': 'failed',
+            'statusText': '',
+            'outputName': 'classroom-cut',
+            'progress': 0,
+            'error': 'ffmpeg exited with status 1',
+            'createdAt': 1699998000,
+          },
+        ],
     'GET /api/notifications': (_) => {
           'unread': 1,
           'list': [
@@ -283,6 +321,11 @@ void main() {
     installApi(extra: shellData);
     await pumpWfm(t);
     await snap(t, '$dir/home');
+
+    await tapNav(t, 'Render queue');
+    await snap(t, '$dir/render_queue');
+    await t.tapAt(const Offset(1270, 400));
+    await settle(t);
 
     await tapNav(t, 'Projects');
     await snap(t, '$dir/projects');
