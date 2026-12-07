@@ -56,7 +56,22 @@ class AppLocalizationsZh extends AppLocalizations {
   String get windowZoom => '缩放';
 
   @override
-  String get playInBrowser => '在浏览器中播放';
+  String get openExternally => '在外部打开';
+
+  @override
+  String get playbackError => '无法播放此文件。';
+
+  @override
+  String get play => '播放';
+
+  @override
+  String get pause => '暂停';
+
+  @override
+  String get mute => '静音';
+
+  @override
+  String get unmute => '取消静音';
 
   @override
   String get create => '创建';

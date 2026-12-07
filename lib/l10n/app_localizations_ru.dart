@@ -57,7 +57,22 @@ class AppLocalizationsRu extends AppLocalizations {
   String get windowZoom => 'Масштабировать';
 
   @override
-  String get playInBrowser => 'Открыть в браузере';
+  String get openExternally => 'Открыть во внешнем проигрывателе';
+
+  @override
+  String get playbackError => 'Не удалось воспроизвести файл.';
+
+  @override
+  String get play => 'Воспроизвести';
+
+  @override
+  String get pause => 'Пауза';
+
+  @override
+  String get mute => 'Отключить звук';
+
+  @override
+  String get unmute => 'Включить звук';
 
   @override
   String get create => 'Создать';

@@ -57,7 +57,22 @@ class AppLocalizationsGa extends AppLocalizations {
   String get windowZoom => 'Zúmáil';
 
   @override
-  String get playInBrowser => 'Seinm sa bhrabhsálaí';
+  String get openExternally => 'Oscail go seachtrach';
+
+  @override
+  String get playbackError => 'Níorbh fhéidir an comhad seo a sheinm.';
+
+  @override
+  String get play => 'Seinn';
+
+  @override
+  String get pause => 'Cuir ar sos';
+
+  @override
+  String get mute => 'Múch an fhuaim';
+
+  @override
+  String get unmute => 'Cuir an fhuaim ar ais';
 
   @override
   String get create => 'Cruthaigh';

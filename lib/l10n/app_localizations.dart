@@ -194,11 +194,41 @@ abstract class AppLocalizations {
   /// **'Zoom'**
   String get windowZoom;
 
-  /// No description provided for @playInBrowser.
+  /// No description provided for @openExternally.
   ///
   /// In en, this message translates to:
-  /// **'Play in browser'**
-  String get playInBrowser;
+  /// **'Open externally'**
+  String get openExternally;
+
+  /// No description provided for @playbackError.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t play this file.'**
+  String get playbackError;
+
+  /// No description provided for @play.
+  ///
+  /// In en, this message translates to:
+  /// **'Play'**
+  String get play;
+
+  /// No description provided for @pause.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause'**
+  String get pause;
+
+  /// No description provided for @mute.
+  ///
+  /// In en, this message translates to:
+  /// **'Mute'**
+  String get mute;
+
+  /// No description provided for @unmute.
+  ///
+  /// In en, this message translates to:
+  /// **'Unmute'**
+  String get unmute;
 
   /// No description provided for @create.
   ///
