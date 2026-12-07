@@ -12,6 +12,7 @@ import 'ops.dart';
 import 'platform.dart';
 import 'prefs.dart';
 import 'privacy.dart';
+import 'render_queue.dart';
 import 'projects.dart';
 import 'shared.dart';
 import 'invite.dart';
@@ -904,6 +905,7 @@ class ShellState extends State<Shell> {
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8),
         child: Column(children: [
+          RenderQueueButton(onNavigate: onTap),
           for (var i = items.length - pinned; i < items.length; i++)
             _navItem(items, i, onTap: onTap),
         ]),

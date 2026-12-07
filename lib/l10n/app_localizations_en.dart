@@ -274,6 +274,33 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noRenders => 'No renders yet.';
 
   @override
+  String get renderQueue => 'Render queue';
+
+  @override
+  String get renderQueueEmpty => 'No render jobs yet.';
+
+  @override
+  String get renderQueueLoadError => 'Couldn\'t load render jobs.';
+
+  @override
+  String get openProject => 'Open project';
+
+  @override
+  String get renderStatusQueued => 'Queued';
+
+  @override
+  String get renderStatusRunning => 'Running';
+
+  @override
+  String get renderStatusDone => 'Done';
+
+  @override
+  String get renderStatusFailed => 'Failed';
+
+  @override
+  String get renderStatusCanceled => 'Canceled';
+
+  @override
   String get newRender => 'New render';
 
   @override
@@ -2093,6 +2120,9 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
   String deleteAccountBody(Object name) {
     return 'Delete \"$name\"? This cannot be undone.';
   }
+
+  @override
+  String get renderStatusCanceled => 'Cancelled';
 
   @override
   String get gridView => 'Grid view';

@@ -118,8 +118,17 @@ void main() {
       final f = FileEntry.fromJson({'name': 'x', 'type': 'dir'});
       expect(f.isDir, isTrue);
       expect(FileEntry.fromJson({}).isDir, isFalse);
-      final r = RenderJob.fromJson({'status': 'running', 'progress': 1});
+      final r = RenderJob.fromJson({
+        'status': 'running',
+        'progress': 1,
+        'projectId': 'p1',
+        'projectName': 'Short Film',
+        'userId': 'u1'
+      });
       expect(r.active, isTrue);
+      expect(r.projectId, 'p1');
+      expect(r.projectName, 'Short Film');
+      expect(r.userId, 'u1');
       expect(RenderJob.fromJson({'status': 'queued'}).active, isTrue);
       expect(RenderJob.fromJson({}).active, isFalse);
       expect(r.progress, 1.0);
@@ -666,6 +675,9 @@ void main() {
         'GET /api/projects/p1/renders': [
           {'id': 'r1', 'status': 'done'}
         ],
+        'GET /api/renders': [
+          {'id': 'r9', 'status': 'running', 'projectId': 'p1'}
+        ],
         'POST /api/projects/p1/renders': {'id': 'r2', 'status': 'queued'},
         'POST /api/renders/r2/cancel': {'ok': true},
         'GET /api/projects/p1/render-info': {
@@ -678,6 +690,8 @@ void main() {
         },
       }));
       expect((await api.renders('p1')).single.id, 'r1');
+      expect((await api.myRenders()).single.id, 'r9');
+      expect(lastRequest!.url.query, 'offset=0&limit=100');
       final r = await api.createRender('p1', {'mode': 'server'});
       expect(r.status, 'queued');
       expect(r.mode, 'server');

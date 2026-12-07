@@ -277,6 +277,33 @@ class AppLocalizationsRu extends AppLocalizations {
   String get noRenders => 'Рендеров пока нет.';
 
   @override
+  String get renderQueue => 'Очередь рендеров';
+
+  @override
+  String get renderQueueEmpty => 'Пока нет задач рендеринга.';
+
+  @override
+  String get renderQueueLoadError => 'Не удалось загрузить задачи рендеринга.';
+
+  @override
+  String get openProject => 'Открыть проект';
+
+  @override
+  String get renderStatusQueued => 'В очереди';
+
+  @override
+  String get renderStatusRunning => 'Рендеринг';
+
+  @override
+  String get renderStatusDone => 'Готово';
+
+  @override
+  String get renderStatusFailed => 'Ошибка';
+
+  @override
+  String get renderStatusCanceled => 'Отменён';
+
+  @override
   String get newRender => 'Новый рендер';
 
   @override

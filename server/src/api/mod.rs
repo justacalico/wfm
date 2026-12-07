@@ -195,6 +195,7 @@ pub fn router(state: Arc<AppState>) -> Router {
             get(list_renders).post(create_render),
         )
         .route("/projects/{id}/render-info", get(render_info))
+        .route("/renders", get(list_my_renders))
         .route("/renders/{id}/cancel", post(cancel_render))
         .route("/renders/{id}/retry", post(retry_render))
         .route("/renders/{id}", delete(delete_render))
@@ -6908,6 +6909,55 @@ mod tests {
         assert_eq!(r.status(), StatusCode::BAD_REQUEST);
     }
 
+    #[tokio::test]
+    async fn my_renders_are_scoped_and_include_project_names() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let student = user(Role::Student);
+        let other = user(Role::Student);
+        let own_project = project(&student);
+        let other_project = project(&other);
+        s.db.create_project(&own_project).await.unwrap();
+        s.db.create_project(&other_project).await.unwrap();
+        for (owner, project) in [(&student, &own_project), (&other, &other_project)] {
+            s.db.job_create(&RenderJob {
+                id: model::new_id(),
+                project_id: project.id.clone(),
+                user_id: owner.id.clone(),
+                status: "done".into(),
+                status_text: String::new(),
+                mode: "client".into(),
+                spec: "{}".into(),
+                output_name: "export".into(),
+                progress: 1.0,
+                error: String::new(),
+                worker: "client".into(),
+                attempts: 0,
+                created_at: AppState::now(),
+                finished_at: AppState::now(),
+            })
+            .await
+            .unwrap();
+        }
+        let r = list_my_renders(
+            State(s),
+            session(&student),
+            Query(ListRendersQuery {
+                offset: 0,
+                limit: None,
+            }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let v = body_json(r).await;
+        let jobs = v.as_array().unwrap();
+        assert_eq!(jobs.len(), 1);
+        assert_eq!(jobs[0]["projectId"], json!(own_project.id));
+        assert_eq!(jobs[0]["userId"], json!(student.id));
+        assert_eq!(jobs[0]["projectName"], json!("p"));
+    }
+
     #[test]
     fn lock_kinds() {
         for k in ["edit", "render", "docs", "script", "deck"] {
@@ -9928,6 +9978,45 @@ async fn list_renders(
     let limit = q.limit.unwrap_or(50).clamp(1, 200);
     match s.db.jobs_by_project(&id, q.offset.max(0), limit).await {
         Ok(v) => Json(json!(v)).into_response(),
+        Err(e) => db_resp(e),
+    }
+}
+
+async fn list_my_renders(
+    State(s): State<Arc<AppState>>,
+    session: Session,
+    Query(q): Query<ListRendersQuery>,
+) -> Response {
+    let limit = q.limit.unwrap_or(50).clamp(1, 200);
+    match s
+        .db
+        .jobs_by_user(&session.user.id, q.offset.max(0), limit)
+        .await
+    {
+        Ok(jobs) => {
+            let mut projects = std::collections::HashMap::<String, Option<String>>::new();
+            let mut out = Vec::with_capacity(jobs.len());
+            for job in jobs {
+                let mut v = serde_json::to_value(&job).unwrap_or_default();
+                let name = match projects.get(&job.project_id) {
+                    Some(name) => name.clone(),
+                    None => {
+                        let name =
+                            s.db.project_by_id(&job.project_id)
+                                .await
+                                .ok()
+                                .map(|p| p.display_name);
+                        projects.insert(job.project_id.clone(), name.clone());
+                        name
+                    }
+                };
+                if let Some(name) = name {
+                    v["projectName"] = json!(name);
+                }
+                out.push(v);
+            }
+            Json(json!(out)).into_response()
+        }
         Err(e) => db_resp(e),
     }
 }
