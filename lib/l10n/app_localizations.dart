@@ -590,6 +590,60 @@ abstract class AppLocalizations {
   /// **'No renders yet.'**
   String get noRenders;
 
+  /// No description provided for @renderQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Render queue'**
+  String get renderQueue;
+
+  /// No description provided for @renderQueueEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No render jobs yet.'**
+  String get renderQueueEmpty;
+
+  /// No description provided for @renderQueueLoadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load render jobs.'**
+  String get renderQueueLoadError;
+
+  /// No description provided for @openProject.
+  ///
+  /// In en, this message translates to:
+  /// **'Open project'**
+  String get openProject;
+
+  /// No description provided for @renderStatusQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued'**
+  String get renderStatusQueued;
+
+  /// No description provided for @renderStatusRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Running'**
+  String get renderStatusRunning;
+
+  /// No description provided for @renderStatusDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get renderStatusDone;
+
+  /// No description provided for @renderStatusFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get renderStatusFailed;
+
+  /// No description provided for @renderStatusCanceled.
+  ///
+  /// In en, this message translates to:
+  /// **'Canceled'**
+  String get renderStatusCanceled;
+
   /// No description provided for @newRender.
   ///
   /// In en, this message translates to:

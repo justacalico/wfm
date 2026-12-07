@@ -280,6 +280,34 @@ class AppLocalizationsGa extends AppLocalizations {
   String get noRenders => 'Níl aon rindreáil ann fós.';
 
   @override
+  String get renderQueue => 'Scuaine rindreála';
+
+  @override
+  String get renderQueueEmpty => 'Níl aon tasc rindreála ann fós.';
+
+  @override
+  String get renderQueueLoadError =>
+      'Níorbh fhéidir tascanna rindreála a lódáil.';
+
+  @override
+  String get openProject => 'Oscail tionscadal';
+
+  @override
+  String get renderStatusQueued => 'Sa scuaine';
+
+  @override
+  String get renderStatusRunning => 'Á rindreáil';
+
+  @override
+  String get renderStatusDone => 'Críochnaithe';
+
+  @override
+  String get renderStatusFailed => 'Theip';
+
+  @override
+  String get renderStatusCanceled => 'Cealaithe';
+
+  @override
   String get newRender => 'Rindreáil nua';
 
   @override

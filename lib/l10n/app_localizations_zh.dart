@@ -273,6 +273,33 @@ class AppLocalizationsZh extends AppLocalizations {
   String get noRenders => '还没有渲染任务。';
 
   @override
+  String get renderQueue => '渲染队列';
+
+  @override
+  String get renderQueueEmpty => '还没有渲染任务。';
+
+  @override
+  String get renderQueueLoadError => '无法加载渲染任务。';
+
+  @override
+  String get openProject => '打开项目';
+
+  @override
+  String get renderStatusQueued => '排队中';
+
+  @override
+  String get renderStatusRunning => '渲染中';
+
+  @override
+  String get renderStatusDone => '已完成';
+
+  @override
+  String get renderStatusFailed => '失败';
+
+  @override
+  String get renderStatusCanceled => '已取消';
+
+  @override
   String get newRender => '新建渲染';
 
   @override

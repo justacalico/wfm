@@ -1,5 +1,6 @@
 {
   "@@locale": "en_GB",
+  "renderStatusCanceled": "Cancelled",
   "uploadingFiles": "Uploading files",
   "uploadProgress": "{done} of {total} uploaded",
   "@uploadProgress": {
