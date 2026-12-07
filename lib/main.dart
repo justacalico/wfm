@@ -969,30 +969,30 @@ class ShellState extends State<Shell> {
     final pages = _pages(showManage);
     if (_page >= pages.length) _page = pages.length - 1;
     return LayoutBuilder(builder: (context, box) {
-      if (box.maxWidth < 720) {
-        return Scaffold(
-          appBar: _open == null && _openUser == null
-              ? AppBar(title: Text(_items(l10n, showManage)[_page].$2))
-              : null,
-          drawer: Drawer(
-              child: SafeArea(
-                  child: ValueListenableBuilder<bool>(
-                      valueListenable: streamerModeCtl,
-                      builder: (context, _, __) => _navColumn(l10n,
-                          onTap: () => Navigator.of(context).pop())))),
-          body: _body(showManage),
-        );
-      }
+      final narrow = box.maxWidth < 720;
       return Scaffold(
+        appBar: narrow && _open == null && _openUser == null
+            ? AppBar(title: Text(_items(l10n, showManage)[_page].$2))
+            : null,
+        drawer: narrow
+            ? Drawer(
+                child: SafeArea(
+                    child: ValueListenableBuilder<bool>(
+                        valueListenable: streamerModeCtl,
+                        builder: (context, _, __) => _navColumn(l10n,
+                            onTap: () => Navigator.of(context).pop()))))
+            : null,
         body: Row(children: [
-          SizedBox(
-              width: 240,
-              child: SafeArea(
-                  child: ValueListenableBuilder<bool>(
-                      valueListenable: streamerModeCtl,
-                      builder: (context, _, __) => _navColumn(l10n)))),
-          const VerticalDivider(width: 1),
-          Expanded(child: _body(showManage)),
+          if (!narrow) ...[
+            SizedBox(
+                width: 240,
+                child: SafeArea(
+                    child: ValueListenableBuilder<bool>(
+                        valueListenable: streamerModeCtl,
+                        builder: (context, _, __) => _navColumn(l10n)))),
+            const VerticalDivider(width: 1),
+          ],
+          Expanded(key: const Key('shell-body'), child: _body(showManage)),
         ]),
       );
     });
