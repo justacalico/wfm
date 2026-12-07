@@ -1,4 +1,10 @@
-FROM ghcr.io/cirruslabs/flutter:stable AS web
+FROM debian:bookworm-slim AS web
+ARG FLUTTER_VERSION=3.47.7
+ENV FLUTTER_VERSION=$FLUTTER_VERSION
+COPY scripts/retry.sh /usr/local/bin/wfm-retry
+RUN sh /usr/local/bin/wfm-retry 6 sh -c 'apt-get update && apt-get install -y --no-install-recommends ca-certificates curl file git unzip which xz-utils zip && rm -rf /var/lib/apt/lists/*'
+RUN sh /usr/local/bin/wfm-retry 6 sh -c 'rm -rf /opt/flutter && git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git /opt/flutter'
+ENV PATH="/opt/flutter/bin:$PATH"
 WORKDIR /app
 COPY pubspec.yaml pubspec.lock l10n.yaml ./
 COPY LICENSE ./
