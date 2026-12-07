@@ -57,7 +57,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get windowZoom => 'Zoom';
 
   @override
-  String get playInBrowser => 'Play in browser';
+  String get openExternally => 'Open externally';
+
+  @override
+  String get playbackError => 'Couldn\'t play this file.';
+
+  @override
+  String get play => 'Play';
+
+  @override
+  String get pause => 'Pause';
+
+  @override
+  String get mute => 'Mute';
+
+  @override
+  String get unmute => 'Unmute';
 
   @override
   String get create => 'Create';

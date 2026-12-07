@@ -21,6 +21,7 @@ import 'craft/runner.dart';
 import 'craft/sync.dart';
 import 'hash.dart';
 import 'main.dart';
+import 'native_media_player.dart';
 import 'updater.dart';
 import 'util.dart';
 
@@ -873,15 +874,15 @@ void installDropHandler(void Function(List<PickedFile>) onDrop) {}
 
 Widget Function(String url, bool audio)? mediaPlayerForTesting;
 
-/// Inline media player for the preview modal. Native builds have no media
-/// element, so the fallback offers an external-open button instead.
 Widget mediaPlayer(String url,
     {required bool audio, required String openLabel}) {
   final t = mediaPlayerForTesting;
   if (t != null) return t(url, audio);
-  return Center(
-      child: TextButton.icon(
-          onPressed: () => openExternal(url),
-          icon: const Icon(Icons.play_circle_outline, size: 40),
-          label: Text(openLabel)));
+  return NativeMediaPlayer(
+    url: url,
+    audio: audio,
+    openLabel: openLabel,
+    headers: Api.i.imageHeaders,
+    openExternally: () => openExternal(url),
+  );
 }

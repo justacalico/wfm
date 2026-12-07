@@ -6,8 +6,8 @@ import 'platform.dart';
 import 'util.dart';
 
 /// In-app preview modal for images and playable media. On web the player is a
-/// native <video>/<audio> element streaming through Range requests; on other
-/// platforms the player falls back to an external-open button.
+/// native <video>/<audio> element streaming through Range requests; elsewhere
+/// the native video player streams the same URL with the session bearer token.
 class MediaPreview extends StatelessWidget {
   final String projectId, name, path;
   const MediaPreview(
@@ -30,9 +30,9 @@ class MediaPreview extends StatelessWidget {
     if (playableMedia(name)) {
       final audio = audioMedia(name);
       final player =
-          mediaPlayer(url, audio: audio, openLabel: l10n.playInBrowser);
+          mediaPlayer(url, audio: audio, openLabel: l10n.openExternally);
       body = audio
-          ? SizedBox(height: 56, width: double.infinity, child: player)
+          ? SizedBox(height: 88, width: double.infinity, child: player)
           : AspectRatio(aspectRatio: 16 / 9, child: player);
     } else {
       body = Image.network(url,
