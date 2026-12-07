@@ -1,0 +1,280 @@
+diff --git a/apps/filmcraft/src/lazy_remote.rs b/apps/filmcraft/src/lazy_remote.rs
+index 1763850..ce1679b 100644
+--- a/apps/filmcraft/src/lazy_remote.rs
++++ b/apps/filmcraft/src/lazy_remote.rs
+@@ -1085,6 +1085,20 @@ pub fn from_env() -> Option<LazyServices> {
+     })
+ }
+ 
++fn import_folder(chain: &[String]) -> String {
++    let mut dirs: Vec<String> = chain
++        .iter()
++        .map(|d| d.replace(['/', '\\', ':'], "-"))
++        .filter(|d| !d.is_empty())
++        .collect();
++    match dirs.first().map(String::as_str) {
++        Some("Raw" | "Audio" | "Images" | "Exports") => {}
++        Some(_) => dirs.insert(0, "Raw".into()),
++        None => dirs.push("Raw".into()),
++    }
++    dirs.join("/")
++}
++
+ /// `dir/name`, or `dir/name (2).ext` and so on when the first is taken — on
+ /// disk or, `taken`, by an import whose copy has not landed yet.
+ fn unique_name(dir: &Path, name: &str, taken: impl Fn(&Path) -> bool) -> PathBuf {
+@@ -1250,44 +1264,45 @@ impl Services for LazyServices {
+         Some(filmcraft_engine::Coverage { size, ranges: ranges_from_map(&map, size) })
+     }
+ 
+-    /// Imports must land in the synced tree: a file already in the checkout is
+-    /// left where it is, anything else is copied under `Raw/`; either way the
+-    /// document keeps the portable `/files/` name the web build would use.
+-    /// `/files/` paths are already remote references (the index restore passes
+-    /// them through `file.import`), nothing stages them.
++    /// Imports must land in the synced tree under the destination bin's folder:
++    /// a file already there is left where it is, anything else is copied there;
++    /// either way the document keeps the portable `/files/` name the web build
++    /// would use. `/files/` paths are already remote references (the index
++    /// restore passes them through `file.import`), nothing stages them.
+     ///
+     /// The copy runs on the stage worker, not the caller: a large file from
+     /// slow media (a card reader, a network drive) would otherwise freeze the
+-    /// import for its whole copy time. The `/files/` name maps to the `Raw/`
++    /// import for its whole copy time. The `/files/` name maps to the project
+     /// path immediately and reads resolve to the source until the copy lands.
+-    fn stage_import(&self, path: &str) -> io::Result<String> {
++    fn stage_import(&self, path: &str, folder: &[String]) -> io::Result<String> {
+         if path.starts_with("/files/") {
+             return Ok(path.to_string());
+         }
+         let src = Path::new(path);
++        let folder = import_folder(folder);
+         let rel = src
+             .strip_prefix(&self.remote.root)
+             .ok()
+             .map(|p| p.to_string_lossy().replace('\\', "/"))
+             .filter(|r| !r.is_empty() && !r.starts_with(".wfm/"));
+         let rel = match rel {
+-            Some(r) => r,
+-            None => {
++            Some(r) if r.rsplit_once('/').map(|(d, _)| d) == Some(folder.as_str()) => r,
++            _ => {
+                 let name = src
+                     .file_name()
+                     .map(|n| n.to_string_lossy().into_owned())
+                     .filter(|n| !n.is_empty())
+                     .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, path.to_string()))?;
+-                let raw = self.remote.root.join("Raw");
+-                std::fs::create_dir_all(&raw)?;
++                let target = self.remote.root.join(&folder);
++                std::fs::create_dir_all(&target)?;
+                 let rel = {
+                     let mut files = self.files.write().unwrap_or_else(|e| e.into_inner());
+-                    let dest = unique_name(&raw, &name, |cand| {
++                    let dest = unique_name(&target, &name, |cand| {
+                         cand.strip_prefix(&self.remote.root)
+                             .ok()
+                             .is_some_and(|p| files.contains_key(&files_name(&p.to_string_lossy().replace('\\', "/"))))
+                     });
+-                    let rel = format!("Raw/{}", dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or(name));
++                    let rel = format!("{folder}/{}", dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or(name));
+                     files.insert(files_name(&rel), rel.clone());
+                     rel
+                 };
+@@ -1540,6 +1555,49 @@ mod tests {
+         ChunkedReader { len, store, pump, bin }
+     }
+ 
++    fn staging_services(root: PathBuf) -> LazyServices {
++        LazyServices {
++            inner: FsServices,
++            remote: Arc::new(Remote {
++                agent: agent(),
++                url: "http://127.0.0.1/download".into(),
++                token: String::new(),
++                root,
++            }),
++            files: Arc::new(std::sync::RwLock::new(HashMap::new())),
++            pumps: Arc::new(Mutex::new(HashMap::new())),
++            staged: Arc::new(std::sync::RwLock::new(HashMap::new())),
++            stage_queue: Arc::new(StageQueue::default()),
++            chunks: Arc::new(std::sync::RwLock::new(HashMap::new())),
++        }
++    }
++
++    #[test]
++    fn import_folder_is_confined_to_the_media_roots() {
++        assert_eq!(import_folder(&[]), "Raw");
++        assert_eq!(import_folder(&["Selects".to_string()]), "Raw/Selects");
++        assert_eq!(import_folder(&["Raw".to_string(), "A-Roll".to_string()]), "Raw/A-Roll");
++        assert_eq!(import_folder(&["Audio".to_string(), "VA".to_string()]), "Audio/VA");
++        assert_eq!(import_folder(&["Raw".to_string(), "A/Roll".to_string()]), "Raw/A-Roll");
++    }
++
++    #[test]
++    fn staged_import_follows_the_selected_bin() {
++        let root = std::env::temp_dir().join(format!("wfm-stage-{}", std::process::id()));
++        let _ = std::fs::remove_dir_all(&root);
++        std::fs::create_dir_all(&root).unwrap();
++        let src = std::env::temp_dir().join(format!("wfm-source-{}.wav", std::process::id()));
++        std::fs::write(&src, b"wav").unwrap();
++        let services = staging_services(root.clone());
++        let folder = vec!["Raw".to_string(), "A-Roll".to_string()];
++        let staged = services.stage_import(&src.to_string_lossy(), &folder).unwrap();
++        let name = src.file_name().unwrap().to_string_lossy();
++        assert_eq!(staged, format!("/files/Raw_A-Roll_{name}"));
++        assert!(services.staged.read().unwrap_or_else(|e| e.into_inner()).contains_key(&format!("Raw/A-Roll/{name}")));
++        let _ = std::fs::remove_dir_all(&root);
++        let _ = std::fs::remove_file(&src);
++    }
++
+     #[test]
+     fn prime_order_fetches_the_tail_then_the_whole_short_file() {
+         let n = (80u64 << 20).div_ceil(READ_AHEAD);
+diff --git a/crates/engine/src/commands.rs b/crates/engine/src/commands.rs
+index 161631e..f22eec4 100644
+--- a/crates/engine/src/commands.rs
++++ b/crates/engine/src/commands.rs
+@@ -1827,10 +1827,11 @@ fn build() -> Vec<CommandSpec> {
+             // Settings ▸ Media ▸ Import image sequences on, a single numbered still is detected.
+             let as_sequence = p.get("imageSequence").and_then(Value::as_bool).unwrap_or(false);
+             let detect = !as_sequence && s.prefs.media.import_image_sequences && paths.len() == 1;
++            let folder = crate::bin_chain(&s.project.root, bin);
+             for path in paths {
+                 // Hosts that sync media (the WFM checkout) stage the file first and hand back
+                 // the reference the document should keep.
+-                let path = match s.services.stage_import(&path) {
++                let path = match s.services.stage_import(&path, &folder) {
+                     Ok(p) => p,
+                     Err(e) => {
+                         errors.push(format!("{path}: {e}"));
+diff --git a/crates/engine/src/lib.rs b/crates/engine/src/lib.rs
+index 08674d0..ae77c3e 100644
+--- a/crates/engine/src/lib.rs
++++ b/crates/engine/src/lib.rs
+@@ -72,6 +72,32 @@ use serde_json::Value;
+ 
+ pub use commands::{CommandSpec, command_specs, find as find_command};
+ pub use filmcraft_export as export;
++
++/// Names from the project root to `target`, root-first; empty for the root or a missing bin.
++pub fn bin_chain(root: &filmcraft_project::Bin, target: Option<filmcraft_project::BinId>) -> Vec<String> {
++    const MAX_DEPTH: usize = 256;
++    fn walk(bin: &filmcraft_project::Bin, target: filmcraft_project::BinId, out: &mut Vec<String>, depth: usize) -> bool {
++        if depth == MAX_DEPTH {
++            return false;
++        }
++        for child in &bin.children {
++            if let filmcraft_project::BinEntry::Bin(sub) = child {
++                out.push(sub.name.clone());
++                if sub.id == target || walk(sub, target, out, depth + 1) {
++                    return true;
++                }
++                out.pop();
++            }
++        }
++        false
++    }
++    let Some(target) = target else { return Vec::new() };
++    let mut out = Vec::new();
++    if target != root.id {
++        walk(root, target, &mut out, 0);
++    }
++    out
++}
+ pub use filmcraft_project as project;
+ pub use filmcraft_render as render;
+ pub use filmcraft_time as time;
+@@ -206,9 +232,10 @@ pub trait Services: Send + Sync {
+         None
+     }
+     /// Where an import should read `path` from: the path unchanged. Hosts that must get media
+-    /// into a synced tree (the WFM shell's lazy checkout) copy it there and return the reference
+-    /// the document should store instead.
+-    fn stage_import(&self, path: &str) -> std::io::Result<String> {
++    /// into a synced tree (the WFM shell's lazy checkout) copy it under the destination bin's
++    /// folder chain and return the reference the document should store instead.
++    fn stage_import(&self, path: &str, folder: &[String]) -> std::io::Result<String> {
++        let _ = folder;
+         Ok(path.to_string())
+     }
+     /// A save or import just changed the synced tree: hosts that mirror it
+diff --git a/crates/engine/src/tests.rs b/crates/engine/src/tests.rs
+index 92680e3..c9ff85c 100644
+--- a/crates/engine/src/tests.rs
++++ b/crates/engine/src/tests.rs
+@@ -13,6 +13,39 @@ fn invalid_preview_scales_are_rejected_without_allocating() {
+ }
+ use serde_json::json;
+ 
++struct StageFolders(std::sync::Arc<std::sync::Mutex<Vec<Vec<String>>>>);
++
++impl Services for StageFolders {
++    fn read_file(&self, path: &str) -> std::io::Result<Vec<u8>> {
++        FsServices.read_file(path)
++    }
++
++    fn write_file(&self, path: &str, data: &[u8]) -> std::io::Result<()> {
++        FsServices.write_file(path, data)
++    }
++
++    fn stage_import(&self, path: &str, folder: &[String]) -> std::io::Result<String> {
++        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(folder.to_vec());
++        Ok(path.to_string())
++    }
++}
++
++#[test]
++fn file_import_stages_toward_the_destination_bins_folder() {
++    let dir = crate::media_test_util::tmp_dir("import-folder");
++    let caps = dir.join("take.srt");
++    std::fs::write(&caps, "1\n00:00:01,000 --> 00:00:02,000\nLine\n").unwrap();
++    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
++    let mut s = Session { services: std::sync::Arc::new(StageFolders(seen.clone())), ..Session::default() };
++    let raw = s.execute("file.newBin", json!({"name": "Raw"})).unwrap()["bin"].as_u64().unwrap();
++    let aroll = s.execute("file.newBin", json!({"name": "A-Roll", "parent": raw})).unwrap()["bin"].as_u64().unwrap();
++    let _ = s.execute("file.import", json!({"paths": [caps.to_string_lossy()], "bin": aroll}));
++    assert_eq!(
++        seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_slice(),
++        &[vec!["Raw".to_string(), "A-Roll".to_string()]]
++    );
++}
++
+ fn demo() -> Session {
+     let mut s = Session::default();
+     s.execute("file.openDemoProject", json!({})).unwrap();
+diff --git a/crates/ui-egui/src/app/files.rs b/crates/ui-egui/src/app/files.rs
+index b40a1ef..9877930 100644
+--- a/crates/ui-egui/src/app/files.rs
++++ b/crates/ui-egui/src/app/files.rs
+@@ -117,12 +117,13 @@ fn warm_import(
+     services: std::sync::Arc<dyn filmcraft_engine::Services>,
+     media: std::sync::Arc<filmcraft_engine::MediaPool>,
+     paths: Vec<String>,
++    folder: Vec<String>,
+ ) -> (Vec<String>, Vec<String>) {
+     let _quiet = filmcraft_media::pending::quiet();
+     let mut ok = Vec::new();
+     let mut errors = Vec::new();
+     for path in paths {
+-        let staged = match services.stage_import(&path) {
++        let staged = match services.stage_import(&path, &folder) {
+             Ok(p) => p,
+             Err(e) => {
+                 errors.push(format!("{path}: {e}"));
+@@ -233,9 +234,13 @@ impl FilmcraftApp {
+         let services = self.session.services.clone();
+         let media = self.session.media.clone();
+         let paths = ticket.paths.clone();
++        let folder = filmcraft_engine::bin_chain(
++            &self.session.project.root,
++            ticket.params.get("bin").and_then(Value::as_u64).map(filmcraft_project::BinId),
++        );
+         let paint = ctx.clone();
+         let spawned = std::thread::Builder::new().name("filmcraft-import".into()).spawn(move || {
+-            let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| warm_import(services, media, paths)));
++            let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| warm_import(services, media, paths, folder)));
+             let msg = match out {
+                 Ok(v) => Ok(v),
+                 Err(_) => Err("import stopped".to_string()),
