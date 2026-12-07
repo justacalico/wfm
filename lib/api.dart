@@ -1368,6 +1368,8 @@ class Api {
   Future<void> uploadAvatar(Uint8List bytes) =>
       putFile('/me/avatar', bytes, {});
 
+  Future<void> clearAvatar() => del('/me/avatar');
+
   Future<void> mkdir(String pid, String path, {String clientId = ''}) =>
       post('/projects/$pid/files/mkdir', {'path': path, 'clientId': clientId});
 
@@ -1695,6 +1697,8 @@ class Api {
       post('/notifications/$id/unread', {});
 
   Future<void> notificationDelete(String id) => del('/notifications/$id');
+
+  Future<void> notificationsDeleteAll() => del('/notifications');
 
   Future<void> notificationsReadAll() => post('/notifications/read-all', {});
 

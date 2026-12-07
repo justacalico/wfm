@@ -900,6 +900,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get changePhoto => '更换头像';
 
   @override
+  String get photoOptions => '头像选项';
+
+  @override
+  String get removePhoto => '移除头像';
+
+  @override
   String get action => '操作';
 
   @override
@@ -1072,6 +1078,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get markAllRead => '全部标为已读';
+
+  @override
+  String get deleteAllNotifications => '全部删除';
+
+  @override
+  String get deleteAllNotificationsConfirm => '删除所有通知？此操作无法撤销。';
 
   @override
   String get dismissNotification => '清除';

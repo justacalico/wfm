@@ -3672,6 +3672,14 @@ impl Db for SqliteDb {
         .map_err(dberr)
     }
 
+    async fn notifications_delete_all(&self, user: &str) -> DbResult<()> {
+        let user = user.to_string();
+        self.q(move |c| c.execute("DELETE FROM notifications WHERE user_id=?", params![user]))
+            .await
+            .map(|_| ())
+            .map_err(dberr)
+    }
+
     async fn notifications_purge(&self, read_before: i64, drop_before: i64) -> DbResult<()> {
         self.q(move |c| {
             c.execute(
@@ -4835,6 +4843,11 @@ mod tests {
         assert!(db.notification_delete("u1", &v[1].id).await.unwrap());
         assert!(!db.notification_delete("u1", &v[1].id).await.unwrap());
         assert_eq!(db.notifications_for("u1", 0, 50).await.unwrap().len(), 1);
+
+        db.notify("u1", "again", "{}", 60).await.unwrap();
+        db.notifications_delete_all("u1").await.unwrap();
+        assert!(db.notifications_for("u1", 0, 50).await.unwrap().is_empty());
+        assert_eq!(db.notifications_for("u2", 0, 50).await.unwrap().len(), 1);
 
         assert_eq!(db.share_by_id("nope").await.is_err(), true);
         assert!(db.staff_ids().await.unwrap().is_empty());

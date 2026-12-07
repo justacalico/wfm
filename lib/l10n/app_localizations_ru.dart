@@ -911,6 +911,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get changePhoto => 'Изменить фото';
 
   @override
+  String get photoOptions => 'Действия с фото';
+
+  @override
+  String get removePhoto => 'Удалить фото';
+
+  @override
   String get action => 'Действие';
 
   @override
@@ -1085,6 +1091,13 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get markAllRead => 'Отметить все прочитанными';
+
+  @override
+  String get deleteAllNotifications => 'Удалить все';
+
+  @override
+  String get deleteAllNotificationsConfirm =>
+      'Удалить все уведомления? Это действие нельзя отменить.';
 
   @override
   String get dismissNotification => 'Скрыть';

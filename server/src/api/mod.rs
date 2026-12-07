@@ -47,7 +47,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/logout", post(logout))
         .route("/handoff", get(handoff_redeem).post(handoff_create))
         .route("/me", get(me))
-        .route("/me/avatar", put(upload_avatar))
+        .route("/me/avatar", put(upload_avatar).delete(delete_avatar))
         .route("/users/{id}/avatar", get(avatar))
         .route("/me/password", post(change_password))
         .route("/me/preferences", get(get_preferences).put(put_preferences))
@@ -144,7 +144,10 @@ pub fn router(state: Arc<AppState>) -> Router {
             "/announcements/{id}/comments/{cid}",
             patch(edit_ann_comment).delete(delete_ann_comment),
         )
-        .route("/notifications", get(my_notifications))
+        .route(
+            "/notifications",
+            get(my_notifications).delete(notifications_delete_all),
+        )
         .route("/notifications/read-all", post(notifications_read_all))
         .route("/notifications/{id}/read", post(notification_read))
         .route("/notifications/{id}/unread", post(notification_unread))
@@ -784,6 +787,26 @@ async fn upload_avatar(
     )
     .await;
     Json(json!({"ok": true, "avatar": key})).into_response()
+}
+
+async fn delete_avatar(State(s): State<Arc<AppState>>, session: Session) -> Response {
+    if session.user.avatar.is_empty() {
+        return err(StatusCode::NOT_FOUND, "no avatar");
+    }
+    if let Err(e) = s.db.set_user_avatar(&session.user.id, "").await {
+        return db_resp(e);
+    }
+    let _ = s.blobs.delete(&session.user.avatar).await;
+    s.audit(
+        "account",
+        &session.user,
+        "clear_avatar",
+        &session.user.username,
+        "",
+        &session.user.lineage,
+    )
+    .await;
+    Json(json!({"ok": true})).into_response()
 }
 
 async fn avatar(
@@ -3722,6 +3745,13 @@ async fn notification_delete(
     }
 }
 
+async fn notifications_delete_all(State(s): State<Arc<AppState>>, session: Session) -> Response {
+    match s.db.notifications_delete_all(&session.user.id).await {
+        Ok(()) => Json(json!({"ok": true})).into_response(),
+        Err(e) => db_resp(e),
+    }
+}
+
 async fn notifications_read_all(State(s): State<Arc<AppState>>, session: Session) -> Response {
     match s
         .db
@@ -6489,6 +6519,28 @@ mod tests {
             headers,
             Body::from(body),
         )
+    }
+
+    #[tokio::test]
+    async fn clear_avatar_removes_key_and_blob() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+
+        let key = "avatars/u/x.png".to_string();
+        let mut u = user(Role::Student);
+        u.avatar = key.clone();
+        s.db.create_user(&u, "h").await.unwrap();
+        s.blobs.put(&key, 4, &mut &b"test"[..]).await.unwrap();
+
+        let r = delete_avatar(State(s.clone()), session(&u)).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert!(s.db.user_by_id(&u.id).await.unwrap().avatar.is_empty());
+        assert!(s.blobs.head(&key).await.is_err());
+
+        let blank = user(Role::Student);
+        let r = delete_avatar(State(s.clone()), session(&blank)).await;
+        assert_eq!(r.status(), StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]
@@ -9463,6 +9515,34 @@ mod tests {
         assert_eq!(r.status(), StatusCode::OK);
         let t = body(r).await;
         assert!(t.contains(&student.id.as_str()) || t.contains("projectName"));
+    }
+
+    #[tokio::test]
+    async fn notifications_delete_all_scopes_to_user() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let owner = user(Role::Student);
+        let other = user(Role::Student);
+        s.db.notify(&owner.id, "one", "{}", 1).await.unwrap();
+        s.db.notify(&owner.id, "two", "{}", 2).await.unwrap();
+        s.db.notify(&other.id, "other", "{}", 3).await.unwrap();
+
+        let r = notifications_delete_all(State(s.clone()), session(&owner)).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert!(s
+            .db
+            .notifications_for(&owner.id, 0, 10)
+            .await
+            .unwrap()
+            .is_empty());
+        assert_eq!(
+            s.db.notifications_for(&other.id, 0, 10)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
     }
 
     fn body(r: Response) -> impl std::future::Future<Output = String> {

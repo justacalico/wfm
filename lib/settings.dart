@@ -198,16 +198,29 @@ class _SettingsPageState extends State<SettingsPage> {
     setState(() => _chunkMenuKey++);
   }
 
+  Future<void> _refreshUser() async {
+    await Api.i.me();
+    if (!mounted) return;
+    context.findAncestorStateOfType<WfmAppState>()?.userCtl.value++;
+    setState(() {});
+  }
+
   Future<void> _changeAvatar() async {
     try {
       final files =
           await pickFiles(exts: const ['png', 'jpg', 'jpeg', 'gif', 'webp']);
       if (files.isEmpty || !mounted) return;
       await uploadAvatarPicked(Api.i, files.first);
-      await Api.i.me();
-      if (!mounted) return;
-      context.findAncestorStateOfType<WfmAppState>()?.userCtl.value++;
-      setState(() {});
+      await _refreshUser();
+    } catch (e) {
+      if (mounted) snack(context, e);
+    }
+  }
+
+  Future<void> _clearAvatar() async {
+    try {
+      await Api.i.clearAvatar();
+      await _refreshUser();
     } catch (e) {
       if (mounted) snack(context, e);
     }
@@ -263,23 +276,27 @@ class _SettingsPageState extends State<SettingsPage> {
           section(l10n.account),
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: Tooltip(
-              message: l10n.changePhoto,
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: _changeAvatar,
-                child: CircleAvatar(
-                  radius: 20,
-                  backgroundImage: u.hasAvatar && !Privacy.enabled
-                      ? NetworkImage(Api.i.avatarUrl(u.id, u.avatar),
-                          headers: Api.i.imageHeaders)
-                      : null,
-                  onBackgroundImageError:
-                      u.hasAvatar && !Privacy.enabled ? (_, __) {} : null,
-                  child: u.hasAvatar && !Privacy.enabled
-                      ? null
-                      : const Icon(Icons.person_outline),
-                ),
+            leading: PopupMenuButton<String>(
+              tooltip: l10n.photoOptions,
+              padding: EdgeInsets.zero,
+              onSelected: (v) =>
+                  v == 'remove' ? _clearAvatar() : _changeAvatar(),
+              itemBuilder: (_) => [
+                PopupMenuItem(value: 'change', child: Text(l10n.changePhoto)),
+                if (u.hasAvatar)
+                  PopupMenuItem(value: 'remove', child: Text(l10n.removePhoto)),
+              ],
+              child: CircleAvatar(
+                radius: 20,
+                backgroundImage: u.hasAvatar && !Privacy.enabled
+                    ? NetworkImage(Api.i.avatarUrl(u.id, u.avatar),
+                        headers: Api.i.imageHeaders)
+                    : null,
+                onBackgroundImageError:
+                    u.hasAvatar && !Privacy.enabled ? (_, __) {} : null,
+                child: u.hasAvatar && !Privacy.enabled
+                    ? null
+                    : const Icon(Icons.person_outline),
               ),
             ),
             title: Text(Privacy.userLabel(l10n, u)),

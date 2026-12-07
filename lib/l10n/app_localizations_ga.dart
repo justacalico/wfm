@@ -917,6 +917,12 @@ class AppLocalizationsGa extends AppLocalizations {
   String get changePhoto => 'Athraigh grianghraf';
 
   @override
+  String get photoOptions => 'Roghanna grianghraf';
+
+  @override
+  String get removePhoto => 'Bain grianghraf';
+
+  @override
   String get action => 'Gníomh';
 
   @override
@@ -1091,6 +1097,13 @@ class AppLocalizationsGa extends AppLocalizations {
 
   @override
   String get markAllRead => 'Marcáil gach ceann mar léite';
+
+  @override
+  String get deleteAllNotifications => 'Scrios uile';
+
+  @override
+  String get deleteAllNotificationsConfirm =>
+      'Scrios gach fógra? Ní féidir é seo a chur ar ceal.';
 
   @override
   String get dismissNotification => 'Díbh';

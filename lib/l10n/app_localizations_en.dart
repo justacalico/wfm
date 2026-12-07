@@ -906,6 +906,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get changePhoto => 'Change photo';
 
   @override
+  String get photoOptions => 'Photo options';
+
+  @override
+  String get removePhoto => 'Remove photo';
+
+  @override
   String get action => 'Action';
 
   @override
@@ -1080,6 +1086,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get markAllRead => 'Mark all read';
+
+  @override
+  String get deleteAllNotifications => 'Delete all';
+
+  @override
+  String get deleteAllNotificationsConfirm =>
+      'Delete all notifications? This cannot be undone.';
 
   @override
   String get dismissNotification => 'Dismiss';
@@ -2290,6 +2303,12 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
   String get changePhoto => 'Change photo';
 
   @override
+  String get photoOptions => 'Photo options';
+
+  @override
+  String get removePhoto => 'Remove photo';
+
+  @override
   String get action => 'Action';
 
   @override
@@ -2455,6 +2474,13 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get markAllRead => 'Mark all read';
+
+  @override
+  String get deleteAllNotifications => 'Delete all';
+
+  @override
+  String get deleteAllNotificationsConfirm =>
+      'Delete all notifications? This cannot be undone.';
 
   @override
   String notifShareInvite(Object from, Object project) {

@@ -2,6 +2,18 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.85.0 - 2026-12-07
+#### Features
+- 允许清除头像 - (2327a14) - calico
+
+- - -
+
+## v0.84.0 - 2026-12-07
+#### Features
+- (**notifications**) 添加全部删除按钮 - (5bc7048) - calico
+
+- - -
+
 ## v0.83.0 - 2026-12-07
 #### Features
 - (**api**) 查询用户渲染任务 - (6fdca16) - calico
