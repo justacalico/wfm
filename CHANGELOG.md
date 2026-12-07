@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.81.0 - 2026-12-07
+#### Features
+- (**app**) 添加项目预加载 - (10f37ea) - calico
+
+- - -
+
 ## v0.80.6 - 2026-12-07
 #### Bug Fixes
 - (**filmcraft**) 代理缺失时回退原始媒体 - (d54d79b) - HttpAnimations
