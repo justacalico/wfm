@@ -59,6 +59,7 @@ Release: 1
 Summary: WFM film manager desktop app
 License: AGPL-3.0-only
 Requires: gtk3
+%global __requires_exclude ^librockchip_mpp[.]so[.]1.*$
 %description
 WFM film manager desktop app
 %prep
@@ -76,7 +77,12 @@ rpmbuild -bb \
   --define "_topdir $RPMTOP" \
   --define "stagedir $STAGE" \
   "$RPMTOP/SPECS/wfm.spec" >/dev/null
-find "$RPMTOP/RPMS" -name '*.rpm' -exec cp {} \
-  "$ROOT/$OUT/wfm-desktop-$VERSION-$SUFFIX.rpm" \;
+RPM_OUT="$ROOT/$OUT/wfm-desktop-$VERSION-$SUFFIX.rpm"
+find "$RPMTOP/RPMS" -name '*.rpm' -exec cp {} "$RPM_OUT" \;
+[ -f "$RPM_OUT" ] || { echo "rpmbuild did not produce $RPM_OUT" >&2; exit 1; }
+if rpm -qRp "$RPM_OUT" | grep -Eq '^librockchip_mpp[.]so'; then
+  echo "rpm must not require the optional Rockchip MPP library" >&2
+  exit 1
+fi
 
 ls -la "$ROOT/$OUT/"
