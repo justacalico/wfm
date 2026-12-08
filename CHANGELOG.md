@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.90.1 - 2026-12-08
+#### Bug Fixes
+- 移动端队列改用底部面板 - (f0e3d5d) - calico
+
+- - -
+
 ## v0.90.0 - 2026-12-08
 #### Features
 - 添加站内视频页面 - (8eab607) - calico
