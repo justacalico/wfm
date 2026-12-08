@@ -1,9 +1,11 @@
-FROM debian:bookworm-slim AS web
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS web
 ARG FLUTTER_VERSION=3.47.7
+ARG FLUTTER_REVISION=abaf9c523780a608bd46686fd5e53740a07077f8
 ENV FLUTTER_VERSION=$FLUTTER_VERSION
 COPY scripts/retry.sh /usr/local/bin/wfm-retry
+COPY scripts/clone-pinned.sh /usr/local/bin/wfm-clone-pinned
 RUN sh /usr/local/bin/wfm-retry 6 sh -c 'apt-get update && apt-get install -y --no-install-recommends ca-certificates curl file git unzip which xz-utils zip && rm -rf /var/lib/apt/lists/*'
-RUN sh /usr/local/bin/wfm-retry 6 sh -c 'rm -rf /opt/flutter && git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git /opt/flutter'
+RUN sh /usr/local/bin/wfm-retry 6 /usr/local/bin/wfm-clone-pinned https://github.com/flutter/flutter.git "$FLUTTER_REVISION" /opt/flutter
 ENV PATH="/opt/flutter/bin:$PATH"
 WORKDIR /app
 COPY pubspec.yaml pubspec.lock l10n.yaml ./
@@ -13,55 +15,61 @@ COPY assets/ ./assets/
 COPY web/ ./web/
 RUN flutter pub get && flutter build web --release --base-href /app/ --no-web-resources-cdn
 
-FROM rust:1-slim-bookworm AS filmcraft
+FROM rust:1-slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS filmcraft
 ENV CARGO_NET_RETRY=10
 COPY scripts/retry.sh /usr/local/bin/wfm-retry
+COPY scripts/clone-pinned.sh /usr/local/bin/wfm-clone-pinned
 RUN sh /usr/local/bin/wfm-retry 6 sh -c 'apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl && rm -rf /var/lib/apt/lists/*'
 RUN sh /usr/local/bin/wfm-retry 6 rustup target add wasm32-unknown-unknown \
  && curl -fsSL --retry 8 --retry-all-errors --retry-delay 3 -o /tmp/wasm-bindgen.tar.gz https://github.com/rustwasm/wasm-bindgen/releases/download/0.2.129/wasm-bindgen-0.2.129-x86_64-unknown-linux-musl.tar.gz \
+ && echo "82d12bb940e2d4e72e0d5605387fc1b8ca179044e012b620f0ce4e7440e8320e  /tmp/wasm-bindgen.tar.gz" | sha256sum -c - \
  && tar -xzf /tmp/wasm-bindgen.tar.gz -C /opt \
  && ln -s /opt/wasm-bindgen-0.2.129-x86_64-unknown-linux-musl/wasm-bindgen /usr/local/bin/wasm-bindgen
 WORKDIR /fc
-COPY filmcraft/VERSION /wfm/VERSION
+COPY filmcraft/VERSION filmcraft/REVISION /wfm/
 COPY filmcraft/patches/ /wfm/patches/
-RUN sh /usr/local/bin/wfm-retry 6 sh -c 'git clone --depth 1 --branch "v$(cat /wfm/VERSION)" https://github.com/storytold/filmcraft /fc/src || { rm -rf /fc/src; exit 1; }'
+RUN sh /usr/local/bin/wfm-retry 6 /usr/local/bin/wfm-clone-pinned https://github.com/storytold/filmcraft "$(cat /wfm/REVISION)" /fc/src
 WORKDIR /fc/src
 RUN for p in /wfm/patches/*.patch; do git apply "$p"; done && cargo xtask web \
  && cargo build --release -p filmcraft-cli
 
-FROM rust:1-slim-bookworm AS scriptcraft
+FROM rust:1-slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS scriptcraft
 ENV CARGO_NET_RETRY=10
 COPY scripts/retry.sh /usr/local/bin/wfm-retry
+COPY scripts/clone-pinned.sh /usr/local/bin/wfm-clone-pinned
 RUN sh /usr/local/bin/wfm-retry 6 sh -c 'apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl && rm -rf /var/lib/apt/lists/*'
 RUN sh /usr/local/bin/wfm-retry 6 rustup target add wasm32-unknown-unknown \
  && curl -fsSL --retry 8 --retry-all-errors --retry-delay 3 -o /tmp/wasm-bindgen.tar.gz https://github.com/rustwasm/wasm-bindgen/releases/download/0.2.129/wasm-bindgen-0.2.129-x86_64-unknown-linux-musl.tar.gz \
+ && echo "82d12bb940e2d4e72e0d5605387fc1b8ca179044e012b620f0ce4e7440e8320e  /tmp/wasm-bindgen.tar.gz" | sha256sum -c - \
  && tar -xzf /tmp/wasm-bindgen.tar.gz -C /opt \
  && ln -s /opt/wasm-bindgen-0.2.129-x86_64-unknown-linux-musl/wasm-bindgen /usr/local/bin/wasm-bindgen
 WORKDIR /sc
-COPY scriptcraft/VERSION /wfm/VERSION
+COPY scriptcraft/VERSION scriptcraft/REVISION /wfm/
 COPY scriptcraft/patches/ /wfm/patches/
-RUN sh /usr/local/bin/wfm-retry 6 sh -c 'git clone --depth 1 --branch "v$(cat /wfm/VERSION)" https://github.com/NoJuanNobody/scriptcraft /sc/src || { rm -rf /sc/src; exit 1; }'
+RUN sh /usr/local/bin/wfm-retry 6 /usr/local/bin/wfm-clone-pinned https://github.com/NoJuanNobody/scriptcraft "$(cat /wfm/REVISION)" /sc/src
 WORKDIR /sc/src
 RUN for p in /wfm/patches/*.patch; do git apply "$p"; done && cargo xtask web
 
-FROM rust:1-slim-bookworm AS deckcraft
+FROM rust:1-slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS deckcraft
 ENV CARGO_NET_RETRY=10
 COPY scripts/retry.sh /usr/local/bin/wfm-retry
+COPY scripts/clone-pinned.sh /usr/local/bin/wfm-clone-pinned
 RUN sh /usr/local/bin/wfm-retry 6 sh -c 'apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl && rm -rf /var/lib/apt/lists/*'
 RUN sh /usr/local/bin/wfm-retry 6 rustup target add wasm32-unknown-unknown \
  && mkdir -p /opt/trunk \
  && curl -fsSL --retry 8 --retry-all-errors --retry-delay 3 -o /tmp/trunk.tar.gz https://github.com/trunk-rs/trunk/releases/download/v0.21.14/trunk-x86_64-unknown-linux-gnu.tar.gz \
+ && echo "f2b4680cd239693a646a2795e4633c625328d7b2a044fbe749fa3a2fe9e7036b  /tmp/trunk.tar.gz" | sha256sum -c - \
  && tar -xzf /tmp/trunk.tar.gz -C /opt/trunk \
  && ln -s /opt/trunk/trunk /usr/local/bin/trunk
 WORKDIR /dc
-COPY deckcraft/VERSION /wfm/VERSION
+COPY deckcraft/VERSION deckcraft/REVISION /wfm/
 COPY deckcraft/patches/ /wfm/patches/
-RUN sh /usr/local/bin/wfm-retry 6 sh -c 'git clone --depth 1 --branch "v$(cat /wfm/VERSION)" https://github.com/storytold/deckcraft /dc/src || { rm -rf /dc/src; exit 1; }'
+RUN sh /usr/local/bin/wfm-retry 6 /usr/local/bin/wfm-clone-pinned https://github.com/storytold/deckcraft "$(cat /wfm/REVISION)" /dc/src
 WORKDIR /dc/src
 RUN for p in /wfm/patches/*.patch; do git apply "$p"; done \
  && (cd apps/deckcraft-web && trunk build --release)
 
-FROM rust:1-slim-bookworm AS build
+FROM rust:1-slim-bookworm@sha256:e7e97f5b70b6b2ddad4aa07a235d2cf56863618ea254483aebf9e93fbac6f3bc AS build
 ENV CARGO_NET_RETRY=10
 WORKDIR /src
 COPY server/ ./server/
@@ -72,7 +80,7 @@ COPY --from=web /app/build/web ./server/web/app/
 WORKDIR /src/server
 RUN cargo build --release --features postgres
 
-FROM debian:bookworm-slim
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates ffmpeg && rm -rf /var/lib/apt/lists/* \
  && useradd --system --uid 10001 --create-home wfm && mkdir -p /data && chown wfm:wfm /data
 WORKDIR /app

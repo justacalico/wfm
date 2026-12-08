@@ -194,12 +194,13 @@ Future<void> runClientRender(
     '$port',
     '--control-input-only',
   ];
+  final remoteToken = await api.mediaToken(projectId);
   final proc = await clientRenderHooks
       .spawn(cmd, args, workingDirectory: checkoutDir.path, env: {
     'WFM_FILMCRAFT_CONTROL_TOKEN': token,
     if (dataDir != null) 'FILMCRAFT_DATA_DIR': dataDir,
     'FILMCRAFT_REMOTE_URL': api.baseUrl,
-    'FILMCRAFT_REMOTE_TOKEN': api.sessionToken,
+    'FILMCRAFT_REMOTE_TOKEN': remoteToken,
     'FILMCRAFT_REMOTE_PROJECT': projectId,
     'FILMCRAFT_REMOTE_ROOT': checkoutDir.path,
   });

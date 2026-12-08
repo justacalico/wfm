@@ -146,6 +146,7 @@ void main() {
         ],
         'POST /api/renders/r1/finish': {'ok': true},
         'POST /api/projects/$pid/mkdir': {'ok': true},
+        'POST /api/projects/$pid/media-token': {'token': 'scoped'},
       }),
       'GET /api/projects/$pid/download': (req) =>
           http.Response.bytes(utf8.encode('{}'), 200),
@@ -193,6 +194,7 @@ void main() {
     expect((envs.single['args'] as List).join(' '),
         contains('--control-input-only'));
     expect((envs.single['env'] as Map)['FILMCRAFT_REMOTE_PROJECT'], pid);
+    expect((envs.single['env'] as Map)['FILMCRAFT_REMOTE_TOKEN'], 'scoped');
     final token = (envs.single['env'] as Map)['WFM_FILMCRAFT_CONTROL_TOKEN'];
     expect(token, isNotEmpty);
     expect(controlTokens, contains(token));
@@ -282,6 +284,7 @@ void main() {
         ],
         'POST /api/renders/r1/progress': {'canceled': false},
         'PUT /api/projects/$pid/files': 500,
+        'POST /api/projects/$pid/media-token': {'token': 'scoped'},
       }),
       'POST /api/renders/r1/finish': (req) {
         finishError = jsonDecode(req.body)['error'];

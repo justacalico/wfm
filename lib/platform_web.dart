@@ -182,7 +182,7 @@ Future<void> uploadPicked(Api api, String pid, String path, PickedFile f,
 Future<void> _uploadChunked(Api api, String pid, String path, web.File file,
     [void Function(int sent, int total)? onProgress]) async {
   final total = file.size;
-  final uid = await api.uploadStart(pid, path);
+  final uid = await api.uploadStart(pid, path, total);
   var off = 0;
   var size = api.chunkSize;
   try {

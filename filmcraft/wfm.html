@@ -353,7 +353,7 @@ async function uploadOnce(path, bytes, onUp) {
   const st = await api("/projects/" + projectId + "/files/upload", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ path: path, clientId: clientId })
+    body: JSON.stringify({ path: path, size: bytes.length, clientId: clientId })
   });
   if (!st.ok) return { status: st.status, responseText: await st.text() };
   const uid = (await st.json()).id;

@@ -4,13 +4,15 @@
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VER="$(cat "$ROOT/deckcraft/VERSION")"
+REV="$(cat "$ROOT/deckcraft/REVISION")"
 DEST="$ROOT/deckcraft/dist"
 SRC="${DECKCRAFT_SRC:-}"
 if [ -z "$SRC" ]; then
   SRC="$(mktemp -d)/deckcraft"
-  sh "$ROOT/scripts/retry.sh" 6 sh -c 'git clone --depth 1 --branch "$1" "$2" "$3" || { rm -rf "$3"; exit 1; }' _ "v${VER}" https://github.com/storytold/deckcraft "$SRC"
+  sh "$ROOT/scripts/retry.sh" 6 sh "$ROOT/scripts/clone-pinned.sh" https://github.com/storytold/deckcraft "$REV" "$SRC"
 fi
 cd "$SRC"
+sh "$ROOT/scripts/verify-pinned-revision.sh" "$SRC" "$REV"
 git restore .
 for p in "$ROOT"/deckcraft/patches/*.patch; do
   [ -e "$p" ] || continue

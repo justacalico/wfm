@@ -321,6 +321,12 @@ mod tests {
             downloads: Mutex::new(None),
             proxy_jobs: Mutex::new(HashSet::new()),
             youtube_states: Mutex::new(HashMap::new()),
+            quota_reserved: Mutex::new(HashMap::new()),
+            upload_inflight: Mutex::new(HashMap::new()),
+            media_tokens: Mutex::new(HashMap::new()),
+            thumb_jobs: Mutex::new(HashSet::new()),
+            thumb_permits: Arc::new(tokio::sync::Semaphore::new(2)),
+            write_hits: Mutex::new(HashMap::new()),
             trusted: RwLock::new(vec![]),
             enforce_https: std::sync::atomic::AtomicBool::new(false),
         })
