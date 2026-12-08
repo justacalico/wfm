@@ -53,6 +53,7 @@ void main() {
   var canceled = false;
   var neverUp = false;
   var chunked = 0;
+  var jobPolls = 0;
   dynamic jobsReply = () => [
         {'id': 7, 'progress': 1.0, 'status': 'muxing'}
       ];
@@ -128,9 +129,16 @@ void main() {
     canceled = false;
     neverUp = false;
     chunked = 0;
-    jobsReply = () => [
+    jobPolls = 0;
+    jobsReply = () {
+      jobPolls++;
+      return [
+        if (jobPolls < 2)
           {'id': 7, 'progress': 1.0, 'status': 'muxing'}
-        ];
+        else
+          {'id': 7, 'progress': 1.0, 'status': 'done', 'finished': true}
+      ];
+    };
     clientRenderHooks = ClientRenderHooks()..xvfbRun = '';
     api = Api(FakeClient({
       ...apiRoutes({
@@ -199,6 +207,7 @@ void main() {
     expect(token, isNotEmpty);
     expect(controlTokens, contains(token));
     expect(controlTokens, isNot(contains('null')));
+    expect(jobPolls, greaterThan(1));
     expect(statuses, containsAll(['rendering', 'uploading']));
     expect(
         statuses,
@@ -334,9 +343,15 @@ void main() {
   });
   test('mismatched job id falls back to the last running job', () async {
     api.chunkSize = 2;
-    jobsReply = () => [
+    jobsReply = () {
+      jobPolls++;
+      return [
+        if (jobPolls < 2)
           {'id': 9, 'progress': 1.0}
-        ];
+        else
+          {'id': 9, 'progress': 1.0, 'finished': true}
+      ];
+    };
     await runClientRender(api, pid, job, CraftRunner(api), dir, 'fc-bin');
     expect(uploads, isEmpty);
     expect(chunked, 1);
