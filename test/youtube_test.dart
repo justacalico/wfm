@@ -17,6 +17,10 @@ Map<String, dynamic> uploadJson({
   String status = 'queued',
   double progress = 0,
   String error = '',
+  String videoId = '',
+  String title = 'Final',
+  String description = 'Description',
+  String privacy = 'private',
 }) =>
     {
       'id': id,
@@ -24,13 +28,13 @@ Map<String, dynamic> uploadJson({
       'projectId': 'p1',
       'renderId': 'r1',
       'sourcePath': 'Exports/final.mp4',
-      'title': 'Final',
-      'description': 'Description',
-      'privacy': 'private',
+      'title': title,
+      'description': description,
+      'privacy': privacy,
       'status': status,
       'progress': progress,
       'error': error,
-      'videoId': '',
+      'videoId': videoId,
       'attempts': 0,
       'createdAt': 1,
       'updatedAt': 1,
@@ -226,7 +230,11 @@ void main() {
       for (final (status, progress, error) in statuses)
         YouTubeUploadLine(
           upload: YouTubeUpload.fromJson(uploadJson(
-              id: status, status: status, progress: progress, error: error)),
+              id: status,
+              status: status,
+              progress: progress,
+              error: error,
+              videoId: status == 'published' ? 'videoabc' : '')),
           onReconnect: () => reconnects++,
         ),
       YouTubeUploadLine(
@@ -249,9 +257,64 @@ void main() {
         find.text('The upload was interrupted. It will resume automatically.'),
         findsOneWidget);
     expect(find.text('custom error'), findsOneWidget);
+    expect(find.byIcon(Icons.link), findsOneWidget);
+    await t.tap(find.byIcon(Icons.link));
+    await settle(t);
+    expect(find.text('Copied'), findsOneWidget);
     await t.tap(find.text('Reconnect YouTube'));
     await settle(t);
     expect(reconnects, 1);
+  });
+
+  testWidgets('edit dialog saves title description and privacy', (t) async {
+    final bodies = <Map<String, dynamic>>[];
+    installApi(extra: {
+      'PATCH /api/youtube/uploads/y1': (req) {
+        bodies.add(jsonDecode(req.body));
+        final body = jsonDecode(req.body);
+        return uploadJson(
+            status: 'published',
+            videoId: 'videoabc',
+            title: body['title'],
+            description: body['description'],
+            privacy: body['privacy']);
+      },
+    });
+    final upload = YouTubeUpload.fromJson(uploadJson(
+        status: 'published',
+        videoId: 'videoabc',
+        title: 'Old title',
+        description: 'Old description',
+        privacy: 'unlisted'));
+    await t.pumpWidget(testApp(Scaffold(
+        body: YouTubeEditDialog(
+            upload: upload,
+            onSave: (title, description, privacy) => Api.i.updateYouTubeUpload(
+                upload.id,
+                title: title,
+                description: description,
+                privacy: privacy)))));
+    await settle(t);
+    expect(find.text('Edit video'), findsOneWidget);
+    expect(t.widget<TextField>(find.byType(TextField).first).controller!.text,
+        'Old title');
+    expect(t.widget<TextField>(find.byType(TextField).at(1)).controller!.text,
+        'Old description');
+
+    await t.enterText(find.byType(TextField).first, '  New title  ');
+    await t.enterText(find.byType(TextField).at(1), '  New description  ');
+    await t.tap(find.byType(DropdownButtonFormField<String>));
+    await settle(t);
+    await t.tap(find.text('Public').last);
+    await settle(t);
+    await t.tap(find.widgetWithText(FilledButton, 'Save'));
+    await settle(t);
+    expect(bodies.single, {
+      'title': 'New title',
+      'description': 'New description',
+      'privacy': 'public'
+    });
+    expect(find.text('YouTube video updated'), findsOneWidget);
   });
 
   test('label helpers fall back to raw values', () {
@@ -264,5 +327,13 @@ void main() {
         'This export type cannot be uploaded to YouTube.');
     expect(youTubeUploadErrorLabel(l10n, 'youtube_api'),
         'The YouTube upload failed. Try again later.');
+    final published = YouTubeUpload.fromJson(
+        uploadJson(status: 'published', videoId: 'videoabc'));
+    final queued = YouTubeUpload.fromJson(uploadJson());
+    expect(youTubeVideoUrl(published), 'https://youtu.be/videoabc');
+    expect(youTubeVideoLinkAvailable(published), isTrue);
+    expect(youTubeVideoLinkAvailable(queued), isFalse);
+    expect(firstPublishedYouTubeUpload([queued]), isNull);
+    expect(firstPublishedYouTubeUpload([queued, published]), published);
   });
 }

@@ -96,6 +96,7 @@ class _RenderQueueButtonState extends State<RenderQueueButton> {
           onClear: _clear,
           onDownload: _download,
           onUpload: _uploadToYouTube,
+          onEditUpload: _editYouTubeUpload,
           onReconnect: _connectYouTube,
           onOpen: _openProject,
           onOpenUpload: _openUpload,
@@ -185,6 +186,19 @@ class _RenderQueueButtonState extends State<RenderQueueButton> {
                       title: title, description: description, privacy: privacy),
             ));
     if (upload != null) await _load();
+  }
+
+  Future<void> _editYouTubeUpload(YouTubeUpload upload) async {
+    _close();
+    final updated = await showDialog<YouTubeUpload>(
+        context: context,
+        builder: (_) => YouTubeEditDialog(
+              upload: upload,
+              onSave: (title, description, privacy) => Api.i
+                  .updateYouTubeUpload(upload.id,
+                      title: title, description: description, privacy: privacy),
+            ));
+    if (updated != null) await _load();
   }
 
   Future<void> _connectYouTube() async {
@@ -339,6 +353,7 @@ class _RenderQueueFlyout extends StatelessWidget {
   final VoidCallback onClear;
   final void Function(RenderJob) onDownload;
   final void Function(RenderJob) onUpload;
+  final void Function(YouTubeUpload) onEditUpload;
   final VoidCallback onReconnect;
   final void Function(RenderJob) onOpen;
   final void Function(YouTubeUpload) onOpenUpload;
@@ -350,6 +365,7 @@ class _RenderQueueFlyout extends StatelessWidget {
     required this.onClear,
     required this.onDownload,
     required this.onUpload,
+    required this.onEditUpload,
     required this.onReconnect,
     required this.onOpen,
     required this.onOpenUpload,
@@ -435,6 +451,7 @@ class _RenderQueueFlyout extends StatelessWidget {
                             onCancel: onCancel,
                             onDownload: onDownload,
                             onUpload: onUpload,
+                            onEditUpload: onEditUpload,
                             onReconnect: onReconnect,
                             youTubeConfigured: value.youTubeConfigured,
                             uploads: entry.uploads,
@@ -518,6 +535,7 @@ class _RenderJobRow extends StatelessWidget {
   final void Function(RenderJob) onCancel;
   final void Function(RenderJob) onDownload;
   final void Function(RenderJob) onUpload;
+  final void Function(YouTubeUpload) onEditUpload;
   final VoidCallback onReconnect;
   final void Function(RenderJob) onOpen;
   final List<YouTubeUpload> uploads;
@@ -528,6 +546,7 @@ class _RenderJobRow extends StatelessWidget {
     required this.onCancel,
     required this.onDownload,
     required this.onUpload,
+    required this.onEditUpload,
     required this.onReconnect,
     required this.onOpen,
     required this.uploads,
@@ -541,6 +560,7 @@ class _RenderJobRow extends StatelessWidget {
     final project = job.projectName.isEmpty
         ? job.projectId
         : Privacy.project(l10n, job.projectId, job.projectName);
+    final published = firstPublishedYouTubeUpload(uploads);
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: InkWell(
@@ -602,12 +622,20 @@ class _RenderJobRow extends StatelessWidget {
             Column(mainAxisSize: MainAxisSize.min, children: [
               if (job.status == 'done') ...[
                 if (youTubeConfigured)
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.cloud_upload_outlined, size: 20),
-                    tooltip: l10n.youTubeUpload,
-                    onPressed: () => onUpload(job),
-                  ),
+                  published == null
+                      ? IconButton(
+                          visualDensity: VisualDensity.compact,
+                          icon:
+                              const Icon(Icons.cloud_upload_outlined, size: 20),
+                          tooltip: l10n.youTubeUpload,
+                          onPressed: () => onUpload(job),
+                        )
+                      : IconButton(
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.edit_outlined, size: 20),
+                          tooltip: l10n.youTubeEditVideo,
+                          onPressed: () => onEditUpload(published),
+                        ),
                 IconButton(
                   visualDensity: VisualDensity.compact,
                   icon: const Icon(Icons.download, size: 20),

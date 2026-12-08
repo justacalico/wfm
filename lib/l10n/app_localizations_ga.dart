@@ -2154,6 +2154,15 @@ class AppLocalizationsGa extends AppLocalizations {
   String get youTubeUpload => 'Uaslódáil chuig YouTube';
 
   @override
+  String get youTubeEditVideo => 'Cuir an físeán in eagar';
+
+  @override
+  String get youTubeCopyLink => 'Cóipeáil an nasc';
+
+  @override
+  String get youTubeVideoUpdated => 'Nuashonraíodh an físeán YouTube';
+
+  @override
   String get youTubeTitle => 'Teideal';
 
   @override

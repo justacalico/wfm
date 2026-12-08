@@ -1519,6 +1519,16 @@ class Api {
         'privacy': privacy,
       }));
 
+  Future<YouTubeUpload> updateYouTubeUpload(String id,
+          {required String title,
+          required String description,
+          required String privacy}) async =>
+      YouTubeUpload.fromJson(await patch('/youtube/uploads/$id', {
+        'title': title,
+        'description': description,
+        'privacy': privacy,
+      }));
+
   Future<void> disconnectYouTube() => post('/youtube/disconnect', {});
 
   Future<List<User>> accounts() async =>

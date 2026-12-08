@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -38,6 +39,9 @@ Map<String, dynamic> uploadJson({
   required String renderId,
   String sourcePath = 'Exports/final.mp4',
   String title = 'final',
+  String description = '',
+  String privacy = 'private',
+  String videoId = '',
   String status = 'queued',
   double progress = 0,
   int createdAt = 0,
@@ -51,12 +55,12 @@ Map<String, dynamic> uploadJson({
       'renderId': renderId,
       'sourcePath': sourcePath,
       'title': title,
-      'description': '',
-      'privacy': 'private',
+      'description': description,
+      'privacy': privacy,
       'status': status,
       'progress': progress,
       'error': '',
-      'videoId': '',
+      'videoId': videoId,
       'attempts': 0,
       'createdAt': createdAt,
       'updatedAt': updatedAt,
@@ -411,6 +415,72 @@ void main() {
     await t.tap(find.text('Reconnect YouTube'));
     await settle(t);
     expect(find.text('Bad state: no browser'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('published queue upload copies its link and edits metadata',
+      (t) async {
+    final bodies = <Map<String, dynamic>>[];
+    final uploads = [
+      uploadJson(
+          renderId: 'r3',
+          title: 'Published final',
+          description: 'Old description',
+          privacy: 'private',
+          videoId: 'videoabc',
+          status: 'published',
+          progress: 1,
+          finishedAt: 2),
+    ];
+    installApi(extra: {
+      'GET /api/renders': (_) => [
+            renderJob(
+                id: 'r3',
+                status: 'done',
+                output: 'final',
+                projectName: 'Short Film'),
+          ],
+      'GET /api/youtube/uploads': (_) => uploads,
+      'PATCH /api/youtube/uploads/y-r3': (req) {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        bodies.add(body);
+        uploads[0]['title'] = body['title'];
+        uploads[0]['description'] = body['description'];
+        uploads[0]['privacy'] = body['privacy'];
+        return uploads[0];
+      },
+    });
+    await pumpQueue(t);
+    await openQueue(t);
+    expect(find.textContaining('Published on YouTube'), findsOneWidget);
+    expect(find.byIcon(Icons.cloud_upload_outlined), findsNothing);
+    expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
+
+    await t.tap(find.byIcon(Icons.link));
+    await settle(t);
+    expect(find.text('Copied'), findsOneWidget);
+
+    await t.tap(find.byIcon(Icons.edit_outlined));
+    await settle(t);
+    expect(find.text('Edit video'), findsOneWidget);
+    expect(t.widget<TextField>(find.byType(TextField).first).controller!.text,
+        'Published final');
+    await t.enterText(find.byType(TextField).first, 'Renamed final');
+    await t.enterText(find.byType(TextField).at(1), 'New description');
+    await t.tap(find.byType(DropdownButtonFormField<String>));
+    await settle(t);
+    await t.tap(find.text('Public').last);
+    await settle(t);
+    await t.tap(find.widgetWithText(FilledButton, 'Save'));
+    await settle(t);
+    expect(bodies.single, {
+      'title': 'Renamed final',
+      'description': 'New description',
+      'privacy': 'public'
+    });
+    expect(find.text('YouTube video updated'), findsOneWidget);
+    await openQueue(t);
+    expect(find.textContaining('Renamed final'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 

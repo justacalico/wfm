@@ -2519,8 +2519,11 @@ impl Db for SqliteDb {
         let u = upload.clone();
         self.q(move |c| {
             c.execute(
-                "UPDATE youtube_uploads SET status=?,progress=?,error=?,upload_url_enc=?,video_id=?,attempts=?,updated_at=?,finished_at=? WHERE id=?",
+                "UPDATE youtube_uploads SET title=?,description=?,privacy=?,status=?,progress=?,error=?,upload_url_enc=?,video_id=?,attempts=?,updated_at=?,finished_at=? WHERE id=?",
                 params![
+                    u.title,
+                    u.description,
+                    u.privacy,
                     u.status,
                     u.progress,
                     u.error,
@@ -5288,14 +5291,18 @@ mod tests {
         assert_eq!(db.youtube_upload_by_id("y1").await.unwrap().progress, 0.4);
         upload.progress = 1.0;
         upload.status = "published".into();
+        upload.title = "renamed".into();
+        upload.description = "new description".into();
+        upload.privacy = "unlisted".into();
         upload.video_id = "video".into();
         upload.finished_at = 3;
         db.youtube_upload_save(&upload).await.unwrap();
         assert!(db.youtube_uploads_active().await.unwrap().is_empty());
-        assert_eq!(
-            db.youtube_uploads_by_user("u", 0, 10).await.unwrap()[0].video_id,
-            "video"
-        );
+        let listed = db.youtube_uploads_by_user("u", 0, 10).await.unwrap();
+        assert_eq!(listed[0].video_id, "video");
+        assert_eq!(listed[0].title, "renamed");
+        assert_eq!(listed[0].description, "new description");
+        assert_eq!(listed[0].privacy, "unlisted");
         db.youtube_conn_delete("u").await.unwrap();
         assert!(db.youtube_conn_get("u").await.unwrap().is_none());
     }

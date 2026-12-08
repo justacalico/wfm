@@ -3848,6 +3848,24 @@ abstract class AppLocalizations {
   /// **'Upload to YouTube'**
   String get youTubeUpload;
 
+  /// No description provided for @youTubeEditVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit video'**
+  String get youTubeEditVideo;
+
+  /// No description provided for @youTubeCopyLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get youTubeCopyLink;
+
+  /// No description provided for @youTubeVideoUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'YouTube video updated'**
+  String get youTubeVideoUpdated;
+
   /// No description provided for @youTubeTitle.
   ///
   /// In en, this message translates to:

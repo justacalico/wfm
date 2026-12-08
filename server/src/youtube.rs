@@ -23,8 +23,7 @@ pub const UNSUPPORTED_FILE_TYPE: &str = "unsupported_file_type";
 pub const NETWORK_ERROR: &str = "network_error";
 pub const EXPORT_MISSING: &str = "export_missing";
 pub const YOUTUBE_API: &str = "youtube_api";
-pub const SCOPE: &str =
-    "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly";
+pub const SCOPE: &str = "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/youtube.force-ssl";
 
 #[derive(Debug)]
 pub struct YouTubeError(pub &'static str);
@@ -307,6 +306,77 @@ pub async fn access_token(state: &Arc<AppState>, conn: &mut YouTubeConnection) -
         .await
         .map_err(|_| YouTubeError(YOUTUBE_API))?;
     decrypt_secret(&state.cfg, &conn.access_token_enc)
+}
+
+fn copy_present(target: &mut Value, source: &Value, key: &str) {
+    if !source[key].is_null() {
+        target[key] = source[key].clone();
+    }
+}
+
+pub async fn update_video_metadata(
+    state: &Arc<AppState>,
+    job: &YouTubeUpload,
+    title: &str,
+    description: &str,
+    privacy: &str,
+) -> YtResult<()> {
+    let mut conn = state
+        .db
+        .youtube_conn_get(&job.user_id)
+        .await
+        .map_err(|_| YouTubeError(YOUTUBE_API))?
+        .ok_or(YouTubeError(AUTH_REQUIRED))?;
+    let access = access_token(state, &mut conn).await?;
+    let client = reqwest::Client::new();
+    let base = state.cfg.youtube_api_base.trim_end_matches('/');
+    let resp = client
+        .get(format!(
+            "{base}/videos?part=snippet,status&id={}",
+            enc(&job.video_id)
+        ))
+        .bearer_auth(&access)
+        .send()
+        .await
+        .map_err(|_| YouTubeError(NETWORK_ERROR))?;
+    let current = response_json(resp).await?;
+    let video = &current["items"][0];
+    let category = video["snippet"]["categoryId"].as_str().unwrap_or("");
+    if video.is_null() || category.is_empty() {
+        return err(YOUTUBE_API);
+    }
+    let mut snippet = json!({
+        "title": title,
+        "description": description,
+        "categoryId": category,
+    });
+    for key in ["tags", "defaultLanguage", "defaultAudioLanguage"] {
+        copy_present(&mut snippet, &video["snippet"], key);
+    }
+    let mut video_status = json!({"privacyStatus": privacy});
+    for key in [
+        "publishAt",
+        "license",
+        "embeddable",
+        "publicStatsViewable",
+        "selfDeclaredMadeForKids",
+        "containsSyntheticMedia",
+    ] {
+        copy_present(&mut video_status, &video["status"], key);
+    }
+    let resp = client
+        .put(format!("{base}/videos?part=snippet,status"))
+        .bearer_auth(access)
+        .json(&json!({
+            "id": job.video_id,
+            "snippet": snippet,
+            "status": video_status,
+        }))
+        .send()
+        .await
+        .map_err(|_| YouTubeError(NETWORK_ERROR))?;
+    response_json(resp).await?;
+    Ok(())
 }
 
 pub async fn revoke_connection(cfg: &crate::config::Config, conn: &YouTubeConnection) {
@@ -807,6 +877,7 @@ mod tests {
         assert!(url.contains("prompt=consent"));
         assert!(url.contains("state=state%20ok"));
         assert!(url.contains("youtube%2Eupload"));
+        assert!(url.contains("youtube%2Eforce%2Dssl"));
         c.youtube_redirect_uri.clear();
         let mut h = HeaderMap::new();
         h.insert(header::HOST, "school.example".parse().unwrap());
@@ -895,6 +966,7 @@ mod tests {
         forms: std::sync::Mutex<Vec<std::collections::HashMap<String, String>>>,
         revoked: std::sync::Mutex<Vec<String>>,
         metadata: std::sync::Mutex<Vec<Value>>,
+        updates: std::sync::Mutex<Vec<Value>>,
         uploads: std::sync::Mutex<Vec<(String, usize)>>,
         invalid_refresh: bool,
         processing: std::sync::Mutex<String>,
@@ -950,8 +1022,34 @@ mod tests {
     ) -> axum::Json<Value> {
         let status = mock.processing.lock().unwrap().clone();
         axum::Json(json!({
-            "items": [{"id": "video-1", "status": {"uploadStatus": status}}]
+            "items": [{
+                "id": "video-1",
+                "snippet": {
+                    "title": "Current title",
+                    "description": "Current description",
+                    "categoryId": "22",
+                    "tags": ["school", "film"],
+                    "defaultLanguage": "en",
+                    "defaultAudioLanguage": "en"
+                },
+                "status": {
+                    "uploadStatus": status,
+                    "license": "youtube",
+                    "embeddable": true,
+                    "publicStatsViewable": true,
+                    "selfDeclaredMadeForKids": false,
+                    "containsSyntheticMedia": false
+                }
+            }]
         }))
+    }
+
+    async fn mock_videos_put(
+        axum::extract::State(mock): axum::extract::State<Arc<MockGoogle>>,
+        axum::Json(value): axum::Json<Value>,
+    ) -> axum::Json<Value> {
+        mock.updates.lock().unwrap().push(value.clone());
+        axum::Json(value)
     }
 
     async fn mock_upload(
@@ -1002,7 +1100,9 @@ mod tests {
             .route("/channels", axum::routing::get(mock_channels))
             .route(
                 "/videos",
-                axum::routing::get(mock_videos_get).post(mock_videos_post),
+                axum::routing::get(mock_videos_get)
+                    .post(mock_videos_post)
+                    .put(mock_videos_put),
             )
             .route("/upload/session", axum::routing::put(mock_upload))
             .route("/revoke", axum::routing::post(mock_revoke))
@@ -1216,6 +1316,28 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(audit.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn metadata_update_preserves_existing_video_settings() {
+        let (base, mock) = mock_google(false).await;
+        let (state, mut upload) = fixture(&base, String::new(), "published").await;
+        upload.video_id = "video-1".into();
+        update_video_metadata(&state, &upload, "New title", "New description", "public")
+            .await
+            .unwrap();
+        let sent = mock.updates.lock().unwrap()[0].clone();
+        assert_eq!(sent["id"], "video-1");
+        assert_eq!(sent["snippet"]["title"], "New title");
+        assert_eq!(sent["snippet"]["description"], "New description");
+        assert_eq!(sent["snippet"]["categoryId"], "22");
+        assert_eq!(sent["snippet"]["tags"], json!(["school", "film"]));
+        assert_eq!(sent["snippet"]["defaultLanguage"], "en");
+        assert_eq!(sent["status"]["privacyStatus"], "public");
+        assert_eq!(sent["status"]["license"], "youtube");
+        assert_eq!(sent["status"]["embeddable"], true);
+        assert_eq!(sent["status"]["publicStatsViewable"], true);
+        assert_eq!(mock.forms.lock().unwrap()[0]["grant_type"], "refresh_token");
     }
 
     #[tokio::test]
