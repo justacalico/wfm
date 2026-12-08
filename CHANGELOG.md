@@ -2,6 +2,13 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.86.2 - 2026-12-08
+#### Bug Fixes
+- (**ci**) 固定 ScriptCraft 标签提交 - (7c179e3) - calico
+- 修复安全审计发现的问题 - (f855bba) - calico
+
+- - -
+
 ## v0.86.1 - 2026-12-07
 #### Bug Fixes
 - (**server**) 跳过导出代理生成 - (041514f) - calico
