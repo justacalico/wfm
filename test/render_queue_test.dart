@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wfm/api.dart';
 import 'package:wfm/main.dart';
 import 'package:wfm/platform.dart';
 import 'package:wfm/render_queue.dart';
@@ -31,6 +32,31 @@ Map<String, dynamic> renderJob({
       'progress': progress,
       'error': error,
       'createdAt': createdAt,
+    };
+
+Map<String, dynamic> uploadJson({
+  required String renderId,
+  int createdAt = 0,
+  int updatedAt = 0,
+  int finishedAt = 0,
+}) =>
+    {
+      'id': 'y-$renderId',
+      'userId': 'u1',
+      'projectId': 'p1',
+      'renderId': renderId,
+      'sourcePath': 'Exports/final.mp4',
+      'title': 'final',
+      'description': '',
+      'privacy': 'private',
+      'status': 'queued',
+      'progress': 0,
+      'error': '',
+      'videoId': '',
+      'attempts': 0,
+      'createdAt': createdAt,
+      'updatedAt': updatedAt,
+      'finishedAt': finishedAt,
     };
 
 void main() {
@@ -61,6 +87,39 @@ void main() {
     await t.tap(find.widgetWithText(ListTile, 'Queue'));
     await settle(t);
   }
+
+  test('sortedQueueJobs uses render and YouTube activity', () {
+    RenderJob job(String id, int createdAt, [int finishedAt = 0]) =>
+        RenderJob.fromJson(
+            renderJob(id: id, status: 'done', output: id, createdAt: createdAt)
+              ..['finishedAt'] = finishedAt);
+    YouTubeUpload upload(String renderId, int updatedAt) =>
+        YouTubeUpload.fromJson(
+            uploadJson(renderId: renderId, updatedAt: updatedAt));
+
+    expect(
+        sortedQueueJobs([job('older', 100), job('newer', 200)], const [])
+            .map((j) => j.id),
+        ['newer', 'older']);
+    expect(
+        sortedQueueJobs([
+          job('older', 100),
+          job('newer', 200)
+        ], [
+          upload('older', 300),
+          upload('', 500),
+        ]).map((j) => j.id),
+        ['older', 'newer']);
+    expect(
+        sortedQueueJobs([job('done', 100, 400), job('newer', 200)], const [])
+            .first
+            .id,
+        'done');
+    expect(
+        sortedQueueJobs([job('b', 100), job('a', 100)], const [])
+            .map((j) => j.id),
+        ['a', 'b']);
+  });
 
   testWidgets('wide flyout shows jobs, actions, and reopens', (t) async {
     var canceled = 0;

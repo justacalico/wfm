@@ -201,6 +201,30 @@ class _RenderQueueButtonState extends State<RenderQueueButton> {
   }
 }
 
+int _youTubeActivity(YouTubeUpload upload) =>
+    math.max(upload.createdAt, math.max(upload.updatedAt, upload.finishedAt));
+
+List<RenderJob> sortedQueueJobs(
+    List<RenderJob> jobs, List<YouTubeUpload> uploads) {
+  final uploadActivity = <String, int>{};
+  for (final upload in uploads) {
+    if (upload.renderId.isEmpty) continue;
+    uploadActivity[upload.renderId] = math.max(
+        _youTubeActivity(upload), uploadActivity[upload.renderId] ?? 0);
+  }
+
+  int activity(RenderJob job) => math.max(
+      math.max(job.createdAt, job.finishedAt), uploadActivity[job.id] ?? 0);
+
+  return [...jobs]..sort((a, b) {
+      final byActivity = activity(b).compareTo(activity(a));
+      if (byActivity != 0) return byActivity;
+      final byCreated = b.createdAt.compareTo(a.createdAt);
+      if (byCreated != 0) return byCreated;
+      return a.id.compareTo(b.id);
+    });
+}
+
 class _RenderQueueFlyout extends StatelessWidget {
   final ValueListenable<_QueueState> state;
   final Future<void> Function() onRefresh;
@@ -241,6 +265,9 @@ class _RenderQueueFlyout extends StatelessWidget {
           valueListenable: state,
           builder: (context, value, _) {
             final jobs = value.jobs;
+            final sorted = jobs == null
+                ? const <RenderJob>[]
+                : sortedQueueJobs(jobs, value.uploads);
             return Column(mainAxisSize: MainAxisSize.min, children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
@@ -282,7 +309,7 @@ class _RenderQueueFlyout extends StatelessWidget {
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
                     child: Column(children: [
-                      for (final job in jobs)
+                      for (final job in sorted)
                         _RenderJobRow(
                           job: job,
                           onCancel: onCancel,
