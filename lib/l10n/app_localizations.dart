@@ -593,7 +593,7 @@ abstract class AppLocalizations {
   /// No description provided for @renderQueue.
   ///
   /// In en, this message translates to:
-  /// **'Render queue'**
+  /// **'Queue'**
   String get renderQueue;
 
   /// No description provided for @renderQueueEmpty.

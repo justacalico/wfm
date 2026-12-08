@@ -127,7 +127,7 @@
     }
   },
   "noRenders": "Níl aon rindreáil ann fós.",
-  "renderQueue": "Scuaine rindreála",
+  "renderQueue": "Scuaine",
   "renderQueueEmpty": "Níl aon tasc rindreála ann fós.",
   "renderQueueLoadError": "Níorbh fhéidir tascanna rindreála a lódáil.",
   "openProject": "Oscail tionscadal",

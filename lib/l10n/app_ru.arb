@@ -127,7 +127,7 @@
     }
   },
   "noRenders": "Рендеров пока нет.",
-  "renderQueue": "Очередь рендеров",
+  "renderQueue": "Очередь",
   "renderQueueEmpty": "Пока нет задач рендеринга.",
   "renderQueueLoadError": "Не удалось загрузить задачи рендеринга.",
   "openProject": "Открыть проект",

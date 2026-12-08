@@ -127,7 +127,7 @@
     }
   },
   "noRenders": "No renders yet.",
-  "renderQueue": "Render queue",
+  "renderQueue": "Queue",
   "renderQueueEmpty": "No render jobs yet.",
   "renderQueueLoadError": "Couldn't load render jobs.",
   "openProject": "Open project",

@@ -127,7 +127,7 @@
     }
   },
   "noRenders": "还没有渲染任务。",
-  "renderQueue": "渲染队列",
+  "renderQueue": "队列",
   "renderQueueEmpty": "还没有渲染任务。",
   "renderQueueLoadError": "无法加载渲染任务。",
   "openProject": "打开项目",

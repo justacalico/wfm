@@ -280,7 +280,7 @@ class AppLocalizationsGa extends AppLocalizations {
   String get noRenders => 'Níl aon rindreáil ann fós.';
 
   @override
-  String get renderQueue => 'Scuaine rindreála';
+  String get renderQueue => 'Scuaine';
 
   @override
   String get renderQueueEmpty => 'Níl aon tasc rindreála ann fós.';

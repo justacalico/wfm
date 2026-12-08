@@ -58,7 +58,7 @@ void main() {
   }
 
   Future<void> openQueue(WidgetTester t) async {
-    await t.tap(find.widgetWithText(ListTile, 'Render queue'));
+    await t.tap(find.widgetWithText(ListTile, 'Queue'));
     await settle(t);
   }
 
@@ -333,7 +333,7 @@ void main() {
       Spacer()
     ]))));
     await t.pump();
-    await t.tap(find.widgetWithText(ListTile, 'Render queue'));
+    await t.tap(find.widgetWithText(ListTile, 'Queue'));
     await t.pump();
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     await t.pumpWidget(const SizedBox());
