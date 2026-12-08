@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.88.0 - 2026-12-08
+#### Features
+- 添加 YouTube 视频链接复制和编辑 - (06a5c18) - calico
+
+- - -
+
 ## v0.87.2 - 2026-12-08
 #### Bug Fixes
 - (**ci**) 修复 Flutter 版本识别 - (0deacfa) - calico
