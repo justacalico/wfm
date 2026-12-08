@@ -273,13 +273,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get noRenders => '还没有渲染任务。';
 
   @override
-  String get renderQueue => '渲染队列';
+  String get renderQueue => '队列';
 
   @override
   String get renderQueueEmpty => '还没有渲染任务。';
 
   @override
   String get renderQueueLoadError => '无法加载渲染任务。';
+
+  @override
+  String get clearQueue => '清空队列';
+
+  @override
+  String clearQueueBody(Object count) {
+    return '从队列中移除 $count 个未运行的渲染任务？导出的文件会保留。';
+  }
 
   @override
   String get openProject => '打开项目';

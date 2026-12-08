@@ -49,6 +49,24 @@ void main() {
     expect(extOf('nodot'), '');
   });
 
+  test('youtube uploadable video extensions match the server', () {
+    for (final name in [
+      'a.mp4',
+      'a.mov',
+      'a.webm',
+      'a.mkv',
+      'a.avi',
+      'a.mpeg',
+      'a.mpg',
+      'A.MP4'
+    ]) {
+      expect(youTubeUploadable(name), isTrue, reason: name);
+    }
+    for (final name in ['a.m4v', 'a.srt', 'a.png', 'nodot']) {
+      expect(youTubeUploadable(name), isFalse, reason: name);
+    }
+  });
+
   test('upload accept lists quicktime before extensions', () {
     final accept = uploadAccept(uploadExts);
     expect(

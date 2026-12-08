@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wfm/api.dart';
 import 'package:wfm/main.dart';
 import 'package:wfm/platform.dart';
 import 'package:wfm/render_queue.dart';
@@ -33,6 +34,35 @@ Map<String, dynamic> renderJob({
       'createdAt': createdAt,
     };
 
+Map<String, dynamic> uploadJson({
+  required String renderId,
+  String sourcePath = 'Exports/final.mp4',
+  String title = 'final',
+  String status = 'queued',
+  double progress = 0,
+  int createdAt = 0,
+  int updatedAt = 0,
+  int finishedAt = 0,
+}) =>
+    {
+      'id': 'y-$renderId',
+      'userId': 'u1',
+      'projectId': 'p1',
+      'renderId': renderId,
+      'sourcePath': sourcePath,
+      'title': title,
+      'description': '',
+      'privacy': 'private',
+      'status': status,
+      'progress': progress,
+      'error': '',
+      'videoId': '',
+      'attempts': 0,
+      'createdAt': createdAt,
+      'updatedAt': updatedAt,
+      'finishedAt': finishedAt,
+    };
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({'server': 'http://test'});
@@ -58,9 +88,42 @@ void main() {
   }
 
   Future<void> openQueue(WidgetTester t) async {
-    await t.tap(find.widgetWithText(ListTile, 'Render queue'));
+    await t.tap(find.widgetWithText(ListTile, 'Queue'));
     await settle(t);
   }
+
+  test('sortedQueueJobs uses render and YouTube activity', () {
+    RenderJob job(String id, int createdAt, [int finishedAt = 0]) =>
+        RenderJob.fromJson(
+            renderJob(id: id, status: 'done', output: id, createdAt: createdAt)
+              ..['finishedAt'] = finishedAt);
+    YouTubeUpload upload(String renderId, int updatedAt) =>
+        YouTubeUpload.fromJson(
+            uploadJson(renderId: renderId, updatedAt: updatedAt));
+
+    expect(
+        sortedQueueJobs([job('older', 100), job('newer', 200)], const [])
+            .map((j) => j.id),
+        ['newer', 'older']);
+    expect(
+        sortedQueueJobs([
+          job('older', 100),
+          job('newer', 200)
+        ], [
+          upload('older', 300),
+          upload('', 500),
+        ]).map((j) => j.id),
+        ['older', 'newer']);
+    expect(
+        sortedQueueJobs([job('done', 100, 400), job('newer', 200)], const [])
+            .first
+            .id,
+        'done');
+    expect(
+        sortedQueueJobs([job('b', 100), job('a', 100)], const [])
+            .map((j) => j.id),
+        ['a', 'b']);
+  });
 
   testWidgets('wide flyout shows jobs, actions, and reopens', (t) async {
     var canceled = 0;
@@ -187,6 +250,68 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('clear queue removes non-running jobs after confirmation',
+      (t) async {
+    final jobs = [
+      renderJob(id: 'r1', status: 'running', output: 'active'),
+      renderJob(id: 'r2', status: 'done', output: 'done'),
+      renderJob(id: 'r3', status: 'failed', output: 'failed'),
+      renderJob(id: 'r4', status: 'canceled', output: 'canceled'),
+    ];
+    final deleted = <String>[];
+    installApi(extra: {
+      'GET /api/renders': (_) => jobs,
+      for (final id in ['r2', 'r3', 'r4'])
+        'DELETE /api/renders/$id': (_) {
+          deleted.add(id);
+          jobs.removeWhere((job) => job['id'] == id);
+          return {'ok': true};
+        },
+    });
+    await pumpQueue(t);
+    await openQueue(t);
+
+    await t.tap(find.byTooltip('Clear queue'));
+    await settle(t);
+    expect(find.text('Clear queue'), findsOneWidget);
+    expect(
+        find.text(
+            'Remove 3 non-running render jobs from the queue? Exported files are kept.'),
+        findsOneWidget);
+    await t.tap(find.text('Cancel'));
+    await settle(t);
+    expect(deleted, isEmpty);
+
+    await openQueue(t);
+    await t.tap(find.byTooltip('Clear queue'));
+    await settle(t);
+    await t.tap(find.text('Confirm'));
+    await settle(t);
+    expect(deleted, ['r2', 'r3', 'r4']);
+    await openQueue(t);
+    expect(find.text('active'), findsOneWidget);
+    expect(find.text('done'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('clear queue failure surfaces a notice', (t) async {
+    installApi(extra: {
+      'GET /api/renders': (_) => [
+            renderJob(id: 'r2', status: 'done', output: 'done'),
+          ],
+      'DELETE /api/renders/r2': (_) =>
+          http.Response('{"error":"cannot delete"}', 409),
+    });
+    await pumpQueue(t);
+    await openQueue(t);
+    await t.tap(find.byTooltip('Clear queue'));
+    await settle(t);
+    await t.tap(find.text('Confirm'));
+    await settle(t);
+    expect(find.text('cannot delete'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('action failures surface notices', (t) async {
     installApi(extra: {
       'GET /api/renders': (_) => [
@@ -289,6 +414,44 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('upload action is hidden when YouTube is not configured',
+      (t) async {
+    var uploadLoads = 0;
+    installApi(extra: {
+      'GET /api/renders': (_) => [
+            renderJob(id: 'r3', status: 'done', output: 'final'),
+          ],
+      'GET /api/youtube/connection': (_) =>
+          {'configured': false, 'connected': false},
+      'GET /api/youtube/uploads': (_) {
+        uploadLoads++;
+        return <dynamic>[];
+      },
+    });
+    await pumpQueue(t);
+    await openQueue(t);
+    expect(find.text('final'), findsOneWidget);
+    expect(find.byIcon(Icons.cloud_upload_outlined), findsNothing);
+    expect(find.byIcon(Icons.download), findsOneWidget);
+    expect(uploadLoads, 0);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('queue loads when the YouTube connection check fails', (t) async {
+    installApi(extra: {
+      'GET /api/renders': (_) => [
+            renderJob(id: 'r3', status: 'done', output: 'final'),
+          ],
+      'GET /api/youtube/connection': (_) =>
+          http.Response('{"error":"offline"}', 500),
+    });
+    await pumpQueue(t);
+    await openQueue(t);
+    expect(find.text('final'), findsOneWidget);
+    expect(find.byIcon(Icons.cloud_upload_outlined), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('render queue still loads when YouTube uploads fail', (t) async {
     installApi(extra: {
       'GET /api/renders': (_) => [
@@ -300,6 +463,58 @@ void main() {
     await pumpQueue(t);
     await openQueue(t);
     expect(find.text('final'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('file upload activity joins its render and moves it up',
+      (t) async {
+    installApi(extra: {
+      'GET /api/renders': (_) => [
+            renderJob(
+                id: 'r1', status: 'done', output: 'final', createdAt: 100),
+            renderJob(
+                id: 'r2', status: 'done', output: 'newer', createdAt: 200),
+          ],
+      'GET /api/youtube/uploads': (_) => [
+            uploadJson(
+                renderId: '',
+                sourcePath: 'Exports/final.mp4',
+                title: 'uploaded final',
+                updatedAt: 300),
+          ],
+    });
+    await pumpQueue(t);
+    await openQueue(t);
+    expect(find.text('final.mp4'), findsNothing);
+    expect(find.textContaining('uploaded final'), findsOneWidget);
+    expect(t.getTopLeft(find.text('final')).dy,
+        lessThan(t.getTopLeft(find.text('newer')).dy));
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('standalone file uploads appear and open project files',
+      (t) async {
+    installApi(extra: {
+      'GET /api/renders': (_) => <dynamic>[],
+      'GET /api/youtube/uploads': (_) => [
+            uploadJson(
+                renderId: '',
+                sourcePath: 'Exports/manual.mp4',
+                title: 'manual',
+                status: 'uploading',
+                progress: .4,
+                createdAt: 1700000000),
+          ],
+    });
+    await pumpQueue(t);
+    await openQueue(t);
+    expect(find.text('manual.mp4'), findsOneWidget);
+    expect(find.textContaining('Uploading to YouTube'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+
+    await t.tap(find.text('manual.mp4'));
+    await settle(t);
+    expect(find.text('manual.mp4'), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
 
@@ -333,7 +548,7 @@ void main() {
       Spacer()
     ]))));
     await t.pump();
-    await t.tap(find.widgetWithText(ListTile, 'Render queue'));
+    await t.tap(find.widgetWithText(ListTile, 'Queue'));
     await t.pump();
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     await t.pumpWidget(const SizedBox());

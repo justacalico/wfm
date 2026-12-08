@@ -127,9 +127,16 @@
     }
   },
   "noRenders": "还没有渲染任务。",
-  "renderQueue": "渲染队列",
+  "renderQueue": "队列",
   "renderQueueEmpty": "还没有渲染任务。",
   "renderQueueLoadError": "无法加载渲染任务。",
+  "clearQueue": "清空队列",
+  "clearQueueBody": "从队列中移除 {count} 个未运行的渲染任务？导出的文件会保留。",
+  "@clearQueueBody": {
+    "placeholders": {
+      "count": {}
+    }
+  },
   "openProject": "打开项目",
   "renderStatusQueued": "排队中",
   "renderStatusRunning": "渲染中",

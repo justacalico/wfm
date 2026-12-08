@@ -148,7 +148,14 @@ void main() {
       },
     });
     final job = RenderJob.fromJson({'id': 'r1', 'outputName': 'final.mp4'});
-    await t.pumpWidget(testApp(Scaffold(body: YouTubeUploadDialog(job: job))));
+    await t.pumpWidget(testApp(Scaffold(
+        body: YouTubeUploadDialog(
+            initialTitle: 'final',
+            onUpload: (title, description, privacy) => Api.i
+                .createYouTubeUpload(job.id,
+                    title: title,
+                    description: description,
+                    privacy: privacy)))));
     await settle(t);
     expect(t.widget<TextField>(find.byType(TextField).first).controller!.text,
         'final');
@@ -184,7 +191,14 @@ void main() {
           : uploadJson(),
     });
     final job = RenderJob.fromJson({'id': 'r1', 'outputName': 'final'});
-    await t.pumpWidget(testApp(Scaffold(body: YouTubeUploadDialog(job: job))));
+    await t.pumpWidget(testApp(Scaffold(
+        body: YouTubeUploadDialog(
+            initialTitle: 'final',
+            onUpload: (title, description, privacy) => Api.i
+                .createYouTubeUpload(job.id,
+                    title: title,
+                    description: description,
+                    privacy: privacy)))));
     await settle(t);
     await t.tap(find.widgetWithText(FilledButton, 'Upload'));
     await settle(t);

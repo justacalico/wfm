@@ -122,8 +122,11 @@ class _YouTubeSettingsTileState extends State<YouTubeSettingsTile> {
 }
 
 class YouTubeUploadDialog extends StatefulWidget {
-  final RenderJob job;
-  const YouTubeUploadDialog({super.key, required this.job});
+  final String initialTitle;
+  final Future<YouTubeUpload> Function(
+      String title, String description, String privacy) onUpload;
+  const YouTubeUploadDialog(
+      {super.key, required this.initialTitle, required this.onUpload});
 
   @override
   State<YouTubeUploadDialog> createState() => _YouTubeUploadDialogState();
@@ -138,9 +141,7 @@ class _YouTubeUploadDialogState extends State<YouTubeUploadDialog> {
   @override
   void initState() {
     super.initState();
-    _titleCtl = TextEditingController(
-      text: widget.job.outputName.replaceFirst(RegExp(r'\.[^.]+$'), ''),
-    );
+    _titleCtl = TextEditingController(text: widget.initialTitle);
   }
 
   @override
@@ -158,11 +159,10 @@ class _YouTubeUploadDialogState extends State<YouTubeUploadDialog> {
     }
     setState(() => _busy = true);
     try {
-      final upload = await Api.i.createYouTubeUpload(
-        widget.job.id,
-        title: _titleCtl.text.trim(),
-        description: _descriptionCtl.text.trim(),
-        privacy: _privacy,
+      final upload = await widget.onUpload(
+        _titleCtl.text.trim(),
+        _descriptionCtl.text.trim(),
+        _privacy,
       );
       if (mounted) {
         Navigator.of(context).pop(upload);

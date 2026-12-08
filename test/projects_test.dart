@@ -2079,6 +2079,93 @@ void main() {
       expect(find.textContaining('Processing'), findsNothing);
     });
 
+    testWidgets('export video menu uploads to YouTube', (t) async {
+      final bodies = <Map<String, dynamic>>[];
+      installApi(extra: {
+        'GET /api/projects/p1/files': (req) =>
+            (req.url.queryParameters['path'] ?? '') == 'Exports'
+                ? [
+                    {
+                      'name': 'export.mp4',
+                      'path': 'Exports/export.mp4',
+                      'type': 'file',
+                      'size': 2048,
+                      'modified': 1
+                    },
+                  ]
+                : <dynamic>[],
+        'POST /api/projects/p1/youtube': (req) {
+          bodies.add(jsonDecode(req.body));
+          return {'id': 'y1', 'status': 'queued'};
+        },
+      });
+      await pump(t, Scaffold(body: FilesTab(project: p1, path: 'Exports')));
+      expect(find.text('export.mp4'), findsOneWidget);
+
+      await t.tap(find.byType(PopupMenuButton<String>));
+      await settle(t);
+      await t.tap(find.text('Upload to YouTube'));
+      await settle(t);
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(t.widget<TextField>(find.byType(TextField).first).controller!.text,
+          'export');
+      await t.enterText(find.byType(TextField).at(1), 'Made at school');
+      await t.tap(find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.widgetWithText(FilledButton, 'Upload')));
+      await settle(t);
+      expect(bodies.single, {
+        'path': 'Exports/export.mp4',
+        'title': 'export',
+        'description': 'Made at school',
+        'privacy': 'private'
+      });
+      expect(find.text('YouTube upload queued'), findsOneWidget);
+    });
+
+    testWidgets('export upload item is hidden when YouTube is not configured',
+        (t) async {
+      installApi(extra: {
+        'GET /api/youtube/connection': (_) =>
+            {'configured': false, 'connected': false},
+        'GET /api/projects/p1/files': (req) => [
+              {
+                'name': 'export.mp4',
+                'path': 'Exports/export.mp4',
+                'type': 'file',
+                'size': 2048,
+                'modified': 1
+              },
+            ],
+      });
+      await pump(t, Scaffold(body: FilesTab(project: p1, path: 'Exports')));
+      await t.tap(find.byType(PopupMenuButton<String>));
+      await settle(t);
+      expect(find.text('Download'), findsOneWidget);
+      expect(find.text('Upload to YouTube'), findsNothing);
+    });
+
+    testWidgets('export upload item stays hidden when configuration fails',
+        (t) async {
+      installApi(extra: {
+        'GET /api/youtube/connection': (_) =>
+            http.Response('{"error":"offline"}', 500),
+        'GET /api/projects/p1/files': (req) => [
+              {
+                'name': 'export.mp4',
+                'path': 'Exports/export.mp4',
+                'type': 'file',
+                'size': 2048,
+                'modified': 1
+              },
+            ],
+      });
+      await pump(t, Scaffold(body: FilesTab(project: p1, path: 'Exports')));
+      await t.tap(find.byType(PopupMenuButton<String>));
+      await settle(t);
+      expect(find.text('Upload to YouTube'), findsNothing);
+    });
+
     testWidgets('browse, crumbs, file menu actions', (t) async {
       var opened = '';
       openExternalForTesting = (u) => opened = u;

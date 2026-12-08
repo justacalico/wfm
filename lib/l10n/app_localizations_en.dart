@@ -274,13 +274,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noRenders => 'No renders yet.';
 
   @override
-  String get renderQueue => 'Render queue';
+  String get renderQueue => 'Queue';
 
   @override
   String get renderQueueEmpty => 'No render jobs yet.';
 
   @override
   String get renderQueueLoadError => 'Couldn\'t load render jobs.';
+
+  @override
+  String get clearQueue => 'Clear queue';
+
+  @override
+  String clearQueueBody(Object count) {
+    return 'Remove $count non-running render jobs from the queue? Exported files are kept.';
+  }
 
   @override
   String get openProject => 'Open project';

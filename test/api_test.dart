@@ -218,6 +218,10 @@ void main() {
           bodies.add(req.body);
           return {'id': 'y1', 'status': 'queued'};
         },
+        'POST /api/projects/p1/youtube': (req) {
+          bodies.add(req.body);
+          return {'id': 'y2', 'status': 'queued'};
+        },
         'POST /api/youtube/disconnect': (_) => {'ok': true},
       }));
       api.baseUrl = 'https://wfm.test';
@@ -227,8 +231,18 @@ void main() {
       final upload = await api.createYouTubeUpload('r1',
           title: 'Title', description: 'Desc', privacy: 'public');
       expect(upload.id, 'y1');
-      expect(jsonDecode(bodies.single),
+      expect(jsonDecode(bodies.first),
           {'title': 'Title', 'description': 'Desc', 'privacy': 'public'});
+      final fileUpload = await api.createYouTubeFileUpload(
+          'p1', 'Exports/final.mp4',
+          title: 'File title', description: 'File desc', privacy: 'unlisted');
+      expect(fileUpload.id, 'y2');
+      expect(jsonDecode(bodies.last), {
+        'path': 'Exports/final.mp4',
+        'title': 'File title',
+        'description': 'File desc',
+        'privacy': 'unlisted'
+      });
       await api.disconnectYouTube();
     });
 

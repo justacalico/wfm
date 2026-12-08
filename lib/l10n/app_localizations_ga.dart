@@ -280,7 +280,7 @@ class AppLocalizationsGa extends AppLocalizations {
   String get noRenders => 'Níl aon rindreáil ann fós.';
 
   @override
-  String get renderQueue => 'Scuaine rindreála';
+  String get renderQueue => 'Scuaine';
 
   @override
   String get renderQueueEmpty => 'Níl aon tasc rindreála ann fós.';
@@ -288,6 +288,14 @@ class AppLocalizationsGa extends AppLocalizations {
   @override
   String get renderQueueLoadError =>
       'Níorbh fhéidir tascanna rindreála a lódáil.';
+
+  @override
+  String get clearQueue => 'Glan an scuaine';
+
+  @override
+  String clearQueueBody(Object count) {
+    return 'Bain $count tasc rindreála nach bhfuil ag rith as an scuaine? Coinneofar na comhaid easpórtáilte.';
+  }
 
   @override
   String get openProject => 'Oscail tionscadal';

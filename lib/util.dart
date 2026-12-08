@@ -242,6 +242,11 @@ String uploadName(String name, [String mime = '']) {
   return '$clean.$ext';
 }
 
+bool youTubeUploadable(String name) => switch (extOf(name)) {
+      'mp4' || 'mov' || 'webm' || 'mkv' || 'avi' || 'mpeg' || 'mpg' => true,
+      _ => false,
+    };
+
 bool playableMedia(String name) => switch (extOf(name)) {
       'mp4' ||
       'mov' ||

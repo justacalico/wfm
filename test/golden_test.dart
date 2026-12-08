@@ -322,7 +322,7 @@ void main() {
     await pumpWfm(t);
     await snap(t, '$dir/home');
 
-    await tapNav(t, 'Render queue');
+    await tapNav(t, 'Queue');
     await snap(t, '$dir/render_queue');
     await t.tapAt(const Offset(1270, 400));
     await settle(t);
