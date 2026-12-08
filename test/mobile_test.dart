@@ -102,6 +102,31 @@ void main() {
     expect(find.text('Downloads'), findsNothing);
   });
 
+  testWidgets('mobile queue opens as a bottom sheet from the drawer',
+      (t) async {
+    isMobileForTesting = true;
+    installApi();
+    await phone(t);
+    await t.pumpWidget(MediaQuery(
+      data: const MediaQueryData(size: Size(400, 800)),
+      child: const WfmApp(),
+    ));
+    await settle(t);
+    await t.tap(find.byTooltip('Open navigation menu'));
+    await settle(t);
+
+    await t.tap(find.widgetWithText(ListTile, 'Queue'));
+    await settle(t);
+    expect(find.byType(BottomSheet), findsOneWidget);
+    final sheet = t.getRect(find.byType(BottomSheet));
+    expect(sheet.left, 0);
+    expect(sheet.bottom, 800);
+
+    await t.tapAt(const Offset(4, 4));
+    await settle(t);
+    expect(find.byType(BottomSheet), findsNothing);
+  });
+
   testWidgets('mobile hides the editors settings section', (t) async {
     isMobileForTesting = true;
     installApi(extra: {'GET *': (_) => []});
