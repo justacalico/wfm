@@ -98,6 +98,7 @@ class _RenderQueueButtonState extends State<RenderQueueButton> {
           onUpload: _uploadToYouTube,
           onReconnect: _connectYouTube,
           onOpen: _openProject,
+          onOpenUpload: _openUpload,
         );
         return Stack(children: [
           Positioned.fill(
@@ -194,14 +195,20 @@ class _RenderQueueButtonState extends State<RenderQueueButton> {
     }
   }
 
-  Future<void> _openProject(RenderJob job) async {
+  Future<void> _openProject(RenderJob job) =>
+      _openProjectId(job.projectId, tab: 1);
+
+  Future<void> _openUpload(YouTubeUpload upload) =>
+      _openProjectId(upload.projectId, tab: 0);
+
+  Future<void> _openProjectId(String projectId, {required int tab}) async {
     try {
-      final project = await Api.i.project(job.projectId);
+      final project = await Api.i.project(projectId);
       if (!mounted) return;
       _close();
       context
           .findAncestorStateOfType<ShellState>()
-          ?.openProject(project, tab: 1);
+          ?.openProject(project, tab: tab);
       widget.onNavigate?.call();
     } catch (e) {
       if (mounted) snack(context, e);
@@ -245,25 +252,84 @@ class _RenderQueueButtonState extends State<RenderQueueButton> {
 int _youTubeActivity(YouTubeUpload upload) =>
     math.max(upload.createdAt, math.max(upload.updatedAt, upload.finishedAt));
 
+String _uploadFileName(YouTubeUpload upload) =>
+    upload.sourcePath.split('/').last;
+
+bool _uploadMatchesJob(YouTubeUpload upload, RenderJob job) {
+  if (upload.renderId.isNotEmpty) return upload.renderId == job.id;
+  if (upload.projectId != job.projectId) return false;
+  final name = _uploadFileName(upload);
+  final stem =
+      name.contains('.') ? name.substring(0, name.lastIndexOf('.')) : name;
+  return job.outputName == name || job.outputName == stem;
+}
+
+int _jobActivity(RenderJob job, List<YouTubeUpload> uploads) {
+  var activity = math.max(job.createdAt, job.finishedAt);
+  for (final upload in uploads) {
+    if (_uploadMatchesJob(upload, job)) {
+      activity = math.max(activity, _youTubeActivity(upload));
+    }
+  }
+  return activity;
+}
+
 List<RenderJob> sortedQueueJobs(
     List<RenderJob> jobs, List<YouTubeUpload> uploads) {
-  final uploadActivity = <String, int>{};
-  for (final upload in uploads) {
-    if (upload.renderId.isEmpty) continue;
-    uploadActivity[upload.renderId] = math.max(
-        _youTubeActivity(upload), uploadActivity[upload.renderId] ?? 0);
-  }
-
-  int activity(RenderJob job) => math.max(
-      math.max(job.createdAt, job.finishedAt), uploadActivity[job.id] ?? 0);
-
   return [...jobs]..sort((a, b) {
-      final byActivity = activity(b).compareTo(activity(a));
+      final byActivity =
+          _jobActivity(b, uploads).compareTo(_jobActivity(a, uploads));
       if (byActivity != 0) return byActivity;
       final byCreated = b.createdAt.compareTo(a.createdAt);
       if (byCreated != 0) return byCreated;
       return a.id.compareTo(b.id);
     });
+}
+
+class _QueueEntry {
+  final String id;
+  final int activity;
+  final RenderJob? job;
+  final YouTubeUpload? upload;
+  final List<YouTubeUpload> uploads;
+
+  const _QueueEntry(
+      {required this.id,
+      required this.activity,
+      this.job,
+      this.upload,
+      this.uploads = const []});
+}
+
+List<_QueueEntry> _queueEntries(
+    List<RenderJob> jobs, List<YouTubeUpload> uploads) {
+  final attached = <YouTubeUpload>{};
+  final entries = <_QueueEntry>[];
+  for (final job in sortedQueueJobs(jobs, uploads)) {
+    final related = [
+      for (final upload in uploads)
+        if (_uploadMatchesJob(upload, job) && !attached.contains(upload))
+          upload,
+    ];
+    attached.addAll(related);
+    entries.add(_QueueEntry(
+        id: job.id,
+        activity: _jobActivity(job, uploads),
+        job: job,
+        uploads: related));
+  }
+  for (final upload in uploads) {
+    if (!attached.contains(upload)) {
+      entries.add(_QueueEntry(
+          id: upload.id, activity: _youTubeActivity(upload), upload: upload));
+    }
+  }
+  entries.sort((a, b) {
+    final byActivity = b.activity.compareTo(a.activity);
+    if (byActivity != 0) return byActivity;
+    return a.id.compareTo(b.id);
+  });
+  return entries;
 }
 
 class _RenderQueueFlyout extends StatelessWidget {
@@ -275,6 +341,7 @@ class _RenderQueueFlyout extends StatelessWidget {
   final void Function(RenderJob) onUpload;
   final VoidCallback onReconnect;
   final void Function(RenderJob) onOpen;
+  final void Function(YouTubeUpload) onOpenUpload;
 
   const _RenderQueueFlyout({
     required this.state,
@@ -285,6 +352,7 @@ class _RenderQueueFlyout extends StatelessWidget {
     required this.onUpload,
     required this.onReconnect,
     required this.onOpen,
+    required this.onOpenUpload,
   });
 
   @override
@@ -308,9 +376,9 @@ class _RenderQueueFlyout extends StatelessWidget {
           valueListenable: state,
           builder: (context, value, _) {
             final jobs = value.jobs;
-            final sorted = jobs == null
-                ? const <RenderJob>[]
-                : sortedQueueJobs(jobs, value.uploads);
+            final entries = jobs == null
+                ? const <_QueueEntry>[]
+                : _queueEntries(jobs, value.uploads);
             return Column(mainAxisSize: MainAxisSize.min, children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
@@ -350,7 +418,7 @@ class _RenderQueueFlyout extends StatelessWidget {
                   padding: EdgeInsets.all(32),
                   child: Center(child: CircularProgressIndicator()),
                 )
-              else if (jobs.isEmpty)
+              else if (entries.isEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
                   child: Center(child: Text(l10n.renderQueueEmpty)),
@@ -360,20 +428,24 @@ class _RenderQueueFlyout extends StatelessWidget {
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
                     child: Column(children: [
-                      for (final job in sorted)
-                        _RenderJobRow(
-                          job: job,
-                          onCancel: onCancel,
-                          onDownload: onDownload,
-                          onUpload: onUpload,
-                          onReconnect: onReconnect,
-                          youTubeConfigured: value.youTubeConfigured,
-                          uploads: [
-                            for (final upload in value.uploads)
-                              if (upload.renderId == job.id) upload,
-                          ],
-                          onOpen: onOpen,
-                        ),
+                      for (final entry in entries)
+                        if (entry.job != null)
+                          _RenderJobRow(
+                            job: entry.job!,
+                            onCancel: onCancel,
+                            onDownload: onDownload,
+                            onUpload: onUpload,
+                            onReconnect: onReconnect,
+                            youTubeConfigured: value.youTubeConfigured,
+                            uploads: entry.uploads,
+                            onOpen: onOpen,
+                          )
+                        else
+                          _YouTubeUploadRow(
+                            upload: entry.upload!,
+                            onReconnect: onReconnect,
+                            onOpen: onOpenUpload,
+                          ),
                     ]),
                   ),
                 ),
@@ -395,6 +467,50 @@ String renderQueueStatus(AppLocalizations l10n, RenderJob job) {
     'canceled' => l10n.renderStatusCanceled,
     _ => job.status,
   };
+}
+
+class _YouTubeUploadRow extends StatelessWidget {
+  final YouTubeUpload upload;
+  final VoidCallback onReconnect;
+  final void Function(YouTubeUpload) onOpen;
+
+  const _YouTubeUploadRow(
+      {required this.upload, required this.onReconnect, required this.onOpen});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => onOpen(upload),
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Padding(
+              padding: EdgeInsets.only(top: 2),
+              child: Icon(Icons.smart_display_outlined, size: 20),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(_uploadFileName(upload),
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w600)),
+                    Text(fmtAgo(l10n, upload.createdAt),
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall),
+                    YouTubeUploadLine(upload: upload, onReconnect: onReconnect),
+                  ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
 }
 
 class _RenderJobRow extends StatelessWidget {

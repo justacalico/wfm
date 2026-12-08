@@ -36,6 +36,10 @@ Map<String, dynamic> renderJob({
 
 Map<String, dynamic> uploadJson({
   required String renderId,
+  String sourcePath = 'Exports/final.mp4',
+  String title = 'final',
+  String status = 'queued',
+  double progress = 0,
   int createdAt = 0,
   int updatedAt = 0,
   int finishedAt = 0,
@@ -45,12 +49,12 @@ Map<String, dynamic> uploadJson({
       'userId': 'u1',
       'projectId': 'p1',
       'renderId': renderId,
-      'sourcePath': 'Exports/final.mp4',
-      'title': 'final',
+      'sourcePath': sourcePath,
+      'title': title,
       'description': '',
       'privacy': 'private',
-      'status': 'queued',
-      'progress': 0,
+      'status': status,
+      'progress': progress,
       'error': '',
       'videoId': '',
       'attempts': 0,
@@ -459,6 +463,58 @@ void main() {
     await pumpQueue(t);
     await openQueue(t);
     expect(find.text('final'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('file upload activity joins its render and moves it up',
+      (t) async {
+    installApi(extra: {
+      'GET /api/renders': (_) => [
+            renderJob(
+                id: 'r1', status: 'done', output: 'final', createdAt: 100),
+            renderJob(
+                id: 'r2', status: 'done', output: 'newer', createdAt: 200),
+          ],
+      'GET /api/youtube/uploads': (_) => [
+            uploadJson(
+                renderId: '',
+                sourcePath: 'Exports/final.mp4',
+                title: 'uploaded final',
+                updatedAt: 300),
+          ],
+    });
+    await pumpQueue(t);
+    await openQueue(t);
+    expect(find.text('final.mp4'), findsNothing);
+    expect(find.textContaining('uploaded final'), findsOneWidget);
+    expect(t.getTopLeft(find.text('final')).dy,
+        lessThan(t.getTopLeft(find.text('newer')).dy));
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('standalone file uploads appear and open project files',
+      (t) async {
+    installApi(extra: {
+      'GET /api/renders': (_) => <dynamic>[],
+      'GET /api/youtube/uploads': (_) => [
+            uploadJson(
+                renderId: '',
+                sourcePath: 'Exports/manual.mp4',
+                title: 'manual',
+                status: 'uploading',
+                progress: .4,
+                createdAt: 1700000000),
+          ],
+    });
+    await pumpQueue(t);
+    await openQueue(t);
+    expect(find.text('manual.mp4'), findsOneWidget);
+    expect(find.textContaining('Uploading to YouTube'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+
+    await t.tap(find.text('manual.mp4'));
+    await settle(t);
+    expect(find.text('manual.mp4'), findsNothing);
     await t.pumpWidget(const SizedBox());
   });
 
