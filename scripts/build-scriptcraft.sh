@@ -4,13 +4,15 @@
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VER="$(cat "$ROOT/scriptcraft/VERSION")"
+REV="$(cat "$ROOT/scriptcraft/REVISION")"
 DEST="$ROOT/scriptcraft/dist"
 SRC="${SCRIPTCRAFT_SRC:-}"
 if [ -z "$SRC" ]; then
   SRC="$(mktemp -d)/scriptcraft"
-  sh "$ROOT/scripts/retry.sh" 6 sh -c 'git clone --depth 1 --branch "$1" "$2" "$3" || { rm -rf "$3"; exit 1; }' _ "v${VER}" https://github.com/NoJuanNobody/scriptcraft "$SRC"
+  sh "$ROOT/scripts/retry.sh" 6 sh "$ROOT/scripts/clone-pinned.sh" https://github.com/NoJuanNobody/scriptcraft "$REV" "$SRC"
 fi
 cd "$SRC"
+sh "$ROOT/scripts/verify-pinned-revision.sh" "$SRC" "$REV"
 git restore .
 for p in "$ROOT"/scriptcraft/patches/*.patch; do
   git apply "$p"

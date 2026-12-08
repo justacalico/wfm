@@ -30,6 +30,7 @@ permissions:
 
 env:
   FLUTTER_VERSION: "3.47.7"
+  FLUTTER_REVISION: "abaf9c523780a608bd46686fd5e53740a07077f8"
   COCOGITTO_VERSION: "7.0.0"
   APP_ID: "gitlab.httpanimations.wfm"
 
@@ -80,7 +81,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
         env:
           POSTGRES_USER: wfm
           POSTGRES_PASSWORD: wfm
@@ -106,6 +107,7 @@ jobs:
       - name: Install cocogitto
         run: |
           curl -fsSL --retry 8 --retry-all-errors --retry-delay 3 -o /tmp/cog.tar.gz "https://github.com/cocogitto/cocogitto/releases/download/${COCOGITTO_VERSION}/cocogitto-${COCOGITTO_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+          echo "e03938ff2c4c86d71c00c0f3284dbbe95c5ca76fe34a51f33e945c23010d59bb  /tmp/cog.tar.gz" | sha256sum -c -
           mkdir -p /tmp/cog && tar -xzf /tmp/cog.tar.gz -C /tmp/cog
           sudo install -m 755 /tmp/cog/x86_64-unknown-linux-musl/cog /usr/local/bin/cog
 
@@ -118,6 +120,11 @@ jobs:
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
+
+      - name: Verify Flutter revision
+        run: |
+          rev=$(flutter --version --machine | python3 -c 'import json,sys; print(json.load(sys.stdin)["frameworkRevision"])')
+          test "$rev" = "${{ env.FLUTTER_REVISION }}"
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -210,6 +217,7 @@ jobs:
         run: |
           sh scripts/retry.sh 6 rustup target add wasm32-unknown-unknown
           curl -fsSL --retry 8 --retry-all-errors --retry-delay 3 -o /tmp/wasm-bindgen.tar.gz https://github.com/rustwasm/wasm-bindgen/releases/download/0.2.129/wasm-bindgen-0.2.129-x86_64-unknown-linux-musl.tar.gz
+          echo "82d12bb940e2d4e72e0d5605387fc1b8ca179044e012b620f0ce4e7440e8320e  /tmp/wasm-bindgen.tar.gz" | sha256sum -c -
           tar -xzf /tmp/wasm-bindgen.tar.gz -C /opt
           echo "/opt/wasm-bindgen-0.2.129-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
 
@@ -231,6 +239,7 @@ jobs:
         run: |
           sh scripts/retry.sh 6 rustup target add wasm32-unknown-unknown
           curl -fsSL --retry 8 --retry-all-errors --retry-delay 3 -o /tmp/wasm-bindgen.tar.gz https://github.com/rustwasm/wasm-bindgen/releases/download/0.2.129/wasm-bindgen-0.2.129-x86_64-unknown-linux-musl.tar.gz
+          echo "82d12bb940e2d4e72e0d5605387fc1b8ca179044e012b620f0ce4e7440e8320e  /tmp/wasm-bindgen.tar.gz" | sha256sum -c -
           tar -xzf /tmp/wasm-bindgen.tar.gz -C /opt
           echo "/opt/wasm-bindgen-0.2.129-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
 
@@ -253,6 +262,7 @@ jobs:
           sh scripts/retry.sh 6 rustup target add wasm32-unknown-unknown
           mkdir -p /opt/trunk
           curl -fsSL --retry 8 --retry-all-errors --retry-delay 3 -o /tmp/trunk.tar.gz https://github.com/trunk-rs/trunk/releases/download/v0.21.14/trunk-x86_64-unknown-linux-gnu.tar.gz
+          echo "f2b4680cd239693a646a2795e4633c625328d7b2a044fbe749fa3a2fe9e7036b  /tmp/trunk.tar.gz" | sha256sum -c -
           tar -xzf /tmp/trunk.tar.gz -C /opt/trunk
           echo "/opt/trunk" >> "$GITHUB_PATH"
 
@@ -287,22 +297,29 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
 
+      - name: Verify Flutter revision
+        if: matrix.target != 'linux-arm64'
+        run: |
+          rev=$(flutter --version --machine | python3 -c 'import json,sys; print(json.load(sys.stdin)["frameworkRevision"])')
+          test "$rev" = "${{ env.FLUTTER_REVISION }}"
+
       - name: Cache Flutter arm64
         uses: actions/cache@v4
         if: matrix.target == 'linux-arm64'
         with:
           path: /opt/flutter
-          key: flutter-${{ env.FLUTTER_VERSION }}-linux-arm64
+          key: flutter-${{ env.FLUTTER_VERSION }}-${{ env.FLUTTER_REVISION }}-linux-arm64
 
       - name: Setup Flutter arm64
         if: matrix.target == 'linux-arm64'
         run: |
           if [ ! -x /opt/flutter/bin/flutter ]; then
             rm -rf /opt/flutter
-            sh scripts/retry.sh 6 bash -c 'git clone --depth 1 -b ${{ env.FLUTTER_VERSION }} https://github.com/flutter/flutter.git /opt/flutter || { rm -rf /opt/flutter; exit 1; }'
+            sh scripts/retry.sh 6 bash -c 'sh scripts/clone-pinned.sh https://github.com/flutter/flutter.git ${{ env.FLUTTER_REVISION }} /opt/flutter || { rm -rf /opt/flutter; exit 1; }'
           fi
           echo "/opt/flutter/bin" >> "$GITHUB_PATH"
           git config --global --add safe.directory /opt/flutter
+          test "$(git -C /opt/flutter rev-parse HEAD)" = "${{ env.FLUTTER_REVISION }}"
           /opt/flutter/bin/flutter --version
 
       - uses: Swatinem/rust-cache@v2

@@ -30,6 +30,7 @@ class _Store {
   String? rev(String path) => revs[path] == null ? null : 'r${revs[path]}';
 
   FakeClient client(String pid) => FakeClient({
+        'POST /api/projects/$pid/media-token': (_) => {'token': 'scoped'},
         'POST /api/projects/$pid/locks': (_) => locked
             ? http.Response(
                 jsonEncode({
@@ -1048,6 +1049,7 @@ void main() {
       var calls = 0;
       final api2 = Api(
         FakeClient({
+          'POST /api/projects/p1/media-token': (_) => {'token': 'scoped'},
           'POST /api/projects/p1/locks': (_) {
             calls++;
             return calls == 1
@@ -1090,7 +1092,7 @@ void main() {
       expect(spawnEnv?['FILMCRAFT_REMOTE_URL'], 'http://test');
       expect(spawnEnv?['FILMCRAFT_REMOTE_PROJECT'], pid);
       expect(spawnEnv?['FILMCRAFT_REMOTE_ROOT'], dir.path);
-      expect(spawnEnv?.containsKey('FILMCRAFT_REMOTE_TOKEN'), isTrue);
+      expect(spawnEnv?['FILMCRAFT_REMOTE_TOKEN'], 'scoped');
       proc.done.complete(0);
       await run.done.future;
     });
@@ -1099,6 +1101,7 @@ void main() {
       final proc = _Proc();
       final api2 = Api(
         FakeClient({
+          'POST /api/projects/p1/media-token': (_) => {'token': 'scoped'},
           'POST /api/projects/p1/locks': (_) => {'acquired': true},
           'GET /api/projects/p1/manifest': (_) => [
                 {'name': 'Raw', 'path': 'Raw', 'type': 'dir'},
@@ -1209,6 +1212,7 @@ void main() {
       var releases = 0;
       final api2 = Api(
         FakeClient({
+          'POST /api/projects/p1/media-token': (_) => {'token': 'scoped'},
           'POST /api/projects/p1/locks': (_) => {'acquired': true},
           'DELETE /api/projects/p1/locks': (_) {
             releases++;
@@ -1241,6 +1245,7 @@ void main() {
       var releases = 0;
       final api2 = Api(
         FakeClient({
+          'POST /api/projects/p1/media-token': (_) => {'token': 'scoped'},
           'POST /api/projects/p1/locks': (_) => {'acquired': true},
           'DELETE /api/projects/p1/locks': (_) {
             releases++;
@@ -1276,6 +1281,7 @@ void main() {
       var releases = 0;
       final api2 = Api(
         FakeClient({
+          'POST /api/projects/p1/media-token': (_) => {'token': 'scoped'},
           'POST /api/projects/p1/locks': (_) => {'acquired': true},
           'DELETE /api/projects/p1/locks': (_) {
             releases++;
@@ -1331,6 +1337,7 @@ void main() {
       var releases = 0;
       final api2 = Api(
         FakeClient({
+          'POST /api/projects/p1/media-token': (_) => {'token': 'scoped'},
           'POST /api/projects/p1/locks': (_) => {'acquired': true},
           'DELETE /api/projects/p1/locks': (_) {
             releases++;

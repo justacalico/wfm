@@ -360,6 +360,7 @@ class CraftRunner {
         aiControlFile =
             p.join(dataDir ?? p.join(checkoutDir.path, '.wfm'), 'ai-control');
       }
+      final remoteToken = pullMedia ? '' : await api.mediaToken(projectId);
       proc = await _spawn(
           exe,
           [
@@ -380,7 +381,7 @@ class CraftRunner {
             },
             if (!pullMedia) ...{
               'FILMCRAFT_REMOTE_URL': api.baseUrl,
-              'FILMCRAFT_REMOTE_TOKEN': api.sessionToken,
+              'FILMCRAFT_REMOTE_TOKEN': remoteToken,
               'FILMCRAFT_REMOTE_PROJECT': projectId,
               'FILMCRAFT_REMOTE_ROOT': checkoutDir.path,
             },

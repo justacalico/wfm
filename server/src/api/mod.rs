@@ -198,6 +198,7 @@ pub fn router(state: Arc<AppState>) -> Router {
             get(list_renders).post(create_render),
         )
         .route("/projects/{id}/render-info", get(render_info))
+        .route("/projects/{id}/media-token", post(media_token))
         .route("/renders", get(list_my_renders))
         .route("/renders/{id}/cancel", post(cancel_render))
         .route("/renders/{id}/retry", post(retry_render))
@@ -2678,23 +2679,19 @@ async fn auto_share_apply(s: &Arc<AppState>, p: &Project, creator: &User) {
     };
     let now = AppState::now();
     for a in lists {
-        if a.status != "accepted" || a.invitee_id == creator.id {
+        let accepted = a.owner_id == creator.id || lineage_has(&creator.lineage, &a.owner_id);
+        if a.status != "accepted" || a.invitee_id == creator.id || !accepted {
             continue;
         }
-        let accepted = a.owner_id == creator.id || lineage_has(&creator.lineage, &a.owner_id);
         let sh = ProjectShare {
             id: model::new_id(),
             project_id: p.id.clone(),
             inviter_id: a.owner_id.clone(),
             invitee_id: a.invitee_id.clone(),
             level: a.level.clone(),
-            status: if accepted {
-                "accepted".into()
-            } else {
-                "pending".into()
-            },
+            status: "accepted".into(),
             created_at: now,
-            responded_at: if accepted { now } else { 0 },
+            responded_at: now,
         };
         if s.db.share_upsert(&sh).await.is_err() {
             continue;
@@ -2717,11 +2714,7 @@ async fn auto_share_apply(s: &Arc<AppState>, p: &Project, creator: &User) {
                 .unwrap_or_default();
         s.notify(
             &a.invitee_id,
-            if accepted {
-                "share_auto"
-            } else {
-                "share_invite"
-            },
+            "share_auto",
             json!({
                 "project": p.id,
                 "projectName": p.display_name,
@@ -3221,6 +3214,14 @@ async fn create_announcement(
     if !can_announce(&session.user) {
         return err(StatusCode::FORBIDDEN, "staff only");
     }
+    if crate::auth::write_throttle(
+        &s,
+        &format!("announce:{}", session.user.id),
+        4,
+        std::time::Duration::from_secs(600),
+    ) {
+        return err(StatusCode::TOO_MANY_REQUESTS, "rate limited");
+    }
     let title = req.title.as_deref().unwrap_or("").trim();
     let body = req.body.as_deref().unwrap_or("").trim();
     if title.is_empty() || title.chars().count() > 200 {
@@ -3412,6 +3413,14 @@ async fn add_ann_comment(
     };
     if !a.comments_enabled {
         return err(StatusCode::FORBIDDEN, "comments disabled");
+    }
+    if crate::auth::write_throttle(
+        &s,
+        &format!("ann-comment:{}", session.user.id),
+        20,
+        std::time::Duration::from_secs(600),
+    ) {
+        return err(StatusCode::TOO_MANY_REQUESTS, "rate limited");
     }
     let body = req.body.trim();
     if body.is_empty() || body.chars().count() > 4_000 {
@@ -4322,6 +4331,14 @@ async fn add_comment(
         Ok((p, _)) => p,
         Err(r) => return r,
     };
+    if crate::auth::write_throttle(
+        &s,
+        &format!("comment:{}", session.user.id),
+        30,
+        std::time::Duration::from_secs(600),
+    ) {
+        return err(StatusCode::TOO_MANY_REQUESTS, "rate limited");
+    }
     let body = match clean_comment(&req.body) {
         Ok(b) => b,
         Err(r) => return r,
@@ -5273,14 +5290,18 @@ async fn upload_file(
         Ok(p) => p,
         Err(r) => return r,
     };
-    let len = headers
+    let len = match headers
         .get(header::CONTENT_LENGTH)
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.parse::<u64>().ok())
-        .unwrap_or(0);
-    if len > s.cfg.max_upload {
-        return err(StatusCode::PAYLOAD_TOO_LARGE, "file too large");
-    }
+    {
+        Some(v) => v,
+        None => return err(StatusCode::BAD_REQUEST, "file size required"),
+    };
+    let _inflight = match crate::auth::UploadPermit::new(&s, &session.user.id, len) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
     if let Some(r) = storage_gate(&s).await {
         return r;
     }
@@ -5297,14 +5318,14 @@ async fn upload_file(
     if let Err(r) = check_base(&s, &p, &key, &q.base).await {
         return r;
     }
+    let _quota = match crate::auth::QuotaPermit::new(&s, &p.owner_id, len).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
     let (tmp, written, hash) = match spool_body(&s, body, s.cfg.max_upload).await {
         Ok(v) => v,
         Err(r) => return r,
     };
-    if quota_exceeded(&s, &p.owner_id, written).await {
-        let _ = tokio::fs::remove_file(&tmp).await;
-        return err(StatusCode::PAYLOAD_TOO_LARGE, "storage quota exceeded");
-    }
     if let Err(r) = sniff_spool(&tmp, &key).await {
         return r;
     }
@@ -5329,6 +5350,7 @@ async fn upload_file(
 #[derive(Deserialize)]
 struct UploadStart {
     path: String,
+    size: u64,
     #[serde(default, rename = "clientId")]
     client_id: String,
     #[serde(default)]
@@ -5371,15 +5393,16 @@ async fn instant_upload(
     if req.size > s.cfg.max_upload {
         return err(StatusCode::PAYLOAD_TOO_LARGE, "file too large");
     }
-    if quota_exceeded(&s, &p.owner_id, req.size).await {
-        return err(StatusCode::PAYLOAD_TOO_LARGE, "storage quota exceeded");
-    }
     if let Err(r) = check_write_lock(&s, &id, &key, &req.client_id).await {
         return r;
     }
     if let Err(r) = check_base(&s, &p, &key, &req.base).await {
         return r;
     }
+    let _quota = match crate::auth::QuotaPermit::new(&s, &p.owner_id, req.size).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
     match crate::cas::instant_reference(&s, &p, &key, &req.sha256, req.size, &session.user.id).await
     {
         Ok(true) => {
@@ -5431,10 +5454,28 @@ async fn upload_start(
     if let Err(r) = check_base(&s, &p, &key, &b.base).await {
         return r;
     }
+    if b.size == 0 {
+        return err(StatusCode::BAD_REQUEST, "file size required");
+    }
+    if b.size > s.cfg.max_upload {
+        return err(StatusCode::PAYLOAD_TOO_LARGE, "file too large");
+    }
+    if !crate::auth::upload_try_start(&s, &session.user.id, b.size) {
+        return err(
+            StatusCode::TOO_MANY_REQUESTS,
+            "too much upload data in flight",
+        );
+    }
+    if !crate::auth::quota_try_reserve(&s, &p.owner_id, b.size).await {
+        crate::auth::upload_finish(&s, &session.user.id, b.size);
+        return err(StatusCode::PAYLOAD_TOO_LARGE, "storage quota exceeded");
+    }
     let uid = model::new_id();
     let tmp = s.cfg.data_dir.join("tmp").join(format!("chunk-{uid}"));
     let _ = tokio::fs::create_dir_all(tmp.parent().unwrap()).await;
     if let Err(e) = tokio::fs::File::create(&tmp).await {
+        crate::auth::quota_release(&s, &p.owner_id, b.size);
+        crate::auth::upload_finish(&s, &session.user.id, b.size);
         return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string());
     }
     s.chunk_uploads.lock().unwrap().insert(
@@ -5446,6 +5487,8 @@ async fn upload_start(
             user: session.user.id,
             key,
             client_id: b.client_id,
+            owner: p.owner_id,
+            size: b.size,
             tmp,
             received: 0,
             touched: AppState::now(),
@@ -5455,6 +5498,32 @@ async fn upload_start(
         },
     );
     Json(json!({"id": uid})).into_response()
+}
+
+fn chunk_remove(s: &AppState, uid: &str) -> Option<ChunkUpload> {
+    let u = s.chunk_uploads.lock().unwrap().remove(uid)?;
+    crate::auth::quota_release(s, &u.owner, u.size);
+    crate::auth::upload_finish(s, &u.user, u.size);
+    Some(u)
+}
+
+async fn media_token(
+    State(s): State<Arc<AppState>>,
+    session: Session,
+    Path(id): Path<String>,
+) -> Response {
+    if let Err(r) = edit_project(&s, &session, &id).await {
+        return r;
+    }
+    let token = model::new_token();
+    let expires = AppState::now() + 24 * 3600;
+    let mut tokens = s.media_tokens.lock().unwrap();
+    tokens.retain(|_, (_, _, exp)| *exp > AppState::now());
+    tokens.insert(
+        model::token_hash(&token),
+        (session.user.id.clone(), id, expires),
+    );
+    Json(json!({"token": token, "expiresAt": expires})).into_response()
 }
 
 async fn upload_status(
@@ -5528,7 +5597,7 @@ async fn upload_chunk(
                 }
                 n += b.len() as u64;
                 hasher.update(&b);
-                if u.received + n > s.cfg.max_upload
+                if u.received + n > u.size
                     || tokio::io::AsyncWriteExt::write_all(&mut f, &b)
                         .await
                         .is_err()
@@ -5549,7 +5618,7 @@ async fn upload_chunk(
     if bad_type {
         drop(f);
         let _ = tokio::fs::remove_file(&u.tmp).await;
-        s.chunk_uploads.lock().unwrap().remove(&uid);
+        chunk_remove(&s, &uid);
         return err(
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
             files::type_reject_message(&u.key),
@@ -5586,15 +5655,15 @@ async fn upload_complete(
     if let Err(r) = check_write_lock(&s, &u.project, &u.key, &u.client_id).await {
         return r;
     }
-    if let Ok(p) = s.db.project_by_id(&u.project).await {
-        if quota_exceeded(&s, &p.owner_id, u.received).await {
-            let _ = tokio::fs::remove_file(&u.tmp).await;
-            s.chunk_uploads.lock().unwrap().remove(&uid);
-            return err(StatusCode::PAYLOAD_TOO_LARGE, "storage quota exceeded");
-        }
+    if u.received != u.size {
+        return (
+            StatusCode::CONFLICT,
+            Json(json!({"received": u.received, "size": u.size})),
+        )
+            .into_response();
     }
     if let Err(r) = sniff_spool(&u.tmp, &u.key).await {
-        s.chunk_uploads.lock().unwrap().remove(&uid);
+        chunk_remove(&s, &uid);
         return r;
     }
     let project = match s.db.project_by_id(&u.project).await {
@@ -5603,14 +5672,14 @@ async fn upload_complete(
     };
     if let Err(r) = check_base(&s, &project, &u.key, &u.base).await {
         let _ = tokio::fs::remove_file(&u.tmp).await;
-        s.chunk_uploads.lock().unwrap().remove(&uid);
+        chunk_remove(&s, &uid);
         return r;
     }
     let digest = hex::encode(u.hasher.finalize());
     let put =
         crate::cas::store_hashed_spool(&s, &project, &u.key, &u.tmp, &digest, u.received).await;
     let _ = tokio::fs::remove_file(&u.tmp).await;
-    s.chunk_uploads.lock().unwrap().remove(&uid);
+    chunk_remove(&s, &uid);
     if let Err(e) = put {
         return err(StatusCode::INTERNAL_SERVER_ERROR, &e);
     }
@@ -5648,8 +5717,8 @@ async fn upload_cancel(
         Some(u) => u,
         None => return err(StatusCode::NOT_FOUND, "unknown upload"),
     };
-    s.chunk_uploads.lock().unwrap().remove(&uid);
     let _ = tokio::fs::remove_file(&u.tmp).await;
+    chunk_remove(&s, &uid);
     Json(json!({"ok": true})).into_response()
 }
 
@@ -6159,10 +6228,45 @@ async fn thumb(
         Ok(v) => v,
         Err(_) => return err(StatusCode::NOT_FOUND, "not found"),
     };
+    if size > 1024 * 1024 * 1024 {
+        return err(StatusCode::NOT_FOUND, "source too large");
+    }
     let tk = thumb_key(&p.dir, &key, size);
     if s.blobs.head(&tk).await.is_err() {
-        if let Err(e) = make_thumb(&s, &source_key, &tk).await {
-            return err(StatusCode::NOT_FOUND, &e);
+        let leader = s.thumb_jobs.lock().unwrap().insert(tk.clone());
+        if !leader {
+            for _ in 0..50 {
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                if s.blobs.head(&tk).await.is_ok() || !s.thumb_jobs.lock().unwrap().contains(&tk) {
+                    break;
+                }
+            }
+            if s.blobs.head(&tk).await.is_err() {
+                return err(StatusCode::SERVICE_UNAVAILABLE, "thumbnail busy");
+            }
+        } else {
+            if crate::auth::write_throttle(
+                &s,
+                &format!("thumb:{}", session.user.id),
+                20,
+                std::time::Duration::from_secs(60),
+            ) {
+                s.thumb_jobs.lock().unwrap().remove(&tk);
+                return err(StatusCode::TOO_MANY_REQUESTS, "rate limited");
+            }
+            let permit = match s.thumb_permits.clone().acquire_owned().await {
+                Ok(p) => p,
+                Err(_) => {
+                    s.thumb_jobs.lock().unwrap().remove(&tk);
+                    return err(StatusCode::SERVICE_UNAVAILABLE, "thumbnail busy");
+                }
+            };
+            let made = make_thumb(&s, &source_key, &tk).await;
+            drop(permit);
+            s.thumb_jobs.lock().unwrap().remove(&tk);
+            if let Err(e) = made {
+                return err(StatusCode::NOT_FOUND, &e);
+            }
         }
     }
     serve_blob(&s, &tk, "thumb.jpg", &HeaderMap::new(), false, None).await
@@ -6342,6 +6446,12 @@ mod tests {
             downloads: Mutex::new(None),
             proxy_jobs: Mutex::new(HashSet::new()),
             youtube_states: Mutex::new(HashMap::new()),
+            quota_reserved: Mutex::new(HashMap::new()),
+            upload_inflight: Mutex::new(HashMap::new()),
+            media_tokens: Mutex::new(HashMap::new()),
+            thumb_jobs: Mutex::new(HashSet::new()),
+            thumb_permits: Arc::new(tokio::sync::Semaphore::new(2)),
+            write_hits: Mutex::new(HashMap::new()),
             trusted: RwLock::new(vec![]),
             enforce_https: std::sync::atomic::AtomicBool::new(false),
         })
@@ -8585,6 +8695,7 @@ mod tests {
             Path(p.id.clone()),
             Json(UploadStart {
                 path: "Raw/chunked.mp4".into(),
+                size: 16,
                 client_id: String::new(),
                 base: String::new(),
             }),
@@ -8643,6 +8754,7 @@ mod tests {
             Path(p.id.clone()),
             Json(UploadStart {
                 path: "Raw/chunked.mp4".into(),
+                size: 16,
                 client_id: String::new(),
                 base: "none".into(),
             }),
@@ -8668,6 +8780,300 @@ mod tests {
         put_clip(s.clone(), &student, &p, "Raw/chunked.mp4").await;
         let done = upload_complete(State(s.clone()), session(&student), Path(uid)).await;
         assert_eq!(done.status(), StatusCode::CONFLICT);
+    }
+
+    async fn start_chunk(
+        s: Arc<AppState>,
+        student: &User,
+        project: &Project,
+        path: &str,
+        size: u64,
+    ) -> (Response, String) {
+        let r = upload_start(
+            State(s),
+            session(student),
+            Path(project.id.clone()),
+            Json(UploadStart {
+                path: path.into(),
+                size,
+                client_id: String::new(),
+                base: String::new(),
+            }),
+        )
+        .await;
+        let status = r.status();
+        if status != StatusCode::OK {
+            return (r, String::new());
+        }
+        let body = axum::body::to_bytes(r.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let uid = serde_json::from_slice::<Value>(&body).unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        (StatusCode::OK.into_response(), uid)
+    }
+
+    #[tokio::test]
+    async fn auto_share_ignores_unrelated_project_creators() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let teacher = user(Role::Teacher);
+        let invitee = user(Role::Student);
+        let mut descendant = user(Role::Student);
+        descendant.lineage = format!("/{}/", teacher.id);
+        let outsider = user(Role::Student);
+        for u in [&teacher, &invitee, &descendant, &outsider] {
+            s.db.create_user(u, "h").await.unwrap();
+        }
+        s.db.auto_share_upsert(&teacher.id, &invitee.id, "edit")
+            .await
+            .unwrap();
+        let rule = s.db.auto_shares_list(&teacher.id).await.unwrap()[0]
+            .id
+            .clone();
+        assert!(s
+            .db
+            .auto_share_respond(&rule, &invitee.id, "accepted")
+            .await
+            .unwrap());
+
+        let own = project(&teacher);
+        s.db.create_project(&own).await.unwrap();
+        auto_share_apply(&s, &own, &teacher).await;
+        assert_eq!(
+            s.db.share_by(&own.id, &invitee.id).await.unwrap().status,
+            "accepted"
+        );
+
+        let managed = project(&descendant);
+        s.db.create_project(&managed).await.unwrap();
+        auto_share_apply(&s, &managed, &descendant).await;
+        assert_eq!(
+            s.db.share_by(&managed.id, &invitee.id)
+                .await
+                .unwrap()
+                .status,
+            "accepted"
+        );
+
+        let foreign = project(&outsider);
+        s.db.create_project(&foreign).await.unwrap();
+        auto_share_apply(&s, &foreign, &outsider).await;
+        assert!(s.db.share_by(&foreign.id, &invitee.id).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn chunk_uploads_reserve_quota_and_release_on_cancel() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let mut student = user(Role::Student);
+        student.quota_bytes = 32;
+        s.db.create_user(&student, "h").await.unwrap();
+        let p = project(&student);
+        s.db.create_project(&p).await.unwrap();
+
+        let (r, first) = start_chunk(s.clone(), &student, &p, "Raw/first.mp4", 24).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let (r, _) = start_chunk(s.clone(), &student, &p, "Raw/second.mp4", 9).await;
+        assert_eq!(r.status(), StatusCode::PAYLOAD_TOO_LARGE);
+        assert_eq!(
+            s.quota_reserved.lock().unwrap().get(&student.id).copied(),
+            Some(24)
+        );
+
+        let r = upload_cancel(State(s.clone()), session(&student), Path(first)).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert!(s.quota_reserved.lock().unwrap().is_empty());
+        assert!(s.upload_inflight.lock().unwrap().is_empty());
+        let (r, second) = start_chunk(s.clone(), &student, &p, "Raw/second.mp4", 9).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let r = upload_cancel(State(s.clone()), session(&student), Path(second)).await;
+        assert_eq!(r.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn chunk_upload_sessions_are_capped_per_user() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let student = user(Role::Student);
+        let p = project(&student);
+        s.db.create_project(&p).await.unwrap();
+        let mut ids = Vec::new();
+        for i in 0..4 {
+            let (r, uid) = start_chunk(s.clone(), &student, &p, &format!("Raw/{i}.mp4"), 1).await;
+            assert_eq!(r.status(), StatusCode::OK);
+            ids.push(uid);
+        }
+        let (r, _) = start_chunk(s.clone(), &student, &p, "Raw/fifth.mp4", 1).await;
+        assert_eq!(r.status(), StatusCode::TOO_MANY_REQUESTS);
+        for uid in ids {
+            upload_cancel(State(s.clone()), session(&student), Path(uid)).await;
+        }
+        assert!(s.upload_inflight.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn chunk_upload_completion_requires_the_declared_size() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let student = user(Role::Student);
+        let p = project(&student);
+        s.db.create_project(&p).await.unwrap();
+        let (r, uid) = start_chunk(s.clone(), &student, &p, "Raw/clip.mp4", 32).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let chunk = upload_chunk(
+            State(s.clone()),
+            session(&student),
+            Path(uid.clone()),
+            Query(ChunkQuery { offset: 0 }),
+            HeaderMap::new(),
+            Body::from(&b"\x00\x00\x00\x18ftypisomrest"[..]),
+        )
+        .await;
+        assert_eq!(chunk.status(), StatusCode::OK);
+        let done = upload_complete(State(s.clone()), session(&student), Path(uid.clone())).await;
+        assert_eq!(done.status(), StatusCode::CONFLICT);
+        let r = upload_cancel(State(s.clone()), session(&student), Path(uid)).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert!(s.upload_inflight.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn media_token_only_reads_the_project_download_endpoint() {
+        use axum::extract::FromRequestParts;
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let student = user(Role::Student);
+        s.db.create_user(&student, "h").await.unwrap();
+        let p = project(&student);
+        s.db.create_project(&p).await.unwrap();
+        let r = media_token(State(s.clone()), session(&student), Path(p.id.clone())).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let v = body_json(r).await;
+        let token = v["token"].as_str().unwrap();
+
+        let uri = format!("/api/projects/{}/download?path=Raw/clip.mp4", p.id);
+        let req = axum::http::Request::builder()
+            .method("GET")
+            .uri(uri)
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .body(())
+            .unwrap();
+        let (mut parts, _) = req.into_parts();
+        let scoped = Session::from_request_parts(&mut parts, &s).await.unwrap();
+        assert_eq!(scoped.user.id, student.id);
+
+        let req = axum::http::Request::builder()
+            .method("POST")
+            .uri(format!("/api/projects/{}/download", p.id))
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .body(())
+            .unwrap();
+        let (mut parts, _) = req.into_parts();
+        assert!(Session::from_request_parts(&mut parts, &s).await.is_err());
+
+        let req = axum::http::Request::builder()
+            .method("GET")
+            .uri(format!("/api/projects/{}/files", p.id))
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .body(())
+            .unwrap();
+        let (mut parts, _) = req.into_parts();
+        assert!(Session::from_request_parts(&mut parts, &s).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn worker_file_is_limited_to_the_job_spec() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let student = user(Role::Student);
+        let p = project(&student);
+        s.db.create_project(&p).await.unwrap();
+        put_clip(s.clone(), &student, &p, "Raw/clip.mp4").await;
+        put_clip(s.clone(), &student, &p, "Raw/secret.mp4").await;
+        let spec = RenderSpec {
+            sequence: 0,
+            output: String::new(),
+            params: json!({}),
+            media: vec![model::RenderStageFile {
+                name: "clip.mp4".into(),
+                path: "Raw/clip.mp4".into(),
+            }],
+        };
+        let job = RenderJob {
+            id: model::new_id(),
+            project_id: p.id.clone(),
+            user_id: student.id.clone(),
+            status: "queued".into(),
+            status_text: String::new(),
+            mode: "server".into(),
+            spec: serde_json::to_string(&spec).unwrap(),
+            output_name: "export".into(),
+            progress: 0.0,
+            error: String::new(),
+            worker: String::new(),
+            attempts: 0,
+            created_at: AppState::now(),
+            finished_at: 0,
+        };
+        s.db.job_create(&job).await.unwrap();
+        assert!(s
+            .db
+            .job_claim(&job.id, "node", AppState::now() + 90)
+            .await
+            .unwrap());
+        let node = NodeSession {
+            node: model::RenderNode {
+                id: model::new_id(),
+                name: "node".into(),
+                disabled: false,
+                disabled_at: 0,
+                created_at: 0,
+                last_seen: 0,
+                internal: false,
+            },
+        };
+        let r = worker_file(
+            State(s.clone()),
+            node,
+            Path(job.id.clone()),
+            Query(WorkerFileQuery {
+                path: "Raw/clip.mp4".into(),
+            }),
+            HeaderMap::new(),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let node = NodeSession {
+            node: model::RenderNode {
+                id: model::new_id(),
+                name: "node".into(),
+                disabled: false,
+                disabled_at: 0,
+                created_at: 0,
+                last_seen: 0,
+                internal: false,
+            },
+        };
+        let r = worker_file(
+            State(s.clone()),
+            node,
+            Path(job.id),
+            Query(WorkerFileQuery {
+                path: "Raw/secret.mp4".into(),
+            }),
+            HeaderMap::new(),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::FORBIDDEN);
     }
 
     #[tokio::test]
@@ -9802,6 +10208,74 @@ mod tests {
             json!(cid),
             "children move up to the deleted parent's slot"
         );
+    }
+
+    #[tokio::test]
+    async fn project_comments_are_rate_limited() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let (_owner, _teacher, _t2, student, _cm, _out) = school(&s);
+        let p = project(&student);
+        s.db.create_project(&p).await.unwrap();
+        for i in 0..30 {
+            let r = add_comment(
+                State(s.clone()),
+                session(&student),
+                Path(p.id.clone()),
+                Json(CommentReq {
+                    body: format!("comment {i}"),
+                    parent_id: String::new(),
+                }),
+            )
+            .await;
+            assert_eq!(r.status(), StatusCode::OK);
+        }
+        let r = add_comment(
+            State(s.clone()),
+            session(&student),
+            Path(p.id.clone()),
+            Json(CommentReq {
+                body: "too much".into(),
+                parent_id: String::new(),
+            }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::TOO_MANY_REQUESTS);
+    }
+
+    #[tokio::test]
+    async fn announcements_are_rate_limited() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let (owner, _teacher, _t2, _student, _cm, _out) = school(&s);
+        for i in 0..4 {
+            let r = create_announcement(
+                State(s.clone()),
+                session(&owner),
+                Json(AnnounceReq {
+                    title: Some(format!("title {i}")),
+                    body: Some("body".into()),
+                    comments_enabled: None,
+                    reactions_enabled: None,
+                }),
+            )
+            .await;
+            assert_eq!(r.status(), StatusCode::OK);
+        }
+        let r = create_announcement(
+            State(s.clone()),
+            session(&owner),
+            Json(AnnounceReq {
+                title: Some("too much".into()),
+                body: Some("body".into()),
+                comments_enabled: None,
+                reactions_enabled: None,
+            }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::TOO_MANY_REQUESTS);
     }
 
     #[tokio::test]
@@ -11922,6 +12396,13 @@ async fn worker_file(
         Ok(k) => k,
         Err(e) => return fs_resp(e),
     };
+    let spec: RenderSpec = match serde_json::from_str(&job.spec) {
+        Ok(v) => v,
+        Err(_) => return err(StatusCode::FORBIDDEN, "job spec unavailable"),
+    };
+    if key != files::PROJECT_FILE && !spec.media.iter().any(|m| m.path == key) {
+        return err(StatusCode::FORBIDDEN, "file not in job spec");
+    }
     let object = match crate::cas::read_key(&s, &project, &key).await {
         Ok(k) => k,
         Err(e) => return err(StatusCode::NOT_FOUND, &e),

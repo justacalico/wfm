@@ -1254,6 +1254,9 @@ class Api {
         (a, b) async => bytes.sublist(a, b), null, clientId, base);
   }
 
+  Future<String> mediaToken(String pid) async =>
+      '${(await post('/projects/$pid/media-token', {}))['token']}';
+
   Future<bool> instantUpload(String pid, String path, String sha256, int size,
           {String clientId = '', String base = ''}) async =>
       (await post('/projects/$pid/files/instant', {
@@ -1265,10 +1268,11 @@ class Api {
       }))['stored'] ==
       true;
 
-  Future<String> uploadStart(String pid, String path,
+  Future<String> uploadStart(String pid, String path, int size,
           {String clientId = '', String base = ''}) async =>
       '${(await post('/projects/$pid/files/upload', {
             'path': path,
+            'size': size,
             'clientId': clientId,
             'base': base
           }))['id']}';
@@ -1335,7 +1339,8 @@ class Api {
       void Function(int sent, int total)? onProgress,
       String clientId,
       String base) async {
-    final uid = await uploadStart(pid, path, clientId: clientId, base: base);
+    final uid =
+        await uploadStart(pid, path, total, clientId: clientId, base: base);
     var off = 0;
     var size = chunkSize;
     try {

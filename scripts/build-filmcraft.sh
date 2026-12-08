@@ -5,13 +5,15 @@
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VER="$(cat "$ROOT/filmcraft/VERSION")"
+REV="$(cat "$ROOT/filmcraft/REVISION")"
 DEST="$ROOT/filmcraft/dist"
 SRC="${FILMCRAFT_SRC:-}"
 if [ -z "$SRC" ]; then
   SRC="$(mktemp -d)/filmcraft"
-  sh "$ROOT/scripts/retry.sh" 6 sh -c 'git clone --depth 1 --branch "$1" "$2" "$3" || { rm -rf "$3"; exit 1; }' _ "v${VER}" https://github.com/storytold/filmcraft "$SRC"
+  sh "$ROOT/scripts/retry.sh" 6 sh "$ROOT/scripts/clone-pinned.sh" https://github.com/storytold/filmcraft "$REV" "$SRC"
 fi
 cd "$SRC"
+sh "$ROOT/scripts/verify-pinned-revision.sh" "$SRC" "$REV"
 git restore .
 for p in "$ROOT"/filmcraft/patches/*.patch; do
   git apply "$p"
