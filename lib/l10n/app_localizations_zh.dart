@@ -2167,4 +2167,52 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get youTubeErrorApi => 'YouTube 上传失败。请稍后重试。';
+
+  @override
+  String get navVideos => '视频';
+
+  @override
+  String get showOnWfm => '在 WFM 上显示';
+
+  @override
+  String get showOnWfmHint => '此服务器上的人可以找到并观看它。需要使用不公开列出或公开的 YouTube 隐私设置。';
+
+  @override
+  String get videosBrowse => '浏览';
+
+  @override
+  String get videosManage => '管理';
+
+  @override
+  String get searchVideos => '搜索视频';
+
+  @override
+  String get noVideos => '还没有视频';
+
+  @override
+  String get noVideosFound => '没有匹配搜索的视频';
+
+  @override
+  String get noYourVideos => '你还没有上传视频';
+
+  @override
+  String get watchVideo => '观看视频';
+
+  @override
+  String get openInYouTube => '在 YouTube 中打开';
+
+  @override
+  String get videoPlaybackExternal => '打开 YouTube 播放器观看此视频。';
+
+  @override
+  String get videoShownOnWfm => '已在 WFM 上显示';
+
+  @override
+  String get videoHiddenOnWfm => '已在 WFM 上隐藏';
+
+  @override
+  String get videoVisibilityUpdated => '视频可见性已更新';
+
+  @override
+  String get videoPrivateShareHint => '要显示此视频，请选择不公开列出或公开的 YouTube 隐私设置。';
 }

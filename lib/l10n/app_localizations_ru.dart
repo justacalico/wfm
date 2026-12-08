@@ -2218,4 +2218,55 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get youTubeErrorApi =>
       'Не удалось загрузить видео в YouTube. Попробуйте позже.';
+
+  @override
+  String get navVideos => 'Видео';
+
+  @override
+  String get showOnWfm => 'Показывать в WFM';
+
+  @override
+  String get showOnWfmHint =>
+      'Люди на этом сервере смогут найти и посмотреть его. Нужна конфиденциальность YouTube «по ссылке» или «открытое».';
+
+  @override
+  String get videosBrowse => 'Обзор';
+
+  @override
+  String get videosManage => 'Управление';
+
+  @override
+  String get searchVideos => 'Поиск видео';
+
+  @override
+  String get noVideos => 'Пока нет видео';
+
+  @override
+  String get noVideosFound => 'По вашему запросу ничего не найдено';
+
+  @override
+  String get noYourVideos => 'Вы ещё не загрузили видео';
+
+  @override
+  String get watchVideo => 'Смотреть видео';
+
+  @override
+  String get openInYouTube => 'Открыть в YouTube';
+
+  @override
+  String get videoPlaybackExternal =>
+      'Откройте проигрыватель YouTube, чтобы посмотреть это видео.';
+
+  @override
+  String get videoShownOnWfm => 'Показывается в WFM';
+
+  @override
+  String get videoHiddenOnWfm => 'Скрыто в WFM';
+
+  @override
+  String get videoVisibilityUpdated => 'Видимость видео обновлена';
+
+  @override
+  String get videoPrivateShareHint =>
+      'Чтобы показать это видео, выберите конфиденциальность YouTube «по ссылке» или «открытое».';
 }

@@ -579,5 +579,21 @@
   "youTubeErrorNetwork": "The upload was interrupted. It will resume automatically.",
   "youTubeErrorExport": "The exported file is no longer in the project.",
   "youTubeErrorUnsupported": "This export type cannot be uploaded to YouTube.",
-  "youTubeErrorApi": "The YouTube upload failed. Try again later."
+  "youTubeErrorApi": "The YouTube upload failed. Try again later.",
+  "navVideos": "Videos",
+  "showOnWfm": "Show on WFM",
+  "showOnWfmHint": "People on this server can find and watch it. Uses unlisted or public YouTube privacy.",
+  "videosBrowse": "Browse",
+  "videosManage": "Manage",
+  "searchVideos": "Search videos",
+  "noVideos": "No videos yet",
+  "noVideosFound": "No videos match your search",
+  "noYourVideos": "You have not uploaded any videos yet",
+  "watchVideo": "Watch video",
+  "openInYouTube": "Open in YouTube",
+  "videoPlaybackExternal": "Open the YouTube player to watch this video.",
+  "videoShownOnWfm": "Shown on WFM",
+  "videoHiddenOnWfm": "Hidden from WFM",
+  "videoVisibilityUpdated": "Video visibility updated",
+  "videoPrivateShareHint": "Choose unlisted or public YouTube privacy to show this video."
 }

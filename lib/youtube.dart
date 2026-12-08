@@ -125,7 +125,8 @@ class _YouTubeSettingsTileState extends State<YouTubeSettingsTile> {
 class YouTubeUploadDialog extends StatelessWidget {
   final String initialTitle;
   final Future<YouTubeUpload> Function(
-      String title, String description, String privacy) onUpload;
+          String title, String description, String privacy, bool showOnWfm)
+      onUpload;
   const YouTubeUploadDialog(
       {super.key, required this.initialTitle, required this.onUpload});
 
@@ -145,7 +146,7 @@ class YouTubeUploadDialog extends StatelessWidget {
 class YouTubeEditDialog extends StatelessWidget {
   final YouTubeUpload upload;
   final Future<YouTubeUpload> Function(
-      String title, String description, String privacy) onSave;
+      String title, String description, String privacy, bool showOnWfm) onSave;
   const YouTubeEditDialog(
       {super.key, required this.upload, required this.onSave});
 
@@ -159,6 +160,7 @@ class YouTubeEditDialog extends StatelessWidget {
       initialTitle: upload.title,
       initialDescription: upload.description,
       initialPrivacy: upload.privacy,
+      initialShowOnWfm: upload.showOnWfm,
       onSubmit: onSave,
     );
   }
@@ -171,8 +173,10 @@ class YouTubeMetadataDialog extends StatefulWidget {
       initialTitle,
       initialDescription,
       initialPrivacy;
+  final bool initialShowOnWfm;
   final Future<YouTubeUpload> Function(
-      String title, String description, String privacy) onSubmit;
+          String title, String description, String privacy, bool showOnWfm)
+      onSubmit;
   const YouTubeMetadataDialog(
       {super.key,
       required this.heading,
@@ -181,6 +185,7 @@ class YouTubeMetadataDialog extends StatefulWidget {
       required this.initialTitle,
       this.initialDescription = '',
       this.initialPrivacy = 'private',
+      this.initialShowOnWfm = false,
       required this.onSubmit});
 
   @override
@@ -191,6 +196,7 @@ class _YouTubeMetadataDialogState extends State<YouTubeMetadataDialog> {
   late final TextEditingController _titleCtl;
   late final TextEditingController _descriptionCtl;
   late String _privacy;
+  late bool _showOnWfm;
   bool _busy = false;
 
   @override
@@ -199,6 +205,7 @@ class _YouTubeMetadataDialogState extends State<YouTubeMetadataDialog> {
     _titleCtl = TextEditingController(text: widget.initialTitle);
     _descriptionCtl = TextEditingController(text: widget.initialDescription);
     _privacy = widget.initialPrivacy;
+    _showOnWfm = widget.initialShowOnWfm;
   }
 
   @override
@@ -220,6 +227,7 @@ class _YouTubeMetadataDialogState extends State<YouTubeMetadataDialog> {
         _titleCtl.text.trim(),
         _descriptionCtl.text.trim(),
         _privacy,
+        _showOnWfm,
       );
       if (mounted) {
         Navigator.of(context).pop(upload);
@@ -237,6 +245,7 @@ class _YouTubeMetadataDialogState extends State<YouTubeMetadataDialog> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return AlertDialog(
+      scrollable: true,
       title: Text(widget.heading),
       content: SizedBox(
         width: 420,
@@ -278,8 +287,28 @@ class _YouTubeMetadataDialogState extends State<YouTubeMetadataDialog> {
               onChanged: _busy
                   ? null
                   : (v) {
-                      if (v != null) setState(() => _privacy = v);
+                      if (v != null) {
+                        setState(() {
+                          _privacy = v;
+                          if (v == 'private') _showOnWfm = false;
+                        });
+                      }
                     },
+            ),
+            CheckboxListTile(
+              value: _showOnWfm,
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: Text(l10n.showOnWfm),
+              subtitle: Text(l10n.showOnWfmHint),
+              onChanged: _busy
+                  ? null
+                  : (v) => setState(() {
+                        _showOnWfm = v ?? false;
+                        if (_showOnWfm && _privacy == 'private') {
+                          _privacy = 'unlisted';
+                        }
+                      }),
             ),
           ],
         ),
@@ -297,6 +326,13 @@ class _YouTubeMetadataDialogState extends State<YouTubeMetadataDialog> {
     );
   }
 }
+
+String youTubePrivacyLabel(AppLocalizations l10n, String privacy) =>
+    switch (privacy) {
+      'unlisted' => l10n.youTubePrivacyUnlisted,
+      'public' => l10n.youTubePrivacyPublic,
+      _ => l10n.youTubePrivacyPrivate,
+    };
 
 String youTubeUploadStatusLabel(AppLocalizations l10n, String status) =>
     switch (status) {

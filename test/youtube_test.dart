@@ -21,6 +21,7 @@ Map<String, dynamic> uploadJson({
   String title = 'Final',
   String description = 'Description',
   String privacy = 'private',
+  bool showOnWfm = false,
 }) =>
     {
       'id': id,
@@ -31,6 +32,7 @@ Map<String, dynamic> uploadJson({
       'title': title,
       'description': description,
       'privacy': privacy,
+      'showOnWfm': showOnWfm,
       'status': status,
       'progress': progress,
       'error': error,
@@ -155,11 +157,12 @@ void main() {
     await t.pumpWidget(testApp(Scaffold(
         body: YouTubeUploadDialog(
             initialTitle: 'final',
-            onUpload: (title, description, privacy) => Api.i
+            onUpload: (title, description, privacy, showOnWfm) => Api.i
                 .createYouTubeUpload(job.id,
                     title: title,
                     description: description,
-                    privacy: privacy)))));
+                    privacy: privacy,
+                    showOnWfm: showOnWfm)))));
     await settle(t);
     expect(t.widget<TextField>(find.byType(TextField).first).controller!.text,
         'final');
@@ -181,9 +184,36 @@ void main() {
     expect(bodies.single, {
       'title': 'Premiere',
       'description': 'School edit',
-      'privacy': 'unlisted'
+      'privacy': 'unlisted',
+      'showOnWfm': false
     });
     expect(find.text('YouTube upload queued'), findsOneWidget);
+  });
+
+  testWidgets('upload visibility checkbox coordinates with privacy', (t) async {
+    final sent = <bool>[];
+    await t.pumpWidget(testApp(Scaffold(
+        body: YouTubeUploadDialog(
+            initialTitle: 'final',
+            onUpload: (title, description, privacy, showOnWfm) async {
+              sent.add(showOnWfm);
+              return YouTubeUpload.fromJson(uploadJson());
+            }))));
+    await settle(t);
+    await t.tap(find.byType(CheckboxListTile));
+    await settle(t);
+    expect(find.text('Unlisted'), findsOneWidget);
+    await t.tap(find.byType(DropdownButtonFormField<String>));
+    await settle(t);
+    await t.tap(find.text('Private').last);
+    await settle(t);
+    final tile = t.widget<CheckboxListTile>(find.byType(CheckboxListTile));
+    expect(tile.value, isFalse);
+    await t.tap(find.byType(CheckboxListTile));
+    await settle(t);
+    await t.tap(find.widgetWithText(FilledButton, 'Upload'));
+    await settle(t);
+    expect(sent, [true]);
   });
 
   testWidgets('upload dialog server failure resets and cancel closes',
@@ -198,11 +228,12 @@ void main() {
     await t.pumpWidget(testApp(Scaffold(
         body: YouTubeUploadDialog(
             initialTitle: 'final',
-            onUpload: (title, description, privacy) => Api.i
+            onUpload: (title, description, privacy, showOnWfm) => Api.i
                 .createYouTubeUpload(job.id,
                     title: title,
                     description: description,
-                    privacy: privacy)))));
+                    privacy: privacy,
+                    showOnWfm: showOnWfm)))));
     await settle(t);
     await t.tap(find.widgetWithText(FilledButton, 'Upload'));
     await settle(t);
@@ -289,11 +320,11 @@ void main() {
     await t.pumpWidget(testApp(Scaffold(
         body: YouTubeEditDialog(
             upload: upload,
-            onSave: (title, description, privacy) => Api.i.updateYouTubeUpload(
-                upload.id,
-                title: title,
-                description: description,
-                privacy: privacy)))));
+            onSave: (title, description, privacy, showOnWfm) => Api.i
+                .updateYouTubeUpload(upload.id,
+                    title: title,
+                    description: description,
+                    privacy: privacy)))));
     await settle(t);
     expect(find.text('Edit video'), findsOneWidget);
     expect(t.widget<TextField>(find.byType(TextField).first).controller!.text,

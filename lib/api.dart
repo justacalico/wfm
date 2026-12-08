@@ -278,6 +278,7 @@ class YouTubeUpload {
       status,
       error,
       videoId;
+  final bool showOnWfm;
   final double progress;
   final int attempts, createdAt, updatedAt, finishedAt;
   YouTubeUpload.fromJson(Map<String, dynamic> j)
@@ -292,6 +293,7 @@ class YouTubeUpload {
         status = j['status'] ?? '',
         error = j['error'] ?? '',
         videoId = j['videoId'] ?? '',
+        showOnWfm = j['showOnWfm'] == true,
         progress = (j['progress'] ?? 0).toDouble(),
         attempts = j['attempts'] ?? 0,
         createdAt = j['createdAt'] ?? 0,
@@ -300,6 +302,16 @@ class YouTubeUpload {
   bool get active =>
       status == 'queued' || status == 'uploading' || status == 'processing';
   bool get needsReconnect => status == 'auth_required';
+}
+
+class Video extends YouTubeUpload {
+  final String ownerUsername, ownerName, ownerAvatar, projectName;
+  Video.fromJson(Map<String, dynamic> j)
+      : ownerUsername = j['ownerUsername'] ?? '',
+        ownerName = j['ownerName'] ?? '',
+        ownerAvatar = j['ownerAvatar'] ?? '',
+        projectName = j['projectName'] ?? '',
+        super.fromJson(j);
 }
 
 class LogEntry {
@@ -1501,41 +1513,58 @@ class Api {
   Future<List<YouTubeUpload>> youTubeUploads(
           {int offset = 0, int limit = 100}) async =>
       [
-        for (final e
-            in (await get('/youtube/uploads?offset=$offset&limit=$limit'))
-                as List)
+        for (final e in (await get(
+                '/youtube/uploads', {'offset': '$offset', 'limit': '$limit'}))
+            as List)
           YouTubeUpload.fromJson(e)
+      ];
+
+  Future<List<Video>> videos(
+          {String search = '', int offset = 0, int limit = 50}) async =>
+      [
+        for (final e in (await get('/videos', {
+          'search': search,
+          'offset': '$offset',
+          'limit': '$limit',
+        })) as List)
+          Video.fromJson(e)
       ];
 
   Future<YouTubeUpload> createYouTubeUpload(String renderId,
           {required String title,
           required String description,
-          required String privacy}) async =>
+          required String privacy,
+          bool showOnWfm = false}) async =>
       YouTubeUpload.fromJson(await post('/renders/$renderId/youtube', {
         'title': title,
         'description': description,
         'privacy': privacy,
+        'showOnWfm': showOnWfm,
       }));
 
   Future<YouTubeUpload> createYouTubeFileUpload(String projectId, String path,
           {required String title,
           required String description,
-          required String privacy}) async =>
+          required String privacy,
+          bool showOnWfm = false}) async =>
       YouTubeUpload.fromJson(await post('/projects/$projectId/youtube', {
         'path': path,
         'title': title,
         'description': description,
         'privacy': privacy,
+        'showOnWfm': showOnWfm,
       }));
 
   Future<YouTubeUpload> updateYouTubeUpload(String id,
           {required String title,
           required String description,
-          required String privacy}) async =>
+          required String privacy,
+          bool? showOnWfm}) async =>
       YouTubeUpload.fromJson(await patch('/youtube/uploads/$id', {
         'title': title,
         'description': description,
         'privacy': privacy,
+        if (showOnWfm != null) 'showOnWfm': showOnWfm,
       }));
 
   Future<void> disconnectYouTube() => post('/youtube/disconnect', {});

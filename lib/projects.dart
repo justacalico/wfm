@@ -1697,9 +1697,12 @@ class _FilesTabState extends State<FilesTab> {
         context: context,
         builder: (_) => YouTubeUploadDialog(
               initialTitle: e.name.replaceFirst(RegExp(r'\.[^.]+$'), ''),
-              onUpload: (title, description, privacy) => Api.i
+              onUpload: (title, description, privacy, showOnWfm) => Api.i
                   .createYouTubeFileUpload(widget.project.id, e.path,
-                      title: title, description: description, privacy: privacy),
+                      title: title,
+                      description: description,
+                      privacy: privacy,
+                      showOnWfm: showOnWfm),
             ));
     if (upload != null) _loadYouTube();
   }
@@ -1713,9 +1716,12 @@ class _FilesTabState extends State<FilesTab> {
         context: context,
         builder: (_) => YouTubeEditDialog(
               upload: upload,
-              onSave: (title, description, privacy) => Api.i
+              onSave: (title, description, privacy, showOnWfm) => Api.i
                   .updateYouTubeUpload(upload.id,
-                      title: title, description: description, privacy: privacy),
+                      title: title,
+                      description: description,
+                      privacy: privacy,
+                      showOnWfm: showOnWfm),
             ));
     if (updated != null) _loadYouTube();
   }
