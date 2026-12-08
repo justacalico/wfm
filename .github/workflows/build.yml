@@ -316,13 +316,15 @@ jobs:
       - name: Setup Flutter arm64
         if: matrix.target == 'linux-arm64'
         run: |
-          if [ ! -x /opt/flutter/bin/flutter ]; then
+          git config --global --add safe.directory /opt/flutter || true
+          if [ ! -x /opt/flutter/bin/flutter ] || [ "$(git -C /opt/flutter describe --exact-match --tags HEAD 2>/dev/null || true)" != "${{ env.FLUTTER_VERSION }}" ]; then
             rm -rf /opt/flutter
-            sh scripts/retry.sh 6 bash -c 'sh scripts/clone-pinned.sh https://github.com/flutter/flutter.git ${{ env.FLUTTER_REVISION }} /opt/flutter || { rm -rf /opt/flutter; exit 1; }'
+            sh scripts/retry.sh 6 bash -c 'sh scripts/clone-pinned.sh https://github.com/flutter/flutter.git ${{ env.FLUTTER_REVISION }} /opt/flutter ${{ env.FLUTTER_VERSION }} || { rm -rf /opt/flutter; exit 1; }'
           fi
           echo "/opt/flutter/bin" >> "$GITHUB_PATH"
           git config --global --add safe.directory /opt/flutter
           test "$(git -C /opt/flutter rev-parse HEAD)" = "${{ env.FLUTTER_REVISION }}"
+          test "$(git -C /opt/flutter describe --exact-match --tags HEAD)" = "${{ env.FLUTTER_VERSION }}"
           /opt/flutter/bin/flutter --version
 
       - uses: Swatinem/rust-cache@v2
@@ -469,6 +471,7 @@ jobs:
           push: true
           build-args: |
             FLUTTER_VERSION=${{ env.FLUTTER_VERSION }}
+            FLUTTER_REVISION=${{ env.FLUTTER_REVISION }}
           tags: ${{ steps.meta.outputs.tags }}
           cache-from: type=registry,ref=registry.gitlab.com/httpanimations/wfm:buildcache
           cache-to: type=registry,ref=registry.gitlab.com/httpanimations/wfm:buildcache,mode=max

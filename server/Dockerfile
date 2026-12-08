@@ -5,7 +5,7 @@ ENV FLUTTER_VERSION=$FLUTTER_VERSION
 COPY scripts/retry.sh /usr/local/bin/wfm-retry
 COPY scripts/clone-pinned.sh /usr/local/bin/wfm-clone-pinned
 RUN sh /usr/local/bin/wfm-retry 6 sh -c 'apt-get update && apt-get install -y --no-install-recommends ca-certificates curl file git unzip which xz-utils zip && rm -rf /var/lib/apt/lists/*'
-RUN sh /usr/local/bin/wfm-retry 6 /usr/local/bin/wfm-clone-pinned https://github.com/flutter/flutter.git "$FLUTTER_REVISION" /opt/flutter
+RUN sh /usr/local/bin/wfm-retry 6 /usr/local/bin/wfm-clone-pinned https://github.com/flutter/flutter.git "$FLUTTER_REVISION" /opt/flutter "$FLUTTER_VERSION"
 ENV PATH="/opt/flutter/bin:$PATH"
 WORKDIR /app
 COPY pubspec.yaml pubspec.lock l10n.yaml ./
