@@ -257,6 +257,36 @@ Widget Function(String url, bool audio)? mediaPlayerForTesting;
 
 var _mediaSeq = 0;
 
+Widget? Function(String videoId)? youTubeInlinePlayerForTesting;
+Future<void> Function(String videoId, String title)?
+    openYouTubeEmbedWindowForTesting;
+bool? youTubeInlineSupportedForTesting;
+
+var _youTubeEmbedSeq = 0;
+
+Widget? youTubeInlinePlayer(String videoId) {
+  final test = youTubeInlinePlayerForTesting;
+  if (test != null) return test(videoId);
+  final viewType = 'wfm-youtube-${_youTubeEmbedSeq++}';
+  ui_web.platformViewRegistry.registerViewFactory(viewType, (int _) {
+    return web.HTMLIFrameElement()
+      ..src = 'https://www.youtube-nocookie.com/embed/$videoId?rel=0'
+      ..allow = 'accelerometer; autoplay; encrypted-media; picture-in-picture'
+      ..allowFullscreen = true
+      ..style.border = '0'
+      ..style.width = '100%'
+      ..style.height = '100%'
+      ..style.background = '#000';
+  });
+  return HtmlElementView(viewType: viewType);
+}
+
+Future<void> openYouTubeEmbedWindow(String videoId, String title) {
+  final test = openYouTubeEmbedWindowForTesting;
+  if (test != null) return test(videoId, title);
+  return openExternal('https://youtu.be/$videoId');
+}
+
 /// Inline media player for the preview modal: a native <video>/<audio>
 /// element, so the browser streams with Range requests and cookies.
 Widget mediaPlayer(String url,

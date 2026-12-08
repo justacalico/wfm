@@ -21,6 +21,7 @@ import 'logs.dart';
 import 'manage.dart';
 import 'settings.dart';
 import 'util.dart';
+import 'videos.dart';
 
 void main() {
   if (isDesktop) unawaited(initNativeWindow());
@@ -764,7 +765,7 @@ class ShellState extends State<Shell> {
   void initState() {
     super.initState();
     if (widget.openSettings) {
-      var page = 5;
+      var page = 6;
       if (_showManage) page++;
       if (Api.i.user?.role == 'owner' && !Privacy.enabled) page++;
       if (!isNativeApp) page++;
@@ -832,6 +833,7 @@ class ShellState extends State<Shell> {
         (Icons.notifications_outlined, l10n.navNotifications),
         (Icons.campaign_outlined, l10n.navAnnouncements),
         if (showManage) (Icons.manage_accounts_outlined, l10n.navManage),
+        (Icons.smart_display_outlined, l10n.navVideos),
         if (Api.i.user?.role == 'owner' && !Privacy.enabled)
           (Icons.article_outlined, l10n.navLogs),
         if (!isNativeApp) (Icons.download_outlined, l10n.navDownloads),
@@ -847,6 +849,7 @@ class ShellState extends State<Shell> {
         NotificationsPage(),
         AnnouncementsPage(),
         if (showManage) ManagePage(),
+        VideosPage(),
         if (Api.i.user?.role == 'owner' && !Privacy.enabled) ServerLogsPage(),
         if (!isNativeApp) DownloadsPage(),
         SettingsPage(),

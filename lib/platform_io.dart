@@ -22,6 +22,7 @@ import 'craft/sync.dart';
 import 'hash.dart';
 import 'main.dart';
 import 'native_media_player.dart';
+import 'youtube_embed_native.dart';
 import 'updater.dart';
 import 'util.dart';
 
@@ -871,6 +872,41 @@ Future<void> uploadAvatarPicked(Api api, PickedFile f) async {
 }
 
 void installDropHandler(void Function(List<PickedFile>) onDrop) {}
+
+Widget? Function(String videoId)? youTubeInlinePlayerForTesting;
+Future<void> Function(String videoId, String title)?
+    openYouTubeEmbedWindowForTesting;
+bool? youTubeInlineSupportedForTesting;
+
+// coverage:ignore-start
+Widget _nativeYouTubeEmbed(String videoId) =>
+    NativeYouTubeEmbed(videoId: videoId);
+// coverage:ignore-end
+
+Widget? youTubeInlinePlayer(String videoId) {
+  final test = youTubeInlinePlayerForTesting;
+  if (test != null) return test(videoId);
+  final supported = youTubeInlineSupportedForTesting ??
+      (Platform.isAndroid || Platform.isIOS || Platform.isMacOS);
+  if (!supported) return null;
+  return _nativeYouTubeEmbed(videoId);
+}
+
+Future<void> openYouTubeEmbedWindow(String videoId, String title) async {
+  final test = openYouTubeEmbedWindowForTesting;
+  if (test != null) return test(videoId, title);
+  // coverage:ignore-start
+  final embed = 'https://www.youtube-nocookie.com/embed/$videoId?rel=0';
+  if (!isDesktop) return openExternal('https://youtu.be/$videoId');
+  final exe = await craftBinary('wfm-webview');
+  if (exe.isNotEmpty && await File(exe).exists()) {
+    final spawn = spawnHelperForTesting ?? spawnHelper;
+    await spawn(exe, [embed, '--title', title], {});
+    return;
+  }
+  return openExternal(embed);
+  // coverage:ignore-end
+}
 
 Widget Function(String url, bool audio)? mediaPlayerForTesting;
 
