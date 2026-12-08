@@ -2,6 +2,14 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.90.0 - 2026-12-08
+#### Features
+- 添加站内视频页面 - (8eab607) - calico
+- 支持设置视频站内可见性 - (91e78d9) - calico
+- 允许 YouTube 视频在站内显示 - (07c652a) - calico
+
+- - -
+
 ## v0.89.0 - 2026-12-08
 #### Features
 - 删除账户时要求密码确认 - (b6dd96f) - calico
