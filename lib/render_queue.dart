@@ -36,7 +36,10 @@ class _RenderQueueButtonState extends State<RenderQueueButton> {
   final _link = LayerLink();
   final _state = ValueNotifier(const _QueueState());
   OverlayEntry? _overlay;
+  void Function()? _closeSheet;
   Timer? _timer;
+  bool _sheetOpen = false;
+  bool _disposeStateWhenSheetCloses = false;
 
   @override
   void initState() {
@@ -49,7 +52,11 @@ class _RenderQueueButtonState extends State<RenderQueueButton> {
   void dispose() {
     _timer?.cancel();
     _close();
-    _state.dispose();
+    if (_sheetOpen) {
+      _disposeStateWhenSheetCloses = true;
+    } else {
+      _state.dispose();
+    }
     super.dispose();
   }
 
@@ -78,29 +85,66 @@ class _RenderQueueButtonState extends State<RenderQueueButton> {
 
   void _close() {
     final e = _overlay;
-    if (e == null) return;
-    _overlay = null;
-    e.remove();
+    if (e != null) {
+      _overlay = null;
+      e.remove();
+    }
+    final closeSheet = _closeSheet;
+    _closeSheet = null;
+    closeSheet?.call();
+  }
+
+  Widget _panel(bool mobile) => _RenderQueueFlyout(
+        state: _state,
+        onRefresh: _load,
+        onCancel: _cancel,
+        onClear: _clear,
+        onDownload: _download,
+        onUpload: _uploadToYouTube,
+        onEditUpload: _editYouTubeUpload,
+        onReconnect: _connectYouTube,
+        onOpen: _openProject,
+        onOpenUpload: _openUpload,
+        mobile: mobile,
+      );
+
+  void _openSheet() {
+    if (_sheetOpen) return;
+    _sheetOpen = true;
+    void Function()? closeSheet;
+    final cs = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    unawaited(showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useRootNavigator: true,
+      showDragHandle: true,
+      backgroundColor: dark ? Colors.black : cs.surfaceContainerHigh,
+      builder: (sheetContext) {
+        final navigator = Navigator.of(sheetContext);
+        closeSheet = () {
+          if (navigator.mounted) navigator.pop();
+        };
+        _closeSheet = closeSheet;
+        return SafeArea(child: _panel(true));
+      },
+    ).whenComplete(() {
+      _sheetOpen = false;
+      if (identical(_closeSheet, closeSheet)) _closeSheet = null;
+      if (_disposeStateWhenSheetCloses) _state.dispose();
+    }));
+    _load();
   }
 
   void _toggle() {
+    if (MediaQuery.sizeOf(context).width < 720) {
+      _openSheet();
+      return;
+    }
     final wasOpen = _overlay != null;
     _close();
     if (!wasOpen) {
       _overlay = OverlayEntry(builder: (_) {
-        final narrow = MediaQuery.sizeOf(context).width < 720;
-        final panel = _RenderQueueFlyout(
-          state: _state,
-          onRefresh: _load,
-          onCancel: _cancel,
-          onClear: _clear,
-          onDownload: _download,
-          onUpload: _uploadToYouTube,
-          onEditUpload: _editYouTubeUpload,
-          onReconnect: _connectYouTube,
-          onOpen: _openProject,
-          onOpenUpload: _openUpload,
-        );
         return Stack(children: [
           Positioned.fill(
             child: GestureDetector(
@@ -109,16 +153,13 @@ class _RenderQueueButtonState extends State<RenderQueueButton> {
               child: const SizedBox.expand(),
             ),
           ),
-          if (narrow)
-            SafeArea(child: Center(child: panel))
-          else
-            CompositedTransformFollower(
-              link: _link,
-              targetAnchor: Alignment.topRight,
-              followerAnchor: Alignment.bottomLeft,
-              offset: const Offset(8, 0),
-              child: panel,
-            ),
+          CompositedTransformFollower(
+            link: _link,
+            targetAnchor: Alignment.topRight,
+            followerAnchor: Alignment.bottomLeft,
+            offset: const Offset(8, 0),
+            child: _panel(false),
+          ),
         ]);
       });
       Overlay.of(context).insert(_overlay!);
@@ -363,6 +404,7 @@ class _RenderQueueFlyout extends StatelessWidget {
   final VoidCallback onReconnect;
   final void Function(RenderJob) onOpen;
   final void Function(YouTubeUpload) onOpenUpload;
+  final bool mobile;
 
   const _RenderQueueFlyout({
     required this.state,
@@ -375,6 +417,7 @@ class _RenderQueueFlyout extends StatelessWidget {
     required this.onReconnect,
     required this.onOpen,
     required this.onOpenUpload,
+    required this.mobile,
   });
 
   @override
@@ -382,18 +425,23 @@ class _RenderQueueFlyout extends StatelessWidget {
     final l10n = context.l10n;
     final cs = Theme.of(context).colorScheme;
     final oled = Theme.of(context).brightness == Brightness.dark;
+    final size = MediaQuery.sizeOf(context);
     return Material(
       color: oled ? Colors.black : cs.surfaceContainerHigh,
-      elevation: 8,
-      borderRadius: BorderRadius.circular(14),
+      elevation: mobile ? 0 : 8,
+      borderRadius: mobile ? null : BorderRadius.circular(14),
       clipBehavior: Clip.antiAlias,
       child: Container(
-        width: math.min(380, MediaQuery.sizeOf(context).width - 24),
-        constraints: const BoxConstraints(maxHeight: 420),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: oled ? cs.outline : cs.outlineVariant),
-        ),
+        width: mobile ? size.width : math.min(380, size.width - 24),
+        constraints:
+            BoxConstraints(maxHeight: mobile ? size.height * .72 : 420),
+        decoration: mobile
+            ? null
+            : BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border:
+                    Border.all(color: oled ? cs.outline : cs.outlineVariant),
+              ),
         child: ValueListenableBuilder<_QueueState>(
           valueListenable: state,
           builder: (context, value, _) {

@@ -222,7 +222,7 @@ void main() {
     await settle(t, 2);
   });
 
-  testWidgets('narrow flyout retries errors and closes outside', (t) async {
+  testWidgets('narrow sheet retries errors and closes outside', (t) async {
     await t.binding.setSurfaceSize(const Size(500, 800));
     addTearDown(() => t.binding.setSurfaceSize(null));
     var failing = true;
@@ -238,6 +238,10 @@ void main() {
     await pumpQueue(t, size: const Size(500, 800));
     await openQueue(t);
     expect(find.text("Couldn't load render jobs."), findsOneWidget);
+    expect(find.byType(BottomSheet), findsOneWidget);
+    final sheet = t.getRect(find.byType(BottomSheet));
+    expect(sheet.left, 0);
+    expect(sheet.bottom, 800);
 
     failing = false;
     await t.tap(find.text('Retry'));
@@ -252,6 +256,30 @@ void main() {
     await settle(t);
     expect(find.text('No render jobs yet.'), findsNothing);
     await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('narrow sheet closes cleanly when the button disappears',
+      (t) async {
+    await t.binding.setSurfaceSize(const Size(500, 800));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    installApi(extra: {'GET /api/renders': (_) => <dynamic>[]});
+    final shown = ValueNotifier(true);
+    await t.pumpWidget(testApp(MediaQuery(
+      data: const MediaQueryData(size: Size(500, 800)),
+      child: ValueListenableBuilder<bool>(
+        valueListenable: shown,
+        builder: (context, value, _) =>
+            value ? host() : const Scaffold(body: Text('gone')),
+      ),
+    )));
+    await settle(t);
+    await openQueue(t);
+    expect(find.byType(BottomSheet), findsOneWidget);
+
+    shown.value = false;
+    await settle(t);
+    expect(find.byType(BottomSheet), findsNothing);
+    shown.dispose();
   });
 
   testWidgets('clear queue removes non-running jobs after confirmation',
