@@ -88,7 +88,7 @@
   "renameProject": "Rename project",
   "displayName": "Display name",
   "deleteProject": "Delete project",
-  "deleteAccountBody": "Delete \"{name}\"? This cannot be undone.",
+  "deleteAccountBody": "Delete \"{name}\"? This cannot be undone. Enter your password to confirm.",
   "@deleteAccountBody": {
     "placeholders": {
       "name": {}

@@ -268,11 +268,13 @@ void main() {
       expect(find.byType(Notice), findsWidgets);
     });
 
-    testWidgets('delete account with confirm', (t) async {
+    testWidgets('delete account requires password confirmation', (t) async {
       var deleted = 0;
+      String? body;
       installApi(extra: {
         'DELETE /api/accounts/u1': (req) {
           deleted++;
+          body = req.body;
           return {'ok': true};
         },
         'DELETE /api/accounts/u2': (_) =>
@@ -281,17 +283,25 @@ void main() {
       await pump(t, const AccountsTab());
       await t.tap(find.byIcon(Icons.delete_outline).first);
       await settle(t);
+      expect(find.textContaining('Enter your password to confirm'),
+          findsOneWidget);
+      expect(t.widget<FilledButton>(find.byType(FilledButton).last).onPressed,
+          isNull);
       await t.tap(find.text('Cancel'));
       await settle(t);
       expect(deleted, 0);
       await t.tap(find.byIcon(Icons.delete_outline).first);
       await settle(t);
-      await t.tap(find.text('Confirm'));
+      await t.enterText(find.byType(TextField).last, 'ownerpass1');
+      await t.pump();
+      await t.tap(find.widgetWithText(FilledButton, 'Delete'));
       await settle(t);
       expect(deleted, 1);
+      expect(jsonDecode(body!)['password'], 'ownerpass1');
       await t.tap(find.byIcon(Icons.delete_outline).last);
       await settle(t);
-      await t.tap(find.text('Confirm'));
+      await t.enterText(find.byType(TextField).last, 'ownerpass1');
+      await t.testTextInput.receiveAction(TextInputAction.done);
       await settle(t);
       expect(find.byType(Notice), findsWidgets);
     });
