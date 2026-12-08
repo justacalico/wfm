@@ -2,6 +2,13 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.87.1 - 2026-12-08
+#### Bug Fixes
+- 客户端渲染完成后再上传输出 - (5cf6431) - calico
+- 移除 aarch64 RPM 的 Rockchip 硬依赖 - (83657fc) - calico
+
+- - -
+
 ## v0.87.0 - 2026-12-08
 #### Features
 - 在队列中显示导出文件上传进度 - (fae2e71) - calico
