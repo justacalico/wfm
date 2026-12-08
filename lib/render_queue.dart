@@ -80,6 +80,7 @@ class _RenderQueueButtonState extends State<RenderQueueButton> {
           state: _state,
           onRefresh: _load,
           onCancel: _cancel,
+          onClear: _clear,
           onDownload: _download,
           onUpload: _uploadToYouTube,
           onReconnect: _connectYouTube,
@@ -113,6 +114,26 @@ class _RenderQueueButtonState extends State<RenderQueueButton> {
   Future<void> _cancel(RenderJob job) async {
     try {
       await Api.i.cancelRender(job.id);
+      await _load();
+    } catch (e) {
+      if (mounted) snack(context, e);
+    }
+  }
+
+  Future<void> _clear() async {
+    final jobs = [
+      for (final job in _state.value.jobs ?? const <RenderJob>[])
+        if (!job.active) job,
+    ];
+    _close();
+    if (!await confirm(context, context.l10n.clearQueue,
+        context.l10n.clearQueueBody(jobs.length))) {
+      return;
+    }
+    try {
+      for (final job in jobs) {
+        await Api.i.deleteRender(job.id);
+      }
       await _load();
     } catch (e) {
       if (mounted) snack(context, e);
@@ -229,6 +250,7 @@ class _RenderQueueFlyout extends StatelessWidget {
   final ValueListenable<_QueueState> state;
   final Future<void> Function() onRefresh;
   final void Function(RenderJob) onCancel;
+  final VoidCallback onClear;
   final void Function(RenderJob) onDownload;
   final void Function(RenderJob) onUpload;
   final VoidCallback onReconnect;
@@ -238,6 +260,7 @@ class _RenderQueueFlyout extends StatelessWidget {
     required this.state,
     required this.onRefresh,
     required this.onCancel,
+    required this.onClear,
     required this.onDownload,
     required this.onUpload,
     required this.onReconnect,
@@ -275,6 +298,14 @@ class _RenderQueueFlyout extends StatelessWidget {
                   Expanded(
                     child: Text(l10n.renderQueue,
                         style: Theme.of(context).textTheme.titleSmall),
+                  ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.clear_all, size: 20),
+                    tooltip: l10n.clearQueue,
+                    onPressed: jobs?.any((job) => !job.active) ?? false
+                        ? onClear
+                        : null,
                   ),
                   IconButton(
                     visualDensity: VisualDensity.compact,

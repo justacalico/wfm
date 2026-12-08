@@ -246,6 +246,68 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('clear queue removes non-running jobs after confirmation',
+      (t) async {
+    final jobs = [
+      renderJob(id: 'r1', status: 'running', output: 'active'),
+      renderJob(id: 'r2', status: 'done', output: 'done'),
+      renderJob(id: 'r3', status: 'failed', output: 'failed'),
+      renderJob(id: 'r4', status: 'canceled', output: 'canceled'),
+    ];
+    final deleted = <String>[];
+    installApi(extra: {
+      'GET /api/renders': (_) => jobs,
+      for (final id in ['r2', 'r3', 'r4'])
+        'DELETE /api/renders/$id': (_) {
+          deleted.add(id);
+          jobs.removeWhere((job) => job['id'] == id);
+          return {'ok': true};
+        },
+    });
+    await pumpQueue(t);
+    await openQueue(t);
+
+    await t.tap(find.byTooltip('Clear queue'));
+    await settle(t);
+    expect(find.text('Clear queue'), findsOneWidget);
+    expect(
+        find.text(
+            'Remove 3 non-running render jobs from the queue? Exported files are kept.'),
+        findsOneWidget);
+    await t.tap(find.text('Cancel'));
+    await settle(t);
+    expect(deleted, isEmpty);
+
+    await openQueue(t);
+    await t.tap(find.byTooltip('Clear queue'));
+    await settle(t);
+    await t.tap(find.text('Confirm'));
+    await settle(t);
+    expect(deleted, ['r2', 'r3', 'r4']);
+    await openQueue(t);
+    expect(find.text('active'), findsOneWidget);
+    expect(find.text('done'), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('clear queue failure surfaces a notice', (t) async {
+    installApi(extra: {
+      'GET /api/renders': (_) => [
+            renderJob(id: 'r2', status: 'done', output: 'done'),
+          ],
+      'DELETE /api/renders/r2': (_) =>
+          http.Response('{"error":"cannot delete"}', 409),
+    });
+    await pumpQueue(t);
+    await openQueue(t);
+    await t.tap(find.byTooltip('Clear queue'));
+    await settle(t);
+    await t.tap(find.text('Confirm'));
+    await settle(t);
+    expect(find.text('cannot delete'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('action failures surface notices', (t) async {
     installApi(extra: {
       'GET /api/renders': (_) => [

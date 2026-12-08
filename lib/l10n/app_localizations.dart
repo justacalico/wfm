@@ -608,6 +608,18 @@ abstract class AppLocalizations {
   /// **'Couldn\'t load render jobs.'**
   String get renderQueueLoadError;
 
+  /// No description provided for @clearQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear queue'**
+  String get clearQueue;
+
+  /// No description provided for @clearQueueBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {count} non-running render jobs from the queue? Exported files are kept.'**
+  String clearQueueBody(Object count);
+
   /// No description provided for @openProject.
   ///
   /// In en, this message translates to:

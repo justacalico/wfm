@@ -130,6 +130,13 @@
   "renderQueue": "Queue",
   "renderQueueEmpty": "No render jobs yet.",
   "renderQueueLoadError": "Couldn't load render jobs.",
+  "clearQueue": "Clear queue",
+  "clearQueueBody": "Remove {count} non-running render jobs from the queue? Exported files are kept.",
+  "@clearQueueBody": {
+    "placeholders": {
+      "count": {}
+    }
+  },
   "openProject": "Open project",
   "renderStatusQueued": "Queued",
   "renderStatusRunning": "Running",

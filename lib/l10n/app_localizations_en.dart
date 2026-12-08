@@ -283,6 +283,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get renderQueueLoadError => 'Couldn\'t load render jobs.';
 
   @override
+  String get clearQueue => 'Clear queue';
+
+  @override
+  String clearQueueBody(Object count) {
+    return 'Remove $count non-running render jobs from the queue? Exported files are kept.';
+  }
+
+  @override
   String get openProject => 'Open project';
 
   @override

@@ -290,6 +290,14 @@ class AppLocalizationsGa extends AppLocalizations {
       'Níorbh fhéidir tascanna rindreála a lódáil.';
 
   @override
+  String get clearQueue => 'Glan an scuaine';
+
+  @override
+  String clearQueueBody(Object count) {
+    return 'Bain $count tasc rindreála nach bhfuil ag rith as an scuaine? Coinneofar na comhaid easpórtáilte.';
+  }
+
+  @override
   String get openProject => 'Oscail tionscadal';
 
   @override

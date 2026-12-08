@@ -282,6 +282,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get renderQueueLoadError => '无法加载渲染任务。';
 
   @override
+  String get clearQueue => '清空队列';
+
+  @override
+  String clearQueueBody(Object count) {
+    return '从队列中移除 $count 个未运行的渲染任务？导出的文件会保留。';
+  }
+
+  @override
   String get openProject => '打开项目';
 
   @override

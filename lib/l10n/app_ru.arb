@@ -130,6 +130,13 @@
   "renderQueue": "Очередь",
   "renderQueueEmpty": "Пока нет задач рендеринга.",
   "renderQueueLoadError": "Не удалось загрузить задачи рендеринга.",
+  "clearQueue": "Очистить очередь",
+  "clearQueueBody": "Удалить {count} неактивных задач рендеринга из очереди? Экспортированные файлы сохранятся.",
+  "@clearQueueBody": {
+    "placeholders": {
+      "count": {}
+    }
+  },
   "openProject": "Открыть проект",
   "renderStatusQueued": "В очереди",
   "renderStatusRunning": "Рендеринг",

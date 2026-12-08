@@ -130,6 +130,13 @@
   "renderQueue": "Scuaine",
   "renderQueueEmpty": "Níl aon tasc rindreála ann fós.",
   "renderQueueLoadError": "Níorbh fhéidir tascanna rindreála a lódáil.",
+  "clearQueue": "Glan an scuaine",
+  "clearQueueBody": "Bain {count} tasc rindreála nach bhfuil ag rith as an scuaine? Coinneofar na comhaid easpórtáilte.",
+  "@clearQueueBody": {
+    "placeholders": {
+      "count": {}
+    }
+  },
   "openProject": "Oscail tionscadal",
   "renderStatusQueued": "Sa scuaine",
   "renderStatusRunning": "Á rindreáil",
