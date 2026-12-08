@@ -211,6 +211,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/youtube/callback", get(youtube_callback))
         .route("/youtube/disconnect", post(youtube_disconnect))
         .route("/youtube/uploads", get(list_youtube_uploads))
+        .route("/projects/{id}/youtube", post(create_youtube_file_upload))
         .route("/renders/{id}/youtube", post(create_youtube_upload))
         .route("/settings", get(get_settings).put(put_settings))
         .route("/proxy-queue", get(proxy_queue))
@@ -7474,6 +7475,88 @@ mod tests {
         assert_eq!(r.status(), StatusCode::CONFLICT);
     }
 
+    #[tokio::test]
+    async fn youtube_file_upload_creation_validates_exports() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut s = state(&dir);
+        configure_youtube(&mut s);
+        let student = user(Role::Student);
+        s.db.create_user(&student, "h").await.unwrap();
+        let p = project(&student);
+        s.db.create_project(&p).await.unwrap();
+        put_export(&s, &p, "Exports/final.mp4", b"video").await;
+        put_export(&s, &p, "Exports/captions.srt", b"subtitle").await;
+
+        for (path, status) in [
+            ("Raw/final.mp4", StatusCode::BAD_REQUEST),
+            ("../Exports/final.mp4", StatusCode::BAD_REQUEST),
+            ("Exports/captions.srt", StatusCode::UNSUPPORTED_MEDIA_TYPE),
+            ("Exports/missing.mp4", StatusCode::NOT_FOUND),
+        ] {
+            let r = create_youtube_file_upload(
+                State(s.clone()),
+                session(&student),
+                Path(p.id.clone()),
+                Json(YouTubeFileUploadReq {
+                    path: path.into(),
+                    title: String::new(),
+                    description: String::new(),
+                    privacy: "private".into(),
+                }),
+            )
+            .await;
+            assert_eq!(r.status(), status, "{path}");
+        }
+
+        let bad = create_youtube_file_upload(
+            State(s.clone()),
+            session(&student),
+            Path(p.id.clone()),
+            Json(YouTubeFileUploadReq {
+                path: "Exports/final.mp4".into(),
+                title: "x".repeat(101),
+                description: String::new(),
+                privacy: "private".into(),
+            }),
+        )
+        .await;
+        assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
+
+        let created = create_youtube_file_upload(
+            State(s.clone()),
+            session(&student),
+            Path(p.id.clone()),
+            Json(YouTubeFileUploadReq {
+                path: "Exports/final.mp4".into(),
+                title: String::new(),
+                description: "description".into(),
+                privacy: "unlisted".into(),
+            }),
+        )
+        .await;
+        assert_eq!(created.status(), StatusCode::OK);
+        let v = body_json(created).await;
+        assert_eq!(v["title"], "final");
+        assert_eq!(v["renderId"], "");
+        assert_eq!(v["sourcePath"], "Exports/final.mp4");
+        assert_eq!(v["privacy"], "unlisted");
+
+        let duplicate = create_youtube_file_upload(
+            State(s.clone()),
+            session(&student),
+            Path(p.id.clone()),
+            Json(YouTubeFileUploadReq {
+                path: "Exports/final.mp4".into(),
+                title: "again".into(),
+                description: String::new(),
+                privacy: "private".into(),
+            }),
+        )
+        .await;
+        assert_eq!(duplicate.status(), StatusCode::CONFLICT);
+    }
+
     #[test]
     fn lock_kinds() {
         for k in ["edit", "render", "docs", "script", "deck"] {
@@ -11011,6 +11094,71 @@ struct YouTubeUploadReq {
     privacy: String,
 }
 
+async fn insert_youtube_upload(
+    s: &AppState,
+    session: &Session,
+    project: &Project,
+    render_id: &str,
+    source_path: &str,
+    fallback_title: &str,
+    req: YouTubeUploadReq,
+) -> Response {
+    let title = if req.title.trim().is_empty() {
+        fallback_title.to_string()
+    } else {
+        req.title.trim().to_string()
+    };
+    let privacy = if req.privacy.is_empty() {
+        "private"
+    } else {
+        req.privacy.as_str()
+    };
+    if !crate::youtube::validate_metadata(&title, &req.description, privacy) {
+        return err(StatusCode::BAD_REQUEST, crate::youtube::INVALID_METADATA);
+    }
+    if let Ok(existing) = s.db.youtube_uploads_by_user(&session.user.id, 0, 200).await {
+        if existing.iter().any(|u| {
+            ((!render_id.is_empty() && u.render_id == render_id) || u.source_path == source_path)
+                && matches!(u.status.as_str(), "queued" | "uploading" | "processing")
+        }) {
+            return err(StatusCode::CONFLICT, "YouTube upload already queued");
+        }
+    }
+    let now = AppState::now();
+    let upload = model::YouTubeUpload {
+        id: model::new_id(),
+        user_id: session.user.id.clone(),
+        project_id: project.id.clone(),
+        render_id: render_id.into(),
+        source_path: source_path.into(),
+        title,
+        description: req.description,
+        privacy: privacy.into(),
+        status: "queued".into(),
+        progress: 0.0,
+        error: String::new(),
+        upload_url_enc: String::new(),
+        video_id: String::new(),
+        attempts: 0,
+        created_at: now,
+        updated_at: now,
+        finished_at: 0,
+    };
+    if let Err(e) = s.db.youtube_upload_create(&upload).await {
+        return db_resp(e);
+    }
+    s.audit(
+        "project",
+        &session.user,
+        "youtube_upload_created",
+        &project.display_name,
+        &upload.title,
+        "",
+    )
+    .await;
+    Json(json!(upload)).into_response()
+}
+
 async fn create_youtube_upload(
     State(s): State<Arc<AppState>>,
     session: Session,
@@ -11059,60 +11207,81 @@ async fn create_youtube_upload(
             crate::youtube::UNSUPPORTED_FILE_TYPE,
         );
     }
-    let title = if req.title.trim().is_empty() {
-        render.output_name.clone()
-    } else {
-        req.title.trim().to_string()
-    };
-    let privacy = if req.privacy.is_empty() {
-        "private"
-    } else {
-        req.privacy.as_str()
-    };
-    if !crate::youtube::validate_metadata(&title, &req.description, privacy) {
-        return err(StatusCode::BAD_REQUEST, crate::youtube::INVALID_METADATA);
-    }
-    if let Ok(existing) = s.db.youtube_uploads_by_user(&session.user.id, 0, 200).await {
-        if existing.iter().any(|u| {
-            u.render_id == render.id
-                && matches!(u.status.as_str(), "queued" | "uploading" | "processing")
-        }) {
-            return err(StatusCode::CONFLICT, "YouTube upload already queued");
-        }
-    }
-    let now = AppState::now();
-    let upload = model::YouTubeUpload {
-        id: model::new_id(),
-        user_id: session.user.id.clone(),
-        project_id: project.id.clone(),
-        render_id: render.id.clone(),
-        source_path: file.path.clone(),
-        title,
-        description: req.description,
-        privacy: privacy.into(),
-        status: "queued".into(),
-        progress: 0.0,
-        error: String::new(),
-        upload_url_enc: String::new(),
-        video_id: String::new(),
-        attempts: 0,
-        created_at: now,
-        updated_at: now,
-        finished_at: 0,
-    };
-    if let Err(e) = s.db.youtube_upload_create(&upload).await {
-        return db_resp(e);
-    }
-    s.audit(
-        "project",
-        &session.user,
-        "youtube_upload_created",
-        &project.display_name,
-        &upload.title,
-        "",
+    insert_youtube_upload(
+        &s,
+        &session,
+        &project,
+        &render.id,
+        &file.path,
+        &render.output_name,
+        req,
     )
-    .await;
-    Json(json!(upload)).into_response()
+    .await
+}
+
+#[derive(Deserialize)]
+struct YouTubeFileUploadReq {
+    #[serde(default)]
+    path: String,
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    description: String,
+    #[serde(default)]
+    privacy: String,
+}
+
+async fn create_youtube_file_upload(
+    State(s): State<Arc<AppState>>,
+    session: Session,
+    Path(id): Path<String>,
+    Json(req): Json<YouTubeFileUploadReq>,
+) -> Response {
+    if !crate::youtube::configured(&s.cfg) {
+        return err(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "YouTube uploads are not configured",
+        );
+    }
+    let project = match read_project(&s, &session, &id).await {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let key = match files::clean_rel_key(&req.path) {
+        Ok(k) => k,
+        Err(e) => return fs_resp(e),
+    };
+    if !key.starts_with("Exports/") {
+        return err(StatusCode::BAD_REQUEST, "file must be in Exports");
+    }
+    if !crate::youtube::supported_export(&key) {
+        return err(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            crate::youtube::UNSUPPORTED_FILE_TYPE,
+        );
+    }
+    if crate::cas::read_key(&s, &project, &key).await.is_err() {
+        return err(StatusCode::NOT_FOUND, crate::youtube::EXPORT_MISSING);
+    }
+    let file_name = key.rsplit('/').next().unwrap_or(key.as_str());
+    let fallback_title = file_name
+        .rsplit_once('.')
+        .map(|(stem, _)| if stem.is_empty() { file_name } else { stem })
+        .unwrap_or(file_name);
+    insert_youtube_upload(
+        &s,
+        &session,
+        &project,
+        "",
+        &key,
+        fallback_title,
+        YouTubeUploadReq {
+            title: req.title,
+            description: req.description,
+            privacy: req.privacy,
+        },
+    )
+    .await
 }
 
 // ---------- renders ----------
