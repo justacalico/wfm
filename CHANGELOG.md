@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.89.0 - 2026-12-08
+#### Features
+- 删除账户时要求密码确认 - (b6dd96f) - calico
+
+- - -
+
 ## v0.88.0 - 2026-12-08
 #### Features
 - 添加 YouTube 视频链接复制和编辑 - (06a5c18) - calico
