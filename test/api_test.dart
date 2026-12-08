@@ -832,6 +832,9 @@ void main() {
       expect(n['token'], 'sekrit');
       await api.setNodeDisabled('n1', true);
       expect(jsonDecode(lastRequest!.body)['disabled'], isTrue);
+      await api.deleteAccount('u1', 'secret');
+      expect(lastRequest!.method, 'DELETE');
+      expect(jsonDecode(lastRequest!.body)['password'], 'secret');
       await api.deleteNode('n1');
       expect(lastRequest!.method, 'DELETE');
     });

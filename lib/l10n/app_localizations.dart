@@ -479,7 +479,7 @@ abstract class AppLocalizations {
   /// No description provided for @deleteAccountBody.
   ///
   /// In en, this message translates to:
-  /// **'Delete \"{name}\"? This cannot be undone.'**
+  /// **'Delete \"{name}\"? This cannot be undone. Enter your password to confirm.'**
   String deleteAccountBody(Object name);
 
   /// No description provided for @deleteProjectBody.

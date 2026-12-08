@@ -88,7 +88,7 @@
   "renameProject": "重命名项目",
   "displayName": "显示名称",
   "deleteProject": "删除项目",
-  "deleteAccountBody": "删除“{name}”？此操作无法撤销。",
+  "deleteAccountBody": "删除“{name}”？此操作无法撤销。请输入你的密码以确认。",
   "@deleteAccountBody": {
     "placeholders": {
       "name": {}

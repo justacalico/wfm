@@ -210,7 +210,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String deleteAccountBody(Object name) {
-    return 'Delete \"$name\"? This cannot be undone.';
+    return 'Delete \"$name\"? This cannot be undone. Enter your password to confirm.';
   }
 
   @override
@@ -2248,7 +2248,7 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String deleteAccountBody(Object name) {
-    return 'Delete \"$name\"? This cannot be undone.';
+    return 'Delete \"$name\"? This cannot be undone. Enter your password to confirm.';
   }
 
   @override

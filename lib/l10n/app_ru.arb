@@ -88,7 +88,7 @@
   "renameProject": "Переименовать проект",
   "displayName": "Отображаемое имя",
   "deleteProject": "Удалить проект",
-  "deleteAccountBody": "Удалить «{name}»? Это действие нельзя отменить.",
+  "deleteAccountBody": "Удалить «{name}»? Это действие нельзя отменить. Введите свой пароль для подтверждения.",
   "@deleteAccountBody": {
     "placeholders": {
       "name": {}

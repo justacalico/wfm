@@ -1661,15 +1661,28 @@ async fn reset_password(
     Json(json!({"ok": true})).into_response()
 }
 
+#[derive(Deserialize)]
+struct DeleteAccountReq {
+    password: String,
+}
+
 async fn delete_account(
     State(s): State<Arc<AppState>>,
     session: Session,
     Path(id): Path<String>,
+    Json(req): Json<DeleteAccountReq>,
 ) -> Response {
     let target = match require_manager(&s, &session, &id).await {
         Ok(t) => t,
         Err(r) => return r,
     };
+    let (_, hash) = match s.db.user_by_name(&session.user.username).await {
+        Ok(v) => v,
+        Err(e) => return db_resp(e),
+    };
+    if !auth::verify_password(&hash, &req.password) {
+        return err(StatusCode::FORBIDDEN, "current password wrong");
+    }
     match s.db.projects_by_owner(&id).await {
         Ok(ps) => {
             for p in &ps {
@@ -8869,7 +8882,17 @@ mod tests {
         put_clip(s.clone(), &b_user, &b, "Raw/clip.mp4").await;
         let f = s.db.file_ref(&b.id, "Raw/clip.mp4").await.unwrap().unwrap();
 
-        let r = delete_account(State(s.clone()), session(&owner), Path(a_user.id.clone())).await;
+        let pass_hash = auth::hash_password("password1").unwrap();
+        s.db.set_password(&owner.id, &pass_hash).await.unwrap();
+        let r = delete_account(
+            State(s.clone()),
+            session(&owner),
+            Path(a_user.id.clone()),
+            Json(DeleteAccountReq {
+                password: "password1".into(),
+            }),
+        )
+        .await;
         assert_eq!(r.status(), StatusCode::OK);
         assert_eq!(s.db.cas_object(&f.hash).await.unwrap().unwrap().refs, 1);
         let key = crate::cas::read_key(&s, &b, "Raw/clip.mp4").await.unwrap();
@@ -9697,6 +9720,48 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn delete_account_route_requires_password_json() {
+        use tower::ServiceExt;
+
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let (_owner, teacher, _t2, student, _classmate, _outsider) = school(&s);
+        let pass_hash = auth::hash_password("password1").unwrap();
+        s.db.set_password(&teacher.id, &pass_hash).await.unwrap();
+        s.db.create_session(
+            &model::token_hash("tok"),
+            &teacher.id,
+            "csrf",
+            AppState::now() + 100,
+            "",
+            "",
+        )
+        .await
+        .unwrap();
+        let req = |body: Body| {
+            axum::http::Request::builder()
+                .method("DELETE")
+                .uri(format!("/api/accounts/{}", student.id))
+                .header("cookie", "wfm_session=tok")
+                .header("x-csrf-token", "csrf")
+                .header("content-type", "application/json")
+                .body(body)
+                .unwrap()
+        };
+
+        let missing = router(s.clone()).oneshot(req(Body::empty())).await.unwrap();
+        assert_eq!(missing.status(), StatusCode::BAD_REQUEST);
+        assert!(s.db.user_by_id(&student.id).await.is_ok());
+        let confirmed = router(s.clone())
+            .oneshot(req(Body::from(r#"{"password":"password1"}"#)))
+            .await
+            .unwrap();
+        assert_eq!(confirmed.status(), StatusCode::OK);
+        assert!(s.db.user_by_id(&student.id).await.is_err());
+    }
+
+    #[tokio::test]
     async fn delete_account_purges_projects_and_folders() {
         let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -9713,10 +9778,26 @@ mod tests {
         })
         .await
         .unwrap();
+        let pass_hash = auth::hash_password("password1").unwrap();
+        s.db.set_password(&teacher.id, &pass_hash).await.unwrap();
+        let wrong = delete_account(
+            State(s.clone()),
+            session(&teacher),
+            Path(student.id.clone()),
+            Json(DeleteAccountReq {
+                password: "wrongpass".into(),
+            }),
+        )
+        .await;
+        assert_eq!(wrong.status(), StatusCode::FORBIDDEN);
+        assert!(s.db.user_by_id(&student.id).await.is_ok());
         let r = delete_account(
             State(s.clone()),
             session(&teacher),
             Path(student.id.clone()),
+            Json(DeleteAccountReq {
+                password: "password1".into(),
+            }),
         )
         .await;
         assert_eq!(r.status(), StatusCode::OK);

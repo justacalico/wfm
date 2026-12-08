@@ -213,7 +213,7 @@ class AppLocalizationsGa extends AppLocalizations {
 
   @override
   String deleteAccountBody(Object name) {
-    return 'Scrios \"$name\"? Ní féidir é seo a chealú.';
+    return 'Scrios \"$name\"? Ní féidir é seo a chealú. Cuir isteach do phasfhocal chun é a dhearbhú.';
   }
 
   @override

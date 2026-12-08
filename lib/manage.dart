@@ -212,12 +212,13 @@ class _AccountsTabState extends State<AccountsTab> {
   }
 
   Future<void> _delete(User u) async {
-    if (!await confirm(context, context.l10n.delete,
-        context.l10n.deleteAccountBody(Privacy.userLabel(context.l10n, u)))) {
-      return;
-    }
+    final password = await showDialog<String>(
+        context: context,
+        builder: (_) =>
+            _DeleteAccountDialog(Privacy.userLabel(context.l10n, u)));
+    if (password == null || !mounted) return;
     try {
-      await Api.i.deleteAccount(u.id);
+      await Api.i.deleteAccount(u.id, password);
       _load();
     } catch (e) {
       if (mounted) snack(context, e);
@@ -377,6 +378,57 @@ class _AccountsTabState extends State<AccountsTab> {
                     },
                   );
                 }),
+    );
+  }
+}
+
+class _DeleteAccountDialog extends StatefulWidget {
+  final String name;
+  const _DeleteAccountDialog(this.name);
+  @override
+  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
+  final _password = TextEditingController();
+
+  @override
+  void dispose() {
+    _password.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (_password.text.isNotEmpty) Navigator.pop(context, _password.text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return AlertDialog(
+      title: Text(l10n.delete),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l10n.deleteAccountBody(widget.name)),
+          const SizedBox(height: 12),
+          TextField(
+              controller: _password,
+              obscureText: true,
+              autofocus: true,
+              decoration: dec(l10n.password),
+              onChanged: (_) => setState(() {}),
+              onSubmitted: (_) => _submit()),
+        ],
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context), child: Text(l10n.cancel)),
+        FilledButton(
+            onPressed: _password.text.isEmpty ? null : _submit,
+            child: Text(l10n.delete)),
+      ],
     );
   }
 }

@@ -209,7 +209,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String deleteAccountBody(Object name) {
-    return '删除“$name”？此操作无法撤销。';
+    return '删除“$name”？此操作无法撤销。请输入你的密码以确认。';
   }
 
   @override

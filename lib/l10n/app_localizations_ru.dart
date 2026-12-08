@@ -212,7 +212,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String deleteAccountBody(Object name) {
-    return 'Удалить «$name»? Это действие нельзя отменить.';
+    return 'Удалить «$name»? Это действие нельзя отменить. Введите свой пароль для подтверждения.';
   }
 
   @override

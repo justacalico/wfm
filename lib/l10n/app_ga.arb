@@ -88,7 +88,7 @@
   "renameProject": "Athainmnigh tionscadal",
   "displayName": "Ainm taispeána",
   "deleteProject": "Scrios tionscadal",
-  "deleteAccountBody": "Scrios \"{name}\"? Ní féidir é seo a chealú.",
+  "deleteAccountBody": "Scrios \"{name}\"? Ní féidir é seo a chealú. Cuir isteach do phasfhocal chun é a dhearbhú.",
   "@deleteAccountBody": {
     "placeholders": {
       "name": {}

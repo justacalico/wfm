@@ -837,8 +837,16 @@ class Api {
       _go(() => _c.patch(_u(p), headers: _h, body: jsonEncode(body)));
   Future<dynamic> put(String p, Object? body) =>
       _go(() => _c.put(_u(p), headers: _h, body: jsonEncode(body)));
-  Future<dynamic> del(String p, [Map<String, String>? q]) =>
-      _go(() => _c.delete(_u(p, q), headers: _h));
+  Future<dynamic> del(String p, [Map<String, String>? q, Object? body]) {
+    if (body == null) return _go(() => _c.delete(_u(p, q), headers: _h));
+    return _go(() async {
+      final req = http.Request('DELETE', _u(p, q))
+        ..headers.addAll(_h)
+        ..body = jsonEncode(body);
+      return http.Response.fromStream(await _c.send(req));
+    });
+  }
+
   Future<dynamic> putFile(String p, Uint8List bytes, Map<String, String> q) =>
       _go(() => _c.put(_u(p, q), headers: _h, body: bytes));
 
@@ -1184,7 +1192,8 @@ class Api {
   Future<void> moveFolder(String id, String parentId) =>
       patch('/folders/$id', {'parentId': parentId});
 
-  Future<void> deleteAccount(String id) => del('/accounts/$id');
+  Future<void> deleteAccount(String id, String password) =>
+      del('/accounts/$id', null, {'password': password});
 
   Future<void> deleteFolder(String id) => del('/folders/$id');
 
