@@ -2,6 +2,21 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.87.0 - 2026-12-08
+#### Features
+- 在队列中显示导出文件上传进度 - (fae2e71) - calico
+- 在导出视频菜单中添加 YouTube 上传 - (b5cf5d5) - calico
+- 支持客户端上传导出文件到 YouTube - (f6af559) - calico
+- 添加导出文件 YouTube 上传接口 - (4baa549) - calico
+- 添加清空未运行任务按钮 - (592118e) - calico
+- 按最新渲染和 YouTube 活动排序队列 - (721d81d) - calico
+- 为队列面板使用 OLED 黑色主题 - (724a6b8) - calico
+- 将渲染队列重命名为队列 - (26f2fd1) - calico
+#### Bug Fixes
+- 未配置 YouTube 时隐藏队列上传按钮 - (cbdd2f9) - calico
+
+- - -
+
 ## v0.86.2 - 2026-12-08
 #### Bug Fixes
 - (**ci**) 固定 ScriptCraft 标签提交 - (7c179e3) - calico
