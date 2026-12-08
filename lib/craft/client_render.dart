@@ -295,7 +295,6 @@ Future<void> runClientRender(
         error = 'canceled';
         break;
       }
-      if (progress >= 1) break;
     }
     if (error.isEmpty) {
       onStatus?.call('uploading');
