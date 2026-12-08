@@ -265,6 +265,7 @@ fn row_youtube_upload(r: sqlx::postgres::PgRow) -> YouTubeUpload {
         title: r.get("title"),
         description: r.get("description"),
         privacy: r.get("privacy"),
+        show_on_wfm: r.get::<i32, _>("show_on_wfm") != 0,
         status: r.get("status"),
         progress: r.get("progress"),
         error: r.get("error"),
@@ -274,6 +275,20 @@ fn row_youtube_upload(r: sqlx::postgres::PgRow) -> YouTubeUpload {
         created_at: r.get("created_at"),
         updated_at: r.get("updated_at"),
         finished_at: r.get("finished_at"),
+    }
+}
+
+fn row_video_view(r: sqlx::postgres::PgRow) -> VideoView {
+    let owner_username = r.get("owner_username");
+    let owner_name = r.get("owner_name");
+    let owner_avatar = r.get("owner_avatar");
+    let project_name = r.get("project_name");
+    VideoView {
+        upload: row_youtube_upload(r),
+        owner_username,
+        owner_name,
+        owner_avatar,
+        project_name,
     }
 }
 
@@ -2295,8 +2310,8 @@ impl Db for PgDb {
 
     async fn youtube_upload_create(&self, upload: &YouTubeUpload) -> DbResult<()> {
         sqlx::query(
-            "INSERT INTO youtube_uploads(id,user_id,project_id,render_id,source_path,title,description,privacy,status,progress,error,upload_url_enc,video_id,attempts,created_at,updated_at,finished_at)
-             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)",
+            "INSERT INTO youtube_uploads(id,user_id,project_id,render_id,source_path,title,description,privacy,status,progress,error,upload_url_enc,video_id,attempts,created_at,updated_at,finished_at,show_on_wfm)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)",
         )
         .bind(&upload.id)
         .bind(&upload.user_id)
@@ -2315,6 +2330,7 @@ impl Db for PgDb {
         .bind(upload.created_at)
         .bind(upload.updated_at)
         .bind(upload.finished_at)
+        .bind(upload.show_on_wfm as i32)
         .execute(&self.pool)
         .await
         .map(|_| ())
@@ -2358,9 +2374,40 @@ impl Db for PgDb {
         .map_err(map_err)
     }
 
+    async fn youtube_videos_public(
+        &self,
+        search: &str,
+        offset: i64,
+        limit: i64,
+    ) -> DbResult<Vec<VideoView>> {
+        let needle = crate::store::like_contains_pattern(&search.to_lowercase());
+        sqlx::query(
+            "SELECT y.*,u.username AS owner_username,u.display_name AS owner_name,u.avatar AS owner_avatar,COALESCE(p.display_name,'') AS project_name
+             FROM youtube_uploads y
+             JOIN users u ON u.id=y.user_id
+             LEFT JOIN projects p ON p.id=y.project_id
+             WHERE y.show_on_wfm<>0 AND y.status='published' AND y.video_id<>'' AND y.privacy<>'private'
+               AND (lower(y.title) LIKE $1 ESCAPE '!' OR lower(y.description) LIKE $2 ESCAPE '!'
+                 OR lower(u.username) LIKE $3 ESCAPE '!' OR lower(u.display_name) LIKE $4 ESCAPE '!'
+                 OR lower(p.display_name) LIKE $5 ESCAPE '!')
+             ORDER BY y.finished_at DESC,y.created_at DESC LIMIT $6 OFFSET $7",
+        )
+        .bind(&needle)
+        .bind(&needle)
+        .bind(&needle)
+        .bind(&needle)
+        .bind(&needle)
+        .bind(limit)
+        .bind(offset)
+        .fetch_all(&self.pool)
+        .await
+        .map(|rows| rows.into_iter().map(row_video_view).collect())
+        .map_err(map_err)
+    }
+
     async fn youtube_upload_save(&self, upload: &YouTubeUpload) -> DbResult<()> {
         sqlx::query(
-            "UPDATE youtube_uploads SET title=$1,description=$2,privacy=$3,status=$4,progress=$5,error=$6,upload_url_enc=$7,video_id=$8,attempts=$9,updated_at=$10,finished_at=$11 WHERE id=$12",
+            "UPDATE youtube_uploads SET title=$1,description=$2,privacy=$3,status=$4,progress=$5,error=$6,upload_url_enc=$7,video_id=$8,attempts=$9,updated_at=$10,finished_at=$11,show_on_wfm=$12 WHERE id=$13",
         )
         .bind(&upload.title)
         .bind(&upload.description)
@@ -2373,6 +2420,7 @@ impl Db for PgDb {
         .bind(upload.attempts as i32)
         .bind(upload.updated_at)
         .bind(upload.finished_at)
+        .bind(upload.show_on_wfm as i32)
         .bind(&upload.id)
         .execute(&self.pool)
         .await
@@ -4058,6 +4106,7 @@ mod tests {
             title: "a".into(),
             description: String::new(),
             privacy: "private".into(),
+            show_on_wfm: false,
             status: "queued".into(),
             progress: 0.0,
             error: String::new(),
@@ -4078,14 +4127,17 @@ mod tests {
             .any(|u| u.id == upload_id));
         let mut upload = db.youtube_upload_by_id(&upload_id).await.unwrap();
         upload.status = "uploading".into();
-        upload.title = "renamed".into();
+        let public_title = format!("renamed-{suffix}");
+        upload.title = public_title.clone();
         upload.description = "new description".into();
         upload.privacy = "unlisted".into();
+        upload.show_on_wfm = true;
         db.youtube_upload_save(&upload).await.unwrap();
         let saved = db.youtube_upload_by_id(&upload_id).await.unwrap();
-        assert_eq!(saved.title, "renamed");
+        assert_eq!(saved.title, public_title);
         assert_eq!(saved.description, "new description");
         assert_eq!(saved.privacy, "unlisted");
+        assert!(saved.show_on_wfm);
         db.youtube_upload_progress(&upload_id, 0.5, 2)
             .await
             .unwrap();
@@ -4093,6 +4145,19 @@ mod tests {
             db.youtube_upload_by_id(&upload_id).await.unwrap().progress,
             0.5
         );
+        upload.progress = 1.0;
+        upload.status = "published".into();
+        upload.video_id = "video-1".into();
+        upload.finished_at = 3;
+        db.youtube_upload_save(&upload).await.unwrap();
+        let videos = db
+            .youtube_videos_public(&public_title, 0, 10)
+            .await
+            .unwrap();
+        assert_eq!(videos.len(), 1);
+        assert!(videos.iter().any(|v| v.upload.id == upload_id
+            && v.owner_username == user_id
+            && v.project_name.is_empty()));
         db.delete_user(&user_id).await.unwrap();
         assert!(db.youtube_conn_get(&user_id).await.unwrap().is_none());
         assert!(db

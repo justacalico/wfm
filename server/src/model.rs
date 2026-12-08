@@ -301,6 +301,8 @@ pub struct YouTubeUpload {
     pub title: String,
     pub description: String,
     pub privacy: String,
+    #[serde(rename = "showOnWfm")]
+    pub show_on_wfm: bool,
     pub status: String,
     pub progress: f64,
     pub error: String,
@@ -315,6 +317,20 @@ pub struct YouTubeUpload {
     pub updated_at: i64,
     #[serde(rename = "finishedAt")]
     pub finished_at: i64,
+}
+
+#[derive(Clone, Serialize)]
+pub struct VideoView {
+    #[serde(flatten)]
+    pub upload: YouTubeUpload,
+    #[serde(rename = "ownerUsername")]
+    pub owner_username: String,
+    #[serde(rename = "ownerName")]
+    pub owner_name: String,
+    #[serde(rename = "ownerAvatar")]
+    pub owner_avatar: String,
+    #[serde(rename = "projectName")]
+    pub project_name: String,
 }
 
 pub const INTERNAL_NODE_ID: &str = "internal";

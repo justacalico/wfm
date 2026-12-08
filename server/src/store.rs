@@ -52,6 +52,19 @@ pub fn like_prefix_pattern(prefix: &str) -> String {
     out
 }
 
+pub fn like_contains_pattern(value: &str) -> String {
+    let mut out = String::with_capacity(value.len() + 2);
+    out.push('%');
+    for c in value.chars() {
+        if matches!(c, '\\' | '%' | '_' | '!') {
+            out.push('!');
+        }
+        out.push(c);
+    }
+    out.push('%');
+    out
+}
+
 pub enum LockOutcome {
     Acquired(LockInfo),
     Held(LockInfo),
@@ -328,6 +341,12 @@ pub trait Db: Send + Sync {
         limit: i64,
     ) -> DbResult<Vec<YouTubeUpload>>;
     async fn youtube_uploads_active(&self) -> DbResult<Vec<YouTubeUpload>>;
+    async fn youtube_videos_public(
+        &self,
+        search: &str,
+        offset: i64,
+        limit: i64,
+    ) -> DbResult<Vec<VideoView>>;
     async fn youtube_upload_save(&self, upload: &YouTubeUpload) -> DbResult<()>;
     async fn youtube_upload_progress(&self, id: &str, progress: f64, ts: i64) -> DbResult<()>;
 
