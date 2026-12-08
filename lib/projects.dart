@@ -13,6 +13,7 @@ import 'privacy.dart';
 import 'progress.dart';
 import 'prefs.dart';
 import 'uploads.dart';
+import 'youtube.dart';
 import 'util.dart';
 
 String? _theme(BuildContext c) {
@@ -1346,6 +1347,7 @@ class _FilesTabState extends State<FilesTab> {
   final _selPaths = <String>{};
   Set<String> _generating = {};
   bool _uploadsOpen = false;
+  bool _youTubeConfigured = false;
 
   @override
   void initState() {
@@ -1356,7 +1358,16 @@ class _FilesTabState extends State<FilesTab> {
     _load();
     _loadUsage();
     _loadProxies();
+    _loadYouTube();
     installDropHandler(_enqueue);
+  }
+
+  Future<void> _loadYouTube() async {
+    var configured = false;
+    try {
+      configured = (await Api.i.youTubeConnection()).configured;
+    } catch (_) {}
+    if (mounted) setState(() => _youTubeConfigured = configured);
   }
 
   void _loadProxies() {
@@ -1655,6 +1666,17 @@ class _FilesTabState extends State<FilesTab> {
     }
   }
 
+  Future<void> _uploadToYouTube(FileEntry e) async {
+    await showDialog<YouTubeUpload>(
+        context: context,
+        builder: (_) => YouTubeUploadDialog(
+              initialTitle: e.name.replaceFirst(RegExp(r'\.[^.]+$'), ''),
+              onUpload: (title, description, privacy) => Api.i
+                  .createYouTubeFileUpload(widget.project.id, e.path,
+                      title: title, description: description, privacy: privacy),
+            ));
+  }
+
   Future<void> _delete(FileEntry e) async {
     if (!await confirm(
         context, context.l10n.delete, context.l10n.deleteFileBody(e.path)))
@@ -1835,6 +1857,8 @@ class _FilesTabState extends State<FilesTab> {
               } catch (err) {
                 if (c.mounted) snack(c, err);
               }
+            case 'youtube':
+              _uploadToYouTube(e);
             case 'rename':
               _rename(e);
             case 'delete':
@@ -1846,6 +1870,11 @@ class _FilesTabState extends State<FilesTab> {
             PopupMenuItem(value: 'zip', child: Text(l10n.downloadZip))
           else
             PopupMenuItem(value: 'download', child: Text(l10n.download)),
+          if (!e.isDir &&
+              _youTubeConfigured &&
+              e.path.startsWith('Exports/') &&
+              youTubeUploadable(e.name))
+            PopupMenuItem(value: 'youtube', child: Text(l10n.youTubeUpload)),
           if (widget.project.editable) ...[
             PopupMenuItem(value: 'rename', child: Text(l10n.rename)),
             PopupMenuItem(value: 'delete', child: Text(l10n.delete)),
