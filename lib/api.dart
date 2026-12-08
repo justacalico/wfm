@@ -1508,6 +1508,17 @@ class Api {
         'privacy': privacy,
       }));
 
+  Future<YouTubeUpload> createYouTubeFileUpload(String projectId, String path,
+          {required String title,
+          required String description,
+          required String privacy}) async =>
+      YouTubeUpload.fromJson(await post('/projects/$projectId/youtube', {
+        'path': path,
+        'title': title,
+        'description': description,
+        'privacy': privacy,
+      }));
+
   Future<void> disconnectYouTube() => post('/youtube/disconnect', {});
 
   Future<List<User>> accounts() async =>

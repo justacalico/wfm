@@ -175,7 +175,14 @@ class _RenderQueueButtonState extends State<RenderQueueButton> {
   Future<void> _uploadToYouTube(RenderJob job) async {
     _close();
     final upload = await showDialog<YouTubeUpload>(
-        context: context, builder: (_) => YouTubeUploadDialog(job: job));
+        context: context,
+        builder: (_) => YouTubeUploadDialog(
+              initialTitle:
+                  job.outputName.replaceFirst(RegExp(r'\.[^.]+$'), ''),
+              onUpload: (title, description, privacy) => Api.i
+                  .createYouTubeUpload(job.id,
+                      title: title, description: description, privacy: privacy),
+            ));
     if (upload != null) await _load();
   }
 
