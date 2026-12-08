@@ -2097,6 +2097,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get youTubeUpload => '上传到 YouTube';
 
   @override
+  String get youTubeEditVideo => '编辑视频';
+
+  @override
+  String get youTubeCopyLink => '复制链接';
+
+  @override
+  String get youTubeVideoUpdated => 'YouTube 视频已更新';
+
+  @override
   String get youTubeTitle => '标题';
 
   @override

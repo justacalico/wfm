@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'api.dart';
 import 'l10n/app_localizations.dart';
@@ -121,7 +122,7 @@ class _YouTubeSettingsTileState extends State<YouTubeSettingsTile> {
   }
 }
 
-class YouTubeUploadDialog extends StatefulWidget {
+class YouTubeUploadDialog extends StatelessWidget {
   final String initialTitle;
   final Future<YouTubeUpload> Function(
       String title, String description, String privacy) onUpload;
@@ -129,19 +130,75 @@ class YouTubeUploadDialog extends StatefulWidget {
       {super.key, required this.initialTitle, required this.onUpload});
 
   @override
-  State<YouTubeUploadDialog> createState() => _YouTubeUploadDialogState();
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return YouTubeMetadataDialog(
+      heading: l10n.youTubeUpload,
+      action: l10n.upload,
+      success: l10n.youTubeUploadStarted,
+      initialTitle: initialTitle,
+      onSubmit: onUpload,
+    );
+  }
 }
 
-class _YouTubeUploadDialogState extends State<YouTubeUploadDialog> {
+class YouTubeEditDialog extends StatelessWidget {
+  final YouTubeUpload upload;
+  final Future<YouTubeUpload> Function(
+      String title, String description, String privacy) onSave;
+  const YouTubeEditDialog(
+      {super.key, required this.upload, required this.onSave});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return YouTubeMetadataDialog(
+      heading: l10n.youTubeEditVideo,
+      action: l10n.save,
+      success: l10n.youTubeVideoUpdated,
+      initialTitle: upload.title,
+      initialDescription: upload.description,
+      initialPrivacy: upload.privacy,
+      onSubmit: onSave,
+    );
+  }
+}
+
+class YouTubeMetadataDialog extends StatefulWidget {
+  final String heading,
+      action,
+      success,
+      initialTitle,
+      initialDescription,
+      initialPrivacy;
+  final Future<YouTubeUpload> Function(
+      String title, String description, String privacy) onSubmit;
+  const YouTubeMetadataDialog(
+      {super.key,
+      required this.heading,
+      required this.action,
+      required this.success,
+      required this.initialTitle,
+      this.initialDescription = '',
+      this.initialPrivacy = 'private',
+      required this.onSubmit});
+
+  @override
+  State<YouTubeMetadataDialog> createState() => _YouTubeMetadataDialogState();
+}
+
+class _YouTubeMetadataDialogState extends State<YouTubeMetadataDialog> {
   late final TextEditingController _titleCtl;
-  final _descriptionCtl = TextEditingController();
-  String _privacy = 'private';
+  late final TextEditingController _descriptionCtl;
+  late String _privacy;
   bool _busy = false;
 
   @override
   void initState() {
     super.initState();
     _titleCtl = TextEditingController(text: widget.initialTitle);
+    _descriptionCtl = TextEditingController(text: widget.initialDescription);
+    _privacy = widget.initialPrivacy;
   }
 
   @override
@@ -159,14 +216,14 @@ class _YouTubeUploadDialogState extends State<YouTubeUploadDialog> {
     }
     setState(() => _busy = true);
     try {
-      final upload = await widget.onUpload(
+      final upload = await widget.onSubmit(
         _titleCtl.text.trim(),
         _descriptionCtl.text.trim(),
         _privacy,
       );
       if (mounted) {
         Navigator.of(context).pop(upload);
-        snack(context, l10n.youTubeUploadStarted, good: true);
+        snack(context, widget.success, good: true);
       }
     } catch (e) {
       if (mounted) {
@@ -180,7 +237,7 @@ class _YouTubeUploadDialogState extends State<YouTubeUploadDialog> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return AlertDialog(
-      title: Text(l10n.youTubeUpload),
+      title: Text(widget.heading),
       content: SizedBox(
         width: 420,
         child: Column(
@@ -234,7 +291,7 @@ class _YouTubeUploadDialogState extends State<YouTubeUploadDialog> {
         ),
         FilledButton(
           onPressed: _busy ? null : _submit,
-          child: Text(l10n.upload),
+          child: Text(widget.action),
         ),
       ],
     );
@@ -263,6 +320,24 @@ String youTubeUploadErrorLabel(AppLocalizations l10n, String error) =>
       'youtube_api' => l10n.youTubeErrorApi,
       _ => error,
     };
+
+bool youTubeVideoLinkAvailable(YouTubeUpload upload) =>
+    upload.status == 'published' && upload.videoId.isNotEmpty;
+
+String youTubeVideoUrl(YouTubeUpload upload) =>
+    'https://youtu.be/${upload.videoId}';
+
+YouTubeUpload? firstPublishedYouTubeUpload(Iterable<YouTubeUpload> uploads) {
+  for (final upload in uploads) {
+    if (youTubeVideoLinkAvailable(upload)) return upload;
+  }
+  return null;
+}
+
+void copyYouTubeVideoLink(BuildContext context, YouTubeUpload upload) {
+  Clipboard.setData(ClipboardData(text: youTubeVideoUrl(upload)));
+  snack(context, context.l10n.copied, good: true);
+}
 
 class YouTubeUploadLine extends StatelessWidget {
   final YouTubeUpload upload;
@@ -299,6 +374,16 @@ class YouTubeUploadLine extends StatelessWidget {
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),
+              if (youTubeVideoLinkAvailable(upload))
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints:
+                      const BoxConstraints.tightFor(width: 28, height: 28),
+                  icon: const Icon(Icons.link, size: 15),
+                  tooltip: l10n.youTubeCopyLink,
+                  onPressed: () => copyYouTubeVideoLink(context, upload),
+                ),
             ],
           ),
           if (upload.active)

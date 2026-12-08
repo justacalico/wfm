@@ -2142,6 +2142,15 @@ class AppLocalizationsRu extends AppLocalizations {
   String get youTubeUpload => 'Загрузить в YouTube';
 
   @override
+  String get youTubeEditVideo => 'Редактировать видео';
+
+  @override
+  String get youTubeCopyLink => 'Скопировать ссылку';
+
+  @override
+  String get youTubeVideoUpdated => 'Видео YouTube обновлено';
+
+  @override
   String get youTubeTitle => 'Название';
 
   @override

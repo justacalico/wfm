@@ -2360,8 +2360,11 @@ impl Db for PgDb {
 
     async fn youtube_upload_save(&self, upload: &YouTubeUpload) -> DbResult<()> {
         sqlx::query(
-            "UPDATE youtube_uploads SET status=$1,progress=$2,error=$3,upload_url_enc=$4,video_id=$5,attempts=$6,updated_at=$7,finished_at=$8 WHERE id=$9",
+            "UPDATE youtube_uploads SET title=$1,description=$2,privacy=$3,status=$4,progress=$5,error=$6,upload_url_enc=$7,video_id=$8,attempts=$9,updated_at=$10,finished_at=$11 WHERE id=$12",
         )
+        .bind(&upload.title)
+        .bind(&upload.description)
+        .bind(&upload.privacy)
         .bind(&upload.status)
         .bind(upload.progress)
         .bind(&upload.error)
@@ -4075,7 +4078,14 @@ mod tests {
             .any(|u| u.id == upload_id));
         let mut upload = db.youtube_upload_by_id(&upload_id).await.unwrap();
         upload.status = "uploading".into();
+        upload.title = "renamed".into();
+        upload.description = "new description".into();
+        upload.privacy = "unlisted".into();
         db.youtube_upload_save(&upload).await.unwrap();
+        let saved = db.youtube_upload_by_id(&upload_id).await.unwrap();
+        assert_eq!(saved.title, "renamed");
+        assert_eq!(saved.description, "new description");
+        assert_eq!(saved.privacy, "unlisted");
         db.youtube_upload_progress(&upload_id, 0.5, 2)
             .await
             .unwrap();

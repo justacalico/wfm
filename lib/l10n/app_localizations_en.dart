@@ -2137,6 +2137,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get youTubeUpload => 'Upload to YouTube';
 
   @override
+  String get youTubeEditVideo => 'Edit video';
+
+  @override
+  String get youTubeCopyLink => 'Copy link';
+
+  @override
+  String get youTubeVideoUpdated => 'YouTube video updated';
+
+  @override
   String get youTubeTitle => 'Title';
 
   @override
@@ -3394,6 +3403,15 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get youTubeUpload => 'Upload to YouTube';
+
+  @override
+  String get youTubeEditVideo => 'Edit video';
+
+  @override
+  String get youTubeCopyLink => 'Copy link';
+
+  @override
+  String get youTubeVideoUpdated => 'YouTube video updated';
 
   @override
   String get youTubeTitle => 'Title';

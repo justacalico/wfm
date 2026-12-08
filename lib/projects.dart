@@ -1348,6 +1348,8 @@ class _FilesTabState extends State<FilesTab> {
   Set<String> _generating = {};
   bool _uploadsOpen = false;
   bool _youTubeConfigured = false;
+  List<YouTubeUpload> _youTubeUploads = const [];
+  Timer? _youTubeTimer;
 
   @override
   void initState() {
@@ -1364,10 +1366,34 @@ class _FilesTabState extends State<FilesTab> {
 
   Future<void> _loadYouTube() async {
     var configured = false;
+    var uploads = const <YouTubeUpload>[];
     try {
       configured = (await Api.i.youTubeConnection()).configured;
+      if (configured) uploads = await Api.i.youTubeUploads();
     } catch (_) {}
-    if (mounted) setState(() => _youTubeConfigured = configured);
+    if (mounted) {
+      setState(() {
+        _youTubeConfigured = configured;
+        _youTubeUploads = uploads;
+      });
+      _syncYouTubePoll();
+    }
+  }
+
+  void _syncYouTubePoll() {
+    if (_youTubeUploads.any((u) => u.active)) {
+      _youTubeTimer ??=
+          Timer.periodic(const Duration(seconds: 5), (_) => _loadYouTube());
+    } else {
+      _youTubeTimer?.cancel();
+      _youTubeTimer = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _youTubeTimer?.cancel();
+    super.dispose();
   }
 
   void _loadProxies() {
@@ -1667,7 +1693,7 @@ class _FilesTabState extends State<FilesTab> {
   }
 
   Future<void> _uploadToYouTube(FileEntry e) async {
-    await showDialog<YouTubeUpload>(
+    final upload = await showDialog<YouTubeUpload>(
         context: context,
         builder: (_) => YouTubeUploadDialog(
               initialTitle: e.name.replaceFirst(RegExp(r'\.[^.]+$'), ''),
@@ -1675,6 +1701,23 @@ class _FilesTabState extends State<FilesTab> {
                   .createYouTubeFileUpload(widget.project.id, e.path,
                       title: title, description: description, privacy: privacy),
             ));
+    if (upload != null) _loadYouTube();
+  }
+
+  YouTubeUpload? _publishedYouTubeUpload(FileEntry e) =>
+      firstPublishedYouTubeUpload(_youTubeUploads.where(
+          (u) => u.projectId == widget.project.id && u.sourcePath == e.path));
+
+  Future<void> _editYouTubeVideo(YouTubeUpload upload) async {
+    final updated = await showDialog<YouTubeUpload>(
+        context: context,
+        builder: (_) => YouTubeEditDialog(
+              upload: upload,
+              onSave: (title, description, privacy) => Api.i
+                  .updateYouTubeUpload(upload.id,
+                      title: title, description: description, privacy: privacy),
+            ));
+    if (updated != null) _loadYouTube();
   }
 
   Future<void> _delete(FileEntry e) async {
@@ -1859,27 +1902,45 @@ class _FilesTabState extends State<FilesTab> {
               }
             case 'youtube':
               _uploadToYouTube(e);
+            case 'youtube-copy':
+              final copyUpload = _publishedYouTubeUpload(e);
+              if (copyUpload != null) copyYouTubeVideoLink(c, copyUpload);
+            case 'youtube-edit':
+              final editUpload = _publishedYouTubeUpload(e);
+              if (editUpload != null) _editYouTubeVideo(editUpload);
             case 'rename':
               _rename(e);
             case 'delete':
               _delete(e);
           }
         },
-        itemBuilder: (_) => [
-          if (e.isDir)
-            PopupMenuItem(value: 'zip', child: Text(l10n.downloadZip))
-          else
-            PopupMenuItem(value: 'download', child: Text(l10n.download)),
-          if (!e.isDir &&
+        itemBuilder: (_) {
+          final youTubeUpload = _publishedYouTubeUpload(e);
+          final uploadable = !e.isDir &&
               _youTubeConfigured &&
               e.path.startsWith('Exports/') &&
-              youTubeUploadable(e.name))
-            PopupMenuItem(value: 'youtube', child: Text(l10n.youTubeUpload)),
-          if (widget.project.editable) ...[
-            PopupMenuItem(value: 'rename', child: Text(l10n.rename)),
-            PopupMenuItem(value: 'delete', child: Text(l10n.delete)),
-          ],
-        ],
+              youTubeUploadable(e.name);
+          return [
+            if (e.isDir)
+              PopupMenuItem(value: 'zip', child: Text(l10n.downloadZip))
+            else
+              PopupMenuItem(value: 'download', child: Text(l10n.download)),
+            if (uploadable)
+              youTubeUpload == null
+                  ? PopupMenuItem(
+                      value: 'youtube', child: Text(l10n.youTubeUpload))
+                  : PopupMenuItem(
+                      value: 'youtube-edit',
+                      child: Text(l10n.youTubeEditVideo)),
+            if (uploadable && youTubeUpload != null)
+              PopupMenuItem(
+                  value: 'youtube-copy', child: Text(l10n.youTubeCopyLink)),
+            if (widget.project.editable) ...[
+              PopupMenuItem(value: 'rename', child: Text(l10n.rename)),
+              PopupMenuItem(value: 'delete', child: Text(l10n.delete)),
+            ],
+          ];
+        },
       );
 
   Widget _tile(BuildContext c, AppLocalizations l10n, FileEntry e) => ListTile(

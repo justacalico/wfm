@@ -2079,6 +2079,144 @@ void main() {
       expect(find.textContaining('Processing'), findsNothing);
     });
 
+    testWidgets('files tab follows an active YouTube upload to published',
+        (t) async {
+      var status = 'uploading';
+      Map<String, dynamic> upload() => {
+            'id': 'y1',
+            'userId': 'u1',
+            'projectId': 'p1',
+            'renderId': '',
+            'sourcePath': 'Exports/export.mp4',
+            'title': 'Export',
+            'description': '',
+            'privacy': 'private',
+            'status': status,
+            'progress': status == 'published' ? 1 : .5,
+            'error': '',
+            'videoId': status == 'published' ? 'videoabc' : '',
+            'attempts': 1,
+            'createdAt': 1,
+            'updatedAt': 1,
+            'finishedAt': 0,
+          };
+      installApi(extra: {
+        'GET /api/projects/p1/files': (req) =>
+            (req.url.queryParameters['path'] ?? '') == 'Exports'
+                ? [
+                    {
+                      'name': 'export.mp4',
+                      'path': 'Exports/export.mp4',
+                      'type': 'file',
+                      'size': 2048,
+                      'modified': 1
+                    },
+                  ]
+                : <dynamic>[],
+        'GET /api/youtube/uploads': (_) => [upload()],
+      });
+      await pump(t, Scaffold(body: FilesTab(project: p1, path: 'Exports')));
+      await t.tap(find.byType(PopupMenuButton<String>));
+      await settle(t);
+      expect(find.text('Upload to YouTube'), findsOneWidget);
+      expect(find.text('Copy link'), findsNothing);
+      await t.tapAt(const Offset(4, 4));
+      await settle(t);
+
+      status = 'published';
+      await t.pump(const Duration(seconds: 5));
+      await settle(t);
+      await t.tap(find.byType(PopupMenuButton<String>));
+      await settle(t);
+      expect(find.text('Copy link'), findsOneWidget);
+      expect(find.text('Edit video'), findsOneWidget);
+      expect(find.text('Upload to YouTube'), findsNothing);
+    });
+
+    testWidgets(
+        'published export menu copies the link and edits YouTube metadata',
+        (t) async {
+      final bodies = <Map<String, dynamic>>[];
+      final uploads = [
+        {
+          'id': 'y1',
+          'userId': 'u1',
+          'projectId': 'p1',
+          'renderId': '',
+          'sourcePath': 'Exports/export.mp4',
+          'title': 'Published export',
+          'description': 'Old description',
+          'privacy': 'private',
+          'status': 'published',
+          'progress': 1,
+          'error': '',
+          'videoId': 'videoabc',
+          'attempts': 1,
+          'createdAt': 1,
+          'updatedAt': 1,
+          'finishedAt': 2,
+        }
+      ];
+      installApi(extra: {
+        'GET /api/projects/p1/files': (req) =>
+            (req.url.queryParameters['path'] ?? '') == 'Exports'
+                ? [
+                    {
+                      'name': 'export.mp4',
+                      'path': 'Exports/export.mp4',
+                      'type': 'file',
+                      'size': 2048,
+                      'modified': 1
+                    },
+                  ]
+                : <dynamic>[],
+        'GET /api/youtube/uploads': (_) => uploads,
+        'PATCH /api/youtube/uploads/y1': (req) {
+          final body = jsonDecode(req.body) as Map<String, dynamic>;
+          bodies.add(body);
+          uploads[0]['title'] = body['title'];
+          uploads[0]['description'] = body['description'];
+          uploads[0]['privacy'] = body['privacy'];
+          return uploads[0];
+        },
+      });
+      await pump(t, Scaffold(body: FilesTab(project: p1, path: 'Exports')));
+      await t.tap(find.byType(PopupMenuButton<String>));
+      await settle(t);
+      expect(find.text('Upload to YouTube'), findsNothing);
+      expect(find.text('Copy link'), findsOneWidget);
+      expect(find.text('Edit video'), findsOneWidget);
+
+      await t.tap(find.text('Copy link'));
+      await settle(t);
+      expect(find.text('Copied'), findsOneWidget);
+
+      await t.tap(find.byType(PopupMenuButton<String>));
+      await settle(t);
+      await t.tap(find.text('Edit video'));
+      await settle(t);
+      expect(t.widget<TextField>(find.byType(TextField).first).controller!.text,
+          'Published export');
+      expect(t.widget<TextField>(find.byType(TextField).at(1)).controller!.text,
+          'Old description');
+      await t.enterText(find.byType(TextField).first, 'Renamed export');
+      await t.enterText(find.byType(TextField).at(1), 'New description');
+      await t.tap(find.byType(DropdownButtonFormField<String>));
+      await settle(t);
+      await t.tap(find.text('Unlisted').last);
+      await settle(t);
+      await t.tap(find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.widgetWithText(FilledButton, 'Save')));
+      await settle(t);
+      expect(bodies.single, {
+        'title': 'Renamed export',
+        'description': 'New description',
+        'privacy': 'unlisted'
+      });
+      expect(find.text('YouTube video updated'), findsOneWidget);
+    });
+
     testWidgets('export video menu uploads to YouTube', (t) async {
       final bodies = <Map<String, dynamic>>[];
       installApi(extra: {

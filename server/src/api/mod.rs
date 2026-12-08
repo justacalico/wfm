@@ -211,6 +211,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/youtube/callback", get(youtube_callback))
         .route("/youtube/disconnect", post(youtube_disconnect))
         .route("/youtube/uploads", get(list_youtube_uploads))
+        .route("/youtube/uploads/{id}", patch(update_youtube_upload))
         .route("/projects/{id}/youtube", post(create_youtube_file_upload))
         .route("/renders/{id}/youtube", post(create_youtube_upload))
         .route("/settings", get(get_settings).put(put_settings))
@@ -7475,6 +7476,175 @@ mod tests {
         assert_eq!(r.status(), StatusCode::CONFLICT);
     }
 
+    async fn mock_youtube_video_get() -> Json<Value> {
+        Json(json!({
+            "items": [{
+                "id": "video-1",
+                "snippet": {"categoryId": "22", "tags": ["school"]},
+                "status": {"license": "youtube", "embeddable": true}
+            }]
+        }))
+    }
+
+    async fn mock_youtube_video_put(
+        State(updates): State<Arc<Mutex<Vec<Value>>>>,
+        Json(value): Json<Value>,
+    ) -> Json<Value> {
+        updates.lock().unwrap().push(value.clone());
+        Json(value)
+    }
+
+    async fn youtube_update_mock() -> (String, Arc<Mutex<Vec<Value>>>) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let updates = Arc::new(Mutex::new(Vec::new()));
+        let app = Router::new()
+            .route(
+                "/videos",
+                get(mock_youtube_video_get).put(mock_youtube_video_put),
+            )
+            .with_state(updates.clone());
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+        (format!("http://{addr}"), updates)
+    }
+
+    fn published_youtube_upload(user: &User, project: &Project) -> model::YouTubeUpload {
+        model::YouTubeUpload {
+            id: model::new_id(),
+            user_id: user.id.clone(),
+            project_id: project.id.clone(),
+            render_id: String::new(),
+            source_path: "Exports/final.mp4".into(),
+            title: "Final".into(),
+            description: "Description".into(),
+            privacy: "private".into(),
+            status: "published".into(),
+            progress: 1.0,
+            error: String::new(),
+            upload_url_enc: String::new(),
+            video_id: "video-1".into(),
+            attempts: 1,
+            created_at: 1,
+            updated_at: 1,
+            finished_at: 2,
+        }
+    }
+
+    #[tokio::test]
+    async fn youtube_video_update_edits_metadata_and_enforces_ownership() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (base, updates) = youtube_update_mock().await;
+        let mut s = state(&dir);
+        configure_youtube(&mut s);
+        Arc::get_mut(&mut s).unwrap().cfg.youtube_api_base = base;
+        let student = user(Role::Student);
+        let other = user(Role::Student);
+        s.db.create_user(&student, "h").await.unwrap();
+        s.db.create_user(&other, "h").await.unwrap();
+        let p = project(&student);
+        s.db.create_project(&p).await.unwrap();
+        let conn = model::YouTubeConnection {
+            user_id: student.id.clone(),
+            access_token_enc: crate::youtube::encrypt_secret(&s.cfg, "access").unwrap(),
+            refresh_token_enc: crate::youtube::encrypt_secret(&s.cfg, "refresh").unwrap(),
+            expires_at: AppState::now() + 3600,
+            scope: crate::youtube::SCOPE.into(),
+            channel_id: String::new(),
+            channel_title: String::new(),
+            connected_at: 1,
+            updated_at: 1,
+        };
+        s.db.youtube_conn_put(&conn).await.unwrap();
+        let upload = published_youtube_upload(&student, &p);
+        s.db.youtube_upload_create(&upload).await.unwrap();
+
+        let bad = update_youtube_upload(
+            State(s.clone()),
+            session(&student),
+            Path(upload.id.clone()),
+            Json(YouTubeUploadReq {
+                title: String::new(),
+                description: String::new(),
+                privacy: "private".into(),
+            }),
+        )
+        .await;
+        assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
+        let forbidden = update_youtube_upload(
+            State(s.clone()),
+            session(&other),
+            Path(upload.id.clone()),
+            Json(YouTubeUploadReq {
+                title: "Other".into(),
+                description: String::new(),
+                privacy: "private".into(),
+            }),
+        )
+        .await;
+        assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
+
+        let mut pending = published_youtube_upload(&student, &p);
+        pending.status = "processing".into();
+        pending.video_id.clear();
+        s.db.youtube_upload_create(&pending).await.unwrap();
+        let conflict = update_youtube_upload(
+            State(s.clone()),
+            session(&student),
+            Path(pending.id.clone()),
+            Json(YouTubeUploadReq {
+                title: "Pending".into(),
+                description: String::new(),
+                privacy: "private".into(),
+            }),
+        )
+        .await;
+        assert_eq!(conflict.status(), StatusCode::CONFLICT);
+
+        let updated = update_youtube_upload(
+            State(s.clone()),
+            session(&student),
+            Path(upload.id.clone()),
+            Json(YouTubeUploadReq {
+                title: "  New title  ".into(),
+                description: "  New description  ".into(),
+                privacy: "unlisted".into(),
+            }),
+        )
+        .await;
+        assert_eq!(updated.status(), StatusCode::OK);
+        let body = body_json(updated).await;
+        assert_eq!(body["title"], "New title");
+        assert_eq!(body["description"], "New description");
+        assert_eq!(body["privacy"], "unlisted");
+        let stored = s.db.youtube_upload_by_id(&upload.id).await.unwrap();
+        assert_eq!(stored.title, "New title");
+        assert_eq!(stored.description, "New description");
+        assert_eq!(stored.privacy, "unlisted");
+        let sent = updates.lock().unwrap()[0].clone();
+        assert_eq!(sent["id"], "video-1");
+        assert_eq!(sent["snippet"]["title"], "New title");
+        assert_eq!(sent["snippet"]["categoryId"], "22");
+        assert_eq!(sent["snippet"]["tags"], json!(["school"]));
+        assert_eq!(sent["status"]["privacyStatus"], "unlisted");
+        assert_eq!(sent["status"]["embeddable"], true);
+        let audit =
+            s.db.audit_list(
+                "project",
+                None,
+                &AuditFilter {
+                    action: "youtube_video_updated".into(),
+                    limit: 10,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(audit.len(), 1);
+    }
+
     #[tokio::test]
     async fn youtube_file_upload_creation_validates_exports() {
         let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
@@ -11082,6 +11252,74 @@ async fn list_youtube_uploads(
         Ok(v) => Json(json!(v)).into_response(),
         Err(e) => db_resp(e),
     }
+}
+
+async fn update_youtube_upload(
+    State(s): State<Arc<AppState>>,
+    session: Session,
+    Path(id): Path<String>,
+    Json(req): Json<YouTubeUploadReq>,
+) -> Response {
+    if !crate::youtube::configured(&s.cfg) {
+        return err(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "YouTube uploads are not configured",
+        );
+    }
+    let title = req.title.trim();
+    let privacy = if req.privacy.is_empty() {
+        "private"
+    } else {
+        req.privacy.as_str()
+    };
+    if !crate::youtube::validate_metadata(title, &req.description, privacy) {
+        return err(StatusCode::BAD_REQUEST, crate::youtube::INVALID_METADATA);
+    }
+    let mut upload = match s.db.youtube_upload_by_id(&id).await {
+        Ok(u) => u,
+        Err(DbError::NotFound) => return err(StatusCode::NOT_FOUND, "upload not found"),
+        Err(e) => return db_resp(e),
+    };
+    if upload.user_id != session.user.id {
+        return err(StatusCode::FORBIDDEN, "not your upload");
+    }
+    if upload.status != "published" || upload.video_id.is_empty() {
+        return err(StatusCode::CONFLICT, "YouTube video is not published");
+    }
+    if let Err(e) =
+        crate::youtube::update_video_metadata(&s, &upload, title, req.description.trim(), privacy)
+            .await
+    {
+        let status = match e.0 {
+            crate::youtube::AUTH_REQUIRED => StatusCode::FORBIDDEN,
+            crate::youtube::INVALID_METADATA => StatusCode::BAD_REQUEST,
+            crate::youtube::QUOTA_EXCEEDED => StatusCode::TOO_MANY_REQUESTS,
+            _ => StatusCode::BAD_GATEWAY,
+        };
+        return err(status, e.0);
+    }
+    upload.title = title.into();
+    upload.description = req.description.trim().into();
+    upload.privacy = privacy.into();
+    upload.updated_at = AppState::now();
+    if let Err(e) = s.db.youtube_upload_save(&upload).await {
+        return db_resp(e);
+    }
+    let target =
+        s.db.project_by_id(&upload.project_id)
+            .await
+            .map(|p| p.display_name)
+            .unwrap_or_else(|_| upload.project_id.clone());
+    s.audit(
+        "project",
+        &session.user,
+        "youtube_video_updated",
+        &target,
+        &upload.title,
+        "",
+    )
+    .await;
+    Json(json!(upload)).into_response()
 }
 
 #[derive(Deserialize)]
