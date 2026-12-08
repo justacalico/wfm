@@ -1,7 +1,7 @@
 name: wfm
 description: "Web Film Manager - film projects for a whole class."
 publish_to: 'none'
-version: 0.87.1+155
+version: 0.87.2+156
 
 environment:
   sdk: ^3.5.0

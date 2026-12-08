@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.87.2 - 2026-12-08
+#### Bug Fixes
+- (**ci**) 修复 Flutter 版本识别 - (0deacfa) - calico
+
+- - -
+
 ## v0.87.1 - 2026-12-08
 #### Bug Fixes
 - 客户端渲染完成后再上传输出 - (5cf6431) - calico
