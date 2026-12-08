@@ -224,8 +224,9 @@ class _RenderQueueFlyout extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final cs = Theme.of(context).colorScheme;
+    final oled = Theme.of(context).brightness == Brightness.dark;
     return Material(
-      color: cs.surfaceContainerHigh,
+      color: oled ? Colors.black : cs.surfaceContainerHigh,
       elevation: 8,
       borderRadius: BorderRadius.circular(14),
       clipBehavior: Clip.antiAlias,
@@ -234,7 +235,7 @@ class _RenderQueueFlyout extends StatelessWidget {
         constraints: const BoxConstraints(maxHeight: 420),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: cs.outlineVariant),
+          border: Border.all(color: oled ? cs.outline : cs.outlineVariant),
         ),
         child: ValueListenableBuilder<_QueueState>(
           valueListenable: state,
