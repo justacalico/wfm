@@ -11,6 +11,7 @@ import 'package:wfm/main.dart';
 import 'package:wfm/platform.dart';
 import 'package:wfm/projects.dart';
 import 'package:wfm/uploads.dart';
+import 'package:wfm/videos.dart';
 import 'helpers.dart';
 
 class _TolerantComparator extends LocalFileComparator {
@@ -36,6 +37,12 @@ void main() {
     openExternalForTesting = null;
     openEditorForTesting = null;
     pickFilesForTesting = null;
+    videoThumbnailForTesting = (_) => const ColoredBox(
+        color: Color(0xFF263238),
+        child: Center(
+            child: Icon(Icons.smart_display_outlined,
+                color: Colors.white70, size: 42)));
+    addTearDown(() => videoThumbnailForTesting = null);
     final support = Directory.systemTemp.createTempSync('wfm-golden-support');
     appSupportForTesting = support.path;
     addTearDown(() {
@@ -271,6 +278,46 @@ void main() {
             'createdAt': 1700000000,
           },
         ],
+    'GET /api/videos': (_) => [
+          {
+            'id': 'v1',
+            'userId': 'u2',
+            'projectId': 'p8',
+            'title': 'Robot film',
+            'description': 'A robot movie',
+            'privacy': 'unlisted',
+            'showOnWfm': true,
+            'status': 'published',
+            'progress': 1,
+            'videoId': 'videoabc',
+            'createdAt': 1700000000,
+            'updatedAt': 1700000000,
+            'finishedAt': 1700000000,
+            'ownerUsername': 'bob',
+            'ownerName': 'Bob',
+            'ownerAvatar': '',
+            'projectName': 'Science Film',
+          },
+        ],
+    'GET /api/youtube/uploads': (_) => [
+          {
+            'id': 'y1',
+            'userId': 'u1',
+            'projectId': 'p1',
+            'renderId': 'rq2',
+            'sourcePath': 'Exports/final.mp4',
+            'title': 'Final cut',
+            'description': 'Finished class film',
+            'privacy': 'unlisted',
+            'showOnWfm': true,
+            'status': 'published',
+            'progress': 1,
+            'videoId': 'videoabc',
+            'createdAt': 1700000000,
+            'updatedAt': 1700000000,
+            'finishedAt': 1700000000,
+          },
+        ],
   };
 
   Future<void> tour(WidgetTester t, String dir) async {
@@ -347,6 +394,12 @@ void main() {
     await snap(t, '$dir/shared');
     await tapNav(t, 'Notifications');
     await snap(t, '$dir/notifications');
+    await tapNav(t, 'Videos');
+    await snap(t, '$dir/videos_browse');
+    await t.tap(find.text('Manage').last);
+    await settle(t);
+    await snap(t, '$dir/videos_manage');
+
     await tapNav(t, 'Manage');
     await snap(t, '$dir/manage_accounts');
     await t.tap(find.text('Activity'));

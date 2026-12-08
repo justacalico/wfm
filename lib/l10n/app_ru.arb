@@ -1035,5 +1035,21 @@
   "youTubeErrorNetwork": "Загрузка прервана. Она продолжится автоматически.",
   "youTubeErrorExport": "Экспортированного файла больше нет в проекте.",
   "youTubeErrorUnsupported": "Этот тип экспорта нельзя загрузить в YouTube.",
-  "youTubeErrorApi": "Не удалось загрузить видео в YouTube. Попробуйте позже."
+  "youTubeErrorApi": "Не удалось загрузить видео в YouTube. Попробуйте позже.",
+  "navVideos": "Видео",
+  "showOnWfm": "Показывать в WFM",
+  "showOnWfmHint": "Люди на этом сервере смогут найти и посмотреть его. Нужна конфиденциальность YouTube «по ссылке» или «открытое».",
+  "videosBrowse": "Обзор",
+  "videosManage": "Управление",
+  "searchVideos": "Поиск видео",
+  "noVideos": "Пока нет видео",
+  "noVideosFound": "По вашему запросу ничего не найдено",
+  "noYourVideos": "Вы ещё не загрузили видео",
+  "watchVideo": "Смотреть видео",
+  "openInYouTube": "Открыть в YouTube",
+  "videoPlaybackExternal": "Откройте проигрыватель YouTube, чтобы посмотреть это видео.",
+  "videoShownOnWfm": "Показывается в WFM",
+  "videoHiddenOnWfm": "Скрыто в WFM",
+  "videoVisibilityUpdated": "Видимость видео обновлена",
+  "videoPrivateShareHint": "Чтобы показать это видео, выберите конфиденциальность YouTube «по ссылке» или «открытое»."
 }

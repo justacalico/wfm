@@ -476,7 +476,8 @@ void main() {
     expect(bodies.single, {
       'title': 'Renamed final',
       'description': 'New description',
-      'privacy': 'public'
+      'privacy': 'public',
+      'showOnWfm': false
     });
     expect(find.text('YouTube video updated'), findsOneWidget);
     await openQueue(t);

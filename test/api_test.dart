@@ -186,6 +186,21 @@ void main() {
       expect(upload.progress, .4);
       expect(upload.attempts, 2);
       expect(upload.finishedAt, 3);
+      expect(upload.showOnWfm, isFalse);
+      final video = Video.fromJson({
+        'id': 'v1',
+        'showOnWfm': true,
+        'ownerUsername': 'ada',
+        'ownerName': 'Ada',
+        'ownerAvatar': 'a.png',
+        'projectName': 'Film'
+      });
+      expect(video.id, 'v1');
+      expect(video.showOnWfm, isTrue);
+      expect(video.ownerUsername, 'ada');
+      expect(video.ownerName, 'Ada');
+      expect(video.ownerAvatar, 'a.png');
+      expect(video.projectName, 'Film');
       for (final status in ['queued', 'processing']) {
         expect(YouTubeUpload.fromJson({'status': status}).active, isTrue);
       }
@@ -214,6 +229,9 @@ void main() {
         'GET /api/youtube/uploads': (_) => [
               {'id': 'y1', 'status': 'queued'}
             ],
+        'GET /api/videos': (_) => [
+              {'id': 'v1', 'ownerUsername': 'ada', 'ownerName': 'Ada'}
+            ],
         'POST /api/renders/r1/youtube': (req) {
           bodies.add(req.body);
           return {'id': 'y1', 'status': 'queued'};
@@ -228,11 +246,20 @@ void main() {
       expect(api.youTubeConnectUrl(), 'https://wfm.test/api/youtube/connect');
       expect((await api.youTubeConnection()).channelTitle, 'School');
       expect((await api.youTubeUploads()).single.id, 'y1');
+      expect((await api.videos(search: 'robot', limit: 40)).single.ownerName,
+          'Ada');
       final upload = await api.createYouTubeUpload('r1',
-          title: 'Title', description: 'Desc', privacy: 'public');
+          title: 'Title',
+          description: 'Desc',
+          privacy: 'public',
+          showOnWfm: true);
       expect(upload.id, 'y1');
-      expect(jsonDecode(bodies.first),
-          {'title': 'Title', 'description': 'Desc', 'privacy': 'public'});
+      expect(jsonDecode(bodies.first), {
+        'title': 'Title',
+        'description': 'Desc',
+        'privacy': 'public',
+        'showOnWfm': true
+      });
       final fileUpload = await api.createYouTubeFileUpload(
           'p1', 'Exports/final.mp4',
           title: 'File title', description: 'File desc', privacy: 'unlisted');
@@ -241,7 +268,8 @@ void main() {
         'path': 'Exports/final.mp4',
         'title': 'File title',
         'description': 'File desc',
-        'privacy': 'unlisted'
+        'privacy': 'unlisted',
+        'showOnWfm': false
       });
       await api.disconnectYouTube();
     });

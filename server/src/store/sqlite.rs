@@ -290,6 +290,7 @@ fn map_youtube_upload(r: &rusqlite::Row<'_>) -> rusqlite::Result<YouTubeUpload> 
         title: r.get(5)?,
         description: r.get(6)?,
         privacy: r.get(7)?,
+        show_on_wfm: r.get::<_, i64>(17)? != 0,
         status: r.get(8)?,
         progress: r.get(9)?,
         error: r.get(10)?,
@@ -302,7 +303,18 @@ fn map_youtube_upload(r: &rusqlite::Row<'_>) -> rusqlite::Result<YouTubeUpload> 
     })
 }
 
-const YOUTUBE_UPLOAD_COLS: &str = "id,user_id,project_id,render_id,source_path,title,description,privacy,status,progress,error,upload_url_enc,video_id,attempts,created_at,updated_at,finished_at";
+const YOUTUBE_UPLOAD_COLS: &str = "id,user_id,project_id,render_id,source_path,title,description,privacy,status,progress,error,upload_url_enc,video_id,attempts,created_at,updated_at,finished_at,show_on_wfm";
+const YOUTUBE_UPLOAD_COLS_PREFIXED: &str = "y.id,y.user_id,y.project_id,y.render_id,y.source_path,y.title,y.description,y.privacy,y.status,y.progress,y.error,y.upload_url_enc,y.video_id,y.attempts,y.created_at,y.updated_at,y.finished_at,y.show_on_wfm";
+
+fn map_video_view(r: &rusqlite::Row<'_>) -> rusqlite::Result<VideoView> {
+    Ok(VideoView {
+        upload: map_youtube_upload(r)?,
+        owner_username: r.get(18)?,
+        owner_name: r.get(19)?,
+        owner_avatar: r.get(20)?,
+        project_name: r.get(21)?,
+    })
+}
 
 fn map_node(r: &rusqlite::Row<'_>) -> rusqlite::Result<RenderNode> {
     Ok(RenderNode {
@@ -2444,8 +2456,8 @@ impl Db for SqliteDb {
         let u = upload.clone();
         self.q(move |c| {
             c.execute(
-                "INSERT INTO youtube_uploads(id,user_id,project_id,render_id,source_path,title,description,privacy,status,progress,error,upload_url_enc,video_id,attempts,created_at,updated_at,finished_at)
-                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO youtube_uploads(id,user_id,project_id,render_id,source_path,title,description,privacy,status,progress,error,upload_url_enc,video_id,attempts,created_at,updated_at,finished_at,show_on_wfm)
+                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 params![
                     u.id,
                     u.user_id,
@@ -2463,7 +2475,8 @@ impl Db for SqliteDb {
                     u.attempts,
                     u.created_at,
                     u.updated_at,
-                    u.finished_at
+                    u.finished_at,
+                    u.show_on_wfm as i64
                 ],
             )
             .map(|_| ())
@@ -2515,11 +2528,48 @@ impl Db for SqliteDb {
         .map_err(dberr)
     }
 
+    async fn youtube_videos_public(
+        &self,
+        search: &str,
+        offset: i64,
+        limit: i64,
+    ) -> DbResult<Vec<VideoView>> {
+        let needle = crate::store::like_contains_pattern(&search.to_lowercase());
+        self.q(move |c| {
+            let mut st = c.prepare(&format!(
+                "SELECT {YOUTUBE_UPLOAD_COLS_PREFIXED},u.username,u.display_name,u.avatar,COALESCE(p.display_name,'')
+                 FROM youtube_uploads y
+                 JOIN users u ON u.id=y.user_id
+                 LEFT JOIN projects p ON p.id=y.project_id
+                 WHERE y.show_on_wfm<>0 AND y.status='published' AND y.video_id<>'' AND y.privacy<>'private'
+                   AND (lower(y.title) LIKE ? ESCAPE '!' OR lower(y.description) LIKE ? ESCAPE '!'
+                     OR lower(u.username) LIKE ? ESCAPE '!' OR lower(u.display_name) LIKE ? ESCAPE '!'
+                     OR lower(p.display_name) LIKE ? ESCAPE '!')
+                 ORDER BY y.finished_at DESC,y.created_at DESC LIMIT ? OFFSET ?"
+            ))?;
+            let rows = st.query_map(
+                params![
+                    needle.clone(),
+                    needle.clone(),
+                    needle.clone(),
+                    needle.clone(),
+                    needle,
+                    limit,
+                    offset
+                ],
+                map_video_view,
+            )?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .await
+        .map_err(dberr)
+    }
+
     async fn youtube_upload_save(&self, upload: &YouTubeUpload) -> DbResult<()> {
         let u = upload.clone();
         self.q(move |c| {
             c.execute(
-                "UPDATE youtube_uploads SET title=?,description=?,privacy=?,status=?,progress=?,error=?,upload_url_enc=?,video_id=?,attempts=?,updated_at=?,finished_at=? WHERE id=?",
+                "UPDATE youtube_uploads SET title=?,description=?,privacy=?,status=?,progress=?,error=?,upload_url_enc=?,video_id=?,attempts=?,updated_at=?,finished_at=?,show_on_wfm=? WHERE id=?",
                 params![
                     u.title,
                     u.description,
@@ -2532,6 +2582,7 @@ impl Db for SqliteDb {
                     u.attempts,
                     u.updated_at,
                     u.finished_at,
+                    u.show_on_wfm as i64,
                     u.id
                 ],
             )
@@ -5229,6 +5280,7 @@ mod tests {
             title: "a".into(),
             description: String::new(),
             privacy: "private".into(),
+            show_on_wfm: false,
             status: status.into(),
             progress: 0.0,
             error: String::new(),
@@ -5305,5 +5357,107 @@ mod tests {
         assert_eq!(listed[0].privacy, "unlisted");
         db.youtube_conn_delete("u").await.unwrap();
         assert!(db.youtube_conn_get("u").await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn youtube_public_videos_filter_search_and_page() {
+        let db = connect(":memory:").await.unwrap();
+        let user = User {
+            id: "u".into(),
+            username: "ada".into(),
+            display_name: "Ada Lovelace".into(),
+            role: Role::Student,
+            role_name: "student".into(),
+            student_id: String::new(),
+            note: String::new(),
+            disabled: false,
+            avatar: "a.png".into(),
+            quota_bytes: 0,
+            created_by: String::new(),
+            class_id: String::new(),
+            lineage: "/".into(),
+            created_at: 1,
+            last_login: 0,
+        };
+        db.create_user(&user, "h").await.unwrap();
+        db.create_project(&Project {
+            id: "p".into(),
+            owner_id: "u".into(),
+            name: "film".into(),
+            display_name: "Science Film".into(),
+            dir: "d".into(),
+            folder_id: String::new(),
+            created_at: 1,
+            last_activity: 1,
+            pinned: false,
+            template: false,
+            status: "draft".into(),
+            submitted_at: 0,
+            reviewed_by: String::new(),
+            submit_allowed: false,
+        })
+        .await
+        .unwrap();
+
+        let mut shown = youtube_upload("shown", "u", "published");
+        shown.show_on_wfm = true;
+        shown.privacy = "unlisted".into();
+        shown.title = "Robotics final".into();
+        shown.description = "A 100% complete robot".into();
+        shown.video_id = "video-1".into();
+        shown.finished_at = 10;
+        db.youtube_upload_create(&shown).await.unwrap();
+        let mut hidden = shown.clone();
+        hidden.id = "hidden".into();
+        hidden.show_on_wfm = false;
+        db.youtube_upload_create(&hidden).await.unwrap();
+        let mut processing = shown.clone();
+        processing.id = "processing".into();
+        processing.status = "processing".into();
+        db.youtube_upload_create(&processing).await.unwrap();
+        let mut private = shown.clone();
+        private.id = "private".into();
+        private.privacy = "private".into();
+        db.youtube_upload_create(&private).await.unwrap();
+
+        let all = db.youtube_videos_public("", 0, 10).await.unwrap();
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].upload.id, "shown");
+        assert_eq!(all[0].owner_username, "ada");
+        assert_eq!(all[0].owner_name, "Ada Lovelace");
+        assert_eq!(all[0].owner_avatar, "a.png");
+        assert_eq!(all[0].project_name, "Science Film");
+        assert_eq!(
+            db.youtube_videos_public("robotics", 0, 10)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            db.youtube_videos_public("ADA", 0, 10).await.unwrap().len(),
+            1
+        );
+        assert_eq!(
+            db.youtube_videos_public("science", 0, 10)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            db.youtube_videos_public("100%", 0, 10).await.unwrap().len(),
+            1
+        );
+        assert!(db
+            .youtube_videos_public("missing", 0, 10)
+            .await
+            .unwrap()
+            .is_empty());
+        assert!(db
+            .youtube_videos_public("", 1, 10)
+            .await
+            .unwrap()
+            .is_empty());
     }
 }

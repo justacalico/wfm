@@ -1035,5 +1035,21 @@
   "youTubeErrorNetwork": "Cuireadh isteach ar an uaslódáil. Tosóidh sí arís go huathoibríoch.",
   "youTubeErrorExport": "Níl an comhad easpórtáilte sa tionscadal a thuilleadh.",
   "youTubeErrorUnsupported": "Ní féidir an cineál easpórtála seo a uaslódáil chuig YouTube.",
-  "youTubeErrorApi": "Theip ar an uaslódáil YouTube. Bain triail eile as níos déanaí."
+  "youTubeErrorApi": "Theip ar an uaslódáil YouTube. Bain triail eile as níos déanaí.",
+  "navVideos": "Físeáin",
+  "showOnWfm": "Taispeáin ar WFM",
+  "showOnWfmHint": "Is féidir le daoine ar an bhfreastalaí seo é a aimsiú agus a fhéachaint. Úsáideann sé príobháideachas YouTube neamhliostaithe nó poiblí.",
+  "videosBrowse": "Brabhsáil",
+  "videosManage": "Bainistigh",
+  "searchVideos": "Cuardaigh físeáin",
+  "noVideos": "Níl aon fhíseán ann fós",
+  "noVideosFound": "Níl aon fhíseán ag teacht le do chuardach",
+  "noYourVideos": "Níor uaslódáil tú aon fhíseán fós",
+  "watchVideo": "Féach ar an bhfíseán",
+  "openInYouTube": "Oscail in YouTube",
+  "videoPlaybackExternal": "Oscail seinnteoir YouTube chun an físeán seo a fhéachaint.",
+  "videoShownOnWfm": "Táthar á thaispeáint ar WFM",
+  "videoHiddenOnWfm": "Tá sé folaithe ar WFM",
+  "videoVisibilityUpdated": "Nuashonraíodh infheictheacht an fhisceáin",
+  "videoPrivateShareHint": "Roghnaigh príobháideachas YouTube neamhliostaithe nó poiblí chun an físeán seo a thaispeáint."
 }

@@ -2212,6 +2212,57 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get youTubeErrorApi => 'The YouTube upload failed. Try again later.';
+
+  @override
+  String get navVideos => 'Videos';
+
+  @override
+  String get showOnWfm => 'Show on WFM';
+
+  @override
+  String get showOnWfmHint =>
+      'People on this server can find and watch it. Uses unlisted or public YouTube privacy.';
+
+  @override
+  String get videosBrowse => 'Browse';
+
+  @override
+  String get videosManage => 'Manage';
+
+  @override
+  String get searchVideos => 'Search videos';
+
+  @override
+  String get noVideos => 'No videos yet';
+
+  @override
+  String get noVideosFound => 'No videos match your search';
+
+  @override
+  String get noYourVideos => 'You have not uploaded any videos yet';
+
+  @override
+  String get watchVideo => 'Watch video';
+
+  @override
+  String get openInYouTube => 'Open in YouTube';
+
+  @override
+  String get videoPlaybackExternal =>
+      'Open the YouTube player to watch this video.';
+
+  @override
+  String get videoShownOnWfm => 'Shown on WFM';
+
+  @override
+  String get videoHiddenOnWfm => 'Hidden from WFM';
+
+  @override
+  String get videoVisibilityUpdated => 'Video visibility updated';
+
+  @override
+  String get videoPrivateShareHint =>
+      'Choose unlisted or public YouTube privacy to show this video.';
 }
 
 /// The translations for English, as used in the United Kingdom (`en_GB`).
@@ -3480,4 +3531,55 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get youTubeErrorApi => 'The YouTube upload failed. Try again later.';
+
+  @override
+  String get navVideos => 'Videos';
+
+  @override
+  String get showOnWfm => 'Show on WFM';
+
+  @override
+  String get showOnWfmHint =>
+      'People on this server can find and watch it. Uses unlisted or public YouTube privacy.';
+
+  @override
+  String get videosBrowse => 'Browse';
+
+  @override
+  String get videosManage => 'Manage';
+
+  @override
+  String get searchVideos => 'Search videos';
+
+  @override
+  String get noVideos => 'No videos yet';
+
+  @override
+  String get noVideosFound => 'No videos match your search';
+
+  @override
+  String get noYourVideos => 'You have not uploaded any videos yet';
+
+  @override
+  String get watchVideo => 'Watch video';
+
+  @override
+  String get openInYouTube => 'Open in YouTube';
+
+  @override
+  String get videoPlaybackExternal =>
+      'Open the YouTube player to watch this video.';
+
+  @override
+  String get videoShownOnWfm => 'Shown on WFM';
+
+  @override
+  String get videoHiddenOnWfm => 'Hidden from WFM';
+
+  @override
+  String get videoVisibilityUpdated => 'Video visibility updated';
+
+  @override
+  String get videoPrivateShareHint =>
+      'Choose unlisted or public YouTube privacy to show this video.';
 }

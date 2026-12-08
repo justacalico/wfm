@@ -229,6 +229,7 @@ FakeClient sessionClient({Map<String, dynamic> extra = const {}}) =>
       'GET /api/youtube/connection': (_) =>
           {'configured': true, 'connected': false, 'channelTitle': ''},
       'GET /api/youtube/uploads': (_) => <dynamic>[],
+      'GET /api/videos': (_) => <dynamic>[],
       'POST /api/youtube/disconnect': (_) => {'ok': true},
       'POST *': (_) => {'ok': true},
       'PATCH *': (_) => {'ok': true},

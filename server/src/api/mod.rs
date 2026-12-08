@@ -210,6 +210,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/youtube/connect", get(youtube_connect))
         .route("/youtube/callback", get(youtube_callback))
         .route("/youtube/disconnect", post(youtube_disconnect))
+        .route("/videos", get(list_videos))
         .route("/youtube/uploads", get(list_youtube_uploads))
         .route("/youtube/uploads/{id}", patch(update_youtube_upload))
         .route("/projects/{id}/youtube", post(create_youtube_file_upload))
@@ -7340,6 +7341,7 @@ mod tests {
                 title: "x".repeat(101),
                 description: String::new(),
                 privacy: "private".into(),
+                show_on_wfm: None,
             }),
         )
         .await;
@@ -7352,6 +7354,7 @@ mod tests {
                 title: "final".into(),
                 description: String::new(),
                 privacy: "school".into(),
+                show_on_wfm: None,
             }),
         )
         .await;
@@ -7365,6 +7368,7 @@ mod tests {
                 title: "final".into(),
                 description: String::new(),
                 privacy: "private".into(),
+                show_on_wfm: None,
             }),
         )
         .await;
@@ -7378,6 +7382,7 @@ mod tests {
                 title: String::new(),
                 description: "description".into(),
                 privacy: "unlisted".into(),
+                show_on_wfm: None,
             }),
         )
         .await;
@@ -7403,6 +7408,7 @@ mod tests {
                 title: "again".into(),
                 description: String::new(),
                 privacy: "private".into(),
+                show_on_wfm: None,
             }),
         )
         .await;
@@ -7448,6 +7454,7 @@ mod tests {
                 title: "final".into(),
                 description: String::new(),
                 privacy: "private".into(),
+                show_on_wfm: None,
             }),
         )
         .await;
@@ -7465,6 +7472,7 @@ mod tests {
                 title: "missing".into(),
                 description: String::new(),
                 privacy: "private".into(),
+                show_on_wfm: None,
             }),
         )
         .await;
@@ -7483,6 +7491,7 @@ mod tests {
                 title: "running".into(),
                 description: String::new(),
                 privacy: "private".into(),
+                show_on_wfm: None,
             }),
         )
         .await;
@@ -7533,6 +7542,7 @@ mod tests {
             title: "Final".into(),
             description: "Description".into(),
             privacy: "private".into(),
+            show_on_wfm: false,
             status: "published".into(),
             progress: 1.0,
             error: String::new(),
@@ -7582,6 +7592,7 @@ mod tests {
                 title: String::new(),
                 description: String::new(),
                 privacy: "private".into(),
+                show_on_wfm: None,
             }),
         )
         .await;
@@ -7594,6 +7605,7 @@ mod tests {
                 title: "Other".into(),
                 description: String::new(),
                 privacy: "private".into(),
+                show_on_wfm: None,
             }),
         )
         .await;
@@ -7611,6 +7623,7 @@ mod tests {
                 title: "Pending".into(),
                 description: String::new(),
                 privacy: "private".into(),
+                show_on_wfm: None,
             }),
         )
         .await;
@@ -7624,6 +7637,7 @@ mod tests {
                 title: "  New title  ".into(),
                 description: "  New description  ".into(),
                 privacy: "unlisted".into(),
+                show_on_wfm: None,
             }),
         )
         .await;
@@ -7643,6 +7657,60 @@ mod tests {
         assert_eq!(sent["snippet"]["tags"], json!(["school"]));
         assert_eq!(sent["status"]["privacyStatus"], "unlisted");
         assert_eq!(sent["status"]["embeddable"], true);
+
+        let sent_before = updates.lock().unwrap().len();
+        let private_share = update_youtube_upload(
+            State(s.clone()),
+            session(&student),
+            Path(upload.id.clone()),
+            Json(YouTubeUploadReq {
+                title: "New title".into(),
+                description: "New description".into(),
+                privacy: "private".into(),
+                show_on_wfm: Some(true),
+            }),
+        )
+        .await;
+        assert_eq!(private_share.status(), StatusCode::BAD_REQUEST);
+
+        let shared = update_youtube_upload(
+            State(s.clone()),
+            session(&student),
+            Path(upload.id.clone()),
+            Json(YouTubeUploadReq {
+                title: "New title".into(),
+                description: "New description".into(),
+                privacy: "unlisted".into(),
+                show_on_wfm: Some(true),
+            }),
+        )
+        .await;
+        assert_eq!(shared.status(), StatusCode::OK);
+        assert!(
+            s.db.youtube_upload_by_id(&upload.id)
+                .await
+                .unwrap()
+                .show_on_wfm
+        );
+        assert_eq!(updates.lock().unwrap().len(), sent_before);
+
+        let videos = list_videos(
+            State(s.clone()),
+            session(&student),
+            Query(ListVideosQuery {
+                search: "new title".into(),
+                offset: 0,
+                limit: Some(10),
+            }),
+        )
+        .await;
+        assert_eq!(videos.status(), StatusCode::OK);
+        let body = body_json(videos).await;
+        assert_eq!(body[0]["id"], upload.id);
+        assert_eq!(body[0]["ownerUsername"], student.username);
+        assert_eq!(body[0]["projectName"], "p");
+        assert_eq!(body[0]["showOnWfm"], true);
+
         let audit =
             s.db.audit_list(
                 "project",
@@ -7655,7 +7723,7 @@ mod tests {
             )
             .await
             .unwrap();
-        assert_eq!(audit.len(), 1);
+        assert_eq!(audit.len(), 2);
     }
 
     #[tokio::test]
@@ -7686,6 +7754,7 @@ mod tests {
                     title: String::new(),
                     description: String::new(),
                     privacy: "private".into(),
+                    show_on_wfm: None,
                 }),
             )
             .await;
@@ -7701,10 +7770,26 @@ mod tests {
                 title: "x".repeat(101),
                 description: String::new(),
                 privacy: "private".into(),
+                show_on_wfm: None,
             }),
         )
         .await;
         assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
+
+        let private_share = create_youtube_file_upload(
+            State(s.clone()),
+            session(&student),
+            Path(p.id.clone()),
+            Json(YouTubeFileUploadReq {
+                path: "Exports/final.mp4".into(),
+                title: String::new(),
+                description: String::new(),
+                privacy: "private".into(),
+                show_on_wfm: Some(true),
+            }),
+        )
+        .await;
+        assert_eq!(private_share.status(), StatusCode::BAD_REQUEST);
 
         let created = create_youtube_file_upload(
             State(s.clone()),
@@ -7715,6 +7800,7 @@ mod tests {
                 title: String::new(),
                 description: "description".into(),
                 privacy: "unlisted".into(),
+                show_on_wfm: Some(true),
             }),
         )
         .await;
@@ -7724,6 +7810,7 @@ mod tests {
         assert_eq!(v["renderId"], "");
         assert_eq!(v["sourcePath"], "Exports/final.mp4");
         assert_eq!(v["privacy"], "unlisted");
+        assert_eq!(v["showOnWfm"], true);
 
         let duplicate = create_youtube_file_upload(
             State(s.clone()),
@@ -7734,6 +7821,7 @@ mod tests {
                 title: "again".into(),
                 description: String::new(),
                 privacy: "private".into(),
+                show_on_wfm: None,
             }),
         )
         .await;
@@ -11335,6 +11423,31 @@ async fn list_youtube_uploads(
     }
 }
 
+#[derive(Deserialize)]
+struct ListVideosQuery {
+    #[serde(default)]
+    search: String,
+    #[serde(default)]
+    offset: i64,
+    limit: Option<i64>,
+}
+
+async fn list_videos(
+    State(s): State<Arc<AppState>>,
+    _session: Session,
+    Query(q): Query<ListVideosQuery>,
+) -> Response {
+    let limit = q.limit.unwrap_or(50).clamp(1, 100);
+    match s
+        .db
+        .youtube_videos_public(q.search.trim(), q.offset.max(0), limit)
+        .await
+    {
+        Ok(v) => Json(json!(v)).into_response(),
+        Err(e) => db_resp(e),
+    }
+}
+
 async fn update_youtube_upload(
     State(s): State<Arc<AppState>>,
     session: Session,
@@ -11364,24 +11477,37 @@ async fn update_youtube_upload(
     if upload.user_id != session.user.id {
         return err(StatusCode::FORBIDDEN, "not your upload");
     }
-    if upload.status != "published" || upload.video_id.is_empty() {
+    let show_on_wfm = req.show_on_wfm.unwrap_or(upload.show_on_wfm);
+    if show_on_wfm && privacy == "private" {
+        return err(
+            StatusCode::BAD_REQUEST,
+            "show on WFM needs unlisted or public privacy",
+        );
+    }
+    let description = req.description.trim();
+    let metadata_changed =
+        upload.title != title || upload.description != description || upload.privacy != privacy;
+    let published = upload.status == "published" && !upload.video_id.is_empty();
+    if metadata_changed && !published {
         return err(StatusCode::CONFLICT, "YouTube video is not published");
     }
-    if let Err(e) =
-        crate::youtube::update_video_metadata(&s, &upload, title, req.description.trim(), privacy)
-            .await
-    {
-        let status = match e.0 {
-            crate::youtube::AUTH_REQUIRED => StatusCode::FORBIDDEN,
-            crate::youtube::INVALID_METADATA => StatusCode::BAD_REQUEST,
-            crate::youtube::QUOTA_EXCEEDED => StatusCode::TOO_MANY_REQUESTS,
-            _ => StatusCode::BAD_GATEWAY,
-        };
-        return err(status, e.0);
+    if metadata_changed {
+        if let Err(e) =
+            crate::youtube::update_video_metadata(&s, &upload, title, description, privacy).await
+        {
+            let status = match e.0 {
+                crate::youtube::AUTH_REQUIRED => StatusCode::FORBIDDEN,
+                crate::youtube::INVALID_METADATA => StatusCode::BAD_REQUEST,
+                crate::youtube::QUOTA_EXCEEDED => StatusCode::TOO_MANY_REQUESTS,
+                _ => StatusCode::BAD_GATEWAY,
+            };
+            return err(status, e.0);
+        }
     }
     upload.title = title.into();
-    upload.description = req.description.trim().into();
+    upload.description = description.into();
     upload.privacy = privacy.into();
+    upload.show_on_wfm = show_on_wfm;
     upload.updated_at = AppState::now();
     if let Err(e) = s.db.youtube_upload_save(&upload).await {
         return db_resp(e);
@@ -11411,6 +11537,8 @@ struct YouTubeUploadReq {
     description: String,
     #[serde(default)]
     privacy: String,
+    #[serde(rename = "showOnWfm", default)]
+    show_on_wfm: Option<bool>,
 }
 
 async fn insert_youtube_upload(
@@ -11435,6 +11563,13 @@ async fn insert_youtube_upload(
     if !crate::youtube::validate_metadata(&title, &req.description, privacy) {
         return err(StatusCode::BAD_REQUEST, crate::youtube::INVALID_METADATA);
     }
+    let show_on_wfm = req.show_on_wfm.unwrap_or(false);
+    if show_on_wfm && privacy == "private" {
+        return err(
+            StatusCode::BAD_REQUEST,
+            "show on WFM needs unlisted or public privacy",
+        );
+    }
     if let Ok(existing) = s.db.youtube_uploads_by_user(&session.user.id, 0, 200).await {
         if existing.iter().any(|u| {
             ((!render_id.is_empty() && u.render_id == render_id) || u.source_path == source_path)
@@ -11453,6 +11588,7 @@ async fn insert_youtube_upload(
         title,
         description: req.description,
         privacy: privacy.into(),
+        show_on_wfm,
         status: "queued".into(),
         progress: 0.0,
         error: String::new(),
@@ -11548,6 +11684,8 @@ struct YouTubeFileUploadReq {
     description: String,
     #[serde(default)]
     privacy: String,
+    #[serde(rename = "showOnWfm", default)]
+    show_on_wfm: Option<bool>,
 }
 
 async fn create_youtube_file_upload(
@@ -11598,6 +11736,7 @@ async fn create_youtube_file_upload(
             title: req.title,
             description: req.description,
             privacy: req.privacy,
+            show_on_wfm: req.show_on_wfm,
         },
     )
     .await

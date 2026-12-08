@@ -3991,6 +3991,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The YouTube upload failed. Try again later.'**
   String get youTubeErrorApi;
+
+  /// No description provided for @navVideos.
+  ///
+  /// In en, this message translates to:
+  /// **'Videos'**
+  String get navVideos;
+
+  /// No description provided for @showOnWfm.
+  ///
+  /// In en, this message translates to:
+  /// **'Show on WFM'**
+  String get showOnWfm;
+
+  /// No description provided for @showOnWfmHint.
+  ///
+  /// In en, this message translates to:
+  /// **'People on this server can find and watch it. Uses unlisted or public YouTube privacy.'**
+  String get showOnWfmHint;
+
+  /// No description provided for @videosBrowse.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse'**
+  String get videosBrowse;
+
+  /// No description provided for @videosManage.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage'**
+  String get videosManage;
+
+  /// No description provided for @searchVideos.
+  ///
+  /// In en, this message translates to:
+  /// **'Search videos'**
+  String get searchVideos;
+
+  /// No description provided for @noVideos.
+  ///
+  /// In en, this message translates to:
+  /// **'No videos yet'**
+  String get noVideos;
+
+  /// No description provided for @noVideosFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No videos match your search'**
+  String get noVideosFound;
+
+  /// No description provided for @noYourVideos.
+  ///
+  /// In en, this message translates to:
+  /// **'You have not uploaded any videos yet'**
+  String get noYourVideos;
+
+  /// No description provided for @watchVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch video'**
+  String get watchVideo;
+
+  /// No description provided for @openInYouTube.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in YouTube'**
+  String get openInYouTube;
+
+  /// No description provided for @videoPlaybackExternal.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the YouTube player to watch this video.'**
+  String get videoPlaybackExternal;
+
+  /// No description provided for @videoShownOnWfm.
+  ///
+  /// In en, this message translates to:
+  /// **'Shown on WFM'**
+  String get videoShownOnWfm;
+
+  /// No description provided for @videoHiddenOnWfm.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden from WFM'**
+  String get videoHiddenOnWfm;
+
+  /// No description provided for @videoVisibilityUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Video visibility updated'**
+  String get videoVisibilityUpdated;
+
+  /// No description provided for @videoPrivateShareHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose unlisted or public YouTube privacy to show this video.'**
+  String get videoPrivateShareHint;
 }
 
 class _AppLocalizationsDelegate

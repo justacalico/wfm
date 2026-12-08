@@ -2231,4 +2231,56 @@ class AppLocalizationsGa extends AppLocalizations {
   @override
   String get youTubeErrorApi =>
       'Theip ar an uaslódáil YouTube. Bain triail eile as níos déanaí.';
+
+  @override
+  String get navVideos => 'Físeáin';
+
+  @override
+  String get showOnWfm => 'Taispeáin ar WFM';
+
+  @override
+  String get showOnWfmHint =>
+      'Is féidir le daoine ar an bhfreastalaí seo é a aimsiú agus a fhéachaint. Úsáideann sé príobháideachas YouTube neamhliostaithe nó poiblí.';
+
+  @override
+  String get videosBrowse => 'Brabhsáil';
+
+  @override
+  String get videosManage => 'Bainistigh';
+
+  @override
+  String get searchVideos => 'Cuardaigh físeáin';
+
+  @override
+  String get noVideos => 'Níl aon fhíseán ann fós';
+
+  @override
+  String get noVideosFound => 'Níl aon fhíseán ag teacht le do chuardach';
+
+  @override
+  String get noYourVideos => 'Níor uaslódáil tú aon fhíseán fós';
+
+  @override
+  String get watchVideo => 'Féach ar an bhfíseán';
+
+  @override
+  String get openInYouTube => 'Oscail in YouTube';
+
+  @override
+  String get videoPlaybackExternal =>
+      'Oscail seinnteoir YouTube chun an físeán seo a fhéachaint.';
+
+  @override
+  String get videoShownOnWfm => 'Táthar á thaispeáint ar WFM';
+
+  @override
+  String get videoHiddenOnWfm => 'Tá sé folaithe ar WFM';
+
+  @override
+  String get videoVisibilityUpdated =>
+      'Nuashonraíodh infheictheacht an fhisceáin';
+
+  @override
+  String get videoPrivateShareHint =>
+      'Roghnaigh príobháideachas YouTube neamhliostaithe nó poiblí chun an físeán seo a thaispeáint.';
 }

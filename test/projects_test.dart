@@ -2212,7 +2212,8 @@ void main() {
       expect(bodies.single, {
         'title': 'Renamed export',
         'description': 'New description',
-        'privacy': 'unlisted'
+        'privacy': 'unlisted',
+        'showOnWfm': false
       });
       expect(find.text('YouTube video updated'), findsOneWidget);
     });
@@ -2256,7 +2257,8 @@ void main() {
         'path': 'Exports/export.mp4',
         'title': 'export',
         'description': 'Made at school',
-        'privacy': 'private'
+        'privacy': 'private',
+        'showOnWfm': false
       });
       expect(find.text('YouTube upload queued'), findsOneWidget);
     });

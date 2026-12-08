@@ -1035,5 +1035,21 @@
   "youTubeErrorNetwork": "上传中断。系统会自动继续。",
   "youTubeErrorExport": "导出的文件已不在项目中。",
   "youTubeErrorUnsupported": "此导出类型无法上传到 YouTube。",
-  "youTubeErrorApi": "YouTube 上传失败。请稍后重试。"
+  "youTubeErrorApi": "YouTube 上传失败。请稍后重试。",
+  "navVideos": "视频",
+  "showOnWfm": "在 WFM 上显示",
+  "showOnWfmHint": "此服务器上的人可以找到并观看它。需要使用不公开列出或公开的 YouTube 隐私设置。",
+  "videosBrowse": "浏览",
+  "videosManage": "管理",
+  "searchVideos": "搜索视频",
+  "noVideos": "还没有视频",
+  "noVideosFound": "没有匹配搜索的视频",
+  "noYourVideos": "你还没有上传视频",
+  "watchVideo": "观看视频",
+  "openInYouTube": "在 YouTube 中打开",
+  "videoPlaybackExternal": "打开 YouTube 播放器观看此视频。",
+  "videoShownOnWfm": "已在 WFM 上显示",
+  "videoHiddenOnWfm": "已在 WFM 上隐藏",
+  "videoVisibilityUpdated": "视频可见性已更新",
+  "videoPrivateShareHint": "要显示此视频，请选择不公开列出或公开的 YouTube 隐私设置。"
 }
