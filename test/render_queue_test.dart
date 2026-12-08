@@ -410,6 +410,44 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
+  testWidgets('upload action is hidden when YouTube is not configured',
+      (t) async {
+    var uploadLoads = 0;
+    installApi(extra: {
+      'GET /api/renders': (_) => [
+            renderJob(id: 'r3', status: 'done', output: 'final'),
+          ],
+      'GET /api/youtube/connection': (_) =>
+          {'configured': false, 'connected': false},
+      'GET /api/youtube/uploads': (_) {
+        uploadLoads++;
+        return <dynamic>[];
+      },
+    });
+    await pumpQueue(t);
+    await openQueue(t);
+    expect(find.text('final'), findsOneWidget);
+    expect(find.byIcon(Icons.cloud_upload_outlined), findsNothing);
+    expect(find.byIcon(Icons.download), findsOneWidget);
+    expect(uploadLoads, 0);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('queue loads when the YouTube connection check fails', (t) async {
+    installApi(extra: {
+      'GET /api/renders': (_) => [
+            renderJob(id: 'r3', status: 'done', output: 'final'),
+          ],
+      'GET /api/youtube/connection': (_) =>
+          http.Response('{"error":"offline"}', 500),
+    });
+    await pumpQueue(t);
+    await openQueue(t);
+    expect(find.text('final'), findsOneWidget);
+    expect(find.byIcon(Icons.cloud_upload_outlined), findsNothing);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('render queue still loads when YouTube uploads fail', (t) async {
     installApi(extra: {
       'GET /api/renders': (_) => [

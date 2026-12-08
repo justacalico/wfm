@@ -23,8 +23,13 @@ class RenderQueueButton extends StatefulWidget {
 class _QueueState {
   final List<RenderJob>? jobs;
   final List<YouTubeUpload> uploads;
+  final bool youTubeConfigured;
   final Object? error;
-  const _QueueState({this.jobs, this.uploads = const [], this.error});
+  const _QueueState(
+      {this.jobs,
+      this.uploads = const [],
+      this.youTubeConfigured = false,
+      this.error});
 }
 
 class _RenderQueueButtonState extends State<RenderQueueButton> {
@@ -51,12 +56,20 @@ class _RenderQueueButtonState extends State<RenderQueueButton> {
   Future<void> _load() async {
     try {
       final jobs = await Api.i.myRenders();
-      var uploads = const <YouTubeUpload>[];
+      YouTubeConnection? connection;
       try {
-        uploads = await Api.i.youTubeUploads();
+        connection = await Api.i.youTubeConnection();
       } catch (_) {}
+      final configured = connection?.configured ?? false;
+      var uploads = const <YouTubeUpload>[];
+      if (configured) {
+        try {
+          uploads = await Api.i.youTubeUploads();
+        } catch (_) {}
+      }
       if (!mounted) return;
-      _state.value = _QueueState(jobs: jobs, uploads: uploads);
+      _state.value = _QueueState(
+          jobs: jobs, uploads: uploads, youTubeConfigured: configured);
     } catch (e) {
       if (!mounted) return;
       _state.value = _QueueState(error: e);
@@ -347,6 +360,7 @@ class _RenderQueueFlyout extends StatelessWidget {
                           onDownload: onDownload,
                           onUpload: onUpload,
                           onReconnect: onReconnect,
+                          youTubeConfigured: value.youTubeConfigured,
                           uploads: [
                             for (final upload in value.uploads)
                               if (upload.renderId == job.id) upload,
@@ -384,6 +398,7 @@ class _RenderJobRow extends StatelessWidget {
   final VoidCallback onReconnect;
   final void Function(RenderJob) onOpen;
   final List<YouTubeUpload> uploads;
+  final bool youTubeConfigured;
 
   const _RenderJobRow({
     required this.job,
@@ -393,6 +408,7 @@ class _RenderJobRow extends StatelessWidget {
     required this.onReconnect,
     required this.onOpen,
     required this.uploads,
+    required this.youTubeConfigured,
   });
 
   @override
@@ -462,12 +478,13 @@ class _RenderJobRow extends StatelessWidget {
             const SizedBox(width: 4),
             Column(mainAxisSize: MainAxisSize.min, children: [
               if (job.status == 'done') ...[
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.cloud_upload_outlined, size: 20),
-                  tooltip: l10n.youTubeUpload,
-                  onPressed: () => onUpload(job),
-                ),
+                if (youTubeConfigured)
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.cloud_upload_outlined, size: 20),
+                    tooltip: l10n.youTubeUpload,
+                    onPressed: () => onUpload(job),
+                  ),
                 IconButton(
                   visualDensity: VisualDensity.compact,
                   icon: const Icon(Icons.download, size: 20),
