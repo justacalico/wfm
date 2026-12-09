@@ -12,6 +12,13 @@
       "appPermissions": {},
       "versions": [
         {
+          "version": "0.93.1",
+          "date": "2026-12-09",
+          "downloadURL": "https://gitlab.com/HttpAnimations/wfm/-/releases/v0.93.1/downloads/wfm-0.93.1-ios-unsigned.ipa",
+          "size": 14887415,
+          "sha256": "e89ccd9f3c32c4d4ca27bd4ea21a4a68ccba2632277976919bcf9eb15e0768f8"
+        },
+        {
           "version": "0.92.4",
           "date": "2026-12-09",
           "downloadURL": "https://gitlab.com/HttpAnimations/wfm/-/releases/v0.92.4/downloads/wfm-0.92.4-ios-unsigned.ipa",
@@ -143,13 +150,6 @@
           "downloadURL": "https://gitlab.com/HttpAnimations/wfm/-/releases/v0.80.5/downloads/wfm-0.80.5-ios-unsigned.ipa",
           "size": 9707303,
           "sha256": "a78588afcb7b4cc3e9d1a6f54c8a88b16653e0823289513d2e44f581414daf94"
-        },
-        {
-          "version": "0.80.4",
-          "date": "2026-12-06",
-          "downloadURL": "https://gitlab.com/HttpAnimations/wfm/-/releases/v0.80.4/downloads/wfm-0.80.4-ios-unsigned.ipa",
-          "size": 9707308,
-          "sha256": "c947b21765c8e03695241dddadcf2151189033074ff6697cff64b11b0369ab13"
         }
       ]
     }
