@@ -322,6 +322,7 @@ pub trait Db: Send + Sync {
         limit: i64,
     ) -> DbResult<Vec<RenderJob>>;
     async fn job_delete(&self, id: &str) -> DbResult<()>;
+    async fn job_running(&self) -> DbResult<bool>;
     async fn job_next_queued(&self) -> DbResult<Option<RenderJob>>;
     async fn job_claim(&self, id: &str, worker: &str, lease_until: i64) -> DbResult<bool>;
     /// Returns false when the job is no longer `running` under `worker`, so a
