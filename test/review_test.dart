@@ -19,7 +19,8 @@ void main() {
 
   Future<void> pumpReview(WidgetTester t,
       {Map<String, dynamic> extra = const {}}) async {
-    installApi(extra: extra);
+    final api = installApi(extra: extra);
+    api.user = User.fromJson({...userJson, 'role': 'teacher'});
     await t.binding.setSurfaceSize(const Size(1100, 800));
     await t.pumpWidget(testApp(const ReviewPage()));
     await settle(t);
@@ -85,6 +86,33 @@ void main() {
     expect(find.byType(ProjectPage), findsOneWidget);
   });
 
+  testWidgets('turned in is limited to teacher accounts', (t) async {
+    var turnedInCalls = 0;
+    installApi(extra: {
+      'GET /api/review/turned-in': (_) {
+        turnedInCalls++;
+        return <dynamic>[];
+      },
+      'GET /api/review/final-cuts': (_) => <dynamic>[],
+    });
+    await t.binding.setSurfaceSize(const Size(1100, 800));
+    for (final role in ['owner', 'admin', 'mod', 'student']) {
+      Api.i.user = User.fromJson({...userJson, 'role': role});
+      await t.pumpWidget(testApp(ReviewPage(key: Key(role))));
+      await settle(t);
+      expect(find.text('Turned in'), findsNothing, reason: role);
+      expect(find.text('Final cuts'), findsOneWidget, reason: role);
+    }
+    expect(turnedInCalls, 0);
+
+    Api.i.user = User.fromJson({...userJson, 'role': 'teacher'});
+    await t.pumpWidget(testApp(const ReviewPage(key: Key('teacher'))));
+    await settle(t);
+    expect(find.text('Turned in'), findsOneWidget);
+    expect(turnedInCalls, 1);
+    await t.binding.setSurfaceSize(const Size(800, 600));
+  });
+
   testWidgets('review page errors and empty states render', (t) async {
     await pumpReview(t, extra: {
       'GET /api/review/turned-in': (_) =>
@@ -94,10 +122,11 @@ void main() {
     await t.tap(find.text('Retry'));
     await settle(t);
 
-    installApi(extra: {
+    final api = installApi(extra: {
       'GET /api/review/turned-in': (_) => <dynamic>[],
       'GET /api/review/final-cuts': (_) => <dynamic>[],
     });
+    api.user = User.fromJson({...userJson, 'role': 'teacher'});
     await t.pumpWidget(testApp(const ReviewPage(key: Key('empty'))));
     await settle(t);
     expect(find.text('Nothing waiting for review'), findsOneWidget);
@@ -222,6 +251,10 @@ void main() {
   testWidgets('review shell navigation and failure snacks are covered',
       (t) async {
     installApi(extra: {
+      'GET /api/me': (_) => {
+            'csrf': 'tok',
+            'user': {...userJson, 'role': 'teacher'},
+          },
       'POST /api/projects/p1/review': (_) =>
           http.Response('{"error":"no"}', 500),
     });

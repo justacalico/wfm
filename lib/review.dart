@@ -20,6 +20,8 @@ class _ReviewPageState extends State<ReviewPage> {
   String _err = '';
   String _teacher = '';
 
+  bool get _showTurnedIn => Api.i.user?.role == 'teacher';
+
   @override
   void initState() {
     super.initState();
@@ -29,7 +31,10 @@ class _ReviewPageState extends State<ReviewPage> {
   Future<void> _load() async {
     try {
       final res = await Future.wait([
-        Api.i.turnedInReview(),
+        if (_showTurnedIn)
+          Api.i.turnedInReview()
+        else
+          Future.value(<ReviewItem>[]),
         Api.i.finalCutReview(),
       ]);
       if (mounted) {
@@ -210,6 +215,7 @@ class _ReviewPageState extends State<ReviewPage> {
     };
     if (_teacher.isNotEmpty && !teachers.containsKey(_teacher)) _teacher = '';
     final tight = MediaQuery.sizeOf(context).width < 720;
+    final showTurnedIn = _showTurnedIn;
     return Scaffold(
       appBar: tight ? null : AppBar(title: Text(l10n.navForReview)),
       body: Column(
@@ -235,19 +241,19 @@ class _ReviewPageState extends State<ReviewPage> {
             ),
           Expanded(
             child: DefaultTabController(
-              length: 2,
+              length: showTurnedIn ? 2 : 1,
               child: Column(
                 children: [
                   TabBar(
                     tabs: [
-                      Tab(text: l10n.turnedIn),
+                      if (showTurnedIn) Tab(text: l10n.turnedIn),
                       Tab(text: l10n.finalCuts),
                     ],
                   ),
                   Expanded(
                     child: TabBarView(
                       children: [
-                        _list(_turnedIn, false),
+                        if (showTurnedIn) _list(_turnedIn, false),
                         _list(_finalCuts, true),
                       ],
                     ),
