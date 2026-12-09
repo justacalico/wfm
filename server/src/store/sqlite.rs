@@ -1062,6 +1062,61 @@ impl Db for SqliteDb {
         .ok_or(DbError::NotFound)
     }
 
+    async fn create_media_token(
+        &self,
+        token_hash: &str,
+        user_id: &str,
+        project_id: &str,
+        expires: i64,
+    ) -> DbResult<()> {
+        let v: Vec<String> = [token_hash, user_id, project_id]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        self.q(move |c| {
+            c.execute(
+                "INSERT INTO media_tokens(token_hash,user_id,project_id,created_at,expires_at) VALUES(?,?,?,strftime('%s','now'),?)",
+                params![v[0], v[1], v[2], expires],
+            )
+        })
+        .await
+        .map(|_| ())
+        .map_err(dberr)
+    }
+
+    async fn media_token_project(&self, token_hash: &str, now: i64) -> DbResult<(String, String)> {
+        let th = token_hash.to_string();
+        self.q(move |c| {
+            let row = c
+                .query_row(
+                    "SELECT user_id,project_id,expires_at FROM media_tokens WHERE token_hash=?",
+                    [&th],
+                    |r| {
+                        Ok((
+                            r.get::<_, String>(0)?,
+                            r.get::<_, String>(1)?,
+                            r.get::<_, i64>(2)?,
+                        ))
+                    },
+                )
+                .optional()?;
+            match row {
+                Some((uid, pid, exp)) if exp > now => Ok(Some((uid, pid))),
+                Some(_) => {
+                    c.execute("DELETE FROM media_tokens WHERE token_hash=?", [&th])?;
+                    Ok(None)
+                }
+                None => {
+                    c.execute("DELETE FROM media_tokens WHERE expires_at<=?", [now])?;
+                    Ok(None)
+                }
+            }
+        })
+        .await
+        .map_err(dberr)?
+        .ok_or(DbError::NotFound)
+    }
+
     async fn delete_session(&self, token_hash: &str) -> DbResult<()> {
         let th = token_hash.to_string();
         self.q(move |c| c.execute("DELETE FROM sessions WHERE token_hash=?", [th]))
@@ -4277,6 +4332,19 @@ mod tests {
         assert!(db.project_by_id("p").await.unwrap().pinned);
         db.set_project_pinned("p", false).await.unwrap();
         assert!(!db.project_by_id("p").await.unwrap().pinned);
+    }
+
+    #[tokio::test]
+    async fn media_tokens_survive_outside_process_memory() {
+        let db = connect(":memory:").await.unwrap();
+        db.create_media_token("media-hash", "user", "project", 20)
+            .await
+            .unwrap();
+        assert_eq!(
+            db.media_token_project("media-hash", 10).await.unwrap(),
+            ("user".into(), "project".into())
+        );
+        assert!(db.media_token_project("media-hash", 21).await.is_err());
     }
 
     #[tokio::test]

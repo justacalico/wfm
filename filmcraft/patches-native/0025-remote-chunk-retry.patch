@@ -1,0 +1,51 @@
+--- a/apps/filmcraft/src/lazy_remote.rs
++++ b/apps/filmcraft/src/lazy_remote.rs
+@@ -225,6 +225,7 @@
+ /// larger primes the container ends only; the rest waits for the playhead.
+ const PUMP_WHOLE_MAX: u64 = 16 << 20;
+ const PUMP_WAIT: std::time::Duration = std::time::Duration::from_secs(45);
++const FAILED_RETRY_AFTER: std::time::Duration = std::time::Duration::from_secs(10);
+ 
+ /// `body` is either the exact range or a whole-file answer that ignored `Range`.
+ fn ranged_bytes(mut body: Vec<u8>, offset: u64, len: usize) -> Vec<u8> {
+@@ -271,7 +272,7 @@
+     inflight: usize,
+     low_inflight: usize,
+     anchor: u64,
+-    failed: HashMap<u64, String>,
++    failed: HashMap<u64, (String, std::time::Instant)>,
+ }
+ 
+ struct PumpJob {
+@@ -441,7 +442,12 @@
+             return;
+         }
+         let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
+-        if g.failed.remove(&ci).is_some() {
++        if let Some((_, at)) = g.failed.get(&ci) {
++            if at.elapsed() < FAILED_RETRY_AFTER {
++                self.cv.notify_all();
++                return;
++            }
++            g.failed.remove(&ci);
+             g.seen.remove(&ci);
+         }
+         if let Some(pos) = g.high.iter().position(|x| *x == ci) {
+@@ -556,7 +562,7 @@
+             if g.ready.contains(&ci) {
+                 return Ok(());
+             }
+-            if let Some(e) = g.failed.get(&ci) {
++            if let Some((e, _)) = g.failed.get(&ci) {
+                 return Err(io::Error::other(e.clone()));
+             }
+             let now = std::time::Instant::now();
+@@ -632,7 +638,7 @@
+                 g.ready.insert(ci);
+                 g.failed.remove(&ci);
+             } else {
+-                g.failed.insert(ci, err);
++                g.failed.insert(ci, (err, std::time::Instant::now()));
+             }
+             self.cv.notify_all();
+         }
