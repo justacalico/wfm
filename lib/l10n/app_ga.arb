@@ -1009,6 +1009,15 @@
       "channel": {}
     }
   },
+  "youTubeAccountsConnected": "{count} cuntas ceangailte",
+  "@youTubeAccountsConnected": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "youTubeAddAccount": "Cuir cuntas leis",
+  "youTubeUnnamedAccount": "Cuntas YouTube",
+  "youTubeAccount": "Cuntas",
   "youTubeLoadError": "Níorbh fhéidir an nasc YouTube a lódáil.",
   "youTubeDisconnect": "Dícheangail",
   "youTubeUpload": "Uaslódáil chuig YouTube",

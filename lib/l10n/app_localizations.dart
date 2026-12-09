@@ -3830,6 +3830,30 @@ abstract class AppLocalizations {
   /// **'Connected as {channel}'**
   String youTubeConnectedAs(Object channel);
 
+  /// No description provided for @youTubeAccountsConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} accounts connected'**
+  String youTubeAccountsConnected(Object count);
+
+  /// No description provided for @youTubeAddAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Add account'**
+  String get youTubeAddAccount;
+
+  /// No description provided for @youTubeUnnamedAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'YouTube account'**
+  String get youTubeUnnamedAccount;
+
+  /// No description provided for @youTubeAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Account'**
+  String get youTubeAccount;
+
   /// No description provided for @youTubeLoadError.
   ///
   /// In en, this message translates to:

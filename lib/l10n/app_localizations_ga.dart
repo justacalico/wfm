@@ -2145,6 +2145,20 @@ class AppLocalizationsGa extends AppLocalizations {
   }
 
   @override
+  String youTubeAccountsConnected(Object count) {
+    return '$count cuntas ceangailte';
+  }
+
+  @override
+  String get youTubeAddAccount => 'Cuir cuntas leis';
+
+  @override
+  String get youTubeUnnamedAccount => 'Cuntas YouTube';
+
+  @override
+  String get youTubeAccount => 'Cuntas';
+
+  @override
   String get youTubeLoadError => 'Níorbh fhéidir an nasc YouTube a lódáil.';
 
   @override

@@ -1726,6 +1726,7 @@ class _FilesTabState extends State<FilesTab> {
   Set<String> _generating = {};
   bool _uploadsOpen = false;
   bool _youTubeConfigured = false;
+  List<ProviderAccount> _youTubeAccounts = const [];
   List<YouTubeUpload> _youTubeUploads = const [];
   Timer? _youTubeTimer;
 
@@ -1745,13 +1746,17 @@ class _FilesTabState extends State<FilesTab> {
   Future<void> _loadYouTube() async {
     var configured = false;
     var uploads = const <YouTubeUpload>[];
+    var accounts = const <ProviderAccount>[];
     try {
-      configured = (await Api.i.youTubeConnection()).configured;
+      final connection = await Api.i.youTubeConnection();
+      configured = connection.configured;
+      accounts = connection.accounts;
       if (configured) uploads = await Api.i.youTubeUploads();
     } catch (_) {}
     if (mounted) {
       setState(() {
         _youTubeConfigured = configured;
+        _youTubeAccounts = accounts;
         _youTubeUploads = uploads;
       });
       _syncYouTubePoll();
@@ -2126,7 +2131,8 @@ class _FilesTabState extends State<FilesTab> {
       context: context,
       builder: (_) => YouTubeUploadDialog(
         initialTitle: e.name.replaceFirst(RegExp(r'\.[^.]+$'), ''),
-        onUpload: (title, description, privacy, showOnWfm) =>
+        accounts: _youTubeAccounts,
+        onUpload: (title, description, privacy, showOnWfm, accountId) =>
             Api.i.createYouTubeFileUpload(
           widget.project.id,
           e.path,
@@ -2134,6 +2140,7 @@ class _FilesTabState extends State<FilesTab> {
           description: description,
           privacy: privacy,
           showOnWfm: showOnWfm,
+          accountId: accountId,
         ),
       ),
     );

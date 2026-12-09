@@ -2133,6 +2133,20 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String youTubeAccountsConnected(Object count) {
+    return 'Подключено аккаунтов: $count';
+  }
+
+  @override
+  String get youTubeAddAccount => 'Добавить аккаунт';
+
+  @override
+  String get youTubeUnnamedAccount => 'Аккаунт YouTube';
+
+  @override
+  String get youTubeAccount => 'Аккаунт';
+
+  @override
   String get youTubeLoadError => 'Не удалось загрузить подключение YouTube.';
 
   @override

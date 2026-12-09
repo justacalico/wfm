@@ -224,7 +224,7 @@ void main() {
     test('youtube endpoints', () async {
       final bodies = <String>[];
       final api = Api(FakeClient({
-        'GET /api/youtube/connection': (_) =>
+        'GET /api/providers/youtube': (_) =>
             {'configured': true, 'connected': true, 'channelTitle': 'School'},
         'GET /api/youtube/uploads': (_) => [
               {'id': 'y1', 'status': 'queued'}
@@ -240,10 +240,12 @@ void main() {
           bodies.add(req.body);
           return {'id': 'y2', 'status': 'queued'};
         },
-        'POST /api/youtube/disconnect': (_) => {'ok': true},
+        'POST /api/providers/youtube/accounts/a1/disconnect': (_) =>
+            {'ok': true},
       }));
       api.baseUrl = 'https://wfm.test';
-      expect(api.youTubeConnectUrl(), 'https://wfm.test/api/youtube/connect');
+      expect(api.youTubeConnectUrl(),
+          'https://wfm.test/api/providers/youtube/connect');
       expect((await api.youTubeConnection()).channelTitle, 'School');
       expect((await api.youTubeUploads()).single.id, 'y1');
       expect((await api.videos(search: 'robot', limit: 40)).single.ownerName,
@@ -252,13 +254,15 @@ void main() {
           title: 'Title',
           description: 'Desc',
           privacy: 'public',
-          showOnWfm: true);
+          showOnWfm: true,
+          accountId: 'a1');
       expect(upload.id, 'y1');
       expect(jsonDecode(bodies.first), {
         'title': 'Title',
         'description': 'Desc',
         'privacy': 'public',
-        'showOnWfm': true
+        'showOnWfm': true,
+        'accountId': 'a1'
       });
       final fileUpload = await api.createYouTubeFileUpload(
           'p1', 'Exports/final.mp4',
@@ -271,7 +275,7 @@ void main() {
         'privacy': 'unlisted',
         'showOnWfm': false
       });
-      await api.disconnectYouTube();
+      await api.disconnectProviderAccount('youtube', 'a1');
     });
 
     test('setupOwner with and without proxies', () async {

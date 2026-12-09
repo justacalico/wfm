@@ -2088,6 +2088,20 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String youTubeAccountsConnected(Object count) {
+    return '已连接 $count 个账号';
+  }
+
+  @override
+  String get youTubeAddAccount => '添加账号';
+
+  @override
+  String get youTubeUnnamedAccount => 'YouTube 账号';
+
+  @override
+  String get youTubeAccount => '账号';
+
+  @override
   String get youTubeLoadError => '无法加载 YouTube 连接。';
 
   @override

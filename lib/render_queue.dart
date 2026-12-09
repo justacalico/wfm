@@ -24,11 +24,13 @@ class _QueueState {
   final List<RenderJob>? jobs;
   final List<YouTubeUpload> uploads;
   final bool youTubeConfigured;
+  final List<ProviderAccount> youTubeAccounts;
   final Object? error;
   const _QueueState(
       {this.jobs,
       this.uploads = const [],
       this.youTubeConfigured = false,
+      this.youTubeAccounts = const [],
       this.error});
 }
 
@@ -76,7 +78,10 @@ class _RenderQueueButtonState extends State<RenderQueueButton> {
       }
       if (!mounted) return;
       _state.value = _QueueState(
-          jobs: jobs, uploads: uploads, youTubeConfigured: configured);
+          jobs: jobs,
+          uploads: uploads,
+          youTubeConfigured: configured,
+          youTubeAccounts: connection?.accounts ?? const []);
     } catch (e) {
       if (!mounted) return;
       _state.value = _QueueState(error: e);
@@ -222,12 +227,14 @@ class _RenderQueueButtonState extends State<RenderQueueButton> {
         builder: (_) => YouTubeUploadDialog(
               initialTitle:
                   job.outputName.replaceFirst(RegExp(r'\.[^.]+$'), ''),
-              onUpload: (title, description, privacy, showOnWfm) => Api.i
-                  .createYouTubeUpload(job.id,
+              accounts: _state.value.youTubeAccounts,
+              onUpload: (title, description, privacy, showOnWfm, accountId) =>
+                  Api.i.createYouTubeUpload(job.id,
                       title: title,
                       description: description,
                       privacy: privacy,
-                      showOnWfm: showOnWfm),
+                      showOnWfm: showOnWfm,
+                      accountId: accountId),
             ));
     if (upload != null) await _load();
   }
