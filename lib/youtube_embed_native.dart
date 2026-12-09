@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import 'youtube_embed.dart';
+
 // coverage:ignore-start
 class NativeYouTubeEmbed extends StatefulWidget {
   final String videoId;
@@ -19,8 +21,8 @@ class _NativeYouTubeEmbedState extends State<NativeYouTubeEmbed> {
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(Colors.black)
-      ..loadRequest(Uri.parse(
-          'https://www.youtube-nocookie.com/embed/${widget.videoId}?rel=0'));
+      ..loadRequest(Uri.parse(youTubeEmbedUrl(widget.videoId)),
+          headers: youTubeEmbedHeaders);
   }
 
   @override

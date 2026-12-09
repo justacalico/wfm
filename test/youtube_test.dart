@@ -9,6 +9,7 @@ import 'package:wfm/l10n/app_localizations_en.dart';
 import 'package:wfm/main.dart';
 import 'package:wfm/platform.dart';
 import 'package:wfm/youtube.dart';
+import 'package:wfm/youtube_embed.dart';
 
 import 'helpers.dart';
 
@@ -463,5 +464,9 @@ void main() {
     expect(youTubeVideoLinkAvailable(queued), isFalse);
     expect(firstPublishedYouTubeUpload([queued]), isNull);
     expect(firstPublishedYouTubeUpload([queued, published]), published);
+    expect(youTubeEmbedUrl('videoabc'),
+        'https://www.youtube-nocookie.com/embed/videoabc?rel=0');
+    expect(
+        youTubeEmbedHeaders, {'Referer': 'https://gitlab.httpanimations.wfm'});
   });
 }
