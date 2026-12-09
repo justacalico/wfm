@@ -5,6 +5,7 @@ mod cas;
 mod config;
 mod files;
 mod model;
+mod provider;
 mod proxies;
 mod render;
 mod store;
@@ -80,7 +81,7 @@ async fn main() {
         update_check: Mutex::new(None),
         downloads: Mutex::new(None),
         proxy_jobs: Mutex::new(HashSet::new()),
-        youtube_states: Mutex::new(HashMap::new()),
+        provider_states: Mutex::new(HashMap::new()),
         quota_reserved: Mutex::new(HashMap::new()),
         upload_inflight: Mutex::new(HashMap::new()),
         media_tokens: Mutex::new(HashMap::new()),

@@ -339,10 +339,15 @@ pub trait Db: Send + Sync {
     async fn job_requeue_stale(&self, now: i64) -> DbResult<u64>;
     async fn job_fail_stale(&self, now: i64) -> DbResult<u64>;
 
-    // YouTube account links and uploads
-    async fn youtube_conn_get(&self, user_id: &str) -> DbResult<Option<YouTubeConnection>>;
-    async fn youtube_conn_put(&self, conn: &YouTubeConnection) -> DbResult<()>;
-    async fn youtube_conn_delete(&self, user_id: &str) -> DbResult<()>;
+    // provider account links and YouTube uploads
+    async fn provider_account_by_id(&self, id: &str) -> DbResult<ProviderAccount>;
+    async fn provider_accounts_for(
+        &self,
+        user_id: &str,
+        provider: &str,
+    ) -> DbResult<Vec<ProviderAccount>>;
+    async fn provider_account_put(&self, account: &ProviderAccount) -> DbResult<()>;
+    async fn provider_account_delete(&self, id: &str) -> DbResult<()>;
     async fn youtube_upload_create(&self, upload: &YouTubeUpload) -> DbResult<()>;
     async fn youtube_upload_by_id(&self, id: &str) -> DbResult<YouTubeUpload>;
     async fn youtube_uploads_by_user(

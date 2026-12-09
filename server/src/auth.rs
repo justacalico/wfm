@@ -98,7 +98,7 @@ pub struct AppState {
     /// Cached /api/downloads payload; same upstream as update_check.
     pub downloads: Mutex<Option<(Instant, serde_json::Value)>>,
     pub proxy_jobs: Mutex<HashSet<String>>,
-    pub youtube_states: Mutex<HashMap<String, (String, i64)>>,
+    pub provider_states: Mutex<HashMap<String, (String, String, i64)>>,
     pub quota_reserved: Mutex<HashMap<String, u64>>,
     pub upload_inflight: Mutex<HashMap<String, (u32, u64)>>,
     pub media_tokens: Mutex<HashMap<String, (String, String, i64)>>,
