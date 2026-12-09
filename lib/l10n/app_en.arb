@@ -826,6 +826,12 @@
       "tag": {}
     }
   },
+  "downloadsDesktopPending": "Desktop builds for {tag} are not available yet. They usually appear shortly after a release. Check back soon.",
+  "@downloadsDesktopPending": {
+    "placeholders": {
+      "tag": {}
+    }
+  },
   "downloadsLinux": "Linux",
   "downloadsMacos": "macOS",
   "downloadsWindows": "Windows",

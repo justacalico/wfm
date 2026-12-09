@@ -793,6 +793,12 @@
       "tag": {}
     }
   },
+  "downloadsDesktopPending": "Сборки WFM для компьютеров ({tag}) пока недоступны. Обычно они появляются вскоре после выпуска. Проверьте позже.",
+  "@downloadsDesktopPending": {
+    "placeholders": {
+      "tag": {}
+    }
+  },
   "downloadsLinux": "Linux",
   "downloadsMacos": "macOS",
   "downloadsWindows": "Windows",

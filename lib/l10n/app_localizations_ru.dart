@@ -1731,6 +1731,11 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String downloadsDesktopPending(Object tag) {
+    return 'Сборки WFM для компьютеров ($tag) пока недоступны. Обычно они появляются вскоре после выпуска. Проверьте позже.';
+  }
+
+  @override
   String get downloadsLinux => 'Linux';
 
   @override

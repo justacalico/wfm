@@ -1741,6 +1741,11 @@ class AppLocalizationsGa extends AppLocalizations {
   }
 
   @override
+  String downloadsDesktopPending(Object tag) {
+    return 'Níl tógálacha deisce do $tag ar fáil fós. Tagann siad de ghnáth go luath tar éis eisithe. Seiceáil ar ais go luath.';
+  }
+
+  @override
   String get downloadsLinux => 'Linux';
 
   @override

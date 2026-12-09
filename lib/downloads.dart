@@ -71,6 +71,36 @@ class _DownloadsPageState extends State<DownloadsPage> {
     }
   }
 
+  Widget _pendingDesktop(BuildContext context, String tag) {
+    final l10n = context.l10n;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.schedule_outlined),
+                const SizedBox(width: 12),
+                Expanded(child: Text(l10n.downloadsDesktopPending(tag))),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton.tonal(
+                onPressed: _load,
+                child: Text(l10n.checkAgain),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _card(BuildContext context, String title, IconData icon,
       List<(String, String)> builds,
       {String prefer = ''}) {
@@ -150,6 +180,10 @@ class _DownloadsPageState extends State<DownloadsPage> {
       const SizedBox(height: 8),
       Text(l10n.downloadsIntro(rel.tag),
           style: Theme.of(context).textTheme.bodyMedium),
+      if (rel.desktopBuildsPending) ...[
+        const SizedBox(height: 16),
+        _pendingDesktop(context, rel.tag),
+      ],
       const SizedBox(height: 24),
       Wrap(spacing: 16, runSpacing: 16, children: [
         if (windows.isNotEmpty)

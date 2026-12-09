@@ -774,10 +774,12 @@ class StoragePool {
 
 class ReleaseAssets {
   final String tag, url;
+  final bool desktopBuildsPending;
   final List<(String, String)> assets;
   ReleaseAssets.fromJson(Map<String, dynamic> j)
       : tag = j['tag'] ?? '',
         url = j['url'] ?? '',
+        desktopBuildsPending = j['desktopBuildsPending'] == true,
         assets = [
           for (final a in (j['assets'] as List? ?? []))
             ('${a['name'] ?? ''}', '${a['url'] ?? ''}'),

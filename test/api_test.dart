@@ -1430,14 +1430,17 @@ void main() {
       expect(e2.ts, 9);
       final r = ReleaseAssets.fromJson({});
       expect(r.tag, '');
+      expect(r.desktopBuildsPending, isFalse);
       expect(r.assets, isEmpty);
       final r2 = ReleaseAssets.fromJson({
         'tag': 'v1',
         'url': 'u',
+        'desktopBuildsPending': true,
         'assets': [
           {'name': 'a', 'url': 'b'}
         ]
       });
+      expect(r2.desktopBuildsPending, isTrue);
       expect(r2.assets.single, ('a', 'b'));
       final g = StorageGate.fromJson({});
       expect(g.mode, 'off');

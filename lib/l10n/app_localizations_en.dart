@@ -1725,6 +1725,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String downloadsDesktopPending(Object tag) {
+    return 'Desktop builds for $tag are not available yet. They usually appear shortly after a release. Check back soon.';
+  }
+
+  @override
   String get downloadsLinux => 'Linux';
 
   @override
@@ -3150,6 +3155,11 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
   @override
   String downloadsIntro(Object tag) {
     return 'Get the WFM apps ($tag). Desktop downloads include the craft editors and helper tools.';
+  }
+
+  @override
+  String downloadsDesktopPending(Object tag) {
+    return 'Desktop builds for $tag are not available yet. They usually appear shortly after a release. Check back soon.';
   }
 
   @override

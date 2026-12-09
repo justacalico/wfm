@@ -1703,6 +1703,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String downloadsDesktopPending(Object tag) {
+    return '$tag 的桌面构建尚不可用。构建通常会在发布后不久提供，请稍后再查看。';
+  }
+
+  @override
   String get downloadsLinux => 'Linux';
 
   @override
