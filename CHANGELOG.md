@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.92.4 - 2026-12-09
+#### Bug Fixes
+- 仅教师显示已提交标签 - (9c82e29) - calico
+
+- - -
+
 ## v0.92.3 - 2026-12-09
 #### Bug Fixes
 - 修正媒体令牌路由 - (01fd7ca) - calico
