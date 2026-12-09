@@ -39,6 +39,7 @@ fn key_ext(key: &str) -> Option<String> {
 pub fn router(state: Arc<AppState>) -> Router {
     let api = Router::new()
         .route("/health", get(health))
+        .route("/isrendering", get(is_rendering))
         .route("/version", get(version))
         .route("/update-check", get(update_check))
         .route("/downloads", get(downloads))
@@ -261,6 +262,10 @@ fn db_resp(e: DbError) -> Response {
 
 async fn health() -> Json<Value> {
     Json(json!({"ok": true}))
+}
+
+async fn is_rendering(State(s): State<Arc<AppState>>) -> Json<bool> {
+    Json(s.db.job_running().await.unwrap_or(true))
 }
 
 async fn setting_bool(db: &Arc<dyn Db>, key: &str, default: bool) -> bool {
@@ -7511,6 +7516,44 @@ mod tests {
                 .unwrap()
                 .internal
         );
+    }
+
+    #[tokio::test]
+    async fn isrendering_is_unauthenticated_and_reports_running_renders() {
+        use tower::ServiceExt;
+
+        async fn check(s: Arc<AppState>) -> bool {
+            let req = axum::http::Request::builder()
+                .method("GET")
+                .uri("/api/isrendering")
+                .body(Body::empty())
+                .unwrap();
+            let r = router(s).oneshot(req).await.unwrap();
+            assert_eq!(r.status(), StatusCode::OK);
+            body_json(r).await.as_bool().unwrap()
+        }
+
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let student = user(Role::Student);
+        let p = project(&student);
+        s.db.create_project(&p).await.unwrap();
+
+        assert!(!check(s.clone()).await);
+        let job = done_render(&p, &student, "export", "queued");
+        s.db.job_create(&job).await.unwrap();
+        assert!(!check(s.clone()).await);
+        assert!(s
+            .db
+            .job_claim(&job.id, "node", AppState::now() + 90)
+            .await
+            .unwrap());
+        assert!(check(s.clone()).await);
+        s.db.job_finish(&job.id, "node", "done", "", AppState::now())
+            .await
+            .unwrap();
+        assert!(!check(s.clone()).await);
     }
 
     #[tokio::test]

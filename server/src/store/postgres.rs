@@ -2332,6 +2332,13 @@ impl Db for PgDb {
             .map_err(map_err)
     }
 
+    async fn job_running(&self) -> DbResult<bool> {
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM render_jobs WHERE status='running')")
+            .fetch_one(&self.pool)
+            .await
+            .map_err(map_err)
+    }
+
     async fn job_next_queued(&self) -> DbResult<Option<RenderJob>> {
         sqlx::query("SELECT * FROM render_jobs WHERE status='queued' ORDER BY created_at LIMIT 1")
             .fetch_optional(&self.pool)

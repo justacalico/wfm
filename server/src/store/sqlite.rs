@@ -2472,6 +2472,19 @@ impl Db for SqliteDb {
             .map_err(dberr)
     }
 
+    async fn job_running(&self) -> DbResult<bool> {
+        self.q(|c| {
+            c.query_row(
+                "SELECT EXISTS(SELECT 1 FROM render_jobs WHERE status='running')",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+        })
+        .await
+        .map(|v| v != 0)
+        .map_err(dberr)
+    }
+
     async fn job_next_queued(&self) -> DbResult<Option<RenderJob>> {
         self.q(|c| {
                 c.query_row(
@@ -4153,6 +4166,18 @@ mod tests {
         let mut other = job("j4");
         other.project_id = "p2".into();
         db.job_create(&other).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn job_running_only_reports_running_renders() {
+        let db = connect(":memory:").await.unwrap();
+        assert!(!db.job_running().await.unwrap());
+        db.job_create(&job("j")).await.unwrap();
+        assert!(!db.job_running().await.unwrap());
+        assert!(db.job_claim("j", "w1", 200).await.unwrap());
+        assert!(db.job_running().await.unwrap());
+        db.job_finish("j", "w1", "done", "", 300).await.unwrap();
+        assert!(!db.job_running().await.unwrap());
     }
 
     #[tokio::test]
