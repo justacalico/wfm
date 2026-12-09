@@ -793,6 +793,12 @@
       "tag": {}
     }
   },
+  "downloadsDesktopPending": "Níl tógálacha deisce do {tag} ar fáil fós. Tagann siad de ghnáth go luath tar éis eisithe. Seiceáil ar ais go luath.",
+  "@downloadsDesktopPending": {
+    "placeholders": {
+      "tag": {}
+    }
+  },
   "downloadsLinux": "Linux",
   "downloadsMacos": "macOS",
   "downloadsWindows": "Windows",

@@ -356,24 +356,7 @@ async fn update_check(State(s): State<Arc<AppState>>, _session: Session) -> Resp
     }
 }
 
-async fn fetch_downloads() -> Result<Value, String> {
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let r = client
-        .get(format!(
-            "https://gitlab.com/api/v4/projects/HttpAnimations%2Fwfm/releases/v{}",
-            env!("CARGO_PKG_VERSION")
-        ))
-        .header(reqwest::header::USER_AGENT, "wfm")
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    if !r.status().is_success() {
-        return Err(format!("releases: {}", r.status()));
-    }
-    let e: Value = r.json().await.map_err(|e| e.to_string())?;
+fn downloads_payload(version: &str, e: &Value) -> Value {
     let tag = e["tag_name"].as_str().unwrap_or("").to_string();
     let assets: Vec<Value> = e["assets"]["links"]
         .as_array()
@@ -388,16 +371,68 @@ async fn fetch_downloads() -> Result<Value, String> {
                 .collect()
         })
         .unwrap_or_default();
-    Ok(json!({
+    let desktop_prefix = format!("wfm-desktop-{version}-");
+    let desktop_builds_pending = !assets.iter().any(|a| {
+        a["name"]
+            .as_str()
+            .unwrap_or("")
+            .starts_with(&desktop_prefix)
+    });
+    json!({
         "tag": tag,
         "url": format!("https://gitlab.com/HttpAnimations/wfm/-/releases/{tag}"),
         "assets": assets,
-    }))
+        "desktopBuildsPending": desktop_builds_pending,
+    })
+}
+
+fn pending_downloads_payload() -> Value {
+    let tag = format!("v{}", env!("CARGO_PKG_VERSION"));
+    json!({
+        "tag": tag,
+        "url": format!("https://gitlab.com/HttpAnimations/wfm/-/releases/{tag}"),
+        "assets": [],
+        "desktopBuildsPending": true,
+    })
+}
+
+async fn fetch_downloads_from(url: &str) -> Result<Value, String> {
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let r = client
+        .get(url)
+        .header(reqwest::header::USER_AGENT, "wfm")
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if r.status().as_u16() == 404 {
+        return Ok(pending_downloads_payload());
+    }
+    if !r.status().is_success() {
+        return Err(format!("releases: {}", r.status()));
+    }
+    let e: Value = r.json().await.map_err(|e| e.to_string())?;
+    Ok(downloads_payload(env!("CARGO_PKG_VERSION"), &e))
+}
+
+async fn fetch_downloads() -> Result<Value, String> {
+    fetch_downloads_from(&format!(
+        "https://gitlab.com/api/v4/projects/HttpAnimations%2Fwfm/releases/v{}",
+        env!("CARGO_PKG_VERSION")
+    ))
+    .await
 }
 
 async fn downloads(State(s): State<Arc<AppState>>, _session: Session) -> Response {
     if let Some((at, v)) = s.downloads.lock().unwrap().clone() {
-        if at.elapsed() < std::time::Duration::from_secs(300) {
+        let ttl = if v["desktopBuildsPending"].as_bool() == Some(true) {
+            60
+        } else {
+            300
+        };
+        if at.elapsed() < std::time::Duration::from_secs(ttl) {
             return Json(v).into_response();
         }
     }
@@ -7363,6 +7398,67 @@ mod tests {
         assert_eq!(parse_semver("1"), None);
         assert_eq!(parse_semver("1.2.3.4"), None);
         assert_eq!(parse_semver("1.x.3"), None);
+    }
+
+    #[test]
+    fn downloads_payload_marks_desktop_builds_pending() {
+        let pending = downloads_payload(
+            "1.2.3",
+            &json!({
+                "tag_name": "v1.2.3",
+                "assets": {"links": [
+                    {"name": "wfm-1.2.3-android.apk", "direct_asset_url": "https://x/apk"}
+                ]},
+            }),
+        );
+        assert_eq!(pending["desktopBuildsPending"], true);
+        assert_eq!(pending["assets"].as_array().unwrap().len(), 1);
+
+        let ready = downloads_payload(
+            "1.2.3",
+            &json!({
+                "tag_name": "v1.2.3",
+                "assets": {"links": [
+                    {"name": "wfm-desktop-1.2.3-linux-x86_64.tar.gz", "url": "/linux"}
+                ]},
+            }),
+        );
+        assert_eq!(ready["desktopBuildsPending"], false);
+        assert_eq!(ready["assets"][0]["url"], "/linux");
+    }
+
+    #[test]
+    fn pending_downloads_payload_uses_the_server_version() {
+        let payload = pending_downloads_payload();
+        assert_eq!(payload["tag"], format!("v{}", env!("CARGO_PKG_VERSION")));
+        assert_eq!(payload["assets"].as_array().unwrap().len(), 0);
+        assert_eq!(payload["desktopBuildsPending"], true);
+    }
+
+    #[tokio::test]
+    async fn missing_downloads_release_is_pending_without_hiding_upstream_errors() {
+        async fn missing() -> StatusCode {
+            StatusCode::NOT_FOUND
+        }
+        async fn broken() -> StatusCode {
+            StatusCode::BAD_GATEWAY
+        }
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let app = Router::new()
+            .route("/missing", get(missing))
+            .route("/broken", get(broken));
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+
+        let payload = fetch_downloads_from(&format!("http://{addr}/missing"))
+            .await
+            .unwrap();
+        assert_eq!(payload["desktopBuildsPending"], true);
+        assert!(fetch_downloads_from(&format!("http://{addr}/broken"))
+            .await
+            .is_err());
     }
 
     #[test]

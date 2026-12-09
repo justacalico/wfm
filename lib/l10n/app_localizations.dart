@@ -3140,6 +3140,12 @@ abstract class AppLocalizations {
   /// **'Get the WFM apps ({tag}). Desktop downloads include the craft editors and helper tools.'**
   String downloadsIntro(Object tag);
 
+  /// No description provided for @downloadsDesktopPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Desktop builds for {tag} are not available yet. They usually appear shortly after a release. Check back soon.'**
+  String downloadsDesktopPending(Object tag);
+
   /// No description provided for @downloadsLinux.
   ///
   /// In en, this message translates to:

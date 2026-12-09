@@ -124,6 +124,39 @@ void main() {
     expect(find.widgetWithText(FilledButton, 'Download'), findsNWidgets(2));
   });
 
+  testWidgets('pending desktop builds are status instead of an error',
+      (t) async {
+    var ready = false;
+    installApi(extra: {
+      'GET /api/downloads': (_) => ready
+          ? {
+              'tag': 'v9',
+              'url': 'u',
+              'assets': [
+                {'name': 'wfm-desktop-9.0-windows-x64.zip', 'url': 'u1'}
+              ]
+            }
+          : {
+              'tag': 'v9',
+              'url': 'u',
+              'assets': <Map<String, String>>[],
+              'desktopBuildsPending': true,
+            },
+    });
+    await pump(t);
+    expect(
+        find.text(
+            'Desktop builds for v9 are not available yet. They usually appear shortly after a release. Check back soon.'),
+        findsOneWidget);
+    expect(find.byIcon(Icons.cloud_off_outlined), findsNothing);
+    expect(find.widgetWithText(FilledButton, 'Download'), findsNothing);
+    ready = true;
+    await t.tap(find.text('Check again'));
+    await settle(t);
+    expect(find.text('Windows'), findsOneWidget);
+    expect(find.textContaining('not available yet'), findsNothing);
+  });
+
   testWidgets('downloads page error and retry', (t) async {
     var ok = false;
     installApi(extra: {
