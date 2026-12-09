@@ -437,7 +437,7 @@ void main() {
     expect(find.text('Reconnect YouTube'), findsOneWidget);
     await t.tap(find.text('Reconnect YouTube'));
     await settle(t);
-    expect(opened, '/api/youtube/connect');
+    expect(opened, '/api/providers/youtube/connect');
 
     openExternalForTesting = (_) => throw StateError('no browser');
     await t.tap(find.text('Reconnect YouTube'));
@@ -520,7 +520,7 @@ void main() {
       'GET /api/renders': (_) => [
             renderJob(id: 'r3', status: 'done', output: 'final'),
           ],
-      'GET /api/youtube/connection': (_) =>
+      'GET /api/providers/youtube': (_) =>
           {'configured': false, 'connected': false},
       'GET /api/youtube/uploads': (_) {
         uploadLoads++;
@@ -541,7 +541,7 @@ void main() {
       'GET /api/renders': (_) => [
             renderJob(id: 'r3', status: 'done', output: 'final'),
           ],
-      'GET /api/youtube/connection': (_) =>
+      'GET /api/providers/youtube': (_) =>
           http.Response('{"error":"offline"}', 500),
     });
     await pumpQueue(t);

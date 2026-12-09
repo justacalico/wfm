@@ -1009,6 +1009,15 @@
       "channel": {}
     }
   },
+  "youTubeAccountsConnected": "已连接 {count} 个账号",
+  "@youTubeAccountsConnected": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "youTubeAddAccount": "添加账号",
+  "youTubeUnnamedAccount": "YouTube 账号",
+  "youTubeAccount": "账号",
   "youTubeLoadError": "无法加载 YouTube 连接。",
   "youTubeDisconnect": "断开连接",
   "youTubeUpload": "上传到 YouTube",

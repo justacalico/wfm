@@ -1009,6 +1009,15 @@
       "channel": {}
     }
   },
+  "youTubeAccountsConnected": "Подключено аккаунтов: {count}",
+  "@youTubeAccountsConnected": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "youTubeAddAccount": "Добавить аккаунт",
+  "youTubeUnnamedAccount": "Аккаунт YouTube",
+  "youTubeAccount": "Аккаунт",
   "youTubeLoadError": "Не удалось загрузить подключение YouTube.",
   "youTubeDisconnect": "Отключить",
   "youTubeUpload": "Загрузить в YouTube",

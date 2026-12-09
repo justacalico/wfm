@@ -278,8 +278,11 @@ pub struct RenderNode {
 }
 
 #[derive(Clone, Serialize)]
-pub struct YouTubeConnection {
+pub struct ProviderAccount {
+    pub id: String,
+    #[serde(rename = "userId")]
     pub user_id: String,
+    pub provider: String,
     #[serde(skip)]
     pub access_token_enc: String,
     #[serde(skip)]
@@ -287,10 +290,10 @@ pub struct YouTubeConnection {
     #[serde(rename = "expiresAt")]
     pub expires_at: i64,
     pub scope: String,
-    #[serde(rename = "channelId")]
-    pub channel_id: String,
-    #[serde(rename = "channelTitle")]
-    pub channel_title: String,
+    #[serde(rename = "externalId")]
+    pub external_id: String,
+    #[serde(rename = "externalTitle")]
+    pub external_title: String,
     #[serde(rename = "connectedAt")]
     pub connected_at: i64,
     #[serde(rename = "updatedAt")]
@@ -306,6 +309,8 @@ pub struct YouTubeUpload {
     pub project_id: String,
     #[serde(rename = "renderId")]
     pub render_id: String,
+    #[serde(rename = "accountId")]
+    pub account_id: String,
     #[serde(rename = "sourcePath")]
     pub source_path: String,
     pub title: String,

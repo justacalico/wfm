@@ -1042,6 +1042,15 @@
       "channel": {}
     }
   },
+  "youTubeAccountsConnected": "{count} accounts connected",
+  "@youTubeAccountsConnected": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "youTubeAddAccount": "Add account",
+  "youTubeUnnamedAccount": "YouTube account",
+  "youTubeAccount": "Account",
   "youTubeLoadError": "Could not load the YouTube connection.",
   "youTubeDisconnect": "Disconnect",
   "youTubeUpload": "Upload to YouTube",

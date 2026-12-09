@@ -274,16 +274,33 @@ class RenderJob {
   bool get active => status == 'queued' || status == 'running';
 }
 
+class ProviderAccount {
+  final String id, provider, externalId, externalTitle;
+  final int connectedAt;
+  ProviderAccount.fromJson(Map<String, dynamic> j)
+      : id = j['id'] ?? '',
+        provider = j['provider'] ?? '',
+        externalId = j['externalId'] ?? '',
+        externalTitle = j['externalTitle'] ?? '',
+        connectedAt = j['connectedAt'] ?? 0;
+  String get title => externalTitle.isEmpty ? externalId : externalTitle;
+}
+
 class YouTubeConnection {
   final bool configured, connected;
   final String channelId, channelTitle;
   final int connectedAt;
+  final List<ProviderAccount> accounts;
   YouTubeConnection.fromJson(Map<String, dynamic> j)
       : configured = j['configured'] ?? false,
         connected = j['connected'] ?? false,
         channelId = j['channelId'] ?? '',
         channelTitle = j['channelTitle'] ?? '',
-        connectedAt = j['connectedAt'] ?? 0;
+        connectedAt = j['connectedAt'] ?? 0,
+        accounts = [
+          for (final e in (j['accounts'] as List? ?? []))
+            ProviderAccount.fromJson(e),
+        ];
 }
 
 class YouTubeUpload {
@@ -291,6 +308,7 @@ class YouTubeUpload {
       userId,
       projectId,
       renderId,
+      accountId,
       sourcePath,
       title,
       description,
@@ -306,6 +324,7 @@ class YouTubeUpload {
         userId = j['userId'] ?? '',
         projectId = j['projectId'] ?? '',
         renderId = j['renderId'] ?? '',
+        accountId = j['accountId'] ?? '',
         sourcePath = j['sourcePath'] ?? '',
         title = j['title'] ?? '',
         description = j['description'] ?? '',
@@ -1757,10 +1776,16 @@ class Api {
 
   Future<void> deleteRender(String id) => del('/renders/$id');
 
-  String youTubeConnectUrl() => '$baseUrl/api/youtube/connect';
+  String youTubeConnectUrl() => providerConnectUrl('youtube');
+
+  String providerConnectUrl(String provider) =>
+      '$baseUrl/api/providers/$provider/connect';
 
   Future<YouTubeConnection> youTubeConnection() async =>
-      YouTubeConnection.fromJson(await get('/youtube/connection'));
+      YouTubeConnection.fromJson(await providerStatus('youtube'));
+
+  Future<Map<String, dynamic>> providerStatus(String provider) async =>
+      Map<String, dynamic>.from(await get('/providers/$provider'));
 
   Future<List<YouTubeUpload>> youTubeUploads({
     int offset = 0,
@@ -1794,6 +1819,7 @@ class Api {
     required String description,
     required String privacy,
     bool showOnWfm = false,
+    String accountId = '',
   }) async =>
       YouTubeUpload.fromJson(
         await post('/renders/$renderId/youtube', {
@@ -1801,6 +1827,7 @@ class Api {
           'description': description,
           'privacy': privacy,
           'showOnWfm': showOnWfm,
+          if (accountId.isNotEmpty) 'accountId': accountId,
         }),
       );
 
@@ -1811,6 +1838,7 @@ class Api {
     required String description,
     required String privacy,
     bool showOnWfm = false,
+    String accountId = '',
   }) async =>
       YouTubeUpload.fromJson(
         await post('/projects/$projectId/youtube', {
@@ -1819,6 +1847,7 @@ class Api {
           'description': description,
           'privacy': privacy,
           'showOnWfm': showOnWfm,
+          if (accountId.isNotEmpty) 'accountId': accountId,
         }),
       );
 
@@ -1838,7 +1867,8 @@ class Api {
         }),
       );
 
-  Future<void> disconnectYouTube() => post('/youtube/disconnect', {});
+  Future<void> disconnectProviderAccount(String provider, String accountId) =>
+      post('/providers/$provider/accounts/$accountId/disconnect', {});
 
   Future<List<User>> accounts() async => [
         for (final e in (await get('/accounts')) as List) User.fromJson(e),

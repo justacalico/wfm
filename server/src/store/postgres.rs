@@ -246,15 +246,17 @@ fn row_job(r: sqlx::postgres::PgRow) -> RenderJob {
     }
 }
 
-fn row_youtube_conn(r: sqlx::postgres::PgRow) -> YouTubeConnection {
-    YouTubeConnection {
+fn row_provider_account(r: sqlx::postgres::PgRow) -> ProviderAccount {
+    ProviderAccount {
+        id: r.get("id"),
         user_id: r.get("user_id"),
+        provider: r.get("provider"),
         access_token_enc: r.get("access_token_enc"),
         refresh_token_enc: r.get("refresh_token_enc"),
         expires_at: r.get("expires_at"),
         scope: r.get("scope"),
-        channel_id: r.get("channel_id"),
-        channel_title: r.get("channel_title"),
+        external_id: r.get("external_id"),
+        external_title: r.get("external_title"),
         connected_at: r.get("connected_at"),
         updated_at: r.get("updated_at"),
     }
@@ -266,6 +268,7 @@ fn row_youtube_upload(r: sqlx::postgres::PgRow) -> YouTubeUpload {
         user_id: r.get("user_id"),
         project_id: r.get("project_id"),
         render_id: r.get("render_id"),
+        account_id: r.get("account_id"),
         source_path: r.get("source_path"),
         title: r.get("title"),
         description: r.get("description"),
@@ -720,7 +723,7 @@ impl Db for PgDb {
             .await
             .map_err(map_err)?;
         for q in [
-            "DELETE FROM youtube_connections WHERE user_id=$1",
+            "DELETE FROM provider_accounts WHERE user_id=$1",
             "DELETE FROM youtube_uploads WHERE user_id=$1",
         ] {
             sqlx::query(q)
@@ -2364,40 +2367,58 @@ impl Db for PgDb {
         .map_err(map_err)
     }
 
-    async fn youtube_conn_get(&self, user_id: &str) -> DbResult<Option<YouTubeConnection>> {
-        sqlx::query("SELECT * FROM youtube_connections WHERE user_id=$1")
-            .bind(user_id)
-            .fetch_optional(&self.pool)
+    async fn provider_account_by_id(&self, id: &str) -> DbResult<ProviderAccount> {
+        sqlx::query("SELECT * FROM provider_accounts WHERE id=$1")
+            .bind(id)
+            .fetch_one(&self.pool)
             .await
-            .map(|r| r.map(row_youtube_conn))
+            .map(row_provider_account)
             .map_err(map_err)
     }
 
-    async fn youtube_conn_put(&self, conn: &YouTubeConnection) -> DbResult<()> {
+    async fn provider_accounts_for(
+        &self,
+        user_id: &str,
+        provider: &str,
+    ) -> DbResult<Vec<ProviderAccount>> {
         sqlx::query(
-            "INSERT INTO youtube_connections(user_id,access_token_enc,refresh_token_enc,expires_at,scope,channel_id,channel_title,connected_at,updated_at)
-             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)
-             ON CONFLICT(user_id) DO UPDATE SET access_token_enc=excluded.access_token_enc,refresh_token_enc=excluded.refresh_token_enc,
-               expires_at=excluded.expires_at,scope=excluded.scope,channel_id=excluded.channel_id,channel_title=excluded.channel_title,updated_at=excluded.updated_at",
+            "SELECT * FROM provider_accounts WHERE user_id=$1 AND provider=$2 ORDER BY connected_at,id",
         )
-        .bind(&conn.user_id)
-        .bind(&conn.access_token_enc)
-        .bind(&conn.refresh_token_enc)
-        .bind(conn.expires_at)
-        .bind(&conn.scope)
-        .bind(&conn.channel_id)
-        .bind(&conn.channel_title)
-        .bind(conn.connected_at)
-        .bind(conn.updated_at)
+        .bind(user_id)
+        .bind(provider)
+        .fetch_all(&self.pool)
+        .await
+        .map(|rows| rows.into_iter().map(row_provider_account).collect())
+        .map_err(map_err)
+    }
+
+    async fn provider_account_put(&self, account: &ProviderAccount) -> DbResult<()> {
+        sqlx::query(
+            "INSERT INTO provider_accounts(id,user_id,provider,access_token_enc,refresh_token_enc,expires_at,scope,external_id,external_title,connected_at,updated_at)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+             ON CONFLICT(id) DO UPDATE SET access_token_enc=excluded.access_token_enc,refresh_token_enc=excluded.refresh_token_enc,
+               expires_at=excluded.expires_at,scope=excluded.scope,external_id=excluded.external_id,external_title=excluded.external_title,updated_at=excluded.updated_at",
+        )
+        .bind(&account.id)
+        .bind(&account.user_id)
+        .bind(&account.provider)
+        .bind(&account.access_token_enc)
+        .bind(&account.refresh_token_enc)
+        .bind(account.expires_at)
+        .bind(&account.scope)
+        .bind(&account.external_id)
+        .bind(&account.external_title)
+        .bind(account.connected_at)
+        .bind(account.updated_at)
         .execute(&self.pool)
         .await
         .map(|_| ())
         .map_err(map_err)
     }
 
-    async fn youtube_conn_delete(&self, user_id: &str) -> DbResult<()> {
-        sqlx::query("DELETE FROM youtube_connections WHERE user_id=$1")
-            .bind(user_id)
+    async fn provider_account_delete(&self, id: &str) -> DbResult<()> {
+        sqlx::query("DELETE FROM provider_accounts WHERE id=$1")
+            .bind(id)
             .execute(&self.pool)
             .await
             .map(|_| ())
@@ -2406,13 +2427,14 @@ impl Db for PgDb {
 
     async fn youtube_upload_create(&self, upload: &YouTubeUpload) -> DbResult<()> {
         sqlx::query(
-            "INSERT INTO youtube_uploads(id,user_id,project_id,render_id,source_path,title,description,privacy,status,progress,error,upload_url_enc,video_id,attempts,created_at,updated_at,finished_at,show_on_wfm)
-             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)",
+            "INSERT INTO youtube_uploads(id,user_id,project_id,render_id,account_id,source_path,title,description,privacy,status,progress,error,upload_url_enc,video_id,attempts,created_at,updated_at,finished_at,show_on_wfm)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)",
         )
         .bind(&upload.id)
         .bind(&upload.user_id)
         .bind(&upload.project_id)
         .bind(&upload.render_id)
+        .bind(&upload.account_id)
         .bind(&upload.source_path)
         .bind(&upload.title)
         .bind(&upload.description)
@@ -2503,8 +2525,9 @@ impl Db for PgDb {
 
     async fn youtube_upload_save(&self, upload: &YouTubeUpload) -> DbResult<()> {
         sqlx::query(
-            "UPDATE youtube_uploads SET title=$1,description=$2,privacy=$3,status=$4,progress=$5,error=$6,upload_url_enc=$7,video_id=$8,attempts=$9,updated_at=$10,finished_at=$11,show_on_wfm=$12 WHERE id=$13",
+            "UPDATE youtube_uploads SET account_id=$1,title=$2,description=$3,privacy=$4,status=$5,progress=$6,error=$7,upload_url_enc=$8,video_id=$9,attempts=$10,updated_at=$11,finished_at=$12,show_on_wfm=$13 WHERE id=$14",
         )
+        .bind(&upload.account_id)
         .bind(&upload.title)
         .bind(&upload.description)
         .bind(&upload.privacy)
@@ -4238,24 +4261,25 @@ mod tests {
             last_login: 0,
         };
         db.create_user(&user, "h").await.unwrap();
-        db.youtube_conn_put(&YouTubeConnection {
+        db.provider_account_put(&crate::model::ProviderAccount {
             user_id: user_id.clone(),
+            id: format!("account-{suffix}"),
+            provider: crate::youtube::KIND.into(),
             access_token_enc: "enc-access".into(),
             refresh_token_enc: "enc-refresh".into(),
             expires_at: 1,
             scope: "scope".into(),
-            channel_id: String::new(),
-            channel_title: String::new(),
+            external_id: String::new(),
+            external_title: String::new(),
             connected_at: 1,
             updated_at: 1,
         })
         .await
         .unwrap();
         assert_eq!(
-            db.youtube_conn_get(&user_id)
+            db.provider_accounts_for(&user_id, crate::youtube::KIND)
                 .await
-                .unwrap()
-                .unwrap()
+                .unwrap()[0]
                 .refresh_token_enc,
             "enc-refresh"
         );
@@ -4264,6 +4288,7 @@ mod tests {
             user_id: user_id.clone(),
             project_id: "p".into(),
             render_id: "r".into(),
+            account_id: String::new(),
             source_path: "Exports/a.mp4".into(),
             title: "a".into(),
             description: String::new(),
@@ -4321,7 +4346,11 @@ mod tests {
             && v.owner_username == user_id
             && v.project_name.is_empty()));
         db.delete_user(&user_id).await.unwrap();
-        assert!(db.youtube_conn_get(&user_id).await.unwrap().is_none());
+        assert!(db
+            .provider_accounts_for(&user_id, crate::youtube::KIND)
+            .await
+            .unwrap()
+            .is_empty());
         assert!(db
             .youtube_uploads_by_user(&user_id, 0, 10)
             .await

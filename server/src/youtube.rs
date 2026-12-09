@@ -1,4 +1,3 @@
-use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -14,9 +13,10 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::auth::AppState;
-use crate::model::{YouTubeConnection, YouTubeUpload};
+use crate::model::{ProviderAccount, YouTubeUpload};
+use crate::provider::{ProviderResult, ProviderService};
 
-pub const AUTH_REQUIRED: &str = "auth_required";
+pub use crate::provider::AUTH_REQUIRED;
 pub const QUOTA_EXCEEDED: &str = "quota_exceeded";
 pub const INVALID_METADATA: &str = "invalid_metadata";
 pub const UNSUPPORTED_FILE_TYPE: &str = "unsupported_file_type";
@@ -25,21 +25,14 @@ pub const EXPORT_MISSING: &str = "export_missing";
 pub const YOUTUBE_API: &str = "youtube_api";
 pub const SCOPE: &str = "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/youtube.force-ssl";
 
-#[derive(Debug)]
-pub struct YouTubeError(pub &'static str);
+use crate::provider::ProviderError;
 
-impl fmt::Display for YouTubeError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.0)
-    }
-}
+pub const KIND: &str = "youtube";
+pub struct YouTubeService;
+pub static SERVICE: YouTubeService = YouTubeService;
 
-impl std::error::Error for YouTubeError {}
-
-type YtResult<T> = Result<T, YouTubeError>;
-
-fn err<T>(kind: &'static str) -> YtResult<T> {
-    Err(YouTubeError(kind))
+fn err<T>(kind: &'static str) -> ProviderResult<T> {
+    Err(ProviderError(kind))
 }
 
 pub fn configured(cfg: &crate::config::Config) -> bool {
@@ -50,7 +43,7 @@ fn enc(v: &str) -> String {
     utf8_percent_encode(v, NON_ALPHANUMERIC).to_string()
 }
 
-fn cipher(cfg: &crate::config::Config) -> YtResult<Aes256Gcm> {
+fn cipher(cfg: &crate::config::Config) -> ProviderResult<Aes256Gcm> {
     let secret = if cfg.youtube_token_key.is_empty() {
         &cfg.youtube_client_secret
     } else {
@@ -60,33 +53,33 @@ fn cipher(cfg: &crate::config::Config) -> YtResult<Aes256Gcm> {
         return err(YOUTUBE_API);
     }
     let key = Sha256::digest(secret.as_bytes());
-    Aes256Gcm::new_from_slice(&key).map_err(|_| YouTubeError(YOUTUBE_API))
+    Aes256Gcm::new_from_slice(&key).map_err(|_| ProviderError(YOUTUBE_API))
 }
 
-pub fn encrypt_secret(cfg: &crate::config::Config, value: &str) -> YtResult<String> {
+pub fn encrypt_secret(cfg: &crate::config::Config, value: &str) -> ProviderResult<String> {
     let cipher = cipher(cfg)?;
     let mut nonce = [0u8; 12];
     rand::rng().fill_bytes(&mut nonce);
     let encrypted = cipher
         .encrypt(Nonce::from_slice(&nonce), value.as_bytes())
-        .map_err(|_| YouTubeError(YOUTUBE_API))?;
+        .map_err(|_| ProviderError(YOUTUBE_API))?;
     let mut packed = nonce.to_vec();
     packed.extend(encrypted);
     Ok(base64::engine::general_purpose::STANDARD.encode(packed))
 }
 
-pub fn decrypt_secret(cfg: &crate::config::Config, value: &str) -> YtResult<String> {
+pub fn decrypt_secret(cfg: &crate::config::Config, value: &str) -> ProviderResult<String> {
     let packed = base64::engine::general_purpose::STANDARD
         .decode(value)
-        .map_err(|_| YouTubeError(AUTH_REQUIRED))?;
+        .map_err(|_| ProviderError(AUTH_REQUIRED))?;
     if packed.len() <= 12 {
         return err(AUTH_REQUIRED);
     }
     let (nonce, encrypted) = packed.split_at(12);
     let plain = cipher(cfg)?
         .decrypt(Nonce::from_slice(nonce), encrypted)
-        .map_err(|_| YouTubeError(AUTH_REQUIRED))?;
-    String::from_utf8(plain).map_err(|_| YouTubeError(AUTH_REQUIRED))
+        .map_err(|_| ProviderError(AUTH_REQUIRED))?;
+    String::from_utf8(plain).map_err(|_| ProviderError(AUTH_REQUIRED))
 }
 
 pub fn redirect_uri(cfg: &crate::config::Config, headers: &HeaderMap) -> String {
@@ -121,6 +114,39 @@ pub fn auth_url(cfg: &crate::config::Config, state: &str, redirect: &str) -> Str
     )
 }
 
+#[async_trait::async_trait]
+impl ProviderService for YouTubeService {
+    fn kind(&self) -> &'static str {
+        KIND
+    }
+
+    fn configured(&self, cfg: &crate::config::Config) -> bool {
+        configured(cfg)
+    }
+
+    fn auth_url(&self, cfg: &crate::config::Config, state: &str, redirect: &str) -> String {
+        auth_url(cfg, state, redirect)
+    }
+
+    fn redirect_uri(&self, cfg: &crate::config::Config, headers: &HeaderMap) -> String {
+        redirect_uri(cfg, headers)
+    }
+
+    async fn complete_oauth(
+        &self,
+        state: &Arc<AppState>,
+        user_id: &str,
+        code: &str,
+        redirect: &str,
+    ) -> ProviderResult<ProviderAccount> {
+        complete_oauth(state, user_id, code, redirect).await
+    }
+
+    async fn revoke(&self, cfg: &crate::config::Config, account: &ProviderAccount) {
+        revoke_connection(cfg, account).await;
+    }
+}
+
 fn classify(status: reqwest::StatusCode, body: &str) -> &'static str {
     let lower = body.to_ascii_lowercase();
     if lower.contains("invalid_grant") || lower.contains("unauthorized_client") {
@@ -141,13 +167,16 @@ fn classify(status: reqwest::StatusCode, body: &str) -> &'static str {
     }
 }
 
-async fn response_json(resp: reqwest::Response) -> YtResult<Value> {
+async fn response_json(resp: reqwest::Response) -> ProviderResult<Value> {
     let status = resp.status();
-    let text = resp.text().await.map_err(|_| YouTubeError(NETWORK_ERROR))?;
+    let text = resp
+        .text()
+        .await
+        .map_err(|_| ProviderError(NETWORK_ERROR))?;
     if !status.is_success() {
-        return Err(YouTubeError(classify(status, &text)));
+        return Err(ProviderError(classify(status, &text)));
     }
-    serde_json::from_str(&text).map_err(|_| YouTubeError(YOUTUBE_API))
+    serde_json::from_str(&text).map_err(|_| ProviderError(YOUTUBE_API))
 }
 
 #[derive(serde::Deserialize)]
@@ -161,7 +190,7 @@ struct TokenResponse {
 async fn token_request(
     cfg: &crate::config::Config,
     form: &[(&str, &str)],
-) -> YtResult<TokenResponse> {
+) -> ProviderResult<TokenResponse> {
     let resp = reqwest::Client::new()
         .post(format!(
             "{}/token",
@@ -170,16 +199,16 @@ async fn token_request(
         .form(form)
         .send()
         .await
-        .map_err(|_| YouTubeError(NETWORK_ERROR))?;
+        .map_err(|_| ProviderError(NETWORK_ERROR))?;
     let value = response_json(resp).await?;
-    serde_json::from_value(value).map_err(|_| YouTubeError(YOUTUBE_API))
+    serde_json::from_value(value).map_err(|_| ProviderError(YOUTUBE_API))
 }
 
 async fn exchange_code(
     cfg: &crate::config::Config,
     code: &str,
     redirect: &str,
-) -> YtResult<TokenResponse> {
+) -> ProviderResult<TokenResponse> {
     token_request(
         cfg,
         &[
@@ -215,57 +244,75 @@ async fn channel_info(cfg: &crate::config::Config, access: &str) -> (String, Str
     )
 }
 
+fn new_account_id(user_id: &str, external_id: &str) -> String {
+    if external_id.is_empty() {
+        crate::model::new_id()
+    } else {
+        format!("youtube-{user_id}-{external_id}")
+    }
+}
+
 pub async fn complete_oauth(
     state: &Arc<AppState>,
     user_id: &str,
     code: &str,
     redirect: &str,
-) -> YtResult<YouTubeConnection> {
+) -> ProviderResult<ProviderAccount> {
     let token = exchange_code(&state.cfg, code, redirect).await?;
     let now = AppState::now();
+    let (channel_id, channel_title) = channel_info(&state.cfg, &token.access_token).await;
+    let accounts = state
+        .db
+        .provider_accounts_for(user_id, KIND)
+        .await
+        .map_err(|_| ProviderError(YOUTUBE_API))?;
+    let legacy_only = accounts.len() == 1 && accounts[0].external_id.is_empty();
+    let existing = accounts.into_iter().find(|account| {
+        if channel_id.is_empty() {
+            account.external_id.is_empty()
+        } else {
+            account.external_id == channel_id || legacy_only
+        }
+    });
     let refresh = match token.refresh_token {
         Some(r) if !r.is_empty() => r,
-        _ => {
-            let existing = state
-                .db
-                .youtube_conn_get(user_id)
-                .await
-                .map_err(|_| YouTubeError(YOUTUBE_API))?;
-            match existing {
-                Some(conn) => decrypt_secret(&state.cfg, &conn.refresh_token_enc)?,
-                None => return err(AUTH_REQUIRED),
-            }
-        }
+        _ => match existing.as_ref() {
+            Some(account) => decrypt_secret(&state.cfg, &account.refresh_token_enc)?,
+            None => return err(AUTH_REQUIRED),
+        },
     };
-    let (channel_id, channel_title) = channel_info(&state.cfg, &token.access_token).await;
-    let old_connected_at = state
-        .db
-        .youtube_conn_get(user_id)
-        .await
-        .ok()
-        .flatten()
-        .map(|c| c.connected_at);
-    let conn = YouTubeConnection {
+    let conn = ProviderAccount {
+        id: existing
+            .as_ref()
+            .map(|account| account.id.clone())
+            .unwrap_or_else(|| new_account_id(user_id, &channel_id)),
         user_id: user_id.to_string(),
+        provider: KIND.into(),
         access_token_enc: encrypt_secret(&state.cfg, &token.access_token)?,
         refresh_token_enc: encrypt_secret(&state.cfg, &refresh)?,
         expires_at: now + token.expires_in.unwrap_or(3600),
         scope: token.scope.unwrap_or_else(|| SCOPE.into()),
-        channel_id,
-        channel_title,
-        connected_at: old_connected_at.unwrap_or(now),
+        external_id: channel_id,
+        external_title: channel_title,
+        connected_at: existing
+            .as_ref()
+            .map(|account| account.connected_at)
+            .unwrap_or(now),
         updated_at: now,
     };
     state
         .db
-        .youtube_conn_put(&conn)
+        .provider_account_put(&conn)
         .await
-        .map_err(|_| YouTubeError(YOUTUBE_API))?;
+        .map_err(|_| ProviderError(YOUTUBE_API))?;
     if let Ok(uploads) = state.db.youtube_uploads_by_user(user_id, 0, 500).await {
         for mut upload in uploads {
-            if upload.status != AUTH_REQUIRED {
+            if upload.status != AUTH_REQUIRED
+                || (!upload.account_id.is_empty() && upload.account_id != conn.id)
+            {
                 continue;
             }
+            upload.account_id = conn.id.clone();
             upload.status = "queued".into();
             upload.error.clear();
             upload.attempts = 0;
@@ -278,7 +325,10 @@ pub async fn complete_oauth(
     Ok(conn)
 }
 
-pub async fn access_token(state: &Arc<AppState>, conn: &mut YouTubeConnection) -> YtResult<String> {
+pub async fn access_token(
+    state: &Arc<AppState>,
+    conn: &mut ProviderAccount,
+) -> ProviderResult<String> {
     let now = AppState::now();
     if conn.expires_at > now + 60 {
         return decrypt_secret(&state.cfg, &conn.access_token_enc);
@@ -302,10 +352,38 @@ pub async fn access_token(state: &Arc<AppState>, conn: &mut YouTubeConnection) -
     }
     state
         .db
-        .youtube_conn_put(conn)
+        .provider_account_put(conn)
         .await
-        .map_err(|_| YouTubeError(YOUTUBE_API))?;
+        .map_err(|_| ProviderError(YOUTUBE_API))?;
     decrypt_secret(&state.cfg, &conn.access_token_enc)
+}
+
+async fn upload_account(
+    state: &Arc<AppState>,
+    job: &YouTubeUpload,
+) -> ProviderResult<ProviderAccount> {
+    if !job.account_id.is_empty() {
+        return match state.db.provider_account_by_id(&job.account_id).await {
+            Ok(account) if account.user_id == job.user_id && account.provider == KIND => {
+                Ok(account)
+            }
+            Ok(_) | Err(crate::store::DbError::NotFound) => err(AUTH_REQUIRED),
+            Err(_) => err(YOUTUBE_API),
+        };
+    }
+    let accounts = state
+        .db
+        .provider_accounts_for(&job.user_id, KIND)
+        .await
+        .map_err(|_| ProviderError(YOUTUBE_API))?;
+    if accounts.len() == 1 {
+        accounts
+            .into_iter()
+            .next()
+            .ok_or(ProviderError(AUTH_REQUIRED))
+    } else {
+        err(AUTH_REQUIRED)
+    }
 }
 
 fn copy_present(target: &mut Value, source: &Value, key: &str) {
@@ -320,13 +398,8 @@ pub async fn update_video_metadata(
     title: &str,
     description: &str,
     privacy: &str,
-) -> YtResult<()> {
-    let mut conn = state
-        .db
-        .youtube_conn_get(&job.user_id)
-        .await
-        .map_err(|_| YouTubeError(YOUTUBE_API))?
-        .ok_or(YouTubeError(AUTH_REQUIRED))?;
+) -> ProviderResult<()> {
+    let mut conn = upload_account(state, job).await?;
     let access = access_token(state, &mut conn).await?;
     let client = reqwest::Client::new();
     let base = state.cfg.youtube_api_base.trim_end_matches('/');
@@ -338,7 +411,7 @@ pub async fn update_video_metadata(
         .bearer_auth(&access)
         .send()
         .await
-        .map_err(|_| YouTubeError(NETWORK_ERROR))?;
+        .map_err(|_| ProviderError(NETWORK_ERROR))?;
     let current = response_json(resp).await?;
     let video = &current["items"][0];
     let category = video["snippet"]["categoryId"].as_str().unwrap_or("");
@@ -374,12 +447,12 @@ pub async fn update_video_metadata(
         }))
         .send()
         .await
-        .map_err(|_| YouTubeError(NETWORK_ERROR))?;
+        .map_err(|_| ProviderError(NETWORK_ERROR))?;
     response_json(resp).await?;
     Ok(())
 }
 
-pub async fn revoke_connection(cfg: &crate::config::Config, conn: &YouTubeConnection) {
+pub async fn revoke_connection(cfg: &crate::config::Config, conn: &ProviderAccount) {
     let token = decrypt_secret(cfg, &conn.refresh_token_enc)
         .or_else(|_| decrypt_secret(cfg, &conn.access_token_enc));
     let Ok(token) = token else {
@@ -424,7 +497,7 @@ async fn probe_session(
     access: &str,
     url: &str,
     size: u64,
-) -> YtResult<Probe> {
+) -> ProviderResult<Probe> {
     let resp = client
         .put(url)
         .bearer_auth(access)
@@ -433,7 +506,7 @@ async fn probe_session(
         .body(Vec::new())
         .send()
         .await
-        .map_err(|_| YouTubeError(NETWORK_ERROR))?;
+        .map_err(|_| ProviderError(NETWORK_ERROR))?;
     let status = resp.status();
     if status.as_u16() == 308 {
         let pos = resp
@@ -453,8 +526,11 @@ async fn probe_session(
     if matches!(status.as_u16(), 404 | 410) {
         return Ok(Probe::Restart);
     }
-    let text = resp.text().await.map_err(|_| YouTubeError(NETWORK_ERROR))?;
-    Err(YouTubeError(classify(status, &text)))
+    let text = resp
+        .text()
+        .await
+        .map_err(|_| ProviderError(NETWORK_ERROR))?;
+    Err(ProviderError(classify(status, &text)))
 }
 
 async fn create_session(
@@ -464,7 +540,7 @@ async fn create_session(
     job: &YouTubeUpload,
     size: u64,
     mime: &str,
-) -> YtResult<String> {
+) -> ProviderResult<String> {
     let metadata = json!({
         "snippet": {
             "title": job.title,
@@ -486,25 +562,28 @@ async fn create_session(
         .json(&metadata)
         .send()
         .await
-        .map_err(|_| YouTubeError(NETWORK_ERROR))?;
+        .map_err(|_| ProviderError(NETWORK_ERROR))?;
     let status = resp.status();
     if !status.is_success() {
-        let text = resp.text().await.map_err(|_| YouTubeError(NETWORK_ERROR))?;
-        return Err(YouTubeError(classify(status, &text)));
+        let text = resp
+            .text()
+            .await
+            .map_err(|_| ProviderError(NETWORK_ERROR))?;
+        return Err(ProviderError(classify(status, &text)));
     }
     resp.headers()
         .get(header::LOCATION)
         .and_then(|v| v.to_str().ok())
         .map(|v| v.to_string())
-        .ok_or(YouTubeError(YOUTUBE_API))
+        .ok_or(ProviderError(YOUTUBE_API))
 }
 
-fn video_id(value: &Value) -> YtResult<String> {
+fn video_id(value: &Value) -> ProviderResult<String> {
     value["id"]
         .as_str()
         .filter(|id| !id.is_empty())
         .map(str::to_string)
-        .ok_or(YouTubeError(YOUTUBE_API))
+        .ok_or(ProviderError(YOUTUBE_API))
 }
 
 async fn upload_bytes(
@@ -517,20 +596,20 @@ async fn upload_bytes(
     pos: u64,
     size: u64,
     mime: &str,
-) -> YtResult<Value> {
+) -> ProviderResult<Value> {
     let mut inner = if pos == 0 {
         state
             .blobs
             .get(object_key)
             .await
-            .map_err(|_| YouTubeError(EXPORT_MISSING))?
+            .map_err(|_| ProviderError(EXPORT_MISSING))?
             .1
     } else {
         state
             .blobs
             .get_range(object_key, pos, size.saturating_sub(1))
             .await
-            .map_err(|_| YouTubeError(EXPORT_MISSING))?
+            .map_err(|_| ProviderError(EXPORT_MISSING))?
             .2
     };
     let mut sent = pos;
@@ -568,34 +647,29 @@ async fn upload_bytes(
         .body(reqwest::Body::wrap_stream(stream))
         .send()
         .await
-        .map_err(|_| YouTubeError(NETWORK_ERROR))?;
+        .map_err(|_| ProviderError(NETWORK_ERROR))?;
     response_json(resp).await
 }
 
-async fn process_attempt(state: &Arc<AppState>, job: &mut YouTubeUpload) -> YtResult<String> {
+async fn process_attempt(state: &Arc<AppState>, job: &mut YouTubeUpload) -> ProviderResult<String> {
     if !supported_export(&job.source_path) {
         return err(UNSUPPORTED_FILE_TYPE);
     }
-    let mut conn = state
-        .db
-        .youtube_conn_get(&job.user_id)
-        .await
-        .map_err(|_| YouTubeError(YOUTUBE_API))?
-        .ok_or(YouTubeError(AUTH_REQUIRED))?;
+    let mut conn = upload_account(state, job).await?;
     let access = access_token(state, &mut conn).await?;
     let project = state
         .db
         .project_by_id(&job.project_id)
         .await
-        .map_err(|_| YouTubeError(EXPORT_MISSING))?;
+        .map_err(|_| ProviderError(EXPORT_MISSING))?;
     let object_key = crate::cas::read_key(state, &project, &job.source_path)
         .await
-        .map_err(|_| YouTubeError(EXPORT_MISSING))?;
+        .map_err(|_| ProviderError(EXPORT_MISSING))?;
     let size = state
         .blobs
         .head(&object_key)
         .await
-        .map_err(|_| YouTubeError(EXPORT_MISSING))?;
+        .map_err(|_| ProviderError(EXPORT_MISSING))?;
     if size == 0 {
         return err(UNSUPPORTED_FILE_TYPE);
     }
@@ -715,12 +789,7 @@ async fn process_upload(state: &Arc<AppState>, upload: YouTubeUpload) {
 
 async fn poll_processing(state: &Arc<AppState>, mut job: YouTubeUpload) {
     let result = async {
-        let mut conn = state
-            .db
-            .youtube_conn_get(&job.user_id)
-            .await
-            .map_err(|_| YouTubeError(YOUTUBE_API))?
-            .ok_or(YouTubeError(AUTH_REQUIRED))?;
+        let mut conn = upload_account(state, &job).await?;
         let access = access_token(state, &mut conn).await?;
         let resp = reqwest::Client::new()
             .get(format!(
@@ -731,7 +800,7 @@ async fn poll_processing(state: &Arc<AppState>, mut job: YouTubeUpload) {
             .bearer_auth(access)
             .send()
             .await
-            .map_err(|_| YouTubeError(NETWORK_ERROR))?;
+            .map_err(|_| ProviderError(NETWORK_ERROR))?;
         response_json(resp).await
     }
     .await;
@@ -921,14 +990,16 @@ mod tests {
 
     #[test]
     fn serialization_redacts_secrets() {
-        let conn = YouTubeConnection {
+        let conn = ProviderAccount {
             user_id: "u".into(),
+            id: "account-1".into(),
+            provider: crate::youtube::KIND.into(),
             access_token_enc: "access".into(),
             refresh_token_enc: "refresh".into(),
             expires_at: 1,
             scope: SCOPE.into(),
-            channel_id: String::new(),
-            channel_title: String::new(),
+            external_id: String::new(),
+            external_title: String::new(),
             connected_at: 1,
             updated_at: 1,
         };
@@ -942,6 +1013,7 @@ mod tests {
             user_id: "u".into(),
             project_id: "p".into(),
             render_id: "r".into(),
+            account_id: String::new(),
             source_path: "Exports/a.mp4".into(),
             title: "a".into(),
             description: String::new(),
@@ -1131,7 +1203,7 @@ mod tests {
             update_check: Mutex::new(None),
             downloads: Mutex::new(None),
             proxy_jobs: Mutex::new(HashSet::new()),
-            youtube_states: Mutex::new(HashMap::new()),
+            provider_states: Mutex::new(HashMap::new()),
             quota_reserved: Mutex::new(HashMap::new()),
             upload_inflight: Mutex::new(HashMap::new()),
             media_tokens: Mutex::new(HashMap::new()),
@@ -1222,23 +1294,26 @@ mod tests {
             )
             .await
             .unwrap();
-        let conn = YouTubeConnection {
+        let conn = ProviderAccount {
             user_id: user.id.clone(),
+            id: "account-1".into(),
+            provider: crate::youtube::KIND.into(),
             access_token_enc: encrypt_secret(&state.cfg, "old-access").unwrap(),
             refresh_token_enc: encrypt_secret(&state.cfg, "refresh-1").unwrap(),
             expires_at: 0,
             scope: SCOPE.into(),
-            channel_id: String::new(),
-            channel_title: String::new(),
+            external_id: String::new(),
+            external_title: String::new(),
             connected_at: 1,
             updated_at: 1,
         };
-        state.db.youtube_conn_put(&conn).await.unwrap();
+        state.db.provider_account_put(&conn).await.unwrap();
         let upload = YouTubeUpload {
             id: "upload-1".into(),
             user_id: user.id.clone(),
             project_id: project.id.clone(),
             render_id: "render-1".into(),
+            account_id: String::new(),
             source_path: "Exports/final.mp4".into(),
             title: "Final".into(),
             description: "Description".into(),
@@ -1265,11 +1340,16 @@ mod tests {
         let conn = complete_oauth(&state, "user-1", "code", &format!("{base}/callback"))
             .await
             .unwrap();
-        assert_eq!(conn.channel_title, "School Channel");
+        assert_eq!(conn.external_title, "School Channel");
         let requeued = state.db.youtube_upload_by_id(&upload.id).await.unwrap();
         assert_eq!(requeued.status, "queued");
         assert_eq!(requeued.attempts, 0);
-        let stored = state.db.youtube_conn_get("user-1").await.unwrap().unwrap();
+        let stored = state
+            .db
+            .provider_accounts_for("user-1", KIND)
+            .await
+            .unwrap()
+            .remove(0);
         assert_ne!(stored.access_token_enc, "access-1");
         assert_ne!(stored.refresh_token_enc, "refresh-1");
         assert_eq!(
@@ -1396,7 +1476,7 @@ mod tests {
             encrypt_secret(&c, &format!("{base}/upload/session")).unwrap()
         };
         let (state, upload) = fixture(&base, encrypted_url, "uploading").await;
-        state.db.youtube_conn_delete("user-1").await.unwrap();
+        state.db.provider_account_delete("account-1").await.unwrap();
         run_once(&state).await;
         let got = state.db.youtube_upload_by_id(&upload.id).await.unwrap();
         assert_eq!(got.status, AUTH_REQUIRED);
@@ -1408,14 +1488,16 @@ mod tests {
         let (base, mock) = mock_google(false).await;
         let mut c = cfg();
         c.youtube_oauth_base = base;
-        let conn = YouTubeConnection {
+        let conn = ProviderAccount {
             user_id: "u".into(),
+            id: "account-1".into(),
+            provider: crate::youtube::KIND.into(),
             access_token_enc: encrypt_secret(&c, "access-1").unwrap(),
             refresh_token_enc: encrypt_secret(&c, "refresh-1").unwrap(),
             expires_at: 1,
             scope: SCOPE.into(),
-            channel_id: String::new(),
-            channel_title: String::new(),
+            external_id: String::new(),
+            external_title: String::new(),
             connected_at: 1,
             updated_at: 1,
         };

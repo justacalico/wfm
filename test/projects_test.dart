@@ -2269,7 +2269,7 @@ void main() {
     testWidgets('export upload item is hidden when YouTube is not configured',
         (t) async {
       installApi(extra: {
-        'GET /api/youtube/connection': (_) =>
+        'GET /api/providers/youtube': (_) =>
             {'configured': false, 'connected': false},
         'GET /api/projects/p1/files': (req) => [
               {
@@ -2291,7 +2291,7 @@ void main() {
     testWidgets('export upload item stays hidden when configuration fails',
         (t) async {
       installApi(extra: {
-        'GET /api/youtube/connection': (_) =>
+        'GET /api/providers/youtube': (_) =>
             http.Response('{"error":"offline"}', 500),
         'GET /api/projects/p1/files': (req) => [
               {

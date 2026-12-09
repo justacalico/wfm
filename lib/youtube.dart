@@ -51,10 +51,10 @@ class _YouTubeSettingsTileState extends State<YouTubeSettingsTile> {
     }
   }
 
-  Future<void> _disconnect() async {
+  Future<void> _disconnect(ProviderAccount account) async {
     setState(() => _busy = true);
     try {
-      await Api.i.disconnectYouTube();
+      await Api.i.disconnectProviderAccount(account.provider, account.id);
       await _load();
     } catch (e) {
       if (mounted) snack(context, e);
@@ -88,47 +88,76 @@ class _YouTubeSettingsTileState extends State<YouTubeSettingsTile> {
     }
     final subtitle = !conn.configured
         ? l10n.youTubeNotConfigured
-        : conn.connected
-            ? (conn.channelTitle.isEmpty
-                ? l10n.youTubeConnected
-                : l10n.youTubeConnectedAs(conn.channelTitle))
-            : l10n.youTubeNotConnected;
-    return ListTile(
-      dense: true,
-      contentPadding: EdgeInsets.zero,
-      leading: const Icon(Icons.smart_display_outlined, size: 18),
-      title: Text(l10n.youTube),
-      subtitle: Text(subtitle),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton(
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.refresh, size: 18),
-            tooltip: l10n.refresh,
-            onPressed: _busy ? null : _load,
-          ),
-          if (conn.configured)
-            TextButton(
-              onPressed:
-                  _busy ? null : (conn.connected ? _disconnect : _connect),
-              child: Text(
-                conn.connected ? l10n.youTubeDisconnect : l10n.connect,
+        : conn.accounts.length > 1
+            ? l10n.youTubeAccountsConnected(conn.accounts.length)
+            : conn.connected
+                ? (conn.channelTitle.isEmpty
+                    ? l10n.youTubeConnected
+                    : l10n.youTubeConnectedAs(conn.channelTitle))
+                : l10n.youTubeNotConnected;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.smart_display_outlined, size: 18),
+          title: Text(l10n.youTube),
+          subtitle: Text(subtitle),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.refresh, size: 18),
+                tooltip: l10n.refresh,
+                onPressed: _busy ? null : _load,
               ),
+              if (conn.configured)
+                TextButton(
+                  onPressed: _busy ? null : _connect,
+                  child: Text(
+                    conn.connected ? l10n.youTubeAddAccount : l10n.connect,
+                  ),
+                ),
+            ],
+          ),
+        ),
+        for (final account in conn.accounts)
+          ListTile(
+            dense: true,
+            contentPadding: const EdgeInsets.only(left: 32),
+            title: Text(
+              account.title.isEmpty
+                  ? l10n.youTubeUnnamedAccount
+                  : account.title,
             ),
-        ],
-      ),
+            trailing: TextButton(
+              onPressed: _busy ? null : () => _disconnect(account),
+              child: Text(l10n.youTubeDisconnect),
+            ),
+          ),
+      ],
     );
   }
 }
 
 class YouTubeUploadDialog extends StatelessWidget {
   final String initialTitle;
+  final List<ProviderAccount> accounts;
   final Future<YouTubeUpload> Function(
-          String title, String description, String privacy, bool showOnWfm)
-      onUpload;
-  const YouTubeUploadDialog(
-      {super.key, required this.initialTitle, required this.onUpload});
+    String title,
+    String description,
+    String privacy,
+    bool showOnWfm,
+    String accountId,
+  ) onUpload;
+  const YouTubeUploadDialog({
+    super.key,
+    required this.initialTitle,
+    this.accounts = const [],
+    required this.onUpload,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -138,6 +167,7 @@ class YouTubeUploadDialog extends StatelessWidget {
       action: l10n.upload,
       success: l10n.youTubeUploadStarted,
       initialTitle: initialTitle,
+      accounts: accounts,
       onSubmit: onUpload,
     );
   }
@@ -146,9 +176,16 @@ class YouTubeUploadDialog extends StatelessWidget {
 class YouTubeEditDialog extends StatelessWidget {
   final YouTubeUpload upload;
   final Future<YouTubeUpload> Function(
-      String title, String description, String privacy, bool showOnWfm) onSave;
-  const YouTubeEditDialog(
-      {super.key, required this.upload, required this.onSave});
+    String title,
+    String description,
+    String privacy,
+    bool showOnWfm,
+  ) onSave;
+  const YouTubeEditDialog({
+    super.key,
+    required this.upload,
+    required this.onSave,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -161,7 +198,8 @@ class YouTubeEditDialog extends StatelessWidget {
       initialDescription: upload.description,
       initialPrivacy: upload.privacy,
       initialShowOnWfm: upload.showOnWfm,
-      onSubmit: onSave,
+      onSubmit: (title, description, privacy, showOnWfm, accountId) =>
+          onSave(title, description, privacy, showOnWfm),
     );
   }
 }
@@ -174,19 +212,26 @@ class YouTubeMetadataDialog extends StatefulWidget {
       initialDescription,
       initialPrivacy;
   final bool initialShowOnWfm;
+  final List<ProviderAccount> accounts;
   final Future<YouTubeUpload> Function(
-          String title, String description, String privacy, bool showOnWfm)
-      onSubmit;
-  const YouTubeMetadataDialog(
-      {super.key,
-      required this.heading,
-      required this.action,
-      required this.success,
-      required this.initialTitle,
-      this.initialDescription = '',
-      this.initialPrivacy = 'private',
-      this.initialShowOnWfm = false,
-      required this.onSubmit});
+    String title,
+    String description,
+    String privacy,
+    bool showOnWfm,
+    String accountId,
+  ) onSubmit;
+  const YouTubeMetadataDialog({
+    super.key,
+    required this.heading,
+    required this.action,
+    required this.success,
+    required this.initialTitle,
+    this.initialDescription = '',
+    this.initialPrivacy = 'private',
+    this.initialShowOnWfm = false,
+    this.accounts = const [],
+    required this.onSubmit,
+  });
 
   @override
   State<YouTubeMetadataDialog> createState() => _YouTubeMetadataDialogState();
@@ -197,6 +242,7 @@ class _YouTubeMetadataDialogState extends State<YouTubeMetadataDialog> {
   late final TextEditingController _descriptionCtl;
   late String _privacy;
   late bool _showOnWfm;
+  late String _accountId;
   bool _busy = false;
 
   @override
@@ -206,6 +252,7 @@ class _YouTubeMetadataDialogState extends State<YouTubeMetadataDialog> {
     _descriptionCtl = TextEditingController(text: widget.initialDescription);
     _privacy = widget.initialPrivacy;
     _showOnWfm = widget.initialShowOnWfm;
+    _accountId = widget.accounts.isEmpty ? '' : widget.accounts.first.id;
   }
 
   @override
@@ -228,6 +275,7 @@ class _YouTubeMetadataDialogState extends State<YouTubeMetadataDialog> {
         _descriptionCtl.text.trim(),
         _privacy,
         _showOnWfm,
+        _accountId,
       );
       if (mounted) {
         Navigator.of(context).pop(upload);
@@ -252,6 +300,30 @@ class _YouTubeMetadataDialogState extends State<YouTubeMetadataDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (widget.accounts.length > 1)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: DropdownButtonFormField<String>(
+                  initialValue: _accountId,
+                  decoration: dec(l10n.youTubeAccount),
+                  items: [
+                    for (final account in widget.accounts)
+                      DropdownMenuItem(
+                        value: account.id,
+                        child: Text(
+                          account.title.isEmpty
+                              ? l10n.youTubeUnnamedAccount
+                              : account.title,
+                        ),
+                      ),
+                  ],
+                  onChanged: _busy
+                      ? null
+                      : (v) {
+                          if (v != null) setState(() => _accountId = v);
+                        },
+                ),
+              ),
             TextField(
               controller: _titleCtl,
               autofocus: true,
@@ -414,8 +486,10 @@ class YouTubeUploadLine extends StatelessWidget {
                 IconButton(
                   visualDensity: VisualDensity.compact,
                   padding: EdgeInsets.zero,
-                  constraints:
-                      const BoxConstraints.tightFor(width: 28, height: 28),
+                  constraints: const BoxConstraints.tightFor(
+                    width: 28,
+                    height: 28,
+                  ),
                   icon: const Icon(Icons.link, size: 15),
                   tooltip: l10n.youTubeCopyLink,
                   onPressed: () => copyYouTubeVideoLink(context, upload),

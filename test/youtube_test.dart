@@ -69,13 +69,23 @@ void main() {
     String? opened;
     openExternalForTesting = (url) => opened = url;
     installApi(extra: {
-      'GET /api/youtube/connection': (_) => {
+      'GET /api/providers/youtube': (_) => {
             'configured': true,
             'connected': connected,
             'channelTitle': connected ? 'School Channel' : '',
             'connectedAt': 1,
+            'accounts': [
+              if (connected)
+                {
+                  'id': 'a1',
+                  'provider': 'youtube',
+                  'externalId': 'c1',
+                  'externalTitle': 'School Channel',
+                  'connectedAt': 1,
+                },
+            ],
           },
-      'POST /api/youtube/disconnect': (_) {
+      'POST /api/providers/youtube/accounts/a1/disconnect': (_) {
         disconnects++;
         connected = false;
         return {'ok': true};
@@ -86,7 +96,7 @@ void main() {
         findsOneWidget);
     await t.tap(find.text('Connect'));
     await settle(t);
-    expect(opened, '/api/youtube/connect');
+    expect(opened, '/api/providers/youtube/connect');
 
     connected = true;
     await t.tap(find.byTooltip('Refresh'));
@@ -103,7 +113,7 @@ void main() {
       (t) async {
     var mode = 'unconfigured';
     installApi(extra: {
-      'GET /api/youtube/connection': (_) => switch (mode) {
+      'GET /api/providers/youtube': (_) => switch (mode) {
             'unconfigured' => {'configured': false, 'connected': false},
             'error' => http.Response('{"error":"offline"}', 500),
             _ => {
@@ -111,9 +121,18 @@ void main() {
                 'connected': true,
                 'channelTitle': '',
                 'connectedAt': 1,
+                'accounts': [
+                  {
+                    'id': 'a1',
+                    'provider': 'youtube',
+                    'externalId': '',
+                    'externalTitle': '',
+                    'connectedAt': 1,
+                  },
+                ],
               },
           },
-      'POST /api/youtube/disconnect': (_) =>
+      'POST /api/providers/youtube/accounts/a1/disconnect': (_) =>
           http.Response('{"error":"cannot"}', 500),
     });
     await pumpTile(t);
@@ -157,8 +176,8 @@ void main() {
     await t.pumpWidget(testApp(Scaffold(
         body: YouTubeUploadDialog(
             initialTitle: 'final',
-            onUpload: (title, description, privacy, showOnWfm) => Api.i
-                .createYouTubeUpload(job.id,
+            onUpload: (title, description, privacy, showOnWfm, accountId) =>
+                Api.i.createYouTubeUpload(job.id,
                     title: title,
                     description: description,
                     privacy: privacy,
@@ -190,12 +209,54 @@ void main() {
     expect(find.text('YouTube upload queued'), findsOneWidget);
   });
 
+  testWidgets('settings tile lists and disconnects multiple accounts',
+      (t) async {
+    final disconnected = <String>[];
+    installApi(extra: {
+      'GET /api/providers/youtube': (_) => {
+            'configured': true,
+            'connected': true,
+            'channelTitle': 'Personal',
+            'connectedAt': 1,
+            'accounts': [
+              {
+                'id': 'a1',
+                'provider': 'youtube',
+                'externalId': 'c1',
+                'externalTitle': 'Personal',
+                'connectedAt': 1,
+              },
+              {
+                'id': 'a2',
+                'provider': 'youtube',
+                'externalId': 'c2',
+                'externalTitle': 'Work',
+                'connectedAt': 2,
+              },
+            ],
+          },
+      'POST /api/providers/youtube/accounts/a2/disconnect': (_) {
+        disconnected.add('a2');
+        return {'ok': true};
+      },
+    });
+    await pumpTile(t);
+    expect(find.text('2 accounts connected'), findsOneWidget);
+    expect(find.text('Add account'), findsOneWidget);
+    expect(find.text('Personal'), findsOneWidget);
+    expect(find.text('Work'), findsOneWidget);
+    await t.tap(find.text('Disconnect').last);
+    await settle(t);
+    expect(disconnected, ['a2']);
+  });
+
   testWidgets('upload visibility checkbox coordinates with privacy', (t) async {
     final sent = <bool>[];
     await t.pumpWidget(testApp(Scaffold(
         body: YouTubeUploadDialog(
             initialTitle: 'final',
-            onUpload: (title, description, privacy, showOnWfm) async {
+            onUpload:
+                (title, description, privacy, showOnWfm, accountId) async {
               sent.add(showOnWfm);
               return YouTubeUpload.fromJson(uploadJson());
             }))));
@@ -216,6 +277,42 @@ void main() {
     expect(sent, [true]);
   });
 
+  testWidgets('upload dialog chooses among linked accounts', (t) async {
+    final sent = <String>[];
+    final accounts = [
+      ProviderAccount.fromJson({
+        'id': 'a1',
+        'provider': 'youtube',
+        'externalId': '',
+        'externalTitle': '',
+      }),
+      ProviderAccount.fromJson({
+        'id': 'a2',
+        'provider': 'youtube',
+        'externalId': 'c2',
+        'externalTitle': 'Work',
+      }),
+    ];
+    await t.pumpWidget(testApp(Scaffold(
+        body: YouTubeUploadDialog(
+            initialTitle: 'final',
+            accounts: accounts,
+            onUpload:
+                (title, description, privacy, showOnWfm, accountId) async {
+              sent.add(accountId);
+              return YouTubeUpload.fromJson(uploadJson());
+            }))));
+    await settle(t);
+    expect(find.text('YouTube account'), findsOneWidget);
+    await t.tap(find.byType(DropdownButtonFormField<String>).first);
+    await settle(t);
+    await t.tap(find.text('Work').last);
+    await settle(t);
+    await t.tap(find.widgetWithText(FilledButton, 'Upload'));
+    await settle(t);
+    expect(sent, ['a2']);
+  });
+
   testWidgets('upload dialog server failure resets and cancel closes',
       (t) async {
     var fail = true;
@@ -228,8 +325,8 @@ void main() {
     await t.pumpWidget(testApp(Scaffold(
         body: YouTubeUploadDialog(
             initialTitle: 'final',
-            onUpload: (title, description, privacy, showOnWfm) => Api.i
-                .createYouTubeUpload(job.id,
+            onUpload: (title, description, privacy, showOnWfm, accountId) =>
+                Api.i.createYouTubeUpload(job.id,
                     title: title,
                     description: description,
                     privacy: privacy,

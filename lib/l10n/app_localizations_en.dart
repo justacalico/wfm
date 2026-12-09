@@ -2128,6 +2128,20 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String youTubeAccountsConnected(Object count) {
+    return '$count accounts connected';
+  }
+
+  @override
+  String get youTubeAddAccount => 'Add account';
+
+  @override
+  String get youTubeUnnamedAccount => 'YouTube account';
+
+  @override
+  String get youTubeAccount => 'Account';
+
+  @override
   String get youTubeLoadError => 'Could not load the YouTube connection.';
 
   @override
@@ -3514,6 +3528,20 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
   String youTubeConnectedAs(Object channel) {
     return 'Connected as $channel';
   }
+
+  @override
+  String youTubeAccountsConnected(Object count) {
+    return '$count accounts connected';
+  }
+
+  @override
+  String get youTubeAddAccount => 'Add account';
+
+  @override
+  String get youTubeUnnamedAccount => 'YouTube account';
+
+  @override
+  String get youTubeAccount => 'Account';
 
   @override
   String get youTubeLoadError => 'Could not load the YouTube connection.';
