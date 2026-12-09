@@ -243,7 +243,7 @@ void main() {
     await pumpTile(t);
     expect(find.text('2 accounts connected'), findsOneWidget);
     expect(find.text('Add account'), findsOneWidget);
-    expect(find.text('YouTube account'), findsOneWidget);
+    expect(find.text('Personal'), findsOneWidget);
     expect(find.text('Work'), findsOneWidget);
     await t.tap(find.text('Disconnect').last);
     await settle(t);
