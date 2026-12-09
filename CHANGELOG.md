@@ -2,6 +2,13 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.92.0 - 2026-12-09
+#### Features
+- 支持上传账号选择 - (703d82a) - calico
+- 重构视频提供商账号 - (7d39099) - calico
+
+- - -
+
 ## v0.91.0 - 2026-12-09
 #### Features
 - 添加最终定稿审核流程 - (17ded63) - calico
