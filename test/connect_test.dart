@@ -17,6 +17,7 @@ import 'package:wfm/main.dart';
 import 'package:wfm/native_media_player.dart';
 import 'package:wfm/platform_io.dart';
 import 'package:wfm/updater.dart';
+import 'package:wfm/youtube_embed.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'helpers.dart';
@@ -612,6 +613,34 @@ void main() {
     expect(exe, '${tmp.path}/wfm-webview');
     expect(args!.first, contains('/api/handoff?t=tt'));
     expect(args, containsAll(['--title', 'Short Film']));
+  });
+
+  test('openYouTubeEmbedWindow sends the app referer to the helper', () async {
+    File('${tmp.path}/wfm-webview').createSync();
+    craftDirForTesting = tmp.path;
+    String? exe;
+    List<String>? args;
+    spawnHelperForTesting = (e, a, env) async {
+      exe = e;
+      args = a;
+    };
+    await openYouTubeEmbedWindow('videoabc', 'Robot film');
+    expect(exe, '${tmp.path}/wfm-webview');
+    expect(args, [
+      youTubeEmbedUrl('videoabc'),
+      '--title',
+      'Robot film',
+      '--referer',
+      youTubeEmbedReferer,
+    ]);
+  });
+
+  test('openYouTubeEmbedWindow falls back to the watch page', () async {
+    craftDirForTesting = '';
+    String? opened;
+    openExternalForTesting = (url) => opened = url;
+    await openYouTubeEmbedWindow('videoabc', 'Robot film');
+    expect(opened, 'https://youtu.be/videoabc');
   });
 
   testWidgets('openEditor honors the browser preference', (t) async {

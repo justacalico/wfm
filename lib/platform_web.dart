@@ -11,6 +11,7 @@ import 'api.dart';
 import 'hash.dart';
 import 'updater.dart';
 import 'util.dart';
+import 'youtube_embed.dart';
 
 class PickedFile {
   final String name;
@@ -270,7 +271,8 @@ Widget? youTubeInlinePlayer(String videoId) {
   final viewType = 'wfm-youtube-${_youTubeEmbedSeq++}';
   ui_web.platformViewRegistry.registerViewFactory(viewType, (int _) {
     return web.HTMLIFrameElement()
-      ..src = 'https://www.youtube-nocookie.com/embed/$videoId?rel=0'
+      ..src = youTubeEmbedUrl(videoId)
+      ..referrerPolicy = 'strict-origin-when-cross-origin'
       ..allow = 'accelerometer; autoplay; encrypted-media; picture-in-picture'
       ..allowFullscreen = true
       ..style.border = '0'

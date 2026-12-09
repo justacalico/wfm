@@ -22,6 +22,7 @@ import 'craft/sync.dart';
 import 'hash.dart';
 import 'main.dart';
 import 'native_media_player.dart';
+import 'youtube_embed.dart';
 import 'youtube_embed_native.dart';
 import 'updater.dart';
 import 'util.dart';
@@ -896,15 +897,16 @@ Future<void> openYouTubeEmbedWindow(String videoId, String title) async {
   final test = openYouTubeEmbedWindowForTesting;
   if (test != null) return test(videoId, title);
   // coverage:ignore-start
-  final embed = 'https://www.youtube-nocookie.com/embed/$videoId?rel=0';
+  final embed = youTubeEmbedUrl(videoId);
   if (!isDesktop) return openExternal('https://youtu.be/$videoId');
   final exe = await craftBinary('wfm-webview');
   if (exe.isNotEmpty && await File(exe).exists()) {
     final spawn = spawnHelperForTesting ?? spawnHelper;
-    await spawn(exe, [embed, '--title', title], {});
+    await spawn(
+        exe, [embed, '--title', title, '--referer', youTubeEmbedReferer], {});
     return;
   }
-  return openExternal(embed);
+  return openExternal('https://youtu.be/$videoId');
   // coverage:ignore-end
 }
 
