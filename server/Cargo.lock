@@ -2798,7 +2798,7 @@ dependencies = [
 
 [[package]]
 name = "wfm"
-version = "0.92.2"
+version = "0.92.3"
 dependencies = [
  "aes-gcm",
  "argon2",

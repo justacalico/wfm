@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.92.3 - 2026-12-09
+#### Bug Fixes
+- 修正媒体令牌路由 - (01fd7ca) - calico
+
+- - -
+
 ## v0.92.2 - 2026-12-09
 #### Bug Fixes
 - 桌面构建未发布时显示待发布状态 - (7c33f6e) - calico
