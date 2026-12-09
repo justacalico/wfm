@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.93.0 - 2026-12-09
+#### Features
+- 添加渲染状态接口 - (c3f583a) - calico
+
+- - -
+
 ## v0.92.4 - 2026-12-09
 #### Bug Fixes
 - 仅教师显示已提交标签 - (9c82e29) - calico
