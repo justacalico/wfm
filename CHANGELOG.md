@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.92.1 - 2026-12-09
+#### Bug Fixes
+- 修复流媒体媒体恢复 - (c2039b7) - calico
+
+- - -
+
 ## v0.92.0 - 2026-12-09
 #### Features
 - 支持上传账号选择 - (703d82a) - calico
