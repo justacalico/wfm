@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.93.2 - 2026-12-09
+#### Bug Fixes
+- 修复上传中视频被提前清出队列 - (40b080a) - calico
+
+- - -
+
 ## v0.93.1 - 2026-12-09
 #### Bug Fixes
 - 修复 YouTube 嵌入播放身份校验 - (2f8b9be) - calico
