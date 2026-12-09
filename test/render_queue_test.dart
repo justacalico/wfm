@@ -291,8 +291,12 @@ void main() {
       renderJob(id: 'r4', status: 'canceled', output: 'canceled'),
     ];
     final deleted = <String>[];
+    final uploads = [
+      uploadJson(renderId: 'r2', status: 'uploading', progress: .4),
+    ];
     installApi(extra: {
       'GET /api/renders': (_) => jobs,
+      'GET /api/youtube/uploads': (_) => uploads,
       for (final id in ['r2', 'r3', 'r4'])
         'DELETE /api/renders/$id': (_) {
           deleted.add(id);
@@ -308,15 +312,21 @@ void main() {
     expect(find.text('Clear queue'), findsOneWidget);
     expect(
         find.text(
-            'Remove 3 non-running render jobs from the queue? Exported files are kept.'),
+            'Remove 2 non-running render jobs from the queue? Exported files are kept.'),
         findsOneWidget);
     await t.tap(find.text('Cancel'));
     await settle(t);
     expect(deleted, isEmpty);
 
+    uploads.single['status'] = 'published';
+    uploads.single['progress'] = 1;
     await openQueue(t);
     await t.tap(find.byTooltip('Clear queue'));
     await settle(t);
+    expect(
+        find.text(
+            'Remove 3 non-running render jobs from the queue? Exported files are kept.'),
+        findsOneWidget);
     await t.tap(find.text('Confirm'));
     await settle(t);
     expect(deleted, ['r2', 'r3', 'r4']);
@@ -588,6 +598,46 @@ void main() {
     expect(find.textContaining('uploaded final'), findsOneWidget);
     expect(t.getTopLeft(find.text('final')).dy,
         lessThan(t.getTopLeft(find.text('newer')).dy));
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('an active upload makes its done render count as running',
+      (t) async {
+    installApi(extra: {
+      'GET /api/renders': (_) => [
+            renderJob(id: 'r3', status: 'done', output: 'final'),
+          ],
+      'GET /api/youtube/uploads': (_) => [
+            uploadJson(renderId: 'r3', status: 'uploading', progress: .4),
+          ],
+    });
+    await pumpQueue(t);
+    expect(
+        find.descendant(
+            of: find.byType(RenderQueueButton), matching: find.text('1')),
+        findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('published standalone file uploads leave the queue', (t) async {
+    installApi(extra: {
+      'GET /api/renders': (_) => <dynamic>[],
+      'GET /api/youtube/uploads': (_) => [
+            uploadJson(
+                renderId: '',
+                sourcePath: 'Exports/manual.mp4',
+                title: 'manual',
+                status: 'published',
+                progress: 1,
+                videoId: 'videoabc',
+                createdAt: 1700000000,
+                finishedAt: 1700000100),
+          ],
+    });
+    await pumpQueue(t);
+    await openQueue(t);
+    expect(find.text('manual.mp4'), findsNothing);
+    expect(find.text('No render jobs yet.'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 

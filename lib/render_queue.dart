@@ -182,9 +182,10 @@ class _RenderQueueButtonState extends State<RenderQueueButton> {
   }
 
   Future<void> _clear() async {
+    final uploads = _state.value.uploads;
     final jobs = [
       for (final job in _state.value.jobs ?? const <RenderJob>[])
-        if (!job.active) job,
+        if (!_jobActiveWithUploads(job, uploads)) job,
     ];
     _close();
     if (!await confirm(context, context.l10n.clearQueue,
@@ -297,7 +298,9 @@ class _RenderQueueButtonState extends State<RenderQueueButton> {
           child: ValueListenableBuilder<_QueueState>(
             valueListenable: _state,
             builder: (context, state, _) {
-              final active = state.jobs?.where((j) => j.active).length ?? 0;
+              final jobs = state.jobs;
+              final active =
+                  jobs == null ? 0 : _activeQueueCount(jobs, state.uploads);
               return ListTile(
                 dense: true,
                 leading: Badge(
@@ -341,6 +344,10 @@ int _jobActivity(RenderJob job, List<YouTubeUpload> uploads) {
   }
   return activity;
 }
+
+bool _jobActiveWithUploads(RenderJob job, List<YouTubeUpload> uploads) =>
+    job.active ||
+    uploads.any((upload) => upload.active && _uploadMatchesJob(upload, job));
 
 List<RenderJob> sortedQueueJobs(
     List<RenderJob> jobs, List<YouTubeUpload> uploads) {
@@ -387,7 +394,7 @@ List<_QueueEntry> _queueEntries(
         uploads: related));
   }
   for (final upload in uploads) {
-    if (!attached.contains(upload)) {
+    if (!attached.contains(upload) && upload.status != 'published') {
       entries.add(_QueueEntry(
           id: upload.id, activity: _youTubeActivity(upload), upload: upload));
     }
@@ -399,6 +406,15 @@ List<_QueueEntry> _queueEntries(
   });
   return entries;
 }
+
+bool _entryActive(_QueueEntry entry) {
+  final job = entry.job;
+  if (job != null) return _jobActiveWithUploads(job, entry.uploads);
+  return entry.upload?.active ?? false;
+}
+
+int _activeQueueCount(List<RenderJob> jobs, List<YouTubeUpload> uploads) =>
+    _queueEntries(jobs, uploads).where(_entryActive).length;
 
 class _RenderQueueFlyout extends StatelessWidget {
   final ValueListenable<_QueueState> state;
@@ -468,7 +484,9 @@ class _RenderQueueFlyout extends StatelessWidget {
                     visualDensity: VisualDensity.compact,
                     icon: const Icon(Icons.clear_all, size: 20),
                     tooltip: l10n.clearQueue,
-                    onPressed: jobs?.any((job) => !job.active) ?? false
+                    onPressed: jobs?.any((job) =>
+                                !_jobActiveWithUploads(job, value.uploads)) ??
+                            false
                         ? onClear
                         : null,
                   ),
