@@ -1,0 +1,81 @@
+--- a/apps/filmcraft-web/src/fs.rs
++++ b/apps/filmcraft-web/src/fs.rs
+@@ -58,7 +58,7 @@
+     urgent: HashSet<(u32, u64)>,
+     high_inflight: usize,
+     low_inflight: usize,
+-    failed: HashMap<(u32, u64), String>,
++    failed: HashMap<(u32, u64), web_time::Instant>,
+     /// Remotes registered cold: bytes arrive only when a read asks for them, never from the
+     /// idle background fill (a proxied original would otherwise download in full anyway).
+     cold: HashSet<u32>,
+@@ -559,8 +559,8 @@
+                         fs.chunks.insert((id, c), (v.into(), t));
+                         fs.evict();
+                     }
+-                    Err(e) => {
+-                        fs.failed.insert((id, c), format!("{e:?}"));
++                    Err(_) => {
++                        fs.failed.insert((id, c), web_time::Instant::now());
+                     }
+                 }
+             }
+@@ -601,14 +601,17 @@
+             let fs = fs.borrow();
+             (c0..=c1).filter(|c| !fs.chunks.contains_key(&(self.id, *c))).collect()
+         });
+-        if let Some(e) = FS.with(|fs| missing.iter().find_map(|c| fs.borrow().failed.get(&(self.id, *c)).cloned())) {
+-            return Err(io::Error::other(format!("file read failed: {e}")));
+-        }
+         if !missing.is_empty() {
++            let now = web_time::Instant::now();
+             let window_end = (c1 + ahead).min(last);
+             focus_remote(self.id, c0.saturating_sub(1), window_end, last);
+             for c in missing.iter().copied().rev() {
+-                request(self.id, c);
++                let cooling = FS.with(|fs| {
++                    matches!(fs.borrow().failed.get(&(self.id, c)), Some(at) if now.duration_since(*at) < std::time::Duration::from_secs(10))
++                });
++                if !cooling {
++                    request(self.id, c);
++                }
+             }
+             for c in c1 + 1..=window_end {
+                 request_back(self.id, c);
+--- a/crates/engine/src/media_pool.rs
++++ b/crates/engine/src/media_pool.rs
+@@ -418,7 +418,7 @@
+                     log::warn!("media offline: {path}: {e}");
+                     let reason = if matches!(e, MediaError::Offline(_)) { OfflineReason::Missing } else { OfflineReason::Unreadable };
+                     self.set_offline(item, reason, path, &e.to_string());
+-                    Arc::new(SlateSource::new(m.info.clone(), &file_name(path), reason))
++                    return Some(Arc::new(SlateSource::new(m.info.clone(), &file_name(path), reason)));
+                 }
+             },
+         };
+@@ -981,6 +981,25 @@
+     }
+ 
+     #[test]
++    fn missing_media_is_retried_until_the_file_returns() {
++        let dir = crate::media_test_util::tmp_dir("media-returns");
++        let movie = dir.join("a.mp4");
++        crate::media_test_util::make_movie(&movie, filmcraft_media::DemoScene::Aurora, 64, 36, 12);
++        let (s, items, _) = crate::media_test_util::session_with(&[&movie]);
++        std::fs::remove_file(&movie).unwrap();
++        let pool = MediaPool::default();
++        let missing = pool.source_for(&s.project, items[0], &*s.services).unwrap();
++        let req = FrameRequest { time: filmcraft_time::Tick::ZERO, scale: 1.0 };
++        assert_eq!(missing.video_frame(req).unwrap().to_rgba8(), filmcraft_render::offline::slate_rgba8(64, 36, "a.mp4", OfflineReason::Missing));
++        assert!(pool.offline_status(items[0]).is_some());
++
++        crate::media_test_util::make_movie(&movie, filmcraft_media::DemoScene::Aurora, 64, 36, 12);
++        let recovered = pool.source_for(&s.project, items[0], &*s.services).unwrap();
++        assert!(pool.offline_status(items[0]).is_none());
++        assert_ne!(recovered.video_frame(req).unwrap().to_rgba8(), filmcraft_render::offline::slate_rgba8(64, 36, "a.mp4", OfflineReason::Missing));
++    }
++
++    #[test]
+     fn open_file_prefers_the_hosts_reader() {
+         let wav = filmcraft_media::wav::write_wav16(&[0.0, 0.5, -0.5, 0.25], 2, 48_000);
+         let s = MediaPool::default().open_file("a.wav", &ReaderOnly(wav.into())).unwrap();

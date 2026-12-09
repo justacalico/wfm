@@ -151,6 +151,14 @@ pub trait Db: Send + Sync {
         ua: &str,
     ) -> DbResult<()>;
     async fn session_user(&self, token_hash: &str, now: i64) -> DbResult<(String, String)>;
+    async fn create_media_token(
+        &self,
+        token_hash: &str,
+        user_id: &str,
+        project_id: &str,
+        expires: i64,
+    ) -> DbResult<()>;
+    async fn media_token_project(&self, token_hash: &str, now: i64) -> DbResult<(String, String)>;
     async fn delete_session(&self, token_hash: &str) -> DbResult<()>;
     async fn delete_user_sessions(&self, user_id: &str) -> DbResult<()>;
     async fn list_sessions(&self, user_id: &str) -> DbResult<Vec<SessionInfo>>;

@@ -101,7 +101,6 @@ pub struct AppState {
     pub provider_states: Mutex<HashMap<String, (String, String, i64)>>,
     pub quota_reserved: Mutex<HashMap<String, u64>>,
     pub upload_inflight: Mutex<HashMap<String, (u32, u64)>>,
-    pub media_tokens: Mutex<HashMap<String, (String, String, i64)>>,
     pub thumb_jobs: Mutex<HashSet<String>>,
     pub thumb_permits: Arc<tokio::sync::Semaphore>,
     pub write_hits: Mutex<HashMap<String, (u32, Instant)>>,
@@ -204,17 +203,11 @@ impl FromRequestParts<Arc<AppState>> for Session {
         let (uid, csrf) = match state.db.session_user(&th, AppState::now()).await {
             Ok(v) => v,
             Err(_) => {
-                let scoped = {
-                    let mut tokens = state.media_tokens.lock().unwrap();
-                    match tokens.get(&th).cloned() {
-                        Some((uid, pid, exp)) if exp > AppState::now() => Some((uid, pid)),
-                        Some((_, _, _)) => {
-                            tokens.remove(&th);
-                            None
-                        }
-                        None => None,
-                    }
-                };
+                let scoped = state
+                    .db
+                    .media_token_project(&th, AppState::now())
+                    .await
+                    .ok();
                 match scoped {
                     Some((uid, pid))
                         if parts.method == axum::http::Method::GET

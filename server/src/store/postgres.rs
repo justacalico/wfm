@@ -1039,6 +1039,58 @@ impl Db for PgDb {
         }
     }
 
+    async fn create_media_token(
+        &self,
+        token_hash: &str,
+        user_id: &str,
+        project_id: &str,
+        expires: i64,
+    ) -> DbResult<()> {
+        sqlx::query(
+            "INSERT INTO media_tokens(token_hash,user_id,project_id,created_at,expires_at)
+             VALUES($1,$2,$3,EXTRACT(EPOCH FROM now())::BIGINT,$4)",
+        )
+        .bind(token_hash)
+        .bind(user_id)
+        .bind(project_id)
+        .bind(expires)
+        .execute(&self.pool)
+        .await
+        .map(|_| ())
+        .map_err(map_err)
+    }
+
+    async fn media_token_project(&self, token_hash: &str, now: i64) -> DbResult<(String, String)> {
+        let row = sqlx::query(
+            "SELECT user_id,project_id,expires_at FROM media_tokens WHERE token_hash=$1",
+        )
+        .bind(token_hash)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(map_err)?;
+        match row {
+            Some(r) if r.get::<i64, _>("expires_at") > now => {
+                Ok((r.get("user_id"), r.get("project_id")))
+            }
+            Some(_) => {
+                sqlx::query("DELETE FROM media_tokens WHERE token_hash=$1")
+                    .bind(token_hash)
+                    .execute(&self.pool)
+                    .await
+                    .map_err(map_err)?;
+                Err(DbError::NotFound)
+            }
+            None => {
+                sqlx::query("DELETE FROM media_tokens WHERE expires_at<=$1")
+                    .bind(now)
+                    .execute(&self.pool)
+                    .await
+                    .map_err(map_err)?;
+                Err(DbError::NotFound)
+            }
+        }
+    }
+
     async fn delete_session(&self, token_hash: &str) -> DbResult<()> {
         sqlx::query("DELETE FROM sessions WHERE token_hash=$1")
             .bind(token_hash)
@@ -3822,6 +3874,25 @@ mod tests {
         db.create_user(&u, "h").await.unwrap();
         db.delete_user(&user_id).await.unwrap();
         assert!(db.progress_template_get(&user_id).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn media_tokens_survive_outside_process_memory() {
+        let url = match std::env::var("WFM_TEST_PG") {
+            Ok(u) if !u.is_empty() => u,
+            _ => return,
+        };
+        let _guard = PG_TEST_LOCK.lock().await;
+        let db = connect(&url).await.unwrap();
+        let token = format!("media-{}", crate::model::new_id());
+        db.create_media_token(&token, "user", "project", 20)
+            .await
+            .unwrap();
+        assert_eq!(
+            db.media_token_project(&token, 10).await.unwrap(),
+            ("user".into(), "project".into())
+        );
+        assert!(db.media_token_project(&token, 21).await.is_err());
     }
 
     #[tokio::test]

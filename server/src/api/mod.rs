@@ -5828,12 +5828,15 @@ async fn media_token(
     }
     let token = model::new_token();
     let expires = AppState::now() + 24 * 3600;
-    let mut tokens = s.media_tokens.lock().unwrap();
-    tokens.retain(|_, (_, _, exp)| *exp > AppState::now());
-    tokens.insert(
-        model::token_hash(&token),
-        (session.user.id.clone(), id, expires),
-    );
+    if let Err(e) =
+        s.db.create_media_token(&model::token_hash(&token), &session.user.id, &id, expires)
+            .await
+    {
+        return err(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            &format!("media token: {e}"),
+        );
+    }
     Json(json!({"token": token, "expiresAt": expires})).into_response()
 }
 
@@ -6759,7 +6762,6 @@ mod tests {
             provider_states: Mutex::new(HashMap::new()),
             quota_reserved: Mutex::new(HashMap::new()),
             upload_inflight: Mutex::new(HashMap::new()),
-            media_tokens: Mutex::new(HashMap::new()),
             thumb_jobs: Mutex::new(HashSet::new()),
             thumb_permits: Arc::new(tokio::sync::Semaphore::new(2)),
             write_hits: Mutex::new(HashMap::new()),

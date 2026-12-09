@@ -1140,7 +1140,6 @@ done
             provider_states: Mutex::new(HashMap::new()),
             quota_reserved: Mutex::new(HashMap::new()),
             upload_inflight: Mutex::new(HashMap::new()),
-            media_tokens: Mutex::new(HashMap::new()),
             thumb_jobs: Mutex::new(HashSet::new()),
             thumb_permits: Arc::new(tokio::sync::Semaphore::new(2)),
             write_hits: Mutex::new(HashMap::new()),
