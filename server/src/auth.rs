@@ -211,7 +211,7 @@ impl FromRequestParts<Arc<AppState>> for Session {
                 match scoped {
                     Some((uid, pid))
                         if parts.method == axum::http::Method::GET
-                            && parts.uri.path() == format!("/api/projects/{pid}/download") =>
+                            && parts.uri.path() == format!("/projects/{pid}/download") =>
                     {
                         (uid, String::new())
                     }

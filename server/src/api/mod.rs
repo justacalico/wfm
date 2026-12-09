@@ -9847,7 +9847,7 @@ mod tests {
         let v = body_json(r).await;
         let token = v["token"].as_str().unwrap();
 
-        let uri = format!("/api/projects/{}/download?path=Raw/clip.mp4", p.id);
+        let uri = format!("/projects/{}/download?path=Raw/clip.mp4", p.id);
         let req = axum::http::Request::builder()
             .method("GET")
             .uri(uri)
@@ -9875,6 +9875,36 @@ mod tests {
             .unwrap();
         let (mut parts, _) = req.into_parts();
         assert!(Session::from_request_parts(&mut parts, &s).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn media_token_download_works_through_the_nested_api_router() {
+        use tower::ServiceExt;
+
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let student = user(Role::Student);
+        s.db.create_user(&student, "h").await.unwrap();
+        let p = project(&student);
+        s.db.create_project(&p).await.unwrap();
+        put_clip(s.clone(), &student, &p, "Raw/clip.mp4").await;
+        let r = media_token(State(s.clone()), session(&student), Path(p.id.clone())).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let v = body_json(r).await;
+        let token = v["token"].as_str().unwrap();
+        let req = axum::http::Request::builder()
+            .method("GET")
+            .uri(format!(
+                "/api/projects/{}/download?path=Raw%2Fclip.mp4",
+                p.id
+            ))
+            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+            .header(header::RANGE, "bytes=0-3")
+            .body(Body::empty())
+            .unwrap();
+        let r = router(s.clone()).oneshot(req).await.unwrap();
+        assert_eq!(r.status(), StatusCode::PARTIAL_CONTENT);
     }
 
     #[tokio::test]
