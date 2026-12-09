@@ -1601,6 +1601,9 @@ void main() {
     await t.tap(del.at(1));
     await settle(t);
     expect(rcalls, 2);
+    await t.tap(find.text('OK'));
+    await settle(t);
+    expect(find.text('Share project'), findsNothing);
   });
 
   testWidgets('share dialog stacks pickers on narrow screens', (t) async {

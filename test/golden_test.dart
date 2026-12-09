@@ -400,6 +400,8 @@ void main() {
     await settle(t);
     await snap(t, '$dir/videos_manage');
 
+    await tapNav(t, 'For review');
+    await snap(t, '$dir/review');
     await tapNav(t, 'Manage');
     await snap(t, '$dir/manage_accounts');
     await t.tap(find.text('Activity'));

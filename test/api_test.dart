@@ -1322,6 +1322,43 @@ void main() {
         'DELETE /api/projects/p1/comments/c1': {'ok': true},
         'POST /api/projects/p1/submit': {'ok': true, 'status': 'submitted'},
         'POST /api/projects/p1/review': {'ok': true, 'status': 'reviewed'},
+        'POST /api/projects/p1/final-cut': {'ok': true, 'finalState': 'final'},
+        'POST /api/projects/p1/final-cut/review': {
+          'ok': true,
+          'finalState': 'approved'
+        },
+        'GET /api/review/turned-in': [
+          {
+            'assignmentId': 'a1',
+            'assignmentName': 'Assignment',
+            'projectId': 'p1',
+            'projectName': 'Project',
+            'studentId': 'u2',
+            'studentUsername': 'bob',
+            'studentName': 'Bob',
+            'classId': 'c1',
+            'className': 'Class',
+            'classUnmanaged': true,
+            'teacherId': 't1',
+            'teacherName': 'Teacher',
+            'status': 'submitted',
+            'submittedAt': 2,
+            'submissions': 3,
+            'late': true,
+            'exportPath': 'Exports/final.mp4'
+          }
+        ],
+        'GET /api/review/final-cuts': [
+          {
+            'projectId': 'p2',
+            'projectName': 'Final',
+            'studentId': 'u2',
+            'studentUsername': 'bob',
+            'finalState': 'final',
+            'finalAt': 4,
+            'exportPath': 'Exports/final.mp4'
+          }
+        ],
       }));
       final cs = await api.comments('p1');
       expect(cs.length, 2);
@@ -1334,8 +1371,24 @@ void main() {
       await api.editComment('p1', 'c1', 'revised');
       expect(lastRequest!.url.path, '/api/projects/p1/comments/c1');
       await api.deleteComment('p1', 'c1');
-      expect(await api.submitProject('p1'), 'submitted');
+      expect(await api.submitProject('p1', exportPath: 'Exports/final.mp4'),
+          'submitted');
       expect(lastRequest!.url.path, '/api/projects/p1/submit');
+      expect(jsonDecode(utf8.decode(lastRequest!.bodyBytes))['exportPath'],
+          'Exports/final.mp4');
+      expect(await api.finalCutProject('p1', exportPath: 'Exports/final.mp4'),
+          'final');
+      expect(await api.reviewFinalCut('p1', 'approved'), 'approved');
+      final turned = await api.turnedInReview();
+      expect(turned.single.assignmentName, 'Assignment');
+      expect(turned.single.studentLabel, 'Bob');
+      expect(turned.single.classUnmanaged, isTrue);
+      expect(turned.single.late, isTrue);
+      expect(turned.single.fileName, 'final.mp4');
+      final finals = await api.finalCutReview();
+      expect(finals.single.projectName, 'Final');
+      expect(finals.single.finalState, 'final');
+      expect(finals.single.studentLabel, 'bob');
       expect(await api.reviewProject('p1', 'reviewed'), 'reviewed');
       expect(jsonDecode(utf8.decode(lastRequest!.bodyBytes))['status'],
           'reviewed');
@@ -1343,12 +1396,21 @@ void main() {
         'id': 'p1',
         'status': 'submitted',
         'submittedAt': 1,
-        'reviewedBy': 't1'
+        'reviewedBy': 't1',
+        'submissionExportPath': 'Exports/draft.mp4',
+        'finalState': 'final',
+        'finalAt': 7,
+        'finalExportPath': 'Exports/final.mp4',
+        'finalReviewedBy': 't2'
       });
       expect(p.locked, isTrue);
       expect(p.editable, isFalse);
       expect(p.copyWith(status: 'draft').status, 'draft');
       expect(p.copyWith(status: 'draft').locked, isFalse);
+      expect(p.submissionExportPath, 'Exports/draft.mp4');
+      expect(p.finalAt, 7);
+      expect(p.finalReviewedBy, 't2');
+      expect(p.copyWith(finalState: '', finalExportPath: '').finalState, '');
     });
   });
 

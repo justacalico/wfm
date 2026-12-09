@@ -1,7 +1,9 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'announcements.dart';
 import 'api.dart';
 import 'connect.dart';
@@ -13,6 +15,7 @@ import 'platform.dart';
 import 'prefs.dart';
 import 'privacy.dart';
 import 'render_queue.dart';
+import 'review.dart';
 import 'projects.dart';
 import 'shared.dart';
 import 'invite.dart';
@@ -76,7 +79,9 @@ class WfmAppState extends State<WfmApp> {
     Api.i.onSignedOut = () {
       Prefs.i.dropPending();
       navKey.currentState?.pushAndRemoveUntil(
-          MaterialPageRoute(builder: (_) => const Gate()), (_) => false);
+        MaterialPageRoute(builder: (_) => const Gate()),
+        (_) => false,
+      );
     };
     Api.i.sessionChanged = (t) {
       if (!isNativeApp) return;
@@ -94,8 +99,10 @@ class WfmAppState extends State<WfmApp> {
         final code = p.getString('locale');
         if (code != null && code.isNotEmpty) {
           final parts = code.split('_');
-          localeCtl.value = Locale(parts[0],
-              parts.length > 1 && parts[1].isNotEmpty ? parts[1] : null);
+          localeCtl.value = Locale(
+            parts[0],
+            parts.length > 1 && parts[1].isNotEmpty ? parts[1] : null,
+          );
         }
       });
     });
@@ -115,7 +122,9 @@ class WfmAppState extends State<WfmApp> {
     if (code != null && code.isNotEmpty) {
       final parts = code.split('_');
       localeCtl.value = Locale(
-          parts[0], parts.length > 1 && parts[1].isNotEmpty ? parts[1] : null);
+        parts[0],
+        parts.length > 1 && parts[1].isNotEmpty ? parts[1] : null,
+      );
     } else {
       localeCtl.value = null;
     }
@@ -147,10 +156,12 @@ class WfmAppState extends State<WfmApp> {
       ],
       home: Gate(uri: widget.uri),
       builder: (context, child) => isDesktop
-          ? Column(children: [
-              nativeTitleBar(),
-              Expanded(child: child ?? const SizedBox.shrink()),
-            ])
+          ? Column(
+              children: [
+                nativeTitleBar(),
+                Expanded(child: child ?? const SizedBox.shrink()),
+              ],
+            )
           : child ?? const SizedBox.shrink(),
       debugShowCheckedModeBanner: false,
     );
@@ -164,12 +175,13 @@ class WfmAppState extends State<WfmApp> {
   void setLocale(Locale? l) {
     setState(() => localeCtl.value = l);
     Prefs.i.set(
-        'locale',
-        l == null
-            ? null
-            : l.countryCode == null
-                ? l.languageCode
-                : '${l.languageCode}_${l.countryCode}');
+      'locale',
+      l == null
+          ? null
+          : l.countryCode == null
+              ? l.languageCode
+              : '${l.languageCode}_${l.countryCode}',
+    );
   }
 
   void setStreamerMode(bool enabled) {
@@ -179,7 +191,10 @@ class WfmAppState extends State<WfmApp> {
 }
 
 InputDecoration dec(String label, [String? hint]) => InputDecoration(
-    labelText: label, hintText: hint, border: const OutlineInputBorder());
+      labelText: label,
+      hintText: hint,
+      border: const OutlineInputBorder(),
+    );
 
 final _toasts = <OverlayEntry>[];
 final _toastGen = ValueNotifier(0);
@@ -195,12 +210,15 @@ void snack(BuildContext context, Object e, {bool good = false}) {
 
   _toasts.removeWhere((t) => !t.mounted);
   entry = OverlayEntry(
-      builder: (_) => ValueListenableBuilder<int>(
-          valueListenable: _toastGen,
-          builder: (_, __, ___) => Positioned(
-              top: 12 + _toasts.indexOf(entry) * 64,
-              left: 12,
-              child: Notice('$e', good: good, onClose: dismiss))));
+    builder: (_) => ValueListenableBuilder<int>(
+      valueListenable: _toastGen,
+      builder: (_, __, ___) => Positioned(
+        top: 12 + _toasts.indexOf(entry) * 64,
+        left: 12,
+        child: Notice('$e', good: good, onClose: dismiss),
+      ),
+    ),
+  );
   _toasts.add(entry);
   Overlay.of(context).insert(entry);
 }
@@ -209,14 +227,19 @@ Widget errorView(BuildContext context, Object err, VoidCallback onRetry) =>
     Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.cloud_off_outlined, size: 32),
-          const SizedBox(height: 12),
-          Text('$err', textAlign: TextAlign.center),
-          const SizedBox(height: 12),
-          FilledButton.tonal(
-              onPressed: onRetry, child: Text(context.l10n.retry)),
-        ]),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.cloud_off_outlined, size: 32),
+            const SizedBox(height: 12),
+            Text('$err', textAlign: TextAlign.center),
+            const SizedBox(height: 12),
+            FilledButton.tonal(
+              onPressed: onRetry,
+              child: Text(context.l10n.retry),
+            ),
+          ],
+        ),
       ),
     );
 
@@ -224,8 +247,12 @@ class Notice extends StatefulWidget {
   final String message;
   final bool good;
   final VoidCallback onClose;
-  const Notice(this.message,
-      {super.key, this.good = false, required this.onClose});
+  const Notice(
+    this.message, {
+    super.key,
+    this.good = false,
+    required this.onClose,
+  });
 
   @override
   State<Notice> createState() => _NoticeState();
@@ -235,8 +262,9 @@ class _NoticeState extends State<Notice> with SingleTickerProviderStateMixin {
   Timer? _timer;
   bool _closing = false;
   late final AnimationController _anim = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 250))
-    ..forward();
+    vsync: this,
+    duration: const Duration(milliseconds: 250),
+  )..forward();
 
   @override
   void initState() {
@@ -266,42 +294,56 @@ class _NoticeState extends State<Notice> with SingleTickerProviderStateMixin {
     return FadeTransition(
       opacity: curved,
       child: SlideTransition(
-        position:
-            curved.drive(Tween(begin: const Offset(-1, 0), end: Offset.zero)),
-        child: Stack(children: [
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 360),
-            child: Card(
-              elevation: 6,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(28, 10, 10, 10),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(
-                      widget.good
-                          ? Icons.check_circle_outline
-                          : Icons.error_outline,
-                      size: 18,
-                      color: widget.good ? cs.primary : cs.error),
-                  const SizedBox(width: 8),
-                  Flexible(
-                      child: Text(widget.message,
-                          maxLines: 4, overflow: TextOverflow.ellipsis)),
-                ]),
+        position: curved.drive(
+          Tween(begin: const Offset(-1, 0), end: Offset.zero),
+        ),
+        child: Stack(
+          children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 360),
+              child: Card(
+                elevation: 6,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(28, 10, 10, 10),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        widget.good
+                            ? Icons.check_circle_outline
+                            : Icons.error_outline,
+                        size: 18,
+                        color: widget.good ? cs.primary : cs.error,
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          widget.message,
+                          maxLines: 4,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
-          ),
-          PositionedDirectional(
-            top: 0,
-            start: 0,
-            child: IconButton(
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints.tightFor(width: 22, height: 22),
-              iconSize: 13,
-              icon: const Icon(Icons.close),
-              onPressed: dismiss,
+            PositionedDirectional(
+              top: 0,
+              start: 0,
+              child: IconButton(
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 22,
+                  height: 22,
+                ),
+                iconSize: 13,
+                icon: const Icon(Icons.close),
+                onPressed: dismiss,
+              ),
             ),
-          ),
-        ]),
+          ],
+        ),
       ),
     );
   }
@@ -331,12 +373,15 @@ Widget themeMenu(WfmAppState app, AppLocalizations l10n) =>
           (AppTheme.oled, l10n.themeOled),
         ])
           PopupMenuItem(
-              value: t,
-              child: Row(children: [
+            value: t,
+            child: Row(
+              children: [
                 Icon(themeIcon(t), size: 16),
                 const SizedBox(width: 8),
                 Text(label),
-              ])),
+              ],
+            ),
+          ),
       ],
     );
 
@@ -351,64 +396,78 @@ class AuthPickers extends StatelessWidget {
     final tight = MediaQuery.sizeOf(context).width < 480;
     return AnimatedBuilder(
       animation: Listenable.merge([app.themeCtl, app.localeCtl]),
-      builder: (context, _) => Row(mainAxisSize: MainAxisSize.min, children: [
-        DropdownButtonHideUnderline(
-          child: DropdownButton<Locale?>(
-            value: app.appLocale,
-            icon: const Icon(Icons.language),
-            items: [
-              for (final e in langNames.entries)
-                DropdownMenuItem(
+      builder: (context, _) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          DropdownButtonHideUnderline(
+            child: DropdownButton<Locale?>(
+              value: app.appLocale,
+              icon: const Icon(Icons.language),
+              items: [
+                for (final e in langNames.entries)
+                  DropdownMenuItem(
                     value: e.key,
-                    child: Text(e.key == null ? l10n.langSystem : e.value)),
-            ],
-            onChanged: (v) {
-              app.setLocale(v);
-              FocusManager.instance.primaryFocus?.unfocus();
-            },
+                    child: Text(e.key == null ? l10n.langSystem : e.value),
+                  ),
+              ],
+              onChanged: (v) {
+                app.setLocale(v);
+                FocusManager.instance.primaryFocus?.unfocus();
+              },
+            ),
           ),
-        ),
-        const SizedBox(width: 8),
-        if (tight)
-          themeMenu(app, l10n)
-        else
-          SegmentedButton<AppTheme>(
-            showSelectedIcon: false,
-            style: const ButtonStyle(visualDensity: VisualDensity.compact),
-            segments: [
-              ButtonSegment(
+          const SizedBox(width: 8),
+          if (tight)
+            themeMenu(app, l10n)
+          else
+            SegmentedButton<AppTheme>(
+              showSelectedIcon: false,
+              style: const ButtonStyle(visualDensity: VisualDensity.compact),
+              segments: [
+                ButtonSegment(
                   value: AppTheme.system,
                   icon: const Icon(Icons.brightness_auto, size: 16),
-                  tooltip: l10n.themeSystem),
-              ButtonSegment(
+                  tooltip: l10n.themeSystem,
+                ),
+                ButtonSegment(
                   value: AppTheme.light,
                   icon: const Icon(Icons.light_mode, size: 16),
-                  tooltip: l10n.themeLight),
-              ButtonSegment(
+                  tooltip: l10n.themeLight,
+                ),
+                ButtonSegment(
                   value: AppTheme.dark,
                   icon: const Icon(Icons.dark_mode, size: 16),
-                  tooltip: l10n.themeDark),
-              ButtonSegment(
+                  tooltip: l10n.themeDark,
+                ),
+                ButtonSegment(
                   value: AppTheme.oled,
                   icon: const Icon(Icons.brightness_2, size: 16),
-                  tooltip: l10n.themeOled),
-            ],
-            selected: {app.appTheme},
-            onSelectionChanged: (s) {
-              app.setTheme(s.first);
-              FocusManager.instance.primaryFocus?.unfocus();
-            },
-          ),
-      ]),
+                  tooltip: l10n.themeOled,
+                ),
+              ],
+              selected: {app.appTheme},
+              onSelectionChanged: (s) {
+                app.setTheme(s.first);
+                FocusManager.instance.primaryFocus?.unfocus();
+              },
+            ),
+        ],
+      ),
     );
   }
 }
 
-Future<String?> promptText(BuildContext context, String title, String label,
-        [String initial = '', bool Function(String)? valid]) =>
+Future<String?> promptText(
+  BuildContext context,
+  String title,
+  String label, [
+  String initial = '',
+  bool Function(String)? valid,
+]) =>
     showDialog<String>(
-        context: context,
-        builder: (_) => _PromptDialog(title, label, initial, valid));
+      context: context,
+      builder: (_) => _PromptDialog(title, label, initial, valid),
+    );
 
 class _PromptDialog extends StatefulWidget {
   final String title, label, initial;
@@ -432,24 +491,27 @@ class _PromptDialogState extends State<_PromptDialog> {
     return AlertDialog(
       title: Text(widget.title),
       content: TextField(
-          controller: _c,
-          decoration: dec(widget.label),
-          autofocus: true,
-          onChanged: (_) => setState(() {}),
-          onSubmitted: (v) {
-            if (widget.valid == null || widget.valid!(v.trim())) {
-              Navigator.pop(context, v.trim());
-            }
-          }),
+        controller: _c,
+        decoration: dec(widget.label),
+        autofocus: true,
+        onChanged: (_) => setState(() {}),
+        onSubmitted: (v) {
+          if (widget.valid == null || widget.valid!(v.trim())) {
+            Navigator.pop(context, v.trim());
+          }
+        },
+      ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(context.l10n.cancel)),
+          onPressed: () => Navigator.pop(context),
+          child: Text(context.l10n.cancel),
+        ),
         FilledButton(
-            onPressed: widget.valid == null || widget.valid!(_c.text.trim())
-                ? () => Navigator.pop(context, _c.text.trim())
-                : null,
-            child: Text(context.l10n.ok)),
+          onPressed: widget.valid == null || widget.valid!(_c.text.trim())
+              ? () => Navigator.pop(context, _c.text.trim())
+              : null,
+          child: Text(context.l10n.ok),
+        ),
       ],
     );
   }
@@ -463,11 +525,13 @@ Future<bool> confirm(BuildContext context, String title, String body) async =>
         content: Text(body),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(ctx.l10n.cancel)),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(ctx.l10n.cancel),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(ctx.l10n.confirm)),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(ctx.l10n.confirm),
+          ),
         ],
       ),
     ) ==
@@ -499,8 +563,9 @@ Future<Widget> homeGate({bool openSettings = false}) async {
 Future<void> toGate(BuildContext context) async {
   final page = await homeGate();
   if (!context.mounted) return;
-  Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => page), (_) => false);
+  Navigator.of(
+    context,
+  ).pushAndRemoveUntil(MaterialPageRoute(builder: (_) => page), (_) => false);
 }
 
 class Gate extends StatefulWidget {
@@ -557,23 +622,31 @@ class GateError extends StatelessWidget {
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.cloud_off_outlined, size: 40),
-            const SizedBox(height: 12),
-            Text(l10n.serverUnreachable('$error'), textAlign: TextAlign.center),
-            const SizedBox(height: 12),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pushReplacement(
-                  MaterialPageRoute(builder: (_) => const Gate())),
-              child: Text(l10n.retry),
-            ),
-            if (isNativeApp) ...[
-              const SizedBox(height: 8),
-              TextButton(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.cloud_off_outlined, size: 40),
+              const SizedBox(height: 12),
+              Text(
+                l10n.serverUnreachable('$error'),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: () => Navigator.of(context).pushReplacement(
+                  MaterialPageRoute(builder: (_) => const Gate()),
+                ),
+                child: Text(l10n.retry),
+              ),
+              if (isNativeApp) ...[
+                const SizedBox(height: 8),
+                TextButton(
                   onPressed: () => changeServer(context),
-                  child: Text(l10n.changeServer)),
+                  child: Text(l10n.changeServer),
+                ),
+              ],
             ],
-          ]),
+          ),
         ),
       ),
     );
@@ -621,40 +694,51 @@ class _SetupPageState extends State<SetupPage> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(backgroundColor: Colors.transparent, actions: const [
-        Padding(padding: EdgeInsets.only(right: 8), child: AuthPickers()),
-      ]),
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        actions: const [
+          Padding(padding: EdgeInsets.only(right: 8), child: AuthPickers()),
+        ],
+      ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 360),
           child: ListView(
-              shrinkWrap: true,
-              padding: const EdgeInsets.all(24),
-              children: [
-                Row(children: [
+            shrinkWrap: true,
+            padding: const EdgeInsets.all(24),
+            children: [
+              Row(
+                children: [
                   Image.asset('assets/icon.png', width: 32, height: 32),
                   const SizedBox(width: 10),
                   Expanded(
-                      child: Text(l10n.welcomeTitle,
-                          style: Theme.of(context).textTheme.headlineSmall)),
-                ]),
-                const SizedBox(height: 8),
-                Text(l10n.setupSubtitle),
-                const SizedBox(height: 20),
-                TextField(controller: _name, decoration: dec(l10n.yourName)),
-                const SizedBox(height: 12),
-                TextField(controller: _user, decoration: dec(l10n.username)),
-                const SizedBox(height: 12),
-                TextField(
-                    controller: _pass,
-                    obscureText: true,
-                    decoration: dec(l10n.password),
-                    onSubmitted: (_) => _go()),
-                const SizedBox(height: 20),
-                FilledButton(
-                    onPressed: _busy ? null : _go,
-                    child: Text(_busy ? l10n.creating : l10n.createOwner)),
-              ]),
+                    child: Text(
+                      l10n.welcomeTitle,
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(l10n.setupSubtitle),
+              const SizedBox(height: 20),
+              TextField(controller: _name, decoration: dec(l10n.yourName)),
+              const SizedBox(height: 12),
+              TextField(controller: _user, decoration: dec(l10n.username)),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _pass,
+                obscureText: true,
+                decoration: dec(l10n.password),
+                onSubmitted: (_) => _go(),
+              ),
+              const SizedBox(height: 20),
+              FilledButton(
+                onPressed: _busy ? null : _go,
+                child: Text(_busy ? l10n.creating : l10n.createOwner),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -699,46 +783,58 @@ class _LoginPageState extends State<LoginPage> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return Scaffold(
-      appBar: AppBar(backgroundColor: Colors.transparent, actions: const [
-        Padding(padding: EdgeInsets.only(right: 8), child: AuthPickers()),
-      ]),
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        actions: const [
+          Padding(padding: EdgeInsets.only(right: 8), child: AuthPickers()),
+        ],
+      ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 360),
           child: ListView(
-              shrinkWrap: true,
-              padding: const EdgeInsets.all(24),
-              children: [
-                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            shrinkWrap: true,
+            padding: const EdgeInsets.all(24),
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
                   Image.asset('assets/icon.png', width: 36, height: 36),
                   const SizedBox(width: 10),
-                  Text(l10n.appTitle,
-                      style: Theme.of(context).textTheme.headlineMedium),
-                ]),
-                const SizedBox(height: 24),
-                TextField(
-                    controller: _user,
-                    decoration: dec(l10n.username),
-                    autofocus: true),
-                const SizedBox(height: 12),
-                TextField(
-                    controller: _pass,
-                    obscureText: true,
-                    decoration: dec(l10n.password),
-                    onSubmitted: (_) => _go()),
-                const SizedBox(height: 20),
-                FilledButton(
-                    onPressed: _busy ? null : _go,
-                    child: Text(_busy ? l10n.signingIn : l10n.signIn)),
-                if (isNativeApp) ...[
-                  const SizedBox(height: 12),
-                  TextButton.icon(
-                      onPressed: () => changeServer(context),
-                      icon: const Icon(Icons.dns_outlined, size: 16),
-                      label:
-                          Text(Api.i.baseUrl, overflow: TextOverflow.ellipsis)),
+                  Text(
+                    l10n.appTitle,
+                    style: Theme.of(context).textTheme.headlineMedium,
+                  ),
                 ],
-              ]),
+              ),
+              const SizedBox(height: 24),
+              TextField(
+                controller: _user,
+                decoration: dec(l10n.username),
+                autofocus: true,
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _pass,
+                obscureText: true,
+                decoration: dec(l10n.password),
+                onSubmitted: (_) => _go(),
+              ),
+              const SizedBox(height: 20),
+              FilledButton(
+                onPressed: _busy ? null : _go,
+                child: Text(_busy ? l10n.signingIn : l10n.signIn),
+              ),
+              if (isNativeApp) ...[
+                const SizedBox(height: 12),
+                TextButton.icon(
+                  onPressed: () => changeServer(context),
+                  icon: const Icon(Icons.dns_outlined, size: 16),
+                  label: Text(Api.i.baseUrl, overflow: TextOverflow.ellipsis),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );
@@ -764,13 +860,7 @@ class ShellState extends State<Shell> {
   @override
   void initState() {
     super.initState();
-    if (widget.openSettings) {
-      var page = 6;
-      if (_showManage) page++;
-      if (Api.i.user?.role == 'owner' && !Privacy.enabled) page++;
-      if (!isNativeApp) page++;
-      _page = page;
-    }
+    if (widget.openSettings) _page = _pages(_showManage).length - 1;
     refreshShared();
     refreshNotifs();
   }
@@ -810,7 +900,10 @@ class ShellState extends State<Shell> {
     Widget page() {
       if (_open != null) {
         return ProjectPage(
-            project: _open!, onBack: closeProject, initialTab: _openTab);
+          project: _open!,
+          onBack: closeProject,
+          initialTab: _openTab,
+        );
       }
       if (_openUser != null) {
         return UserProjectsPage(user: _openUser!, onBack: closeUser);
@@ -822,7 +915,11 @@ class ShellState extends State<Shell> {
     return ValueListenableBuilder<bool>(
       valueListenable: streamerModeCtl,
       builder: (context, _, __) => Column(
-          children: [Expanded(child: page()), opsBar(context, Api.i.ops)]),
+        children: [
+          Expanded(child: page()),
+          opsBar(context, Api.i.ops),
+        ],
+      ),
     );
   }
 
@@ -834,6 +931,8 @@ class ShellState extends State<Shell> {
         (Icons.campaign_outlined, l10n.navAnnouncements),
         if (showManage) (Icons.manage_accounts_outlined, l10n.navManage),
         (Icons.smart_display_outlined, l10n.navVideos),
+        if (Api.i.user?.isStaff ?? false)
+          (Icons.fact_check_outlined, l10n.navForReview),
         if (Api.i.user?.role == 'owner' && !Privacy.enabled)
           (Icons.article_outlined, l10n.navLogs),
         if (!isNativeApp) (Icons.download_outlined, l10n.navDownloads),
@@ -843,20 +942,25 @@ class ShellState extends State<Shell> {
   List<Widget> _pages(bool showManage) => [
         HomePage(),
         ProjectsPage(
-            initialFolder: _projectsFolder,
-            onFolder: (id) => _projectsFolder = id),
+          initialFolder: _projectsFolder,
+          onFolder: (id) => _projectsFolder = id,
+        ),
         SharedPage(),
         NotificationsPage(),
         AnnouncementsPage(),
         if (showManage) ManagePage(),
         VideosPage(),
+        if (Api.i.user?.isStaff ?? false) ReviewPage(),
         if (Api.i.user?.role == 'owner' && !Privacy.enabled) ServerLogsPage(),
         if (!isNativeApp) DownloadsPage(),
         SettingsPage(),
       ];
 
-  Widget _navItem(List<(IconData, String)> items, int i,
-      {VoidCallback? onTap}) {
+  Widget _navItem(
+    List<(IconData, String)> items,
+    int i, {
+    VoidCallback? onTap,
+  }) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 1),
       child: Material(
@@ -870,18 +974,23 @@ class ShellState extends State<Shell> {
           selected: i == _page,
           selectedColor: Theme.of(context).colorScheme.onSecondaryContainer,
           leading: Icon(items[i].$1, size: 20),
-          title: Row(children: [
-            Flexible(child: Text(items[i].$2, overflow: TextOverflow.ellipsis)),
-            if (items[i].$1 == Icons.folder_shared_outlined &&
-                _pending > 0) ...[
-              const SizedBox(width: 6),
-              Badge(label: Text('$_pending')),
+          title: Row(
+            children: [
+              Flexible(
+                child: Text(items[i].$2, overflow: TextOverflow.ellipsis),
+              ),
+              if (items[i].$1 == Icons.folder_shared_outlined &&
+                  _pending > 0) ...[
+                const SizedBox(width: 6),
+                Badge(label: Text('$_pending')),
+              ],
+              if (items[i].$1 == Icons.notifications_outlined &&
+                  _unread > 0) ...[
+                const SizedBox(width: 6),
+                Badge(label: Text('$_unread')),
+              ],
             ],
-            if (items[i].$1 == Icons.notifications_outlined && _unread > 0) ...[
-              const SizedBox(width: 6),
-              Badge(label: Text('$_unread')),
-            ],
-          ]),
+          ),
           shape: const StadiumBorder(),
           onTap: () {
             go(i);
@@ -897,83 +1006,97 @@ class ShellState extends State<Shell> {
     if (u == null) return const SizedBox.shrink();
     final items = _items(l10n, _showManage);
     final pinned = isNativeApp ? 1 : 2;
-    return Column(children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
-        child: Row(children: [
-          Image.asset('assets/icon.png', width: 36, height: 36),
-          const SizedBox(width: 12),
-          Text(l10n.appTitle, style: Theme.of(context).textTheme.titleLarge),
-        ]),
-      ),
-      Expanded(
-        child: ListView(
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+          child: Row(
+            children: [
+              Image.asset('assets/icon.png', width: 36, height: 36),
+              const SizedBox(width: 12),
+              Text(
+                l10n.appTitle,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ListView(
             padding: const EdgeInsets.symmetric(horizontal: 8),
             children: [
               for (var i = 0; i < items.length - pinned; i++)
                 _navItem(items, i, onTap: onTap),
-            ]),
-      ),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        child: Column(children: [
-          RenderQueueButton(onNavigate: onTap),
-          for (var i = items.length - pinned; i < items.length; i++)
-            _navItem(items, i, onTap: onTap),
-        ]),
-      ),
-      const Divider(height: 1),
-      ValueListenableBuilder<bool>(
-        valueListenable: streamerModeCtl,
-        builder: (context, _, __) {
-          final shownUser = Privacy.userLabel(l10n, u);
-          final initials = shownUser
-              .trim()
-              .split(RegExp(r'\s+'))
-              .map((w) => w[0])
-              .take(2)
-              .join()
-              .toUpperCase();
-          return ListTile(
-            leading: ValueListenableBuilder(
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Column(
+            children: [
+              RenderQueueButton(onNavigate: onTap),
+              for (var i = items.length - pinned; i < items.length; i++)
+                _navItem(items, i, onTap: onTap),
+            ],
+          ),
+        ),
+        const Divider(height: 1),
+        ValueListenableBuilder<bool>(
+          valueListenable: streamerModeCtl,
+          builder: (context, _, __) {
+            final shownUser = Privacy.userLabel(l10n, u);
+            final initials = shownUser
+                .trim()
+                .split(RegExp(r'\s+'))
+                .map((w) => w[0])
+                .take(2)
+                .join()
+                .toUpperCase();
+            return ListTile(
+              leading: ValueListenableBuilder(
                 valueListenable:
                     context.findAncestorStateOfType<WfmAppState>()!.userCtl,
                 builder: (c, v, w) {
                   final me = Api.i.user;
                   return CircleAvatar(
-                      radius: 16,
-                      backgroundImage:
-                          me != null && me.hasAvatar && !Privacy.enabled
-                              ? NetworkImage(Api.i.avatarUrl(me.id, me.avatar),
-                                  headers: Api.i.imageHeaders)
-                              : null,
-                      onBackgroundImageError:
-                          me != null && me.hasAvatar && !Privacy.enabled
-                              ? (_, __) {}
-                              : null,
-                      child: me != null && me.hasAvatar && !Privacy.enabled
-                          ? null
-                          : Text(initials,
-                              style: const TextStyle(fontSize: 12)));
-                }),
-            title: Text(shownUser, overflow: TextOverflow.ellipsis),
-            subtitle: Text(u.role, style: const TextStyle(fontSize: 11)),
-            trailing: IconButton(
-              icon: const Icon(Icons.logout, size: 18),
-              tooltip: l10n.logout,
-              onPressed: () async {
-                Prefs.i.dropPending();
-                await Api.i.logout();
-                if (mounted) {
-                  Navigator.of(context).pushReplacement(
-                      MaterialPageRoute(builder: (_) => const Gate()));
-                }
-              },
-            ),
-          );
-        },
-      ),
-    ]);
+                    radius: 16,
+                    backgroundImage:
+                        me != null && me.hasAvatar && !Privacy.enabled
+                            ? NetworkImage(
+                                Api.i.avatarUrl(me.id, me.avatar),
+                                headers: Api.i.imageHeaders,
+                              )
+                            : null,
+                    onBackgroundImageError:
+                        me != null && me.hasAvatar && !Privacy.enabled
+                            ? (_, __) {}
+                            : null,
+                    child: me != null && me.hasAvatar && !Privacy.enabled
+                        ? null
+                        : Text(initials, style: const TextStyle(fontSize: 12)),
+                  );
+                },
+              ),
+              title: Text(shownUser, overflow: TextOverflow.ellipsis),
+              subtitle: Text(u.role, style: const TextStyle(fontSize: 11)),
+              trailing: IconButton(
+                icon: const Icon(Icons.logout, size: 18),
+                tooltip: l10n.logout,
+                onPressed: () async {
+                  Prefs.i.dropPending();
+                  await Api.i.logout();
+                  if (mounted) {
+                    Navigator.of(context).pushReplacement(
+                      MaterialPageRoute(builder: (_) => const Gate()),
+                    );
+                  }
+                },
+              ),
+            );
+          },
+        ),
+      ],
+    );
   }
 
   @override
@@ -982,34 +1105,46 @@ class ShellState extends State<Shell> {
     final showManage = _showManage;
     final pages = _pages(showManage);
     if (_page >= pages.length) _page = pages.length - 1;
-    return LayoutBuilder(builder: (context, box) {
-      final narrow = box.maxWidth < 720;
-      return Scaffold(
-        appBar: narrow && _open == null && _openUser == null
-            ? AppBar(title: Text(_items(l10n, showManage)[_page].$2))
-            : null,
-        drawer: narrow
-            ? Drawer(
-                child: SafeArea(
+    return LayoutBuilder(
+      builder: (context, box) {
+        final narrow = box.maxWidth < 720;
+        return Scaffold(
+          appBar: narrow && _open == null && _openUser == null
+              ? AppBar(title: Text(_items(l10n, showManage)[_page].$2))
+              : null,
+          drawer: narrow
+              ? Drawer(
+                  child: SafeArea(
                     child: ValueListenableBuilder<bool>(
-                        valueListenable: streamerModeCtl,
-                        builder: (context, _, __) => _navColumn(l10n,
-                            onTap: () => Navigator.of(context).pop()))))
-            : null,
-        body: Row(children: [
-          if (!narrow) ...[
-            SizedBox(
-                width: 240,
-                child: SafeArea(
+                      valueListenable: streamerModeCtl,
+                      builder: (context, _, __) => _navColumn(
+                        l10n,
+                        onTap: () => Navigator.of(context).pop(),
+                      ),
+                    ),
+                  ),
+                )
+              : null,
+          body: Row(
+            children: [
+              if (!narrow) ...[
+                SizedBox(
+                  width: 240,
+                  child: SafeArea(
                     child: ValueListenableBuilder<bool>(
-                        valueListenable: streamerModeCtl,
-                        builder: (context, _, __) => _navColumn(l10n)))),
-            const VerticalDivider(width: 1),
-          ],
-          Expanded(key: const Key('shell-body'), child: _body(showManage)),
-        ]),
-      );
-    });
+                      valueListenable: streamerModeCtl,
+                      builder: (context, _, __) => _navColumn(l10n),
+                    ),
+                  ),
+                ),
+                const VerticalDivider(width: 1),
+              ],
+              Expanded(key: const Key('shell-body'), child: _body(showManage)),
+            ],
+          ),
+        );
+      },
+    );
   }
 }
 
@@ -1078,63 +1213,81 @@ class _HomePageState extends State<HomePage> {
         }
         return b.assignment.createdAt.compareTo(a.assignment.createdAt);
       });
-    return ListView(padding: const EdgeInsets.all(24), children: [
-      Text(l10n.greeting(Privacy.userLabel(l10n, u)),
-          style: Theme.of(context).textTheme.headlineSmall),
-      const SizedBox(height: 16),
-      if (mine.isNotEmpty) ...[
-        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(l10n.assignedToYou,
-              style: Theme.of(context).textTheme.titleMedium),
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        Text(
+          l10n.greeting(Privacy.userLabel(l10n, u)),
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
+        const SizedBox(height: 16),
+        if (mine.isNotEmpty) ...[
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l10n.assignedToYou,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              for (final a in mine) _assignmentTile(context, a, now),
+              const SizedBox(height: 16),
+            ],
+          ),
+        ],
+        if ((_projects ?? []).isNotEmpty) ...[
+          Text(
+            l10n.recentProjects,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           const SizedBox(height: 8),
-          for (final a in mine) _assignmentTile(context, a, now),
+          for (final p in _projects!.take(4))
+            Card(
+              clipBehavior: Clip.antiAlias,
+              margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                leading: const Icon(Icons.movie_outlined),
+                title: Text(Privacy.projectLabel(l10n, p)),
+                subtitle: Text(l10n.editedAgo(fmtAgo(l10n, p.lastActivity))),
+                onTap: () {
+                  final shell = context.findAncestorStateOfType<ShellState>();
+                  if (shell != null) {
+                    shell.openProject(p);
+                  } else {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => ProjectPage(project: p),
+                      ),
+                    );
+                  }
+                },
+              ),
+            ),
           const SizedBox(height: 16),
-        ]),
-      ],
-      if ((_projects ?? []).isNotEmpty) ...[
-        Text(l10n.recentProjects,
-            style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        for (final p in _projects!.take(4))
-          Card(
-            clipBehavior: Clip.antiAlias,
-            margin: const EdgeInsets.only(bottom: 8),
-            child: ListTile(
-              leading: const Icon(Icons.movie_outlined),
-              title: Text(Privacy.projectLabel(l10n, p)),
-              subtitle: Text(l10n.editedAgo(fmtAgo(l10n, p.lastActivity))),
-              onTap: () {
-                final shell = context.findAncestorStateOfType<ShellState>();
-                if (shell != null) {
-                  shell.openProject(p);
-                } else {
-                  Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => ProjectPage(project: p)));
-                }
-              },
-            ),
+        ],
+        if ((_notifs ?? []).isNotEmpty) ...[
+          Text(
+            l10n.latestActivity,
+            style: Theme.of(context).textTheme.titleMedium,
           ),
-        const SizedBox(height: 16),
-      ],
-      if ((_notifs ?? []).isNotEmpty) ...[
-        Text(l10n.latestActivity,
-            style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        for (final n in _notifs!.take(5))
-          Card(
-            clipBehavior: Clip.antiAlias,
-            margin: const EdgeInsets.only(bottom: 8),
-            child: ListTile(
-              dense: true,
-              leading: const Icon(Icons.notifications_outlined),
-              title: Text(notifText(l10n, n)),
-              subtitle: Text(fmtAgo(l10n, n.createdAt)),
-              onTap: () => context.findAncestorStateOfType<ShellState>()?.go(3),
+          const SizedBox(height: 8),
+          for (final n in _notifs!.take(5))
+            Card(
+              clipBehavior: Clip.antiAlias,
+              margin: const EdgeInsets.only(bottom: 8),
+              child: ListTile(
+                dense: true,
+                leading: const Icon(Icons.notifications_outlined),
+                title: Text(notifText(l10n, n)),
+                subtitle: Text(fmtAgo(l10n, n.createdAt)),
+                onTap: () =>
+                    context.findAncestorStateOfType<ShellState>()?.go(3),
+              ),
             ),
-          ),
-        const SizedBox(height: 16),
+          const SizedBox(height: 16),
+        ],
       ],
-    ]);
+    );
   }
 
   Widget _assignmentTile(BuildContext context, MyAssignment a, int now) {
@@ -1145,24 +1298,29 @@ class _HomePageState extends State<HomePage> {
       clipBehavior: Clip.antiAlias,
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
-        leading: Icon(a.assignment.locked
-            ? Icons.lock_outline
-            : Icons.assignment_outlined),
+        leading: Icon(
+          a.assignment.locked ? Icons.lock_outline : Icons.assignment_outlined,
+        ),
         title: Text(Privacy.project(l10n, a.copy.projectId, a.projectName)),
-        subtitle: Text([
-          if (a.teacherName.isNotEmpty)
-            Privacy.user(l10n, a.assignment.teacherId, a.teacherName),
-          if (due > 0)
-            overdue ? l10n.overdue : '${l10n.dueDate}: ${fmtIn(l10n, due)}',
-        ].join(' · ')),
+        subtitle: Text(
+          [
+            if (a.teacherName.isNotEmpty)
+              Privacy.user(l10n, a.assignment.teacherId, a.teacherName),
+            if (due > 0)
+              overdue ? l10n.overdue : '${l10n.dueDate}: ${fmtIn(l10n, due)}',
+          ].join(' · '),
+        ),
         trailing: a.status == 'draft'
-            ? tagChip(context,
-                a.copy.submissions > 0 ? l10n.inProgress : l10n.notStarted)
+            ? tagChip(
+                context,
+                a.copy.submissions > 0 ? l10n.inProgress : l10n.notStarted,
+              )
             : tagChip(
                 context,
                 a.status == 'reviewed'
                     ? l10n.statusReviewed
-                    : l10n.statusSubmitted),
+                    : l10n.statusSubmitted,
+              ),
         onTap: a.assignment.locked ? null : () => _openCopy(a),
       ),
     );

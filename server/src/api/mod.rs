@@ -103,6 +103,10 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/projects/{id}/submit", post(submit_project))
         .route("/projects/{id}/submit-allowed", post(set_submit_allowed))
         .route("/projects/{id}/review", post(review_project))
+        .route("/projects/{id}/final-cut", post(final_cut_project))
+        .route("/projects/{id}/final-cut/review", post(review_final_cut))
+        .route("/review/turned-in", get(turned_in_review))
+        .route("/review/final-cuts", get(final_cut_review))
         .route("/projects/{id}/assign", post(assign_project))
         .route("/projects/{id}/assignment", get(project_assignment))
         .route("/assignments", get(my_assignments))
@@ -2665,6 +2669,11 @@ async fn create_project(
         submitted_at: 0,
         reviewed_by: String::new(),
         submit_allowed: false,
+        submission_export_path: String::new(),
+        final_state: String::new(),
+        final_at: 0,
+        final_export_path: String::new(),
+        final_reviewed_by: String::new(),
     };
     if let Err(e) = s.db.create_project(&p).await {
         let _ = s.blobs.delete_prefix(&p.dir).await;
@@ -4243,6 +4252,11 @@ async fn clone_project(
         submitted_at: 0,
         reviewed_by: String::new(),
         submit_allowed: false,
+        submission_export_path: String::new(),
+        final_state: String::new(),
+        final_at: 0,
+        final_export_path: String::new(),
+        final_reviewed_by: String::new(),
     };
     if let Err(e) = s.db.create_project(&p).await {
         let _ = s.blobs.delete_prefix(&p.dir).await;
@@ -4455,19 +4469,70 @@ async fn delete_comment(
     }
 }
 
+async fn staff_reviewed_account(s: &Arc<AppState>, owner: &User) -> bool {
+    if owner.role != Role::Student {
+        return false;
+    }
+    if !owner.class_id.is_empty() {
+        return true;
+    }
+    if owner.created_by.is_empty() {
+        return false;
+    }
+    s.db.user_by_id(&owner.created_by)
+        .await
+        .map(|u| u.role >= Role::Teacher)
+        .unwrap_or(false)
+}
+
+async fn review_export_path(
+    s: &Arc<AppState>,
+    project: &Project,
+    path: &str,
+    required: bool,
+) -> Result<String, Response> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        if required {
+            return Err(err(StatusCode::BAD_REQUEST, "choose an export"));
+        }
+        return Ok(String::new());
+    }
+    let key = match files::clean_rel_key(trimmed) {
+        Ok(k) => k,
+        Err(_) => return Err(err(StatusCode::BAD_REQUEST, "bad export path")),
+    };
+    if !key.starts_with("Exports/") {
+        return Err(err(StatusCode::BAD_REQUEST, "file must be in Exports"));
+    }
+    if crate::cas::read_key(s, project, &key).await.is_err() {
+        return Err(err(StatusCode::NOT_FOUND, "export not found"));
+    }
+    Ok(key)
+}
+
+#[derive(Default, Deserialize)]
+struct SubmitProjectReq {
+    #[serde(default, rename = "exportPath")]
+    export_path: String,
+}
+
 async fn submit_project(
     State(s): State<Arc<AppState>>,
     session: Session,
     Path(id): Path<String>,
+    Json(req): Json<SubmitProjectReq>,
 ) -> Response {
     let p = match owned_project(&s, &session, &id).await {
         Ok(p) => p,
         Err(r) => return r,
     };
     let submitted = p.status == "submitted";
+    let mut assigned = false;
     if p.owner_id == session.user.id {
         match s.db.assignment_for_project(&id).await {
             Ok(Some((a, c))) => {
+                assigned = true;
                 if a.locked {
                     return err(StatusCode::FORBIDDEN, "assignment locked");
                 }
@@ -4487,12 +4552,28 @@ async fn submit_project(
             _ => {}
         }
     }
+    let owner = match s.db.user_by_id(&p.owner_id).await {
+        Ok(u) => u,
+        Err(e) => return db_resp(e),
+    };
+    let export_required = assigned || staff_reviewed_account(&s, &owner).await;
+    let export_path = if submitted {
+        String::new()
+    } else {
+        match review_export_path(&s, &p, &req.export_path, export_required).await {
+            Ok(path) => path,
+            Err(r) => return r,
+        }
+    };
     let (status, submitted_at, action) = if submitted {
         ("draft", 0, "project_withdraw")
     } else {
         ("submitted", AppState::now(), "project_submit")
     };
     if let Err(e) = s.db.set_project_status(&id, status, submitted_at, "").await {
+        return db_resp(e);
+    }
+    if let Err(e) = s.db.set_project_submission_export(&id, &export_path).await {
         return db_resp(e);
     }
     if !submitted {
@@ -4511,6 +4592,7 @@ async fn submit_project(
                             "project": p.id,
                             "projectName": p.display_name,
                             "from": session.user.username,
+                            "exportPath": export_path,
                         }),
                     )
                     .await;
@@ -4518,7 +4600,7 @@ async fn submit_project(
             }
         }
     }
-    Json(json!({"ok": true, "status": status})).into_response()
+    Json(json!({"ok": true, "status": status, "exportPath": export_path})).into_response()
 }
 
 #[derive(Deserialize)]
@@ -4591,6 +4673,11 @@ async fn review_project(
     {
         return db_resp(e);
     }
+    if status == "draft" {
+        if let Err(e) = s.db.set_project_submission_export(&id, "").await {
+            return db_resp(e);
+        }
+    }
     s.audit(
         "project",
         &session.user,
@@ -4618,6 +4705,207 @@ async fn review_project(
         .await;
     }
     Json(json!({"ok": true, "status": status})).into_response()
+}
+
+async fn final_cut_recipients(s: &Arc<AppState>, student: &User) -> Vec<String> {
+    let mut out = std::collections::HashSet::new();
+    if !student.class_id.is_empty() {
+        if let Ok(class) = s.db.class_by_id(&student.class_id).await {
+            if let Ok(owner) = s.db.user_by_id(&class.owner_id).await {
+                if owner.role >= Role::Teacher {
+                    out.insert(owner.id);
+                }
+            }
+            if let Ok(teachers) = s.db.class_teachers(&student.class_id).await {
+                for teacher in teachers {
+                    if teacher.role >= Role::Teacher {
+                        out.insert(teacher.id);
+                    }
+                }
+            }
+        }
+    }
+    if out.is_empty() && !student.created_by.is_empty() {
+        if let Ok(creator) = s.db.user_by_id(&student.created_by).await {
+            if creator.role >= Role::Teacher {
+                out.insert(creator.id);
+            }
+        }
+    }
+    out.remove(&student.id);
+    out.into_iter().collect()
+}
+
+#[derive(Default, Deserialize)]
+struct FinalCutReq {
+    #[serde(default, rename = "exportPath")]
+    export_path: String,
+}
+
+async fn final_cut_project(
+    State(s): State<Arc<AppState>>,
+    session: Session,
+    Path(id): Path<String>,
+    Json(req): Json<FinalCutReq>,
+) -> Response {
+    let p = match owned_project(&s, &session, &id).await {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    if p.final_state == "approved" {
+        return err(StatusCode::FORBIDDEN, "final cut already approved");
+    }
+    let withdrawing = p.final_state == "final";
+    if !withdrawing && !p.final_state.is_empty() {
+        return err(StatusCode::BAD_REQUEST, "bad final cut state");
+    }
+    let owner = match s.db.user_by_id(&p.owner_id).await {
+        Ok(u) => u,
+        Err(e) => return db_resp(e),
+    };
+    let assigned =
+        s.db.assignment_for_project(&id)
+            .await
+            .ok()
+            .flatten()
+            .is_some();
+    let export_required = assigned || staff_reviewed_account(&s, &owner).await;
+    let (state, at, export_path, reviewed_by, action) = if withdrawing {
+        (
+            String::new(),
+            0,
+            String::new(),
+            String::new(),
+            "final_cut_withdraw",
+        )
+    } else {
+        let path = match review_export_path(&s, &p, &req.export_path, export_required).await {
+            Ok(path) => path,
+            Err(r) => return r,
+        };
+        (
+            "final".to_string(),
+            AppState::now(),
+            path,
+            String::new(),
+            "final_cut_mark",
+        )
+    };
+    if let Err(e) =
+        s.db.set_project_final(&id, &state, at, &export_path, &reviewed_by)
+            .await
+    {
+        return db_resp(e);
+    }
+    s.audit("project", &session.user, action, &p.display_name, "", "")
+        .await;
+    if !withdrawing {
+        for teacher in final_cut_recipients(&s, &owner).await {
+            s.notify(
+                &teacher,
+                "final_cut",
+                json!({
+                    "project": p.id,
+                    "projectName": p.display_name,
+                    "from": session.user.username,
+                    "exportPath": export_path,
+                }),
+            )
+            .await;
+        }
+    }
+    Json(json!({"ok": true, "finalState": state, "exportPath": export_path})).into_response()
+}
+
+#[derive(Deserialize)]
+struct FinalReviewReq {
+    status: String,
+}
+
+async fn review_final_cut(
+    State(s): State<Arc<AppState>>,
+    session: Session,
+    Path(id): Path<String>,
+    Json(req): Json<FinalReviewReq>,
+) -> Response {
+    if session.user.role < Role::Teacher {
+        return err(StatusCode::FORBIDDEN, "staff only");
+    }
+    let p = match project_access(&s, &session, &id).await {
+        Ok((p, _)) => p,
+        Err(r) => return r,
+    };
+    if p.final_state != "final" {
+        return err(StatusCode::BAD_REQUEST, "no final cut waiting");
+    }
+    let status = req.status.trim();
+    if status != "approved" && status != "draft" {
+        return err(StatusCode::BAD_REQUEST, "status: approved|draft");
+    }
+    let approved = status == "approved";
+    let (state, at, export, reviewer) = if approved {
+        (
+            "approved",
+            p.final_at,
+            p.final_export_path.as_str(),
+            session.user.id.as_str(),
+        )
+    } else {
+        ("", 0, "", "")
+    };
+    if let Err(e) =
+        s.db.set_project_final(&id, state, at, export, reviewer)
+            .await
+    {
+        return db_resp(e);
+    }
+    s.audit(
+        "project",
+        &session.user,
+        if approved {
+            "final_cut_review"
+        } else {
+            "final_cut_return"
+        },
+        &p.display_name,
+        "",
+        "",
+    )
+    .await;
+    if p.owner_id != session.user.id {
+        s.notify(
+            &p.owner_id,
+            "final_review",
+            json!({
+                "project": p.id,
+                "projectName": p.display_name,
+                "from": session.user.username,
+                "status": status,
+            }),
+        )
+        .await;
+    }
+    Json(json!({"ok": true, "finalState": state})).into_response()
+}
+
+async fn turned_in_review(State(s): State<Arc<AppState>>, session: Session) -> Response {
+    if session.user.role < Role::Teacher {
+        return err(StatusCode::FORBIDDEN, "staff only");
+    }
+    match s.db.turned_in_review(&session.user).await {
+        Ok(v) => Json(json!(v)).into_response(),
+        Err(e) => db_resp(e),
+    }
+}
+
+async fn final_cut_review(State(s): State<Arc<AppState>>, session: Session) -> Response {
+    if session.user.role < Role::Teacher {
+        return err(StatusCode::FORBIDDEN, "staff only");
+    }
+    match s.db.final_cut_review(&session.user).await {
+        Ok(v) => Json(json!(v)).into_response(),
+        Err(e) => db_resp(e),
+    }
 }
 
 // ---------- assignments ----------
@@ -6509,6 +6797,11 @@ mod tests {
             submitted_at: 0,
             reviewed_by: String::new(),
             submit_allowed: false,
+            submission_export_path: String::new(),
+            final_state: String::new(),
+            final_at: 0,
+            final_export_path: String::new(),
+            final_reviewed_by: String::new(),
         }
     }
 
@@ -9788,7 +10081,15 @@ mod tests {
         )
         .await;
         assert_eq!(r.status(), StatusCode::FORBIDDEN);
-        let r = submit_project(State(s.clone()), session(&owner), Path(p.id.clone())).await;
+        let r = submit_project(
+            State(s.clone()),
+            session(&owner),
+            Path(p.id.clone()),
+            Json(SubmitProjectReq {
+                export_path: "Exports/final.mp4".into(),
+            }),
+        )
+        .await;
         assert_eq!(r.status(), StatusCode::FORBIDDEN);
         let r = delete_project(State(s.clone()), session(&owner), Path(p.id.clone())).await;
         assert_eq!(r.status(), StatusCode::FORBIDDEN);
@@ -10135,6 +10436,7 @@ mod tests {
         let (_owner, teacher, _t2, student, classmate, _out) = school(&s);
         let p = project(&teacher);
         s.db.create_project(&p).await.unwrap();
+        put_export(&s, &p, "Exports/final.mp4", b"video").await;
 
         let r = assign_project(
             State(s.clone()),
@@ -10169,14 +10471,38 @@ mod tests {
         assert_eq!(r.status(), StatusCode::NOT_FOUND);
 
         // submit once, then the cap and withdraw rules bite
-        let r = submit_project(State(s.clone()), session(&student), Path(copy.clone())).await;
+        let r = submit_project(
+            State(s.clone()),
+            session(&student),
+            Path(copy.clone()),
+            Json(SubmitProjectReq {
+                export_path: "Exports/final.mp4".into(),
+            }),
+        )
+        .await;
         assert_eq!(r.status(), StatusCode::OK);
-        let r = submit_project(State(s.clone()), session(&student), Path(copy.clone())).await;
+        let r = submit_project(
+            State(s.clone()),
+            session(&student),
+            Path(copy.clone()),
+            Json(SubmitProjectReq {
+                export_path: "Exports/final.mp4".into(),
+            }),
+        )
+        .await;
         assert_eq!(r.status(), StatusCode::FORBIDDEN, "withdraw disabled");
         s.db.set_project_status(&copy, "draft", 0, "")
             .await
             .unwrap();
-        let r = submit_project(State(s.clone()), session(&student), Path(copy.clone())).await;
+        let r = submit_project(
+            State(s.clone()),
+            session(&student),
+            Path(copy.clone()),
+            Json(SubmitProjectReq {
+                export_path: "Exports/final.mp4".into(),
+            }),
+        )
+        .await;
         assert_eq!(r.status(), StatusCode::FORBIDDEN, "submission cap reached");
 
         // allow withdraw again, submit + withdraw now works
@@ -10194,9 +10520,25 @@ mod tests {
         )
         .await;
         assert_eq!(r.status(), StatusCode::OK);
-        let r = submit_project(State(s.clone()), session(&student), Path(copy.clone())).await;
+        let r = submit_project(
+            State(s.clone()),
+            session(&student),
+            Path(copy.clone()),
+            Json(SubmitProjectReq {
+                export_path: "Exports/final.mp4".into(),
+            }),
+        )
+        .await;
         assert_eq!(r.status(), StatusCode::OK);
-        let r = submit_project(State(s.clone()), session(&student), Path(copy.clone())).await;
+        let r = submit_project(
+            State(s.clone()),
+            session(&student),
+            Path(copy.clone()),
+            Json(SubmitProjectReq {
+                export_path: "Exports/final.mp4".into(),
+            }),
+        )
+        .await;
         assert_eq!(r.status(), StatusCode::OK, "withdraw allowed now");
 
         // hidden: the copy vanishes for the student only
@@ -10235,7 +10577,15 @@ mod tests {
             }),
         )
         .await;
-        let r = submit_project(State(s.clone()), session(&student), Path(copy.clone())).await;
+        let r = submit_project(
+            State(s.clone()),
+            session(&student),
+            Path(copy.clone()),
+            Json(SubmitProjectReq {
+                export_path: "Exports/final.mp4".into(),
+            }),
+        )
+        .await;
         assert_eq!(r.status(), StatusCode::FORBIDDEN, "locked blocks submit");
         match edit_project(&s, &session(&student), &copy).await {
             Err(r) => assert_eq!(r.status(), StatusCode::FORBIDDEN),
@@ -10246,7 +10596,15 @@ mod tests {
         let r = delete_assignment(State(s.clone()), session(&teacher), Path(a.id.clone())).await;
         assert_eq!(r.status(), StatusCode::OK);
         assert!(s.db.assignment_for_project(&copy).await.unwrap().is_none());
-        let r = submit_project(State(s.clone()), session(&student), Path(copy.clone())).await;
+        let r = submit_project(
+            State(s.clone()),
+            session(&student),
+            Path(copy.clone()),
+            Json(SubmitProjectReq {
+                export_path: "Exports/final.mp4".into(),
+            }),
+        )
+        .await;
         assert_eq!(
             r.status(),
             StatusCode::FORBIDDEN,
@@ -10260,7 +10618,15 @@ mod tests {
         )
         .await;
         assert_eq!(r.status(), StatusCode::OK, "staff reopen submissions");
-        let r = submit_project(State(s.clone()), session(&student), Path(copy.clone())).await;
+        let r = submit_project(
+            State(s.clone()),
+            session(&student),
+            Path(copy.clone()),
+            Json(SubmitProjectReq {
+                export_path: "Exports/final.mp4".into(),
+            }),
+        )
+        .await;
         assert_eq!(r.status(), StatusCode::OK, "opened project submits");
     }
 
@@ -10925,7 +11291,16 @@ mod tests {
         let (_owner, teacher, _t2, student, _cm, _out) = school(&s);
         let p = project(&student);
         s.db.create_project(&p).await.unwrap();
-        let r = submit_project(State(s.clone()), session(&student), Path(p.id.clone())).await;
+        put_export(&s, &p, "Exports/final.mp4", b"video").await;
+        let r = submit_project(
+            State(s.clone()),
+            session(&student),
+            Path(p.id.clone()),
+            Json(SubmitProjectReq {
+                export_path: "Exports/final.mp4".into(),
+            }),
+        )
+        .await;
         assert_eq!(r.status(), StatusCode::FORBIDDEN, "closed by default");
         let r = set_submit_allowed(
             State(s.clone()),
@@ -10943,8 +11318,189 @@ mod tests {
         )
         .await;
         assert_eq!(r.status(), StatusCode::OK);
-        let r = submit_project(State(s.clone()), session(&student), Path(p.id.clone())).await;
+        let r = submit_project(
+            State(s.clone()),
+            session(&student),
+            Path(p.id.clone()),
+            Json(SubmitProjectReq {
+                export_path: "Exports/final.mp4".into(),
+            }),
+        )
+        .await;
         assert_eq!(r.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn final_cut_and_review_inboxes_follow_teachers() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let (_owner, teacher, teacher2, student, _cm, outsider) = school(&s);
+        let p = project(&student);
+        s.db.create_project(&p).await.unwrap();
+        put_export(&s, &p, "Exports/final.mp4", b"video").await;
+        let final_req = |path: &str| {
+            Json(FinalCutReq {
+                export_path: path.into(),
+            })
+        };
+        let r = final_cut_project(
+            State(s.clone()),
+            session(&student),
+            Path(p.id.clone()),
+            final_req(""),
+        )
+        .await;
+        assert_eq!(
+            r.status(),
+            StatusCode::BAD_REQUEST,
+            "managed students choose an export"
+        );
+        let r = final_cut_project(
+            State(s.clone()),
+            session(&student),
+            Path(p.id.clone()),
+            final_req("Raw/final.mp4"),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+        let r = final_cut_project(
+            State(s.clone()),
+            session(&student),
+            Path(p.id.clone()),
+            final_req("Exports/missing.mp4"),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::NOT_FOUND);
+        let r = final_cut_project(
+            State(s.clone()),
+            session(&student),
+            Path(p.id.clone()),
+            final_req("Exports/final.mp4"),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert_eq!(
+            s.db.project_by_id(&p.id).await.unwrap().final_state,
+            "final"
+        );
+        let r = review_final_cut(
+            State(s.clone()),
+            session(&student),
+            Path(p.id.clone()),
+            Json(FinalReviewReq {
+                status: "approved".into(),
+            }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::FORBIDDEN);
+        let r = final_cut_review(State(s.clone()), session(&teacher2)).await;
+        assert!(
+            !body(r).await.contains(&p.id),
+            "unrelated teachers do not see it"
+        );
+        let r = final_cut_review(State(s.clone()), session(&teacher)).await;
+        let text = body(r).await;
+        assert!(text.contains(&p.id) && text.contains("Exports/final.mp4"));
+        let r = review_final_cut(
+            State(s.clone()),
+            session(&teacher),
+            Path(p.id.clone()),
+            Json(FinalReviewReq {
+                status: "approved".into(),
+            }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert_eq!(
+            s.db.project_by_id(&p.id).await.unwrap().final_state,
+            "approved"
+        );
+        let r = final_cut_project(
+            State(s.clone()),
+            session(&student),
+            Path(p.id.clone()),
+            final_req("Exports/final.mp4"),
+        )
+        .await;
+        assert_eq!(
+            r.status(),
+            StatusCode::FORBIDDEN,
+            "approved cuts are locked"
+        );
+
+        let solo = user(Role::Student);
+        s.db.create_user(&solo, "h").await.unwrap();
+        let sp = project(&solo);
+        s.db.create_project(&sp).await.unwrap();
+        let r = final_cut_project(
+            State(s.clone()),
+            session(&solo),
+            Path(sp.id.clone()),
+            final_req(""),
+        )
+        .await;
+        assert_eq!(
+            r.status(),
+            StatusCode::OK,
+            "teacherless accounts keep it personal"
+        );
+        let r = final_cut_review(State(s.clone()), session(&teacher)).await;
+        assert!(!body(r).await.contains(&sp.id));
+
+        let assignment_source = project(&teacher);
+        s.db.create_project(&assignment_source).await.unwrap();
+        put_export(&s, &assignment_source, "Exports/final.mp4", b"video").await;
+        let r = assign_project(
+            State(s.clone()),
+            session(&teacher),
+            Path(assignment_source.id.clone()),
+            assign_req(vec![student.id.clone(), outsider.id.clone()]),
+        )
+        .await;
+        assert_eq!(
+            r.status(),
+            StatusCode::NOT_FOUND,
+            "teacher cannot assign the outsider"
+        );
+        let r = assign_project(
+            State(s.clone()),
+            session(&teacher),
+            Path(assignment_source.id.clone()),
+            assign_req(vec![student.id.clone()]),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let copy = s.db.assignments_for_student(&student.id).await.unwrap()[0]
+            .copy
+            .project_id
+            .clone();
+        let submit_req = |path: &str| {
+            Json(SubmitProjectReq {
+                export_path: path.into(),
+            })
+        };
+        let r = submit_project(
+            State(s.clone()),
+            session(&student),
+            Path(copy.clone()),
+            submit_req(""),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+        let r = submit_project(
+            State(s.clone()),
+            session(&student),
+            Path(copy.clone()),
+            submit_req("Exports/final.mp4"),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let r = turned_in_review(State(s.clone()), session(&teacher)).await;
+        let text = body(r).await;
+        assert!(text.contains(&copy) && text.contains("Exports/final.mp4"));
+        let r = turned_in_review(State(s.clone()), session(&teacher2)).await;
+        assert!(!body(r).await.contains(&copy));
     }
 
     #[tokio::test]

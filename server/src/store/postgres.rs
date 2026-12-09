@@ -116,6 +116,11 @@ fn row_project_ref(r: &sqlx::postgres::PgRow) -> Project {
         submitted_at: r.get("submitted_at"),
         reviewed_by: r.get("reviewed_by"),
         submit_allowed: r.get::<i32, _>("submit_allowed") != 0,
+        submission_export_path: r.get("submission_export_path"),
+        final_state: r.get("final_state"),
+        final_at: r.get("final_at"),
+        final_export_path: r.get("final_export_path"),
+        final_reviewed_by: r.get("final_reviewed_by"),
     }
 }
 
@@ -1244,6 +1249,97 @@ impl Db for PgDb {
             .await
             .map(|_| ())
             .map_err(map_err)
+    }
+
+    async fn set_project_submission_export(&self, id: &str, path: &str) -> DbResult<()> {
+        sqlx::query("UPDATE projects SET submission_export_path=$1 WHERE id=$2")
+            .bind(path)
+            .bind(id)
+            .execute(&self.pool)
+            .await
+            .map(|_| ())
+            .map_err(map_err)
+    }
+
+    async fn set_project_final(
+        &self,
+        id: &str,
+        state: &str,
+        at: i64,
+        export_path: &str,
+        reviewed_by: &str,
+    ) -> DbResult<()> {
+        sqlx::query("UPDATE projects SET final_state=$1,final_at=$2,final_export_path=$3,final_reviewed_by=$4 WHERE id=$5")
+            .bind(state)
+            .bind(at)
+            .bind(export_path)
+            .bind(reviewed_by)
+            .bind(id)
+            .execute(&self.pool)
+            .await
+            .map(|_| ())
+            .map_err(map_err)
+    }
+
+    async fn turned_in_review(&self, actor: &User) -> DbResult<Vec<TurnedInReview>> {
+        sqlx::query(
+            "SELECT a.id,sp.display_name AS assignment_name,c.project_id,p.display_name AS project_name,st.id AS student_id,st.username AS student_username,COALESCE(NULLIF(st.display_name,''),st.username) AS student_name,COALESCE(cl.id,'') AS class_id,COALESCE(cl.name,'') AS class_name,COALESCE(cl.unmanaged,0) AS class_unmanaged,COALESCE(cl.owner_id,a.teacher_id) AS teacher_id,COALESCE(NULLIF(ct.display_name,''),ct.username,NULLIF(au.display_name,''),au.username) AS teacher_name,p.status,p.submitted_at,c.submissions,a.due_at,p.submission_export_path FROM assignment_copies c JOIN assignments a ON a.id=c.assignment_id JOIN projects sp ON sp.id=a.project_id JOIN projects p ON p.id=c.project_id JOIN users st ON st.id=c.student_id JOIN users au ON au.id=a.teacher_id LEFT JOIN classes cl ON cl.id=st.class_id LEFT JOIN users ct ON ct.id=cl.owner_id WHERE p.status IN ('submitted','reviewed') AND (a.teacher_id=$1 OR st.lineage LIKE $2 OR st.class_id IN (SELECT x.id FROM classes x WHERE x.owner_id=$1 OR EXISTS(SELECT 1 FROM class_teachers ct2 WHERE ct2.class_id=x.id AND ct2.teacher_id=$1))) ORDER BY cl.name,st.username,p.display_name",
+        )
+        .bind(&actor.id)
+        .bind(format!("%/{}/%", actor.id))
+        .map(|r: sqlx::postgres::PgRow| {
+            let submitted_at: i64 = r.get("submitted_at");
+            let due_at: i64 = r.get("due_at");
+            TurnedInReview {
+                assignment_id: r.get("id"),
+                assignment_name: r.get("assignment_name"),
+                project_id: r.get("project_id"),
+                project_name: r.get("project_name"),
+                student_id: r.get("student_id"),
+                student_username: r.get("student_username"),
+                student_name: r.get("student_name"),
+                class_id: r.get("class_id"),
+                class_name: r.get("class_name"),
+                class_unmanaged: r.get::<i32, _>("class_unmanaged") != 0,
+                teacher_id: r.get("teacher_id"),
+                teacher_name: r.get("teacher_name"),
+                status: r.get("status"),
+                submitted_at,
+                submissions: r.get("submissions"),
+                late: due_at > 0 && submitted_at > due_at,
+                export_path: r.get("submission_export_path"),
+            }
+        })
+        .fetch_all(&self.pool)
+        .await
+        .map_err(map_err)
+    }
+
+    async fn final_cut_review(&self, actor: &User) -> DbResult<Vec<FinalCutReview>> {
+        sqlx::query(
+            "SELECT p.id,p.display_name AS project_name,st.id AS student_id,st.username AS student_username,COALESCE(NULLIF(st.display_name,''),st.username) AS student_name,COALESCE(cl.id,'') AS class_id,COALESCE(cl.name,'') AS class_name,COALESCE(cl.unmanaged,0) AS class_unmanaged,COALESCE(cl.owner_id,'') AS teacher_id,COALESCE(NULLIF(ct.display_name,''),ct.username,'') AS teacher_name,p.final_state,p.final_at,p.final_export_path FROM projects p JOIN users st ON st.id=p.owner_id LEFT JOIN classes cl ON cl.id=st.class_id LEFT JOIN users ct ON ct.id=cl.owner_id WHERE p.final_state<>'' AND st.role=$1 AND (st.lineage LIKE $2 OR st.class_id IN (SELECT x.id FROM classes x WHERE x.owner_id=$3 OR EXISTS(SELECT 1 FROM class_teachers ct2 WHERE ct2.class_id=x.id AND ct2.teacher_id=$3))) ORDER BY cl.name,st.username,p.display_name",
+        )
+        .bind(crate::model::Role::Student as i32)
+        .bind(format!("%/{}/%", actor.id))
+        .bind(&actor.id)
+        .map(|r: sqlx::postgres::PgRow| FinalCutReview {
+            project_id: r.get("id"),
+            project_name: r.get("project_name"),
+            student_id: r.get("student_id"),
+            student_username: r.get("student_username"),
+            student_name: r.get("student_name"),
+            class_id: r.get("class_id"),
+            class_name: r.get("class_name"),
+            class_unmanaged: r.get::<i32, _>("class_unmanaged") != 0,
+            teacher_id: r.get("teacher_id"),
+            teacher_name: r.get("teacher_name"),
+            final_state: r.get("final_state"),
+            final_at: r.get("final_at"),
+            export_path: r.get("final_export_path"),
+        })
+        .fetch_all(&self.pool)
+        .await
+        .map_err(map_err)
     }
 
     async fn file_ref(&self, project: &str, path: &str) -> DbResult<Option<ProjectFile>> {
@@ -3661,6 +3757,11 @@ mod tests {
             submitted_at: 0,
             reviewed_by: String::new(),
             submit_allowed: false,
+            submission_export_path: String::new(),
+            final_state: String::new(),
+            final_at: 0,
+            final_export_path: String::new(),
+            final_reviewed_by: String::new(),
         };
         db.create_project(&p).await.unwrap();
         db.project_progress_set(&project_id, "{\"items\":[]}", 3)
@@ -3749,6 +3850,11 @@ mod tests {
             submitted_at: 0,
             reviewed_by: String::new(),
             submit_allowed: false,
+            submission_export_path: String::new(),
+            final_state: String::new(),
+            final_at: 0,
+            final_export_path: String::new(),
+            final_reviewed_by: String::new(),
         };
         let student_project = project("student-project", &student);
         let shared_project = project("shared-project", &outsider);
@@ -3781,6 +3887,52 @@ mod tests {
         assert_eq!(shared_row.relationship, "shared");
         assert!(!shared_row.in_subtree);
         assert_eq!(shared_row.share_level, "view");
+
+        let source_project = project("source-project", &teacher);
+        db.create_project(&source_project).await.unwrap();
+        let assignment = Assignment {
+            id: id("assignment"),
+            project_id: source_project.id.clone(),
+            teacher_id: teacher.id.clone(),
+            allow_withdraw: true,
+            max_submissions: 0,
+            due_at: 5,
+            hidden: false,
+            locked: false,
+            created_at: 1,
+        };
+        let copy = AssignmentCopy {
+            project_id: student_project.id.clone(),
+            assignment_id: assignment.id.clone(),
+            student_id: student.id.clone(),
+            submissions: 1,
+        };
+        db.create_assignment(&assignment, &[copy]).await.unwrap();
+        db.set_project_status(&student_project.id, "submitted", 10, "")
+            .await
+            .unwrap();
+        db.set_project_submission_export(&student_project.id, "Exports/turned-in.mp4")
+            .await
+            .unwrap();
+        let turned_in = db.turned_in_review(&teacher).await.unwrap();
+        let turned_in = turned_in
+            .iter()
+            .find(|r| r.project_id == student_project.id)
+            .unwrap();
+        assert_eq!(turned_in.assignment_name, "source-project");
+        assert_eq!(turned_in.export_path, "Exports/turned-in.mp4");
+        assert!(turned_in.late);
+
+        db.set_project_final(&student_project.id, "final", 11, "Exports/final.mp4", "")
+            .await
+            .unwrap();
+        let final_cuts = db.final_cut_review(&teacher).await.unwrap();
+        let final_cut = final_cuts
+            .iter()
+            .find(|r| r.project_id == student_project.id)
+            .unwrap();
+        assert_eq!(final_cut.final_state, "final");
+        assert_eq!(final_cut.export_path, "Exports/final.mp4");
     }
 
     #[tokio::test]
@@ -3833,6 +3985,11 @@ mod tests {
             submitted_at: 0,
             reviewed_by: String::new(),
             submit_allowed: false,
+            submission_export_path: String::new(),
+            final_state: String::new(),
+            final_at: 0,
+            final_export_path: String::new(),
+            final_reviewed_by: String::new(),
         };
         db.create_project(&p).await.unwrap();
         db.delete_folder(&id("root")).await.unwrap();
@@ -3886,6 +4043,11 @@ mod tests {
             submitted_at: 0,
             reviewed_by: String::new(),
             submit_allowed: false,
+            submission_export_path: String::new(),
+            final_state: String::new(),
+            final_at: 0,
+            final_export_path: String::new(),
+            final_reviewed_by: String::new(),
         };
         db.create_project(&project).await.unwrap();
         db.file_ref_put(&project.id, "Raw/a.mp4", "h1", 10, 1, "r1", false)

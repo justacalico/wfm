@@ -178,6 +178,17 @@ pub trait Db: Send + Sync {
         reviewed_by: &str,
     ) -> DbResult<()>;
     async fn set_project_submit_allowed(&self, id: &str, allowed: bool) -> DbResult<()>;
+    async fn set_project_submission_export(&self, id: &str, path: &str) -> DbResult<()>;
+    async fn set_project_final(
+        &self,
+        id: &str,
+        state: &str,
+        at: i64,
+        export_path: &str,
+        reviewed_by: &str,
+    ) -> DbResult<()>;
+    async fn turned_in_review(&self, actor: &User) -> DbResult<Vec<TurnedInReview>>;
+    async fn final_cut_review(&self, actor: &User) -> DbResult<Vec<FinalCutReview>>;
 
     // content-addressed project files
     async fn file_ref(&self, project: &str, path: &str) -> DbResult<Option<ProjectFile>>;

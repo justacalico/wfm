@@ -101,38 +101,116 @@ FakeClient sessionClient({Map<String, dynamic> extra = const {}}) =>
             'access': 'edit',
             'createdAt': 1700000000
           },
-      'GET /api/projects/p1/files': (_) => [
-            {'name': 'Raw', 'path': 'Raw', 'type': 'dir'},
+      'GET /api/projects/p1/files': (req) =>
+          req.url.queryParameters['path'] == 'Exports'
+              ? [
+                  {
+                    'name': 'final.mp4',
+                    'path': 'Exports/final.mp4',
+                    'type': 'file',
+                    'size': 2048,
+                    'modified': 1700000000
+                  },
+                ]
+              : [
+                  {'name': 'Raw', 'path': 'Raw', 'type': 'dir'},
+                  {
+                    'name': 'clip.mp4',
+                    'path': 'clip.mp4',
+                    'type': 'file',
+                    'size': 2048,
+                    'modified': 1700000000
+                  },
+                  {
+                    'name': 'song.mp3',
+                    'path': 'song.mp3',
+                    'type': 'file',
+                    'size': 512,
+                    'modified': 0
+                  },
+                  {
+                    'name': 'poster.png',
+                    'path': 'poster.png',
+                    'type': 'file',
+                    'size': 99,
+                    'modified': 1
+                  },
+                  {
+                    'name': 'notes.txt',
+                    'path': 'notes.txt',
+                    'type': 'file',
+                    'size': 10,
+                    'modified': 0
+                  },
+                ],
+      'GET /api/renders': (_) => <dynamic>[],
+      'GET /api/review/turned-in': (_) => [
             {
-              'name': 'clip.mp4',
-              'path': 'clip.mp4',
-              'type': 'file',
-              'size': 2048,
-              'modified': 1700000000
+              'assignmentId': 'a1',
+              'assignmentName': 'Documentary',
+              'projectId': 'p1',
+              'projectName': 'Short Film',
+              'studentId': 'u2',
+              'studentUsername': 'bob',
+              'studentName': 'Bob',
+              'classId': 'c1',
+              'className': 'Film 1',
+              'teacherId': 't1',
+              'teacherName': 'Teacher One',
+              'status': 'submitted',
+              'submittedAt': 1700000000,
+              'submissions': 1,
+              'late': true,
+              'exportPath': 'Exports/final.mp4'
             },
             {
-              'name': 'song.mp3',
-              'path': 'song.mp3',
-              'type': 'file',
-              'size': 512,
-              'modified': 0
-            },
-            {
-              'name': 'poster.png',
-              'path': 'poster.png',
-              'type': 'file',
-              'size': 99,
-              'modified': 1
-            },
-            {
-              'name': 'notes.txt',
-              'path': 'notes.txt',
-              'type': 'file',
-              'size': 10,
-              'modified': 0
+              'assignmentId': 'a2',
+              'assignmentName': 'Trailer',
+              'projectId': 'p2',
+              'projectName': 'Trailer',
+              'studentId': 'u3',
+              'studentUsername': 'cyd',
+              'studentName': '',
+              'classId': '',
+              'className': '',
+              'teacherId': 't2',
+              'teacherName': 'Teacher Two',
+              'status': 'reviewed',
+              'submittedAt': 0,
+              'submissions': 2,
+              'exportPath': ''
             },
           ],
-      'GET /api/renders': (_) => <dynamic>[],
+      'GET /api/review/final-cuts': (_) => [
+            {
+              'projectId': 'p3',
+              'projectName': 'Finished Cut',
+              'studentId': 'u2',
+              'studentUsername': 'bob',
+              'studentName': 'Bob',
+              'classId': 'c2',
+              'className': 'Film 2',
+              'teacherId': 't1',
+              'teacherName': 'Teacher One',
+              'finalState': 'final',
+              'finalAt': 1700000000,
+              'exportPath': 'Exports/final.mp4'
+            },
+            {
+              'projectId': 'p4',
+              'projectName': 'Approved Cut',
+              'studentId': 'u3',
+              'studentUsername': 'cyd',
+              'studentName': '',
+              'classId': 'c2',
+              'className': 'Film 2',
+              'teacherId': 't1',
+              'teacherName': 'Teacher One',
+              'finalState': 'approved',
+              'finalAt': 1700000000,
+              'exportPath': ''
+            },
+          ],
       'POST /api/renders/r2/cancel': (_) => {'ok': true},
       'GET /api/projects/p1/renders': (_) => [
             {

@@ -2220,6 +2220,76 @@ class AppLocalizationsRu extends AppLocalizations {
       'Не удалось загрузить видео в YouTube. Попробуйте позже.';
 
   @override
+  String get navForReview => 'На проверку';
+
+  @override
+  String get turnedIn => 'Сданные';
+
+  @override
+  String get finalCuts => 'Финальные монтажи';
+
+  @override
+  String get finalCut => 'Финальный монтаж';
+
+  @override
+  String get finalCutApproved => 'Финал одобрен';
+
+  @override
+  String get markFinalCut => 'Отметить как финальный монтаж';
+
+  @override
+  String get removeFinalCut => 'Снять отметку финального монтажа';
+
+  @override
+  String removeFinalCutBody(String name) {
+    return 'Снять отметку финального монтажа с «$name»?';
+  }
+
+  @override
+  String finalCutConfirmBody(String name) {
+    return 'Отметить «$name» как финальный монтаж?';
+  }
+
+  @override
+  String get noReviewItems => 'Ничего не ждёт проверки';
+
+  @override
+  String reviewItemCount(int count) {
+    return 'Элементов: $count';
+  }
+
+  @override
+  String get teacherFilter => 'Учитель';
+
+  @override
+  String get allTeachers => 'Все учителя';
+
+  @override
+  String get noClass => 'Без класса';
+
+  @override
+  String get reviewExport => 'Открыть экспорт для проверки';
+
+  @override
+  String get noExportsToSend =>
+      'Экспортов пока нет. Сначала выполните рендеринг проекта.';
+
+  @override
+  String notifFinalCut(String from, String project) {
+    return '$from отметил(а) $project как финальный монтаж';
+  }
+
+  @override
+  String notifFinalApproved(String from, String project) {
+    return '$from одобрил(а) финальный монтаж $project';
+  }
+
+  @override
+  String notifFinalReturned(String from, String project) {
+    return '$from вернул(а) финальный монтаж $project';
+  }
+
+  @override
   String get navVideos => 'Видео';
 
   @override

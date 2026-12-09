@@ -145,7 +145,8 @@ class _NotificationsPageState extends State<NotificationsPage> {
         'comment' => Icons.comment_outlined,
         'reply' => Icons.reply_outlined,
         'submit' => Icons.send_outlined,
-        'review' => Icons.fact_check_outlined,
+        'review' || 'final_review' => Icons.fact_check_outlined,
+        'final_cut' => Icons.done_all_outlined,
         _ => Icons.notifications_outlined,
       };
 
@@ -186,7 +187,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
             'render_failed' ||
             'comment' ||
             'submit' ||
-            'review':
+            'review' ||
+            'final_cut' ||
+            'final_review':
         if (pid.isEmpty) return;
         final tab =
             n.kind == 'render_done' || n.kind == 'render_failed' ? 1 : 0;
@@ -361,6 +364,12 @@ String notifText(AppLocalizations l10n, AppNotification n) {
       return '${p['status']}' == 'draft'
           ? l10n.notifReturned(from, project)
           : l10n.notifReviewed(from, project);
+    case 'final_cut':
+      return l10n.notifFinalCut(from, project);
+    case 'final_review':
+      return '${p['status']}' == 'draft'
+          ? l10n.notifFinalReturned(from, project)
+          : l10n.notifFinalApproved(from, project);
     default:
       return n.kind;
   }

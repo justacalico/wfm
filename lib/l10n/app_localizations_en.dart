@@ -2214,6 +2214,75 @@ class AppLocalizationsEn extends AppLocalizations {
   String get youTubeErrorApi => 'The YouTube upload failed. Try again later.';
 
   @override
+  String get navForReview => 'For review';
+
+  @override
+  String get turnedIn => 'Turned in';
+
+  @override
+  String get finalCuts => 'Final cuts';
+
+  @override
+  String get finalCut => 'Final cut';
+
+  @override
+  String get finalCutApproved => 'Final approved';
+
+  @override
+  String get markFinalCut => 'Mark as final cut';
+
+  @override
+  String get removeFinalCut => 'Remove final cut';
+
+  @override
+  String removeFinalCutBody(String name) {
+    return 'Remove the final cut mark from $name?';
+  }
+
+  @override
+  String finalCutConfirmBody(String name) {
+    return 'Mark $name as the final cut?';
+  }
+
+  @override
+  String get noReviewItems => 'Nothing waiting for review';
+
+  @override
+  String reviewItemCount(int count) {
+    return '$count items';
+  }
+
+  @override
+  String get teacherFilter => 'Teacher';
+
+  @override
+  String get allTeachers => 'All teachers';
+
+  @override
+  String get noClass => 'No class';
+
+  @override
+  String get reviewExport => 'Open review export';
+
+  @override
+  String get noExportsToSend => 'No exports yet. Render the project first.';
+
+  @override
+  String notifFinalCut(String from, String project) {
+    return '$from marked $project as a final cut';
+  }
+
+  @override
+  String notifFinalApproved(String from, String project) {
+    return '$from approved the final cut of $project';
+  }
+
+  @override
+  String notifFinalReturned(String from, String project) {
+    return '$from returned the final cut of $project';
+  }
+
+  @override
   String get navVideos => 'Videos';
 
   @override
@@ -3531,6 +3600,75 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get youTubeErrorApi => 'The YouTube upload failed. Try again later.';
+
+  @override
+  String get navForReview => 'For review';
+
+  @override
+  String get turnedIn => 'Turned in';
+
+  @override
+  String get finalCuts => 'Final cuts';
+
+  @override
+  String get finalCut => 'Final cut';
+
+  @override
+  String get finalCutApproved => 'Final approved';
+
+  @override
+  String get markFinalCut => 'Mark as final cut';
+
+  @override
+  String get removeFinalCut => 'Remove final cut';
+
+  @override
+  String removeFinalCutBody(String name) {
+    return 'Remove the final cut mark from $name?';
+  }
+
+  @override
+  String finalCutConfirmBody(String name) {
+    return 'Mark $name as the final cut?';
+  }
+
+  @override
+  String get noReviewItems => 'Nothing waiting for review';
+
+  @override
+  String reviewItemCount(int count) {
+    return '$count items';
+  }
+
+  @override
+  String get teacherFilter => 'Teacher';
+
+  @override
+  String get allTeachers => 'All teachers';
+
+  @override
+  String get noClass => 'No class';
+
+  @override
+  String get reviewExport => 'Open review export';
+
+  @override
+  String get noExportsToSend => 'No exports yet. Render the project first.';
+
+  @override
+  String notifFinalCut(String from, String project) {
+    return '$from marked $project as a final cut';
+  }
+
+  @override
+  String notifFinalApproved(String from, String project) {
+    return '$from approved the final cut of $project';
+  }
+
+  @override
+  String notifFinalReturned(String from, String project) {
+    return '$from returned the final cut of $project';
+  }
 
   @override
   String get navVideos => 'Videos';

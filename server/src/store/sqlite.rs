@@ -143,9 +143,9 @@ const USER_COLS: &str =
 const TEACHER_STUDENT_SCOPE: &str =
     "role=? AND (lineage LIKE ? OR class_id IN (SELECT c.id FROM classes c WHERE c.owner_id=? OR EXISTS(SELECT 1 FROM class_teachers ct WHERE ct.class_id=c.id AND ct.teacher_id=?)))";
 
-const PROJECT_COLS: &str = "id,owner_id,name,display_name,dir,folder_id,created_at,last_activity,pinned,template,status,submitted_at,reviewed_by,submit_allowed";
+const PROJECT_COLS: &str = "id,owner_id,name,display_name,dir,folder_id,created_at,last_activity,pinned,template,status,submitted_at,reviewed_by,submit_allowed,submission_export_path,final_state,final_at,final_export_path,final_reviewed_by";
 
-const FOREIGN_PROJECT_COLS: &str = "p.id,p.owner_id,p.name,p.display_name,p.dir,p.folder_id,p.created_at,p.last_activity,p.pinned,p.template,p.status,p.submitted_at,p.reviewed_by,p.submit_allowed";
+const FOREIGN_PROJECT_COLS: &str = "p.id,p.owner_id,p.name,p.display_name,p.dir,p.folder_id,p.created_at,p.last_activity,p.pinned,p.template,p.status,p.submitted_at,p.reviewed_by,p.submit_allowed,p.submission_export_path,p.final_state,p.final_at,p.final_export_path,p.final_reviewed_by";
 
 fn map_project(r: &rusqlite::Row<'_>) -> rusqlite::Result<Project> {
     Ok(Project {
@@ -163,6 +163,11 @@ fn map_project(r: &rusqlite::Row<'_>) -> rusqlite::Result<Project> {
         submitted_at: r.get(11)?,
         reviewed_by: r.get(12)?,
         submit_allowed: r.get::<_, i64>(13)? != 0,
+        submission_export_path: r.get(14)?,
+        final_state: r.get(15)?,
+        final_at: r.get(16)?,
+        final_export_path: r.get(17)?,
+        final_reviewed_by: r.get(18)?,
     })
 }
 
@@ -225,11 +230,11 @@ fn cas_dec(tx: &rusqlite::Transaction<'_>, hash: &str, ts: i64) -> rusqlite::Res
 fn map_foreign_project(r: &rusqlite::Row<'_>) -> rusqlite::Result<ForeignProject> {
     Ok(ForeignProject {
         project: map_project(r)?,
-        owner_username: r.get(14)?,
-        owner_name: r.get(15)?,
-        relationship: r.get(16)?,
-        in_subtree: r.get::<_, i64>(17)? != 0,
-        share_level: r.get(18)?,
+        owner_username: r.get(19)?,
+        owner_name: r.get(20)?,
+        relationship: r.get(21)?,
+        in_subtree: r.get::<_, i64>(22)? != 0,
+        share_level: r.get(23)?,
     })
 }
 
@@ -1320,6 +1325,108 @@ impl Db for SqliteDb {
         })
         .await
         .map(|_| ())
+        .map_err(dberr)
+    }
+
+    async fn set_project_submission_export(&self, id: &str, path: &str) -> DbResult<()> {
+        let (id, path) = (id.to_string(), path.to_string());
+        self.q(move |c| {
+            c.execute(
+                "UPDATE projects SET submission_export_path=? WHERE id=?",
+                params![path, id],
+            )
+        })
+        .await
+        .map(|_| ())
+        .map_err(dberr)
+    }
+
+    async fn set_project_final(
+        &self,
+        id: &str,
+        state: &str,
+        at: i64,
+        export_path: &str,
+        reviewed_by: &str,
+    ) -> DbResult<()> {
+        let (id, state, export_path, reviewed_by) = (
+            id.to_string(),
+            state.to_string(),
+            export_path.to_string(),
+            reviewed_by.to_string(),
+        );
+        self.q(move |c| {
+            c.execute(
+                "UPDATE projects SET final_state=?,final_at=?,final_export_path=?,final_reviewed_by=? WHERE id=?",
+                params![state, at, export_path, reviewed_by, id],
+            )
+        })
+        .await
+        .map(|_| ())
+        .map_err(dberr)
+    }
+
+    async fn turned_in_review(&self, actor: &User) -> DbResult<Vec<TurnedInReview>> {
+        let (aid, sub) = (actor.id.clone(), format!("%/{}/%", actor.id));
+        self.q(move |c| {
+            let mut st = c.prepare(
+                "SELECT a.id,sp.display_name,c.project_id,p.display_name,st.id,st.username,COALESCE(NULLIF(st.display_name,''),st.username),COALESCE(cl.id,''),COALESCE(cl.name,''),COALESCE(cl.unmanaged,0),COALESCE(cl.owner_id,a.teacher_id),COALESCE(NULLIF(ct.display_name,''),ct.username,NULLIF(au.display_name,''),au.username),p.status,p.submitted_at,c.submissions,a.due_at,p.submission_export_path FROM assignment_copies c JOIN assignments a ON a.id=c.assignment_id JOIN projects sp ON sp.id=a.project_id JOIN projects p ON p.id=c.project_id JOIN users st ON st.id=c.student_id JOIN users au ON au.id=a.teacher_id LEFT JOIN classes cl ON cl.id=st.class_id LEFT JOIN users ct ON ct.id=cl.owner_id WHERE p.status IN ('submitted','reviewed') AND (a.teacher_id=? OR st.lineage LIKE ? OR st.class_id IN (SELECT x.id FROM classes x WHERE x.owner_id=? OR EXISTS(SELECT 1 FROM class_teachers ct2 WHERE ct2.class_id=x.id AND ct2.teacher_id=?))) ORDER BY cl.name,st.username,p.display_name",
+            )?;
+            let rows = st.query_map(params![aid, sub, aid, aid], |r| {
+                let submitted_at: i64 = r.get(13)?;
+                let due_at: i64 = r.get(15)?;
+                Ok(TurnedInReview {
+                    assignment_id: r.get(0)?,
+                    assignment_name: r.get(1)?,
+                    project_id: r.get(2)?,
+                    project_name: r.get(3)?,
+                    student_id: r.get(4)?,
+                    student_username: r.get(5)?,
+                    student_name: r.get(6)?,
+                    class_id: r.get(7)?,
+                    class_name: r.get(8)?,
+                    class_unmanaged: r.get::<_, i64>(9)? != 0,
+                    teacher_id: r.get(10)?,
+                    teacher_name: r.get(11)?,
+                    status: r.get(12)?,
+                    submitted_at,
+                    submissions: r.get(14)?,
+                    late: due_at > 0 && submitted_at > due_at,
+                    export_path: r.get(16)?,
+                })
+            })?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .await
+        .map_err(dberr)
+    }
+
+    async fn final_cut_review(&self, actor: &User) -> DbResult<Vec<FinalCutReview>> {
+        let (aid, sub) = (actor.id.clone(), format!("%/{}/%", actor.id));
+        self.q(move |c| {
+            let mut st = c.prepare(
+                "SELECT p.id,p.display_name,st.id,st.username,COALESCE(NULLIF(st.display_name,''),st.username),COALESCE(cl.id,''),COALESCE(cl.name,''),COALESCE(cl.unmanaged,0),COALESCE(cl.owner_id,''),COALESCE(NULLIF(ct.display_name,''),ct.username,''),p.final_state,p.final_at,p.final_export_path FROM projects p JOIN users st ON st.id=p.owner_id LEFT JOIN classes cl ON cl.id=st.class_id LEFT JOIN users ct ON ct.id=cl.owner_id WHERE p.final_state<>'' AND st.role=? AND (st.lineage LIKE ? OR st.class_id IN (SELECT x.id FROM classes x WHERE x.owner_id=? OR EXISTS(SELECT 1 FROM class_teachers ct2 WHERE ct2.class_id=x.id AND ct2.teacher_id=?))) ORDER BY cl.name,st.username,p.display_name",
+            )?;
+            let rows = st.query_map(params![Role::Student as i64, sub, aid, aid], |r| {
+                Ok(FinalCutReview {
+                    project_id: r.get(0)?,
+                    project_name: r.get(1)?,
+                    student_id: r.get(2)?,
+                    student_username: r.get(3)?,
+                    student_name: r.get(4)?,
+                    class_id: r.get(5)?,
+                    class_name: r.get(6)?,
+                    class_unmanaged: r.get::<_, i64>(7)? != 0,
+                    teacher_id: r.get(8)?,
+                    teacher_name: r.get(9)?,
+                    final_state: r.get(10)?,
+                    final_at: r.get(11)?,
+                    export_path: r.get(12)?,
+                })
+            })?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()
+        })
+        .await
         .map_err(dberr)
     }
 
@@ -4074,6 +4181,11 @@ mod tests {
             submitted_at: 0,
             reviewed_by: String::new(),
             submit_allowed: false,
+            submission_export_path: String::new(),
+            final_state: String::new(),
+            final_at: 0,
+            final_export_path: String::new(),
+            final_reviewed_by: String::new(),
         };
         db.create_project(&p).await.unwrap();
         db.project_progress_set(&p.id, "{\"items\":[]}", 3)
@@ -4126,6 +4238,11 @@ mod tests {
             submitted_at: 0,
             reviewed_by: String::new(),
             submit_allowed: false,
+            submission_export_path: String::new(),
+            final_state: String::new(),
+            final_at: 0,
+            final_export_path: String::new(),
+            final_reviewed_by: String::new(),
         })
         .await
         .unwrap();
@@ -4180,6 +4297,11 @@ mod tests {
             submitted_at: 0,
             reviewed_by: String::new(),
             submit_allowed: false,
+            submission_export_path: String::new(),
+            final_state: String::new(),
+            final_at: 0,
+            final_export_path: String::new(),
+            final_reviewed_by: String::new(),
         };
         db.create_project(&p("sp", "s")).await.unwrap();
         db.create_project(&p("xp", "x")).await.unwrap();
@@ -4467,6 +4589,11 @@ mod tests {
             submitted_at: 0,
             reviewed_by: String::new(),
             submit_allowed: false,
+            submission_export_path: String::new(),
+            final_state: String::new(),
+            final_at: 0,
+            final_export_path: String::new(),
+            final_reviewed_by: String::new(),
         })
         .await
         .unwrap();
@@ -4557,6 +4684,11 @@ mod tests {
             submitted_at: 0,
             reviewed_by: String::new(),
             submit_allowed: false,
+            submission_export_path: String::new(),
+            final_state: String::new(),
+            final_at: 0,
+            final_export_path: String::new(),
+            final_reviewed_by: String::new(),
         })
         .await
         .unwrap();
@@ -5395,6 +5527,11 @@ mod tests {
             submitted_at: 0,
             reviewed_by: String::new(),
             submit_allowed: false,
+            submission_export_path: String::new(),
+            final_state: String::new(),
+            final_at: 0,
+            final_export_path: String::new(),
+            final_reviewed_by: String::new(),
         })
         .await
         .unwrap();
