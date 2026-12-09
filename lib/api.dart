@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
+
 import 'package:http/http.dart' as http;
+
 import 'ops.dart';
 import 'uploads.dart';
 
@@ -70,8 +72,13 @@ class Project {
   final String relationship;
   final int createdAt, lastActivity, progressDone, progressTotal;
   final bool pinned, template, canTakeOver, submitAllowed;
-  final String status, reviewedBy;
-  final int submittedAt;
+  final String status,
+      reviewedBy,
+      submissionExportPath,
+      finalState,
+      finalExportPath,
+      finalReviewedBy;
+  final int submittedAt, finalAt;
   Project.fromJson(Map<String, dynamic> j)
       : id = j['id'] ?? '',
         name = j['name'] ?? '',
@@ -91,17 +98,25 @@ class Project {
         status = j['status'] ?? 'draft',
         submittedAt = j['submittedAt'] ?? 0,
         reviewedBy = j['reviewedBy'] ?? '',
+        submissionExportPath = j['submissionExportPath'] ?? '',
+        finalState = j['finalState'] ?? '',
+        finalAt = j['finalAt'] ?? 0,
+        finalExportPath = j['finalExportPath'] ?? '',
+        finalReviewedBy = j['finalReviewedBy'] ?? '',
         submitAllowed = j['submitAllowed'] == true;
   bool get mine => access.isEmpty
       ? (ownerId.isEmpty || ownerId == Api.i.user?.id)
       : access == 'owner';
   bool get locked => status == 'submitted';
   bool get editable => !locked && (mine || access == 'edit');
-  Project copyWith(
-          {String? displayName,
-          bool? template,
-          String? status,
-          bool? submitAllowed}) =>
+  Project copyWith({
+    String? displayName,
+    bool? template,
+    String? status,
+    bool? submitAllowed,
+    String? finalState,
+    String? finalExportPath,
+  }) =>
       Project.fromJson({
         'id': id,
         'name': name,
@@ -121,6 +136,11 @@ class Project {
         'status': status ?? this.status,
         'submittedAt': submittedAt,
         'reviewedBy': reviewedBy,
+        'submissionExportPath': submissionExportPath,
+        'finalState': finalState ?? this.finalState,
+        'finalAt': finalAt,
+        'finalExportPath': finalExportPath ?? this.finalExportPath,
+        'finalReviewedBy': finalReviewedBy,
         'submitAllowed': submitAllowed ?? this.submitAllowed,
       });
 }
@@ -141,7 +161,7 @@ class ProgressItem {
         done = j['done'] == true,
         children = [
           for (final e in (j['children'] as List? ?? []))
-            ProgressItem.fromJson(e)
+            ProgressItem.fromJson(e),
         ];
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -338,7 +358,8 @@ class RenderInfo {
   final bool serverRender, project;
   RenderInfo.fromJson(Map<String, dynamic> j)
       : sequences = [
-          for (final s in (j['sequences'] as List? ?? [])) RenderSeq.fromJson(s)
+          for (final s in (j['sequences'] as List? ?? []))
+            RenderSeq.fromJson(s),
         ],
         activeSequence = j['activeSequence'],
         serverRender = j['serverRender'] ?? false,
@@ -457,7 +478,7 @@ class Announcement {
         reactionsEnabled = j['reactionsEnabled'] != false,
         reactions = [
           for (final e in (j['reactions'] as List? ?? []))
-            ReactionCount.fromJson(e)
+            ReactionCount.fromJson(e),
         ],
         commentCount = j['commentCount'] ?? 0,
         createdAt = j['createdAt'] ?? 0,
@@ -521,6 +542,48 @@ class Submission {
         late = j['late'] ?? false;
 }
 
+class ReviewItem {
+  final String assignmentId,
+      assignmentName,
+      projectId,
+      projectName,
+      studentId,
+      studentUsername,
+      studentName,
+      classId,
+      className,
+      teacherId,
+      teacherName,
+      status,
+      finalState,
+      exportPath;
+  final bool classUnmanaged, late;
+  final int submittedAt, submissions, finalAt;
+  ReviewItem.fromJson(Map<String, dynamic> j)
+      : assignmentId = j['assignmentId'] ?? '',
+        assignmentName = j['assignmentName'] ?? '',
+        projectId = j['projectId'] ?? '',
+        projectName = j['projectName'] ?? '',
+        studentId = j['studentId'] ?? '',
+        studentUsername = j['studentUsername'] ?? '',
+        studentName = j['studentName'] ?? '',
+        classId = j['classId'] ?? '',
+        className = j['className'] ?? '',
+        classUnmanaged = j['classUnmanaged'] == true,
+        teacherId = j['teacherId'] ?? '',
+        teacherName = j['teacherName'] ?? '',
+        status = j['status'] ?? '',
+        finalState = j['finalState'] ?? '',
+        exportPath = j['exportPath'] ?? '',
+        late = j['late'] == true,
+        submittedAt = j['submittedAt'] ?? 0,
+        submissions = j['submissions'] ?? 0,
+        finalAt = j['finalAt'] ?? 0;
+  String get studentLabel =>
+      studentName.isEmpty ? studentUsername : studentName;
+  String get fileName => exportPath.split('/').last;
+}
+
 class AssignmentInfo {
   final Assignment assignment;
   final AssignmentCopy? copy;
@@ -530,7 +593,7 @@ class AssignmentInfo {
         copy = j['copy'] == null ? null : AssignmentCopy.fromJson(j['copy']),
         submissions = [
           for (final e in (j['submissions'] ?? []) as List)
-            Submission.fromJson(e)
+            Submission.fromJson(e),
         ];
 }
 
@@ -621,10 +684,14 @@ class ServerSettings {
         storageQuotaGb = (j['storageQuotaGb'] as num?)?.toDouble() ?? 0,
         allowOutdatedWebClients =
             _outdatedJsonBool(j, 'allowOutdatedWebClients'),
-        allowOutdatedDesktopClients =
-            _outdatedJsonBool(j, 'allowOutdatedDesktopClients'),
-        allowOutdatedMobileClients =
-            _outdatedJsonBool(j, 'allowOutdatedMobileClients'),
+        allowOutdatedDesktopClients = _outdatedJsonBool(
+          j,
+          'allowOutdatedDesktopClients',
+        ),
+        allowOutdatedMobileClients = _outdatedJsonBool(
+          j,
+          'allowOutdatedMobileClients',
+        ),
         proxyJobs = j['proxyJobs'] as int? ?? 2,
         proxyPolicy = j['proxyPolicy'] ?? 'user',
         serverLogs = j['serverLogs'] ?? true;
@@ -667,10 +734,14 @@ class ServerVersionInfo {
       : version = '${j['version'] ?? ''}',
         allowOutdatedWebClients =
             _outdatedJsonBool(j, 'allowOutdatedWebClients'),
-        allowOutdatedDesktopClients =
-            _outdatedJsonBool(j, 'allowOutdatedDesktopClients'),
-        allowOutdatedMobileClients =
-            _outdatedJsonBool(j, 'allowOutdatedMobileClients');
+        allowOutdatedDesktopClients = _outdatedJsonBool(
+          j,
+          'allowOutdatedDesktopClients',
+        ),
+        allowOutdatedMobileClients = _outdatedJsonBool(
+          j,
+          'allowOutdatedMobileClients',
+        );
 }
 
 class StoragePool {
@@ -690,7 +761,7 @@ class ReleaseAssets {
         url = j['url'] ?? '',
         assets = [
           for (final a in (j['assets'] as List? ?? []))
-            ('${a['name'] ?? ''}', '${a['url'] ?? ''}')
+            ('${a['name'] ?? ''}', '${a['url'] ?? ''}'),
         ];
 }
 
@@ -754,7 +825,7 @@ class ShortcutAction {
         menu = [for (final m in (j['menu'] as List? ?? [])) '$m'],
         bindings = [
           for (final b in (j['shortcuts'] as List? ?? []))
-            ShortcutBinding.fromJson(b)
+            ShortcutBinding.fromJson(b),
         ];
 
   List<String?> get contexts =>
@@ -833,10 +904,11 @@ class Api {
     }
     if (r.statusCode >= 400) {
       throw ApiException(
-          r.statusCode,
-          body is Map ? '${body['error']}' : 'error ${r.statusCode}',
-          body is Map && body['rev'] is String ? body['rev'] : null,
-          body is Map ? Map<String, dynamic>.from(body) : null);
+        r.statusCode,
+        body is Map ? '${body['error']}' : 'error ${r.statusCode}',
+        body is Map && body['rev'] is String ? body['rev'] : null,
+        body is Map ? Map<String, dynamic>.from(body) : null,
+      );
     }
     return body;
   }
@@ -865,19 +937,25 @@ class Api {
   // Body is pulled as the socket takes it. putFile hands the whole buffer to
   // the UI isolate in one add, which stalls frames on a large chunk.
   Future<dynamic> putStream(
-      String p, Stream<List<int>> body, int length, Map<String, String> q,
-      {void Function(int sent)? onBytes}) async {
+    String p,
+    Stream<List<int>> body,
+    int length,
+    Map<String, String> q, {
+    void Function(int sent)? onBytes,
+  }) async {
     final req = http.StreamedRequest('PUT', _u(p, q))
       ..contentLength = length
       ..headers.addAll(_h);
     final pending = _c.send(req);
     var sent = 0;
     try {
-      await req.sink.addStream(body.map((chunk) {
-        sent += chunk.length;
-        onBytes?.call(sent);
-        return chunk;
-      }));
+      await req.sink.addStream(
+        body.map((chunk) {
+          sent += chunk.length;
+          onBytes?.call(sent);
+          return chunk;
+        }),
+      );
       await req.sink.close();
     } catch (_) {
       try {
@@ -902,21 +980,28 @@ class Api {
   Future<bool> needsSetup() async =>
       (await get('/setup'))['needsSetup'] == true;
 
-  Future<User> setupOwner(String username, String password, String name,
-      {String trustedProxies = ''}) async {
-    _session(await post('/setup', {
-      'username': username,
-      'password': password,
-      'name': name,
-      if (trustedProxies.trim().isNotEmpty)
-        'trustedProxies': trustedProxies.trim(),
-    }));
+  Future<User> setupOwner(
+    String username,
+    String password,
+    String name, {
+    String trustedProxies = '',
+  }) async {
+    _session(
+      await post('/setup', {
+        'username': username,
+        'password': password,
+        'name': name,
+        if (trustedProxies.trim().isNotEmpty)
+          'trustedProxies': trustedProxies.trim(),
+      }),
+    );
     return user!;
   }
 
   Future<User> login(String username, String password) async {
     _session(
-        await post('/login', {'username': username, 'password': password}));
+      await post('/login', {'username': username, 'password': password}),
+    );
     return user!;
   }
 
@@ -947,7 +1032,7 @@ class Api {
 
   Future<List<SessionInfo>> sessions() async => [
         for (final s in (await get('/sessions')) as List)
-          SessionInfo.fromJson(s)
+          SessionInfo.fromJson(s),
       ];
 
   Future<void> revokeSession(String id) => del('/sessions/$id');
@@ -982,8 +1067,11 @@ class Api {
     });
   }
 
-  Future<void> saveAllowOutdatedClients(
-      {bool? web, bool? desktop, bool? mobile}) async {
+  Future<void> saveAllowOutdatedClients({
+    bool? web,
+    bool? desktop,
+    bool? mobile,
+  }) async {
     final s = await serverSettings();
     await put('/settings', {
       'trustedProxies': s.trustedProxies,
@@ -1001,10 +1089,11 @@ class Api {
     });
   }
 
-  Future<void> saveStorageGate(
-      {required String mode,
-      required double value,
-      required double quotaGb}) async {
+  Future<void> saveStorageGate({
+    required String mode,
+    required double value,
+    required double quotaGb,
+  }) async {
     final s = await serverSettings();
     await put('/settings', {
       'trustedProxies': s.trustedProxies,
@@ -1032,30 +1121,35 @@ class Api {
 
   Future<List<ProxyQueueItem>> proxyQueue() async => [
         for (final e in (await get('/proxy-queue')) as List)
-          ProxyQueueItem('$e')
+          ProxyQueueItem('$e'),
       ];
 
   Future<ProxyStatus> proxyStatus(String pid) async =>
       ProxyStatus.fromJson(await get('/projects/$pid/proxy-status'));
 
-  Future<List<Project>> projects() async =>
-      [for (final e in (await get('/projects')) as List) Project.fromJson(e)];
+  Future<List<Project>> projects() async => [
+        for (final e in (await get('/projects')) as List) Project.fromJson(e),
+      ];
 
   Future<Project> project(String id) async =>
       Project.fromJson(await get('/projects/$id'));
 
   Future<Project> createProject(String name, {String folderId = ''}) async =>
-      Project.fromJson(await post('/projects', {
-        'name': name,
-        'displayName': name,
-        if (folderId.isNotEmpty) 'folderId': folderId,
-      }));
+      Project.fromJson(
+        await post('/projects', {
+          'name': name,
+          'displayName': name,
+          if (folderId.isNotEmpty) 'folderId': folderId,
+        }),
+      );
 
-  Future<void> updateProject(String id,
-          {String? displayName,
-          String? folderId,
-          bool? pinned,
-          bool? template}) =>
+  Future<void> updateProject(
+    String id, {
+    String? displayName,
+    String? folderId,
+    bool? pinned,
+    bool? template,
+  }) =>
       patch('/projects/$id', {
         if (displayName != null) 'displayName': displayName,
         if (folderId != null) 'folderId': folderId,
@@ -1069,53 +1163,61 @@ class Api {
   Future<List<ProgressItem>> progressTemplate() async => [
         for (final e
             in (await get('/me/progress-template'))['items'] as List? ?? [])
-          ProgressItem.fromJson(e)
+          ProgressItem.fromJson(e),
       ];
 
   Future<List<ProgressItem>> saveProgressTemplate(
-          List<ProgressItem> items) async =>
+    List<ProgressItem> items,
+  ) async =>
       [
         for (final e in (await put('/me/progress-template', {
-              'items': [for (final item in items) item.toJson()]
+              'items': [for (final item in items) item.toJson()],
             }))['items'] as List? ??
             [])
-          ProgressItem.fromJson(e)
+          ProgressItem.fromJson(e),
       ];
 
   Future<List<ProgressItem>> projectProgress(String pid) async => [
         for (final e
             in (await get('/projects/$pid/progress'))['items'] as List? ?? [])
-          ProgressItem.fromJson(e)
+          ProgressItem.fromJson(e),
       ];
 
   Future<List<ProgressItem>> saveProjectProgress(
-          String pid, List<ProgressItem> items) async =>
+    String pid,
+    List<ProgressItem> items,
+  ) async =>
       [
         for (final e in (await put('/projects/$pid/progress', {
-              'items': [for (final item in items) item.toJson()]
+              'items': [for (final item in items) item.toJson()],
             }))['items'] as List? ??
             [])
-          ProgressItem.fromJson(e)
+          ProgressItem.fromJson(e),
       ];
 
   Future<List<ProgressItem>> setProgressDone(
-          String pid, String itemId, bool done) async =>
+    String pid,
+    String itemId,
+    bool done,
+  ) async =>
       [
-        for (final e in (await patch(
-                    '/projects/$pid/progress/$itemId', {'done': done}))['items']
-                as List? ??
+        for (final e in (await patch('/projects/$pid/progress/$itemId', {
+              'done': done,
+            }))['items'] as List? ??
             [])
-          ProgressItem.fromJson(e)
+          ProgressItem.fromJson(e),
       ];
 
   Future<List<ProjectComment>> comments(String pid) async => [
         for (final e in (await get('/projects/$pid/comments')) as List)
-          ProjectComment.fromJson(e)
+          ProjectComment.fromJson(e),
       ];
 
   Future<void> addComment(String pid, String body, {String parentId = ''}) =>
-      post('/projects/$pid/comments',
-          {'body': body, if (parentId.isNotEmpty) 'parentId': parentId});
+      post('/projects/$pid/comments', {
+        'body': body,
+        if (parentId.isNotEmpty) 'parentId': parentId,
+      });
 
   Future<void> editComment(String pid, String cid, String body) =>
       patch('/projects/$pid/comments/$cid', {'body': body});
@@ -1123,8 +1225,30 @@ class Api {
   Future<void> deleteComment(String pid, String cid) =>
       del('/projects/$pid/comments/$cid');
 
-  Future<String> submitProject(String id) async =>
-      '${(await post('/projects/$id/submit', {}))['status'] ?? 'submitted'}';
+  Future<String> submitProject(String id, {String exportPath = ''}) async =>
+      '${(await post('/projects/$id/submit', {
+                'exportPath': exportPath
+              }))['status'] ?? 'submitted'}';
+
+  Future<String> finalCutProject(String id, {String exportPath = ''}) async =>
+      '${(await post('/projects/$id/final-cut', {
+                'exportPath': exportPath
+              }))['finalState'] ?? ''}';
+
+  Future<String> reviewFinalCut(String id, String status) async =>
+      '${(await post('/projects/$id/final-cut/review', {
+                'status': status
+              }))['finalState'] ?? ''}';
+
+  Future<List<ReviewItem>> turnedInReview() async => [
+        for (final e in (await get('/review/turned-in')) as List)
+          ReviewItem.fromJson(e),
+      ];
+
+  Future<List<ReviewItem>> finalCutReview() async => [
+        for (final e in (await get('/review/final-cuts')) as List)
+          ReviewItem.fromJson(e),
+      ];
 
   Future<void> setSubmitAllowed(String id, bool allowed) =>
       post('/projects/$id/submit-allowed', {'allowed': allowed});
@@ -1143,35 +1267,42 @@ class Api {
               }))['status'] ?? status}';
 
   Future<Map<String, dynamic>> assignProject(
-          String id, Map<String, dynamic> body) async =>
+    String id,
+    Map<String, dynamic> body,
+  ) async =>
       (await post('/projects/$id/assign', body)) as Map<String, dynamic>;
 
   Future<AssignmentInfo?> projectAssignment(String id) async {
     try {
       return AssignmentInfo.fromJson(
-          (await get('/projects/$id/assignment')) as Map<String, dynamic>);
+        (await get('/projects/$id/assignment')) as Map<String, dynamic>,
+      );
     } on ApiException {
       return null;
     }
   }
 
   Future<Assignment> updateAssignment(
-          String id, Map<String, dynamic> body) async =>
+    String id,
+    Map<String, dynamic> body,
+  ) async =>
       Assignment.fromJson(
-          (await patch('/assignments/$id', body)) as Map<String, dynamic>);
+        (await patch('/assignments/$id', body)) as Map<String, dynamic>,
+      );
 
   Future<void> deleteAssignment(String id) => del('/assignments/$id');
 
   Future<List<MyAssignment>> myAssignments() async => [
         for (final e in (await get('/assignments')) as List)
-          MyAssignment.fromJson(e)
+          MyAssignment.fromJson(e),
       ];
 
-  Future<List<ShortcutAction>> shortcutCatalog(
-          [String app = 'filmcraft']) async =>
+  Future<List<ShortcutAction>> shortcutCatalog([
+    String app = 'filmcraft',
+  ]) async =>
       [
         for (final e in (await get('/shortcuts/catalog?app=$app')) as List)
-          ShortcutAction.fromJson(e)
+          ShortcutAction.fromJson(e),
       ];
 
   Future<Map<String, String>> shortcuts() async =>
@@ -1189,14 +1320,17 @@ class Api {
   Future<void> putPreferences(Map<String, Object?> prefs) =>
       put('/me/preferences', prefs);
 
-  Future<List<Folder>> folders() async =>
-      [for (final e in (await get('/folders')) as List) Folder.fromJson(e)];
+  Future<List<Folder>> folders() async => [
+        for (final e in (await get('/folders')) as List) Folder.fromJson(e),
+      ];
 
   Future<Folder> createFolder(String name, {String parentId = ''}) async =>
-      Folder.fromJson(await post('/folders', {
-        'name': name,
-        if (parentId.isNotEmpty) 'parentId': parentId,
-      }));
+      Folder.fromJson(
+        await post('/folders', {
+          'name': name,
+          if (parentId.isNotEmpty) 'parentId': parentId,
+        }),
+      );
 
   Future<void> renameFolder(String id, String name) =>
       patch('/folders/$id', {'name': name});
@@ -1216,11 +1350,18 @@ class Api {
 
   /// (acquired, holder): holder names whoever holds the lock when it is not
   /// acquired, for the take-over prompt.
-  Future<(bool, String)> lockAcquire(String pid, String kind, String clientId,
-      {bool force = false}) async {
+  Future<(bool, String)> lockAcquire(
+    String pid,
+    String kind,
+    String clientId, {
+    bool force = false,
+  }) async {
     try {
-      await post('/projects/$pid/locks',
-          {'kind': kind, 'clientId': clientId, 'force': force});
+      await post('/projects/$pid/locks', {
+        'kind': kind,
+        'clientId': clientId,
+        'force': force,
+      });
       return (true, '');
     } on ApiException catch (e) {
       if (e.status == 409) {
@@ -1234,8 +1375,10 @@ class Api {
 
   Future<bool> lockHeartbeat(String pid, String kind, String clientId) async {
     try {
-      await post('/projects/$pid/locks/heartbeat',
-          {'kind': kind, 'clientId': clientId});
+      await post('/projects/$pid/locks/heartbeat', {
+        'kind': kind,
+        'clientId': clientId,
+      });
       return true;
     } on ApiException catch (e) {
       if (e.status == 409 || e.status == 404) return false;
@@ -1249,48 +1392,81 @@ class Api {
   Future<List<FileEntry>> files(String pid, String path) async => [
         for (final e
             in (await get('/projects/$pid/files', {'path': path})) as List)
-          FileEntry.fromJson(e)
+          FileEntry.fromJson(e),
       ];
 
   Future<List<FileEntry>> manifest(String pid) async => [
         for (final e in (await get('/projects/$pid/manifest')) as List)
-          FileEntry.fromJson(e)
+          FileEntry.fromJson(e),
       ];
 
   Future<BackupList> backups(String pid) async =>
       BackupList.fromJson(await get('/projects/$pid/backups'));
 
-  Future<void> createBackup(String pid, String app, String path,
-          {bool replaceOldest = false}) =>
-      post('/projects/$pid/backups',
-          {'app': app, 'path': path, 'replaceOldest': replaceOldest});
+  Future<void> createBackup(
+    String pid,
+    String app,
+    String path, {
+    bool replaceOldest = false,
+  }) =>
+      post('/projects/$pid/backups', {
+        'app': app,
+        'path': path,
+        'replaceOldest': replaceOldest,
+      });
 
-  Future<void> upload(String pid, String path, Uint8List bytes,
-      {String clientId = '', String base = ''}) async {
+  Future<void> upload(
+    String pid,
+    String path,
+    Uint8List bytes, {
+    String clientId = '',
+    String base = '',
+  }) async {
     if (bytes.length <= chunkSize) {
-      return putFile('/projects/$pid/files', bytes,
-          {'path': path, 'clientId': clientId, 'base': base});
+      return putFile('/projects/$pid/files', bytes, {
+        'path': path,
+        'clientId': clientId,
+        'base': base,
+      });
     }
-    await uploadChunked(pid, path, bytes.length,
-        (a, b) async => bytes.sublist(a, b), null, clientId, base);
+    await uploadChunked(
+      pid,
+      path,
+      bytes.length,
+      (a, b) async => bytes.sublist(a, b),
+      null,
+      clientId,
+      base,
+    );
   }
 
   Future<String> mediaToken(String pid) async =>
       '${(await post('/projects/$pid/media-token', {}))['token']}';
 
-  Future<bool> instantUpload(String pid, String path, String sha256, int size,
-          {String clientId = '', String base = ''}) async =>
+  Future<bool> instantUpload(
+    String pid,
+    String path,
+    String sha256,
+    int size, {
+    String clientId = '',
+    String base = '',
+  }) async =>
       (await post('/projects/$pid/files/instant', {
         'path': path,
         'sha256': sha256,
         'size': size,
         'clientId': clientId,
-        'base': base
+        'base': base,
       }))['stored'] ==
       true;
 
-  Future<String> uploadStart(String pid, String path, int size,
-          {String clientId = '', String base = ''}) async =>
+  Future<String> uploadStart(
+    String pid,
+    String path,
+    int size, {
+    String clientId = '',
+    String base = '',
+  }) async =>
       '${(await post('/projects/$pid/files/upload', {
             'path': path,
             'size': size,
@@ -1309,34 +1485,68 @@ class Api {
   Future<void> uploadAbort(String uid) => del('/uploads/$uid');
 
   Future<void> uploadStream(
-          String pid, String path, Stream<List<int>> body, int length,
-          {String clientId = '',
-          String base = '',
-          void Function(int sent)? onBytes}) =>
-      putStream('/projects/$pid/files', body, length,
-          {'path': path, 'clientId': clientId, 'base': base},
+    String pid,
+    String path,
+    Stream<List<int>> body,
+    int length, {
+    String clientId = '',
+    String base = '',
+    void Function(int sent)? onBytes,
+  }) =>
+      putStream(
+          '/projects/$pid/files',
+          body,
+          length,
+          {
+            'path': path,
+            'clientId': clientId,
+            'base': base,
+          },
           onBytes: onBytes);
 
-  Future<void> uploadChunked(String pid, String path, int total,
-          Future<Uint8List> Function(int start, int end) slice,
-          [void Function(int sent, int total)? onProgress,
-          String clientId = '',
-          String base = '']) =>
-      _chunks(pid, path, total, (uid, off, end) async {
-        await uploadChunk(uid, off, await slice(off, end));
-      }, onProgress, clientId, base);
+  Future<void> uploadChunked(
+    String pid,
+    String path,
+    int total,
+    Future<Uint8List> Function(int start, int end) slice, [
+    void Function(int sent, int total)? onProgress,
+    String clientId = '',
+    String base = '',
+  ]) =>
+      _chunks(
+        pid,
+        path,
+        total,
+        (uid, off, end) async {
+          await uploadChunk(uid, off, await slice(off, end));
+        },
+        onProgress,
+        clientId,
+        base,
+      );
 
   // Chunk protocol as uploadChunked, but each range is a short-read stream
   // (File.openRead yields 64KiB) instead of one buffer the size of the chunk.
-  Future<void> uploadChunkedStream(String pid, String path, int total,
-      Stream<List<int>> Function(int start, int end) open,
-      [void Function(int sent, int total)? onProgress,
-      String clientId = '',
-      String base = '']) {
+  Future<void> uploadChunkedStream(
+    String pid,
+    String path,
+    int total,
+    Stream<List<int>> Function(int start, int end) open, [
+    void Function(int sent, int total)? onProgress,
+    String clientId = '',
+    String base = '',
+  ]) {
     var last = DateTime.fromMillisecondsSinceEpoch(0);
-    return _chunks(pid, path, total, (uid, off, end) {
-      return putStream(
-          '/uploads/$uid/chunk', open(off, end), end - off, {'offset': '$off'},
+    return _chunks(
+      pid,
+      path,
+      total,
+      (uid, off, end) {
+        return putStream(
+          '/uploads/$uid/chunk',
+          open(off, end),
+          end - off,
+          {'offset': '$off'},
           onBytes: onProgress == null
               ? null
               : (n) {
@@ -1348,20 +1558,31 @@ class Api {
                   }
                   last = now;
                   onProgress(sent, total);
-                });
-    }, onProgress, clientId, base);
+                },
+        );
+      },
+      onProgress,
+      clientId,
+      base,
+    );
   }
 
   Future<void> _chunks(
-      String pid,
-      String path,
-      int total,
-      Future<void> Function(String uid, int off, int end) send,
-      void Function(int sent, int total)? onProgress,
-      String clientId,
-      String base) async {
-    final uid =
-        await uploadStart(pid, path, total, clientId: clientId, base: base);
+    String pid,
+    String path,
+    int total,
+    Future<void> Function(String uid, int off, int end) send,
+    void Function(int sent, int total)? onProgress,
+    String clientId,
+    String base,
+  ) async {
+    final uid = await uploadStart(
+      pid,
+      path,
+      total,
+      clientId: clientId,
+      base: base,
+    );
     var off = 0;
     var size = chunkSize;
     try {
@@ -1399,18 +1620,34 @@ class Api {
   Future<void> mkdir(String pid, String path, {String clientId = ''}) =>
       post('/projects/$pid/files/mkdir', {'path': path, 'clientId': clientId});
 
-  Future<void> move(String pid, String from, String to,
-          {String clientId = '', String base = ''}) =>
-      post('/projects/$pid/files/move',
-          {'from': from, 'to': to, 'clientId': clientId, 'base': base});
+  Future<void> move(
+    String pid,
+    String from,
+    String to, {
+    String clientId = '',
+    String base = '',
+  }) =>
+      post('/projects/$pid/files/move', {
+        'from': from,
+        'to': to,
+        'clientId': clientId,
+        'base': base,
+      });
 
   String zipUrl(String pid, List<String> paths) =>
       '$baseUrl/api/projects/$pid/zip?paths=${paths.map(Uri.encodeComponent).join(',')}';
 
-  Future<void> deleteFile(String pid, String path,
-          {String clientId = '', String base = ''}) =>
-      del('/projects/$pid/files',
-          {'path': path, 'clientId': clientId, 'base': base});
+  Future<void> deleteFile(
+    String pid,
+    String path, {
+    String clientId = '',
+    String base = '',
+  }) =>
+      del('/projects/$pid/files', {
+        'path': path,
+        'clientId': clientId,
+        'base': base,
+      });
 
   String projectUrl(String pid, {String? theme}) =>
       '$baseUrl/filmcraft/wfm.html?project=$pid${theme == null ? '' : '&theme=$theme'}';
@@ -1439,10 +1676,14 @@ class Api {
 
   /// Streamed download into [sink] so large media never sits in memory.
   Future<void> downloadInto(
-      String pid, String path, StreamConsumer<List<int>> sink) async {
-    final req =
-        http.Request('GET', _u('/projects/$pid/download', {'path': path}))
-          ..headers.addAll(_h);
+    String pid,
+    String path,
+    StreamConsumer<List<int>> sink,
+  ) async {
+    final req = http.Request(
+      'GET',
+      _u('/projects/$pid/download', {'path': path}),
+    )..headers.addAll(_h);
     final r = await _c.send(req);
     if (r.statusCode == 401) {
       if (user != null) {
@@ -1460,20 +1701,26 @@ class Api {
     await r.stream.pipe(sink);
   }
 
-  Future<List<RenderJob>> renders(String pid,
-          {int offset = 0, int limit = 50}) async =>
+  Future<List<RenderJob>> renders(
+    String pid, {
+    int offset = 0,
+    int limit = 50,
+  }) async =>
       [
-        for (final e
-            in (await get('/projects/$pid/renders?offset=$offset&limit=$limit'))
-                as List)
-          RenderJob.fromJson(e)
+        for (final e in (await get(
+          '/projects/$pid/renders?offset=$offset&limit=$limit',
+        )) as List)
+          RenderJob.fromJson(e),
       ];
 
-  Future<List<RenderJob>> myRenders({int offset = 0, int limit = 100}) async =>
+  Future<List<RenderJob>> myRenders({
+    int offset = 0,
+    int limit = 100,
+  }) async =>
       [
         for (final e
             in (await get('/renders?offset=$offset&limit=$limit')) as List)
-          RenderJob.fromJson(e)
+          RenderJob.fromJson(e),
       ];
 
   Future<RenderJob> createRender(String pid, Map<String, dynamic> spec) async =>
@@ -1481,17 +1728,22 @@ class Api {
 
   Future<List<LogEntry>> logs({String? level, int after = 0}) async => [
         for (final e in (await get(
-                '/logs?after=$after${level == null ? '' : '&level=$level'}'))[
-            'entries'])
-          LogEntry.fromJson(e)
+          '/logs?after=$after${level == null ? '' : '&level=$level'}',
+        ))['entries'])
+          LogEntry.fromJson(e),
       ];
 
   Future<void> cancelRender(String id) => post('/renders/$id/cancel', {});
 
   Future<bool> renderProgress(
-          String id, double progress, String status) async =>
-      (await post('/renders/$id/progress',
-          {'progress': progress, 'status': status}))['canceled'] ==
+    String id,
+    double progress,
+    String status,
+  ) async =>
+      (await post('/renders/$id/progress', {
+        'progress': progress,
+        'status': status,
+      }))['canceled'] ==
       true;
 
   Future<void> renderFinish(String id, String error) =>
@@ -1510,73 +1762,95 @@ class Api {
   Future<YouTubeConnection> youTubeConnection() async =>
       YouTubeConnection.fromJson(await get('/youtube/connection'));
 
-  Future<List<YouTubeUpload>> youTubeUploads(
-          {int offset = 0, int limit = 100}) async =>
+  Future<List<YouTubeUpload>> youTubeUploads({
+    int offset = 0,
+    int limit = 100,
+  }) async =>
       [
-        for (final e in (await get(
-                '/youtube/uploads', {'offset': '$offset', 'limit': '$limit'}))
-            as List)
-          YouTubeUpload.fromJson(e)
+        for (final e in (await get('/youtube/uploads', {
+          'offset': '$offset',
+          'limit': '$limit',
+        })) as List)
+          YouTubeUpload.fromJson(e),
       ];
 
-  Future<List<Video>> videos(
-          {String search = '', int offset = 0, int limit = 50}) async =>
+  Future<List<Video>> videos({
+    String search = '',
+    int offset = 0,
+    int limit = 50,
+  }) async =>
       [
         for (final e in (await get('/videos', {
           'search': search,
           'offset': '$offset',
           'limit': '$limit',
         })) as List)
-          Video.fromJson(e)
+          Video.fromJson(e),
       ];
 
-  Future<YouTubeUpload> createYouTubeUpload(String renderId,
-          {required String title,
-          required String description,
-          required String privacy,
-          bool showOnWfm = false}) async =>
-      YouTubeUpload.fromJson(await post('/renders/$renderId/youtube', {
-        'title': title,
-        'description': description,
-        'privacy': privacy,
-        'showOnWfm': showOnWfm,
-      }));
+  Future<YouTubeUpload> createYouTubeUpload(
+    String renderId, {
+    required String title,
+    required String description,
+    required String privacy,
+    bool showOnWfm = false,
+  }) async =>
+      YouTubeUpload.fromJson(
+        await post('/renders/$renderId/youtube', {
+          'title': title,
+          'description': description,
+          'privacy': privacy,
+          'showOnWfm': showOnWfm,
+        }),
+      );
 
-  Future<YouTubeUpload> createYouTubeFileUpload(String projectId, String path,
-          {required String title,
-          required String description,
-          required String privacy,
-          bool showOnWfm = false}) async =>
-      YouTubeUpload.fromJson(await post('/projects/$projectId/youtube', {
-        'path': path,
-        'title': title,
-        'description': description,
-        'privacy': privacy,
-        'showOnWfm': showOnWfm,
-      }));
+  Future<YouTubeUpload> createYouTubeFileUpload(
+    String projectId,
+    String path, {
+    required String title,
+    required String description,
+    required String privacy,
+    bool showOnWfm = false,
+  }) async =>
+      YouTubeUpload.fromJson(
+        await post('/projects/$projectId/youtube', {
+          'path': path,
+          'title': title,
+          'description': description,
+          'privacy': privacy,
+          'showOnWfm': showOnWfm,
+        }),
+      );
 
-  Future<YouTubeUpload> updateYouTubeUpload(String id,
-          {required String title,
-          required String description,
-          required String privacy,
-          bool? showOnWfm}) async =>
-      YouTubeUpload.fromJson(await patch('/youtube/uploads/$id', {
-        'title': title,
-        'description': description,
-        'privacy': privacy,
-        if (showOnWfm != null) 'showOnWfm': showOnWfm,
-      }));
+  Future<YouTubeUpload> updateYouTubeUpload(
+    String id, {
+    required String title,
+    required String description,
+    required String privacy,
+    bool? showOnWfm,
+  }) async =>
+      YouTubeUpload.fromJson(
+        await patch('/youtube/uploads/$id', {
+          'title': title,
+          'description': description,
+          'privacy': privacy,
+          if (showOnWfm != null) 'showOnWfm': showOnWfm,
+        }),
+      );
 
   Future<void> disconnectYouTube() => post('/youtube/disconnect', {});
 
-  Future<List<User>> accounts() async =>
-      [for (final e in (await get('/accounts')) as List) User.fromJson(e)];
+  Future<List<User>> accounts() async => [
+        for (final e in (await get('/accounts')) as List) User.fromJson(e),
+      ];
 
-  Future<List<User>> shareTargets() async =>
-      [for (final e in (await get('/share-targets')) as List) User.fromJson(e)];
+  Future<List<User>> shareTargets() async => [
+        for (final e in (await get('/share-targets')) as List) User.fromJson(e),
+      ];
 
   Future<List<SchoolClass>> classes() async => [
-        for (final e in (await get('/classes')) as List) SchoolClass.fromJson(e)
+        for (final e in (await get('/classes')) as List)
+          SchoolClass.fromJson(e),
       ];
 
   Future<SchoolClass> classCreate(String name) async =>
@@ -1589,12 +1863,13 @@ class Api {
 
   Future<List<User>> classTeachers(String id) async => [
         for (final e in (await get('/classes/$id/teachers')) as List)
-          User.fromJson(e)
+          User.fromJson(e),
       ];
 
   Future<User> classTeacherAdd(String id, String username) async =>
       User.fromJson(
-          await post('/classes/$id/teachers', {'username': username}));
+        await post('/classes/$id/teachers', {'username': username}),
+      );
 
   Future<void> classTeacherRemove(String id, String uid) =>
       del('/classes/$id/teachers/$uid');
@@ -1610,7 +1885,7 @@ class Api {
 
   Future<List<Project>> accountProjects(String id) async => [
         for (final e in (await get('/accounts/$id/projects')) as List)
-          Project.fromJson(e)
+          Project.fromJson(e),
       ];
 
   Future<User> updateAccount(String id, Map<String, dynamic> body) async =>
@@ -1620,8 +1895,9 @@ class Api {
       post('/accounts/$id/password', {'password': password});
 
   Future<int> cascadeCount(String id, bool disabled) async =>
-      (await get(
-          '/accounts/$id/cascade-count', {'disabled': '$disabled'}))['count'] ??
+      (await get('/accounts/$id/cascade-count', {
+        'disabled': '$disabled',
+      }))['count'] ??
       0;
 
   Future<void> setDisabled(String id, bool disabled, {bool cascade = false}) =>
@@ -1632,7 +1908,7 @@ class Api {
 
   Future<List<Share>> projectShares(String pid) async => [
         for (final e in (await get('/projects/$pid/shares')) as List)
-          Share.fromJson(e)
+          Share.fromJson(e),
       ];
 
   Future<void> shareProject(String pid, String username, String level) =>
@@ -1644,12 +1920,13 @@ class Api {
   Future<void> shareRevoke(String pid, String sid) =>
       del('/projects/$pid/shares/$sid');
 
-  Future<List<Share>> shares() async =>
-      [for (final e in (await get('/shares')) as List) Share.fromJson(e)];
+  Future<List<Share>> shares() async => [
+        for (final e in (await get('/shares')) as List) Share.fromJson(e),
+      ];
 
   Future<List<AutoShare>> autoShares() async => [
         for (final e in (await get('/auto-shares')) as List)
-          AutoShare.fromJson(e)
+          AutoShare.fromJson(e),
       ];
 
   Future<void> autoShareAdd(String username, String level) =>
@@ -1659,7 +1936,7 @@ class Api {
 
   Future<List<AutoShare>> autoSharesIncoming() async => [
         for (final e in (await get('/auto-shares/incoming')) as List)
-          AutoShare.fromJson(e)
+          AutoShare.fromJson(e),
       ];
 
   Future<void> autoShareRespond(String id, bool accept) =>
@@ -1667,26 +1944,37 @@ class Api {
 
   Future<void> shareLeave(String sid) => del('/shares/$sid');
 
-  Future<List<Announcement>> announcements(
-          {int before = 0, int limit = 50}) async =>
+  Future<List<Announcement>> announcements({
+    int before = 0,
+    int limit = 50,
+  }) async =>
       [
         for (final e
             in (await get('/announcements?before=$before&limit=$limit'))
                 as List)
-          Announcement.fromJson(e)
+          Announcement.fromJson(e),
       ];
 
-  Future<void> announcementCreate(String title, String body,
-          {bool comments = true, bool reactions = true}) =>
+  Future<void> announcementCreate(
+    String title,
+    String body, {
+    bool comments = true,
+    bool reactions = true,
+  }) =>
       post('/announcements', {
         'title': title,
         'body': body,
         'commentsEnabled': comments,
-        'reactionsEnabled': reactions
+        'reactionsEnabled': reactions,
       });
 
-  Future<void> announcementUpdate(String id,
-          {String? title, String? body, bool? comments, bool? reactions}) =>
+  Future<void> announcementUpdate(
+    String id, {
+    String? title,
+    String? body,
+    bool? comments,
+    bool? reactions,
+  }) =>
       patch('/announcements/$id', {
         if (title != null) 'title': title,
         if (body != null) 'body': body,
@@ -1699,12 +1987,16 @@ class Api {
   Future<void> announcementReact(String id, String emoji) =>
       post('/announcements/$id/react', {'emoji': emoji});
 
-  Future<List<AnnComment>> annComments(String id,
-          {int before = 0, int limit = 50}) async =>
+  Future<List<AnnComment>> annComments(
+    String id, {
+    int before = 0,
+    int limit = 50,
+  }) async =>
       [
         for (final e in (await get(
-            '/announcements/$id/comments?before=$before&limit=$limit')) as List)
-          AnnComment.fromJson(e)
+          '/announcements/$id/comments?before=$before&limit=$limit',
+        )) as List)
+          AnnComment.fromJson(e),
       ];
 
   Future<void> annCommentAdd(String id, String body) =>
@@ -1719,25 +2011,32 @@ class Api {
   Future<void> shareRespond(String sid, bool accept) =>
       post('/shares/$sid/${accept ? 'accept' : 'decline'}', {});
 
-  Future<(List<AppNotification>, int)> notifications(
-      {int before = 0, int limit = 50}) async {
-    final j = await get('/notifications?before=$before&limit=$limit')
-        as Map<String, dynamic>;
+  Future<(List<AppNotification>, int)> notifications({
+    int before = 0,
+    int limit = 50,
+  }) async {
+    final j = await get(
+      '/notifications?before=$before&limit=$limit',
+    ) as Map<String, dynamic>;
     return (
       [for (final e in (j['list'] as List? ?? [])) AppNotification.fromJson(e)],
       (j['unread'] as num?)?.toInt() ?? 0,
     );
   }
 
-  Future<Map<String, dynamic>> linkCreate(String pid, String scope,
-          {int expiresAt = 0}) async =>
-      (await post(
-              '/projects/$pid/links', {'scope': scope, 'expiresAt': expiresAt}))
-          as Map<String, dynamic>;
+  Future<Map<String, dynamic>> linkCreate(
+    String pid,
+    String scope, {
+    int expiresAt = 0,
+  }) async =>
+      (await post('/projects/$pid/links', {
+        'scope': scope,
+        'expiresAt': expiresAt,
+      })) as Map<String, dynamic>;
 
   Future<List<ShareLink>> projectLinks(String pid) async => [
         for (final e in (await get('/projects/$pid/links')) as List)
-          ShareLink.fromJson(e)
+          ShareLink.fromJson(e),
       ];
 
   Future<void> linkRevoke(String pid, String lid) =>
@@ -1766,11 +2065,15 @@ class Api {
 
   Future<void> notificationsReadAll() => post('/notifications/read-all', {});
 
-  Future<List<Invite>> invites() async =>
-      [for (final e in (await get('/invites')) as List) Invite.fromJson(e)];
+  Future<List<Invite>> invites() async => [
+        for (final e in (await get('/invites')) as List) Invite.fromJson(e),
+      ];
 
-  Future<String> inviteCreate(String role,
-          {String username = '', String name = ''}) async =>
+  Future<String> inviteCreate(
+    String role, {
+    String username = '',
+    String name = '',
+  }) async =>
       '${(await post('/invites', {
             'role': role,
             'username': username,
@@ -1783,18 +2086,30 @@ class Api {
       Map<String, dynamic>.from(await get('/invites/$code'));
 
   Future<void> inviteRedeem(
-          String code, String username, String name, String password) async =>
-      _session(Map<String, dynamic>.from(await post('/invites/$code/redeem',
-          {'username': username, 'name': name, 'password': password})));
+    String code,
+    String username,
+    String name,
+    String password,
+  ) async =>
+      _session(
+        Map<String, dynamic>.from(
+          await post('/invites/$code/redeem', {
+            'username': username,
+            'name': name,
+            'password': password,
+          }),
+        ),
+      );
 
-  Future<List<AuditEntry>> audit(
-          {String scope = 'account',
-          int limit = 200,
-          int offset = 0,
-          String action = '',
-          String actor = '',
-          int from = 0,
-          int to = 0}) async =>
+  Future<List<AuditEntry>> audit({
+    String scope = 'account',
+    int limit = 200,
+    int offset = 0,
+    String action = '',
+    String actor = '',
+    int from = 0,
+    int to = 0,
+  }) async =>
       [
         for (final e in (await get('/audit', {
           'scope': scope,
@@ -1805,11 +2120,12 @@ class Api {
           'from': '$from',
           'to': '$to',
         })) as List)
-          AuditEntry.fromJson(e)
+          AuditEntry.fromJson(e),
       ];
 
-  Future<List<RenderNode>> nodes() async =>
-      [for (final e in (await get('/nodes')) as List) RenderNode.fromJson(e)];
+  Future<List<RenderNode>> nodes() async => [
+        for (final e in (await get('/nodes')) as List) RenderNode.fromJson(e),
+      ];
 
   Future<Map<String, dynamic>> createNode(String name) async =>
       Map<String, dynamic>.from(await post('/nodes', {'name': name}));

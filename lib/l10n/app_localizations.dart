@@ -3992,6 +3992,120 @@ abstract class AppLocalizations {
   /// **'The YouTube upload failed. Try again later.'**
   String get youTubeErrorApi;
 
+  /// No description provided for @navForReview.
+  ///
+  /// In en, this message translates to:
+  /// **'For review'**
+  String get navForReview;
+
+  /// No description provided for @turnedIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Turned in'**
+  String get turnedIn;
+
+  /// No description provided for @finalCuts.
+  ///
+  /// In en, this message translates to:
+  /// **'Final cuts'**
+  String get finalCuts;
+
+  /// No description provided for @finalCut.
+  ///
+  /// In en, this message translates to:
+  /// **'Final cut'**
+  String get finalCut;
+
+  /// No description provided for @finalCutApproved.
+  ///
+  /// In en, this message translates to:
+  /// **'Final approved'**
+  String get finalCutApproved;
+
+  /// No description provided for @markFinalCut.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as final cut'**
+  String get markFinalCut;
+
+  /// No description provided for @removeFinalCut.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove final cut'**
+  String get removeFinalCut;
+
+  /// No description provided for @removeFinalCutBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the final cut mark from {name}?'**
+  String removeFinalCutBody(String name);
+
+  /// No description provided for @finalCutConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark {name} as the final cut?'**
+  String finalCutConfirmBody(String name);
+
+  /// No description provided for @noReviewItems.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing waiting for review'**
+  String get noReviewItems;
+
+  /// No description provided for @reviewItemCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} items'**
+  String reviewItemCount(int count);
+
+  /// No description provided for @teacherFilter.
+  ///
+  /// In en, this message translates to:
+  /// **'Teacher'**
+  String get teacherFilter;
+
+  /// No description provided for @allTeachers.
+  ///
+  /// In en, this message translates to:
+  /// **'All teachers'**
+  String get allTeachers;
+
+  /// No description provided for @noClass.
+  ///
+  /// In en, this message translates to:
+  /// **'No class'**
+  String get noClass;
+
+  /// No description provided for @reviewExport.
+  ///
+  /// In en, this message translates to:
+  /// **'Open review export'**
+  String get reviewExport;
+
+  /// No description provided for @noExportsToSend.
+  ///
+  /// In en, this message translates to:
+  /// **'No exports yet. Render the project first.'**
+  String get noExportsToSend;
+
+  /// No description provided for @notifFinalCut.
+  ///
+  /// In en, this message translates to:
+  /// **'{from} marked {project} as a final cut'**
+  String notifFinalCut(String from, String project);
+
+  /// No description provided for @notifFinalApproved.
+  ///
+  /// In en, this message translates to:
+  /// **'{from} approved the final cut of {project}'**
+  String notifFinalApproved(String from, String project);
+
+  /// No description provided for @notifFinalReturned.
+  ///
+  /// In en, this message translates to:
+  /// **'{from} returned the final cut of {project}'**
+  String notifFinalReturned(String from, String project);
+
   /// No description provided for @navVideos.
   ///
   /// In en, this message translates to:

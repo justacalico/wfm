@@ -70,6 +70,15 @@ void main() {
         notif('n19', 'announcement_comment',
             payload: {'from': 'bob', 'name': 'Term dates'}),
         notif('n20', 'reply', payload: {'from': 'ada', 'projectName': 'Cut'}),
+        notif('n21', 'final_cut',
+            payload: {'from': 'ada', 'projectName': 'Cut'}),
+        notif('n22', 'final_review', payload: {
+          'from': 'ada',
+          'projectName': 'Cut',
+          'status': 'approved'
+        }),
+        notif('n23', 'final_review',
+            payload: {'from': 'ada', 'projectName': 'Cut', 'status': 'draft'}),
         notif('n12', 'mystery', readAt: 5),
       ];
 
@@ -100,6 +109,9 @@ void main() {
       'posted an announcement',
       'commented on Term dates',
       'replied to you',
+      'as a final cut',
+      'approved the final cut',
+      'returned the final cut',
     ]) {
       expect(find.textContaining(s), findsWidgets);
     }
@@ -182,6 +194,34 @@ void main() {
         .tap(find.textContaining('posted an announcement: Term dates').first);
     await settle(t);
     expect(find.byType(AnnouncementsPage), findsOneWidget);
+  });
+
+  testWidgets('final cut notifications open their projects', (t) async {
+    installApi(extra: {
+      'GET /api/notifications': (_) => {
+            'list': [
+              notif('n1', 'final_cut',
+                  payload: {'project': 'p1', 'projectName': 'Cut'}),
+              notif('n2', 'final_review', payload: {
+                'project': 'p1',
+                'projectName': 'Cut',
+                'status': 'approved'
+              }),
+            ],
+            'unread': 2
+          },
+      'POST /api/notifications/n1/read': (_) => {'ok': true},
+      'POST /api/notifications/n2/read': (_) => {'ok': true},
+    });
+    await pumpShell(t);
+    for (final text in ['as a final cut', 'approved the final cut']) {
+      await t.tap(find.textContaining(text));
+      await settle(t);
+      expect(find.byType(ProjectPage), findsOneWidget);
+      await t
+          .tap(find.widgetWithText(ListTile, 'Notifications').first)
+          .then((_) => settle(t));
+    }
   });
 
   testWidgets('mark all read and read error snack', (t) async {

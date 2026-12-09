@@ -1,0 +1,5 @@
+ALTER TABLE projects ADD COLUMN submission_export_path TEXT NOT NULL DEFAULT '';
+ALTER TABLE projects ADD COLUMN final_state TEXT NOT NULL DEFAULT '';
+ALTER TABLE projects ADD COLUMN final_at BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE projects ADD COLUMN final_export_path TEXT NOT NULL DEFAULT '';
+ALTER TABLE projects ADD COLUMN final_reviewed_by TEXT NOT NULL DEFAULT '';

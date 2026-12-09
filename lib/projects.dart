@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'api.dart';
 import 'comments.dart';
 import 'l10n/app_localizations.dart';
@@ -28,8 +30,11 @@ String? _theme(BuildContext c) {
 
 /// Web builds open FilmCraft in a browser tab; warn once that it can be
 /// slower than the desktop app before sending the user there.
-Future<void> _openCraft(BuildContext context, String url,
-    {String? projectName}) async {
+Future<void> _openCraft(
+  BuildContext context,
+  String url, {
+  String? projectName,
+}) async {
   if (isMobile) return;
   if (url.contains('/filmcraft/') && !url.contains('render=')) {
     final pid = Uri.parse(url).queryParameters['project'] ?? '';
@@ -46,11 +51,13 @@ Future<void> _openCraft(BuildContext context, String url,
               content: Text(ctx.l10n.exportConflictBody(job.outputName)),
               actions: [
                 TextButton(
-                    onPressed: () => Navigator.pop(ctx, false),
-                    child: Text(ctx.l10n.close)),
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: Text(ctx.l10n.close),
+                ),
                 FilledButton(
-                    onPressed: () => Navigator.pop(ctx, true),
-                    child: Text(ctx.l10n.cancelExportOpen)),
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: Text(ctx.l10n.cancelExportOpen),
+                ),
               ],
             ),
           );
@@ -75,11 +82,13 @@ Future<void> _openCraft(BuildContext context, String url,
           content: Text(ctx.l10n.webEditorNoticeBody),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(ctx.l10n.cancel)),
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(ctx.l10n.cancel),
+            ),
             FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(ctx.l10n.webEditorNoticeOpen)),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(ctx.l10n.webEditorNoticeOpen),
+            ),
           ],
         ),
       );
@@ -161,7 +170,10 @@ class _ProjectsPageState extends State<ProjectsPage> {
 
   Future<void> _create() async {
     final name = await promptText(
-        context, context.l10n.newProject, context.l10n.projectName);
+      context,
+      context.l10n.newProject,
+      context.l10n.projectName,
+    );
     if (name == null || name.isEmpty || !mounted) return;
     try {
       await Api.i.createProject(name, folderId: _folderId);
@@ -173,7 +185,10 @@ class _ProjectsPageState extends State<ProjectsPage> {
 
   Future<void> _newFolder() async {
     final name = await promptText(
-        context, context.l10n.newFolder, context.l10n.folderName);
+      context,
+      context.l10n.newFolder,
+      context.l10n.folderName,
+    );
     if (name == null || name.isEmpty || !mounted) return;
     try {
       await Api.i.createFolder(name, parentId: _folderId);
@@ -185,11 +200,19 @@ class _ProjectsPageState extends State<ProjectsPage> {
 
   Future<void> _renameFolder(Folder f) async {
     final name = await promptText(
-        context, context.l10n.renameFolder, context.l10n.folderName, f.name);
+      context,
+      context.l10n.renameFolder,
+      context.l10n.folderName,
+      f.name,
+    );
     if (name == null || name.isEmpty || !mounted) return;
     try {
-      await Api.i.ops.run('renfolder-${f.id}', context.l10n.opRenamingFolder, 0,
-          (_) => Api.i.renameFolder(f.id, name));
+      await Api.i.ops.run(
+        'renfolder-${f.id}',
+        context.l10n.opRenamingFolder,
+        0,
+        (_) => Api.i.renameFolder(f.id, name),
+      );
       _load();
     } catch (e) {
       if (mounted) snack(context, e);
@@ -198,12 +221,19 @@ class _ProjectsPageState extends State<ProjectsPage> {
 
   Future<void> _deleteFolder(Folder f) async {
     if (!await confirm(
-        context, context.l10n.delete, context.l10n.deleteFolderBody(f.name))) {
+      context,
+      context.l10n.delete,
+      context.l10n.deleteFolderBody(f.name),
+    )) {
       return;
     }
     try {
-      await Api.i.ops.run('delfolder-${f.id}', context.l10n.opDeletingFolder, 0,
-          (_) => Api.i.deleteFolder(f.id));
+      await Api.i.ops.run(
+        'delfolder-${f.id}',
+        context.l10n.opDeletingFolder,
+        0,
+        (_) => Api.i.deleteFolder(f.id),
+      );
       _load();
     } catch (e) {
       if (mounted) snack(context, e);
@@ -242,8 +272,9 @@ class _ProjectsPageState extends State<ProjectsPage> {
         title: Text(title),
         children: [
           SimpleDialogOption(
-              onPressed: () => Navigator.pop(ctx, ''),
-              child: Text(context.l10n.noFolder)),
+            onPressed: () => Navigator.pop(ctx, ''),
+            child: Text(context.l10n.noFolder),
+          ),
           for (final (f, depth) in _folderTree())
             if (!blocked.contains(f.id))
               SimpleDialogOption(
@@ -287,7 +318,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
   Future<void> _reorderFolder(Folder dragged, Folder target) async {
     final ids = [
       for (final f in _folders)
-        if (f.parentId == dragged.parentId) f.id
+        if (f.parentId == dragged.parentId) f.id,
     ]..remove(dragged.id);
     ids.insert(ids.indexOf(target.id), dragged.id);
     try {
@@ -308,13 +339,20 @@ class _ProjectsPageState extends State<ProjectsPage> {
   }
 
   Future<void> _takeOver(Project p) async {
-    if (!await confirm(context, context.l10n.takeOver,
-        context.l10n.takeOverBody(Privacy.projectLabel(context.l10n, p)))) {
+    if (!await confirm(
+      context,
+      context.l10n.takeOver,
+      context.l10n.takeOverBody(Privacy.projectLabel(context.l10n, p)),
+    )) {
       return;
     }
     try {
-      await Api.i.ops.run('take-${p.id}', context.l10n.opTakingOver, 0,
-          (_) => Api.i.takeOverProject(p.id));
+      await Api.i.ops.run(
+        'take-${p.id}',
+        context.l10n.opTakingOver,
+        0,
+        (_) => Api.i.takeOverProject(p.id),
+      );
       _load();
     } catch (e) {
       if (mounted) snack(context, e);
@@ -325,8 +363,12 @@ class _ProjectsPageState extends State<ProjectsPage> {
     final id = 'dup-${p.id}';
     if (Api.i.ops.busy(id)) return;
     try {
-      await Api.i.ops.run(id, context.l10n.opDuplicating, 0,
-          (_) => Api.i.duplicateProject(p.id));
+      await Api.i.ops.run(
+        id,
+        context.l10n.opDuplicating,
+        0,
+        (_) => Api.i.duplicateProject(p.id),
+      );
       if (mounted) snack(context, context.l10n.projectDuplicated);
       _load();
     } catch (e) {
@@ -338,13 +380,19 @@ class _ProjectsPageState extends State<ProjectsPage> {
     final id = 'preload-${p.id}';
     if (Api.i.ops.busy(id)) return;
     try {
-      await Api.i.ops.run(id, context.l10n.opPreloading, 0,
-          (op) => preloadProject(Api.i, p.id, onProgress: op.setProgress));
+      await Api.i.ops.run(
+        id,
+        context.l10n.opPreloading,
+        0,
+        (op) => preloadProject(Api.i, p.id, onProgress: op.setProgress),
+      );
       if (mounted) snack(context, context.l10n.projectPreloaded);
     } catch (e) {
       if (mounted) {
         snack(
-            context, e is PreloadBusyException ? context.l10n.preloadBusy : e);
+          context,
+          e is PreloadBusyException ? context.l10n.preloadBusy : e,
+        );
       }
     }
   }
@@ -354,8 +402,11 @@ class _ProjectsPageState extends State<ProjectsPage> {
     if (shell != null) {
       shell.openProject(p, tab: tab);
     } else {
-      Navigator.of(c).push(MaterialPageRoute(
-          builder: (_) => ProjectPage(project: p, initialTab: tab)));
+      Navigator.of(c).push(
+        MaterialPageRoute(
+          builder: (_) => ProjectPage(project: p, initialTab: tab),
+        ),
+      );
     }
   }
 
@@ -373,16 +424,24 @@ class _ProjectsPageState extends State<ProjectsPage> {
           iconSize: 18,
           padding: EdgeInsets.zero,
           onSelected: (v) => switch (v) {
-            'share' =>
-              showDialog(context: c, builder: (_) => _ShareDialog(project: p)),
-            'assign' =>
-              showDialog(context: c, builder: (_) => _AssignDialog(project: p)),
+            'share' => showDialog(
+                context: c,
+                builder: (_) => _ShareDialog(project: p),
+              ),
+            'assign' => showDialog(
+                context: c,
+                builder: (_) => _AssignDialog(project: p),
+              ),
             'render' => showDialog<bool>(
-                  context: c,
-                  builder: (_) => RenderDialog(project: p)).then((queued) {
+                context: c,
+                builder: (_) => RenderDialog(project: p),
+              ).then((queued) {
                 if (queued == true && c.mounted) {
-                  Navigator.of(c).push(MaterialPageRoute(
-                      builder: (_) => ProjectPage(project: p, initialTab: 1)));
+                  Navigator.of(c).push(
+                    MaterialPageRoute(
+                      builder: (_) => ProjectPage(project: p, initialTab: 1),
+                    ),
+                  );
                 }
               }),
             'pin' => _togglePin(p),
@@ -403,9 +462,9 @@ class _ProjectsPageState extends State<ProjectsPage> {
             ] else ...[
               if (p.mine) ...[
                 PopupMenuItem(
-                    value: 'pin',
-                    child:
-                        Text(p.pinned ? l10n.unpinProject : l10n.pinProject)),
+                  value: 'pin',
+                  child: Text(p.pinned ? l10n.unpinProject : l10n.pinProject),
+                ),
                 PopupMenuItem(value: 'folder', child: Text(l10n.addToFolder)),
               ],
             ],
@@ -416,8 +475,13 @@ class _ProjectsPageState extends State<ProjectsPage> {
         ),
       );
 
-  Widget _openAction(BuildContext c, IconData icon, String label, String url,
-          String name) =>
+  Widget _openAction(
+    BuildContext c,
+    IconData icon,
+    String label,
+    String url,
+    String name,
+  ) =>
       TextButton.icon(
         onPressed: () async {
           try {
@@ -448,20 +512,39 @@ class _ProjectsPageState extends State<ProjectsPage> {
         onPressed: () => _openProject(c, p, tab: 3),
       );
 
-  Widget _actions(BuildContext c, AppLocalizations l10n, Project p,
-      {bool expand = false}) {
+  Widget _actions(
+    BuildContext c,
+    AppLocalizations l10n,
+    Project p, {
+    bool expand = false,
+  }) {
     if (isMobile) return const SizedBox.shrink();
     if (!p.editable) {
       return Text(l10n.readOnly, style: Theme.of(c).textTheme.labelSmall);
     }
     final theme = _theme(c);
     final buttons = [
-      _openAction(c, Icons.edit_note, l10n.openScript,
-          Api.i.scriptUrl(p.id, theme: theme), Privacy.projectLabel(l10n, p)),
-      _openAction(c, Icons.view_carousel_outlined, l10n.openBoards,
-          Api.i.deckUrl(p.id, theme: theme), Privacy.projectLabel(l10n, p)),
-      _openAction(c, Icons.edit_outlined, l10n.editInFilmcraft,
-          Api.i.projectUrl(p.id, theme: theme), Privacy.projectLabel(l10n, p)),
+      _openAction(
+        c,
+        Icons.edit_note,
+        l10n.openScript,
+        Api.i.scriptUrl(p.id, theme: theme),
+        Privacy.projectLabel(l10n, p),
+      ),
+      _openAction(
+        c,
+        Icons.view_carousel_outlined,
+        l10n.openBoards,
+        Api.i.deckUrl(p.id, theme: theme),
+        Privacy.projectLabel(l10n, p),
+      ),
+      _openAction(
+        c,
+        Icons.edit_outlined,
+        l10n.editInFilmcraft,
+        Api.i.projectUrl(p.id, theme: theme),
+        Privacy.projectLabel(l10n, p),
+      ),
     ];
     if (!expand) return Row(mainAxisSize: MainAxisSize.min, children: buttons);
     return Row(children: [for (final b in buttons) Expanded(child: b)]);
@@ -475,40 +558,60 @@ class _ProjectsPageState extends State<ProjectsPage> {
         onTap: () => _openProject(c, p),
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Expanded(
-                child: Text(Privacy.projectLabel(l10n, p),
-                    style: const TextStyle(
-                        fontWeight: FontWeight.bold, fontSize: 16),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      Privacy.projectLabel(l10n, p),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  _progressLabel(c, p),
+                  _progressButton(c, l10n, p),
+                  _menu(c, l10n, p),
+                ],
               ),
-              _progressLabel(c, p),
-              _progressButton(c, l10n, p),
-              _menu(c, l10n, p),
-            ]),
-            Text(
+              Text(
                 [
                   l10n.editedAgo(fmtAgo(l10n, p.lastActivity)),
                   if (p.ownerName.isNotEmpty)
                     l10n.ownedBy(Privacy.user(l10n, p.ownerId, p.ownerName)),
                   if (relationship.isNotEmpty) relationship,
                 ].join('  ·  '),
-                style: Theme.of(c).textTheme.bodySmall),
-            if (p.status != 'draft')
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: tagChip(
+                style: Theme.of(c).textTheme.bodySmall,
+              ),
+              if (p.status != 'draft')
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: tagChip(
                     c,
                     p.status == 'reviewed'
                         ? l10n.statusReviewed
-                        : l10n.statusSubmitted),
-              ),
-            const SizedBox(height: 4),
-            _actions(c, l10n, p, expand: true),
-          ]),
+                        : l10n.statusSubmitted,
+                  ),
+                ),
+              if (p.finalState.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: tagChip(
+                    c,
+                    p.finalState == 'approved'
+                        ? l10n.finalCutApproved
+                        : l10n.finalCut,
+                  ),
+                ),
+              const SizedBox(height: 4),
+              _actions(c, l10n, p, expand: true),
+            ],
+          ),
         ),
       ),
     );
@@ -522,40 +625,62 @@ class _ProjectsPageState extends State<ProjectsPage> {
         onTap: () => _openProject(c, p),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Row(children: [
-            Expanded(
-              child: Column(
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(Privacy.projectLabel(l10n, p),
-                        style: const TextStyle(
-                            fontWeight: FontWeight.bold, fontSize: 16),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis),
                     Text(
-                        [
-                          l10n.editedAgo(fmtAgo(l10n, p.lastActivity)),
-                          if (relationship.isNotEmpty) relationship,
-                        ].join('  ·  '),
-                        style: Theme.of(c).textTheme.bodySmall),
+                      Privacy.projectLabel(l10n, p),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      [
+                        l10n.editedAgo(fmtAgo(l10n, p.lastActivity)),
+                        if (relationship.isNotEmpty) relationship,
+                      ].join('  ·  '),
+                      style: Theme.of(c).textTheme.bodySmall,
+                    ),
                     if (p.status != 'draft')
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
                         child: tagChip(
-                            c,
-                            p.status == 'reviewed'
-                                ? l10n.statusReviewed
-                                : l10n.statusSubmitted),
+                          c,
+                          p.status == 'reviewed'
+                              ? l10n.statusReviewed
+                              : l10n.statusSubmitted,
+                        ),
                       ),
-                  ]),
-            ),
-            _progressLabel(c, p),
-            _progressButton(c, l10n, p),
-            _menu(c, l10n, p),
-            Flexible(
+                    if (p.finalState.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: tagChip(
+                          c,
+                          p.finalState == 'approved'
+                              ? l10n.finalCutApproved
+                              : l10n.finalCut,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              _progressLabel(c, p),
+              _progressButton(c, l10n, p),
+              _menu(c, l10n, p),
+              Flexible(
                 child: FittedBox(
-                    fit: BoxFit.scaleDown, child: _actions(c, l10n, p))),
-          ]),
+                  fit: BoxFit.scaleDown,
+                  child: _actions(c, l10n, p),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -569,20 +694,28 @@ class _ProjectsPageState extends State<ProjectsPage> {
         onTap: () => _setFolder(f.id),
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              const Icon(Icons.folder_outlined, size: 28),
-              const Spacer(),
-              _folderMenu(f),
-            ]),
-            const SizedBox(height: 8),
-            Text(f.name,
-                style:
-                    const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.folder_outlined, size: 28),
+                  const Spacer(),
+                  _folderMenu(f),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                f.name,
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                ),
                 maxLines: 2,
-                overflow: TextOverflow.ellipsis),
-          ]),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -596,16 +729,22 @@ class _ProjectsPageState extends State<ProjectsPage> {
         onTap: () => _setFolder(f.id),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(children: [
-            const Icon(Icons.folder_outlined, size: 20),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(f.name,
+          child: Row(
+            children: [
+              const Icon(Icons.folder_outlined, size: 20),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  f.name,
                   style: const TextStyle(
-                      fontWeight: FontWeight.bold, fontSize: 16),
-                  overflow: TextOverflow.ellipsis),
-            ),
-          ]),
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -653,39 +792,53 @@ class _ProjectsPageState extends State<ProjectsPage> {
     );
   }
 
-  Widget _cards(List<Folder> folders, List<Project> ps, AppLocalizations l10n,
-      bool tight) {
+  Widget _cards(
+    List<Folder> folders,
+    List<Project> ps,
+    AppLocalizations l10n,
+    bool tight,
+  ) {
     if (_view == 1) {
-      return Column(children: [
-        for (final f in folders)
-          _folderTarget(f, (hot) => _dragOf(f, f.name, _folderRow(f, hot))),
-        for (final p in ps)
-          _dragOf(p, Privacy.projectLabel(l10n, p), _row(context, l10n, p)),
-      ]);
-    }
-    return LayoutBuilder(builder: (c, cons) {
-      final cols = tight ? 1 : (cons.maxWidth / 300).floor();
-      final cards = [
-        for (final f in folders)
-          _folderTarget(f, (hot) => _dragOf(f, f.name, _folderCard(f, hot))),
-        for (final p in ps)
-          _dragOf(p, Privacy.projectLabel(l10n, p), _card(c, l10n, p)),
-      ];
-      return Column(children: [
-        for (var i = 0; i < cards.length; i += cols) ...[
-          if (i > 0) const SizedBox(height: 12),
-          IntrinsicHeight(
-            child:
-                Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              for (var j = i; j < i + cols; j++) ...[
-                if (j > i) const SizedBox(width: 12),
-                Expanded(child: j < cards.length ? cards[j] : const SizedBox()),
-              ],
-            ]),
-          ),
+      return Column(
+        children: [
+          for (final f in folders)
+            _folderTarget(f, (hot) => _dragOf(f, f.name, _folderRow(f, hot))),
+          for (final p in ps)
+            _dragOf(p, Privacy.projectLabel(l10n, p), _row(context, l10n, p)),
         ],
-      ]);
-    });
+      );
+    }
+    return LayoutBuilder(
+      builder: (c, cons) {
+        final cols = tight ? 1 : (cons.maxWidth / 300).floor();
+        final cards = [
+          for (final f in folders)
+            _folderTarget(f, (hot) => _dragOf(f, f.name, _folderCard(f, hot))),
+          for (final p in ps)
+            _dragOf(p, Privacy.projectLabel(l10n, p), _card(c, l10n, p)),
+        ];
+        return Column(
+          children: [
+            for (var i = 0; i < cards.length; i += cols) ...[
+              if (i > 0) const SizedBox(height: 12),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var j = i; j < i + cols; j++) ...[
+                      if (j > i) const SizedBox(width: 12),
+                      Expanded(
+                        child: j < cards.length ? cards[j] : const SizedBox(),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
   }
 
   Folder? get _openFolder {
@@ -718,9 +871,9 @@ class _ProjectsPageState extends State<ProjectsPage> {
         return switch (_sort) {
           1 => b.createdAt.compareTo(a.createdAt),
           2 => b.lastActivity.compareTo(a.lastActivity),
-          _ => Privacy.projectLabel(l10n, a)
-              .toLowerCase()
-              .compareTo(Privacy.projectLabel(l10n, b).toLowerCase()),
+          _ => Privacy.projectLabel(l10n, a).toLowerCase().compareTo(
+                Privacy.projectLabel(l10n, b).toLowerCase(),
+              ),
         };
       });
     final current = open?.id ?? '';
@@ -753,75 +906,90 @@ class _ProjectsPageState extends State<ProjectsPage> {
       ),
       body: items == null
           ? const Center(child: CircularProgressIndicator())
-          : ListView(padding: const EdgeInsets.all(16), children: [
-              Row(children: [
-                Expanded(
-                  child: TextField(
-                    controller: _query,
-                    onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(
-                      hintText: l10n.searchProjects,
-                      prefixIcon: const Icon(Icons.search, size: 20),
-                      isDense: true,
-                      border: const OutlineInputBorder(),
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _query,
+                        onChanged: (_) => setState(() {}),
+                        decoration: InputDecoration(
+                          hintText: l10n.searchProjects,
+                          prefixIcon: const Icon(Icons.search, size: 20),
+                          isDense: true,
+                          border: const OutlineInputBorder(),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-                PopupMenuButton<int>(
-                  icon: const Icon(Icons.sort),
-                  tooltip: l10n.sortProjects,
-                  initialValue: _sort,
-                  onSelected: _setSort,
-                  itemBuilder: (_) => [
-                    PopupMenuItem(value: 0, child: Text(l10n.name)),
-                    PopupMenuItem(value: 1, child: Text(l10n.sortCreated)),
-                    PopupMenuItem(value: 2, child: Text(l10n.sortActivity)),
+                    PopupMenuButton<int>(
+                      icon: const Icon(Icons.sort),
+                      tooltip: l10n.sortProjects,
+                      initialValue: _sort,
+                      onSelected: _setSort,
+                      itemBuilder: (_) => [
+                        PopupMenuItem(value: 0, child: Text(l10n.name)),
+                        PopupMenuItem(value: 1, child: Text(l10n.sortCreated)),
+                        PopupMenuItem(value: 2, child: Text(l10n.sortActivity)),
+                      ],
+                    ),
+                    IconButton(
+                      icon: Icon(
+                        _view == 0 ? Icons.view_list : Icons.grid_view,
+                      ),
+                      tooltip: _view == 0 ? l10n.listView : l10n.gridView,
+                      onPressed: () => _setView(_view == 0 ? 1 : 0),
+                    ),
                   ],
                 ),
-                IconButton(
-                  icon: Icon(_view == 0 ? Icons.view_list : Icons.grid_view),
-                  tooltip: _view == 0 ? l10n.listView : l10n.gridView,
-                  onPressed: () => _setView(_view == 0 ? 1 : 0),
-                ),
-              ]),
-              const SizedBox(height: 8),
-              if (open != null) _folderHeader(l10n, open),
-              const SizedBox(height: 8),
-              if (items.isEmpty && _folders.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 60),
-                  child: Center(child: Text(l10n.noProjects)),
-                )
-              else if (filtered.isEmpty && folders.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 60),
-                  child: Center(
-                      child: Text(open != null
-                          ? l10n.emptyFolder
-                          : l10n.noMatchingProjects)),
-                )
-              else
-                _cards(folders, filtered, l10n, tight),
-            ]),
+                const SizedBox(height: 8),
+                if (open != null) _folderHeader(l10n, open),
+                const SizedBox(height: 8),
+                if (items.isEmpty && _folders.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 60),
+                    child: Center(child: Text(l10n.noProjects)),
+                  )
+                else if (filtered.isEmpty && folders.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 60),
+                    child: Center(
+                      child: Text(
+                        open != null
+                            ? l10n.emptyFolder
+                            : l10n.noMatchingProjects,
+                      ),
+                    ),
+                  )
+                else
+                  _cards(folders, filtered, l10n, tight),
+              ],
+            ),
     );
   }
 
   Widget _folderHeader(AppLocalizations l10n, Folder f) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
-      child: Row(children: [
-        IconButton(
-          icon: const Icon(Icons.arrow_back, size: 20),
-          tooltip: l10n.back,
-          onPressed: () => _setFolder(f.parentId),
-        ),
-        const Icon(Icons.folder_outlined, size: 20),
-        const SizedBox(width: 8),
-        Expanded(
-            child: Text(_folderPath(f),
-                style: Theme.of(context).textTheme.titleSmall)),
-        _folderMenu(f),
-      ]),
+      child: Row(
+        children: [
+          IconButton(
+            icon: const Icon(Icons.arrow_back, size: 20),
+            tooltip: l10n.back,
+            onPressed: () => _setFolder(f.parentId),
+          ),
+          const Icon(Icons.folder_outlined, size: 20),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              _folderPath(f),
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+          ),
+          _folderMenu(f),
+        ],
+      ),
     );
   }
 
@@ -865,9 +1033,67 @@ Widget tagChip(BuildContext context, String t) {
   return Container(
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
     decoration: BoxDecoration(
-        color: c.secondaryContainer, borderRadius: BorderRadius.circular(12)),
-    child:
-        Text(t, style: TextStyle(fontSize: 11, color: c.onSecondaryContainer)),
+      color: c.secondaryContainer,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Text(
+      t,
+      style: TextStyle(fontSize: 11, color: c.onSecondaryContainer),
+    ),
+  );
+}
+
+Future<String?> pickReviewExport(
+  BuildContext context,
+  Project project,
+  String title,
+) {
+  final files = Api.i.files(project.id, 'Exports');
+  return showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(title),
+      content: SizedBox(
+        width: 420,
+        child: FutureBuilder<List<FileEntry>>(
+          future: files,
+          builder: (ctx, snap) {
+            if (snap.hasError) return Text('${snap.error}');
+            if (!snap.hasData) {
+              return const SizedBox(
+                height: 80,
+                child: Center(child: CircularProgressIndicator()),
+              );
+            }
+            final exports = [
+              for (final e in snap.data!)
+                if (!e.isDir) e,
+            ];
+            if (exports.isEmpty) return Text(ctx.l10n.noExportsToSend);
+            return SizedBox(
+              height: 320,
+              child: ListView(
+                children: [
+                  for (final e in exports)
+                    ListTile(
+                      leading: Icon(fileIcon(e)),
+                      title: Text(e.name),
+                      subtitle: Text(fmtBytes(e.size)),
+                      onTap: () => Navigator.pop(ctx, e.path),
+                    ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: Text(ctx.l10n.cancel),
+        ),
+      ],
+    ),
   );
 }
 
@@ -875,8 +1101,12 @@ class ProjectPage extends StatefulWidget {
   final Project project;
   final VoidCallback? onBack;
   final int initialTab;
-  const ProjectPage(
-      {super.key, required this.project, this.onBack, this.initialTab = 0});
+  const ProjectPage({
+    super.key,
+    required this.project,
+    this.onBack,
+    this.initialTab = 0,
+  });
   @override
   State<ProjectPage> createState() => _ProjectPageState();
 }
@@ -923,12 +1153,18 @@ class _ProjectPageState extends State<ProjectPage> {
 
   Future<void> _share() async {
     await showDialog(
-        context: context, builder: (_) => _ShareDialog(project: _p));
+      context: context,
+      builder: (_) => _ShareDialog(project: _p),
+    );
   }
 
   Future<void> _rename() async {
-    final name = await promptText(context, context.l10n.renameProject,
-        context.l10n.displayName, _p.displayName);
+    final name = await promptText(
+      context,
+      context.l10n.renameProject,
+      context.l10n.displayName,
+      _p.displayName,
+    );
     if (name == null || name.isEmpty || !mounted) return;
     try {
       await Api.i.updateProject(_p.id, displayName: name);
@@ -942,8 +1178,12 @@ class _ProjectPageState extends State<ProjectPage> {
     final id = 'dup-${_p.id}';
     if (Api.i.ops.busy(id)) return;
     try {
-      await Api.i.ops.run(id, context.l10n.opDuplicating, 0,
-          (_) => Api.i.duplicateProject(_p.id));
+      await Api.i.ops.run(
+        id,
+        context.l10n.opDuplicating,
+        0,
+        (_) => Api.i.duplicateProject(_p.id),
+      );
       if (mounted) snack(context, context.l10n.projectDuplicated);
     } catch (e) {
       if (mounted) snack(context, e);
@@ -959,17 +1199,72 @@ class _ProjectPageState extends State<ProjectPage> {
     }
   }
 
+  bool get _hasTeacher =>
+      _info?.copy != null ||
+      (Api.i.user?.classId.isNotEmpty ?? false) ||
+      (Api.i.user?.createdBy.isNotEmpty ?? false);
+
   Future<void> _submit() async {
-    final l10n = context.l10n;
-    if (_p.status != 'submitted' &&
-        !await confirm(context, l10n.submitForReview,
-            l10n.submitConfirmBody(Privacy.projectLabel(l10n, _p)))) {
+    var export = '';
+    if (_p.status != 'submitted') {
+      if (_hasTeacher) {
+        final picked = await pickReviewExport(
+          context,
+          _p,
+          context.l10n.submitForReview,
+        );
+        if (picked == null) return;
+        export = picked;
+      } else if (!await confirm(
+        context,
+        context.l10n.submitForReview,
+        context.l10n.submitConfirmBody(Privacy.projectLabel(context.l10n, _p)),
+      )) {
+        return;
+      }
+    }
+    try {
+      final st = await Api.i.submitProject(_p.id, exportPath: export);
+      setState(() => _p = _p.copyWith(status: st));
+      _loadInfo();
+    } catch (e) {
+      if (mounted) snack(context, e);
+    }
+  }
+
+  Future<void> _finalCut() async {
+    var export = '';
+    if (_p.finalState == 'final') {
+      if (!await confirm(
+        context,
+        context.l10n.removeFinalCut,
+        context.l10n.removeFinalCutBody(Privacy.projectLabel(context.l10n, _p)),
+      )) {
+        return;
+      }
+    } else if (_hasTeacher) {
+      final picked = await pickReviewExport(
+        context,
+        _p,
+        context.l10n.markFinalCut,
+      );
+      if (picked == null) return;
+      export = picked;
+    } else if (!await confirm(
+      context,
+      context.l10n.markFinalCut,
+      context.l10n.finalCutConfirmBody(Privacy.projectLabel(context.l10n, _p)),
+    )) {
       return;
     }
     try {
-      final st = await Api.i.submitProject(_p.id);
-      setState(() => _p = _p.copyWith(status: st));
-      _loadInfo();
+      final st = await Api.i.finalCutProject(_p.id, exportPath: export);
+      setState(
+        () => _p = _p.copyWith(
+          finalState: st,
+          finalExportPath: st.isEmpty ? '' : export,
+        ),
+      );
     } catch (e) {
       if (mounted) snack(context, e);
     }
@@ -1003,8 +1298,11 @@ class _ProjectPageState extends State<ProjectPage> {
 
   Future<void> _open(String url) async {
     try {
-      await _openCraft(context, url,
-          projectName: Privacy.projectLabel(context.l10n, widget.project));
+      await _openCraft(
+        context,
+        url,
+        projectName: Privacy.projectLabel(context.l10n, widget.project),
+      );
     } catch (e) {
       if (mounted) snack(context, e);
     }
@@ -1033,7 +1331,10 @@ class _ProjectPageState extends State<ProjectPage> {
             final limit = (await Api.i.backups(_p.id)).limit;
             if (!mounted) return;
             if (!await confirm(
-                context, l10n.createBackup, l10n.backupLimitReached(limit))) {
+              context,
+              l10n.createBackup,
+              l10n.backupLimitReached(limit),
+            )) {
               return;
             }
             replace = true;
@@ -1049,15 +1350,19 @@ class _ProjectPageState extends State<ProjectPage> {
 
   Future<void> _delete() async {
     if (!await confirm(
-        context,
-        context.l10n.deleteProject,
-        context.l10n
-            .deleteProjectBody(Privacy.projectLabel(context.l10n, _p)))) {
+      context,
+      context.l10n.deleteProject,
+      context.l10n.deleteProjectBody(Privacy.projectLabel(context.l10n, _p)),
+    )) {
       return;
     }
     try {
-      await Api.i.ops.run('del-${_p.id}', context.l10n.opDeletingProject, 0,
-          (_) => Api.i.deleteProject(_p.id));
+      await Api.i.ops.run(
+        'del-${_p.id}',
+        context.l10n.opDeletingProject,
+        0,
+        (_) => Api.i.deleteProject(_p.id),
+      );
       if (mounted) _close();
     } catch (e) {
       if (mounted) snack(context, e);
@@ -1067,216 +1372,285 @@ class _ProjectPageState extends State<ProjectPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final tight = MediaQuery.sizeOf(context).width < 720;
-    return Scaffold(
-      appBar: AppBar(
-        leading:
-            IconButton(icon: const Icon(Icons.arrow_back), onPressed: _close),
-        title: Row(children: [
-          Flexible(
-              child: Text(Privacy.projectLabel(l10n, _p),
-                  overflow: TextOverflow.ellipsis)),
-          if (_p.template) ...[
-            const SizedBox(width: 8),
-            tagChip(context, l10n.template),
-          ],
-          if (_p.status != 'draft') ...[
-            const SizedBox(width: 8),
-            tagChip(
-                context,
-                _p.status == 'reviewed'
-                    ? l10n.statusReviewed
-                    : l10n.statusSubmitted),
-          ],
-          if (_info?.copy != null) ...[
-            const SizedBox(width: 8),
-            tagChip(context, l10n.assignment),
-          ],
-          if ((_info?.assignment.dueAt ?? 0) > 0 &&
-              _info!.assignment.dueAt <
-                  DateTime.now().millisecondsSinceEpoch ~/ 1000) ...[
-            const SizedBox(width: 8),
-            tagChip(context, l10n.overdue),
-          ],
-        ]),
-        actions: [
-          if (!_p.editable)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Center(
-                  child: Text(l10n.readOnly,
-                      style: Theme.of(context).textTheme.labelSmall)),
-            ),
-          if (_p.editable && !isMobile) ...[
-            if (tight)
-              IconButton(
-                icon: const Icon(Icons.movie_edit, size: 20),
-                tooltip: l10n.editInFilmcraft,
-                onPressed: () =>
-                    _open(Api.i.projectUrl(_p.id, theme: _theme(context))),
-              )
-            else ...[
-              FilledButton.tonalIcon(
-                onPressed: () =>
-                    _open(Api.i.projectUrl(_p.id, theme: _theme(context))),
-                icon: const Icon(Icons.movie_edit, size: 18),
-                label: Text(l10n.editInFilmcraft),
+    return LayoutBuilder(builder: (context, box) {
+      final tight = box.maxWidth < 720;
+      return Scaffold(
+        appBar: AppBar(
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back),
+            onPressed: _close,
+          ),
+          title: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  Privacy.projectLabel(l10n, _p),
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-              const SizedBox(width: 8),
+              if (_p.template) ...[
+                const SizedBox(width: 8),
+                tagChip(context, l10n.template),
+              ],
+              if (!tight && _p.status != 'draft') ...[
+                const SizedBox(width: 8),
+                tagChip(
+                  context,
+                  _p.status == 'reviewed'
+                      ? l10n.statusReviewed
+                      : l10n.statusSubmitted,
+                ),
+              ],
+              if (!tight && _p.finalState.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                tagChip(
+                  context,
+                  _p.finalState == 'approved'
+                      ? l10n.finalCutApproved
+                      : l10n.finalCut,
+                ),
+              ],
+              if (_info?.copy != null) ...[
+                const SizedBox(width: 8),
+                tagChip(context, l10n.assignment),
+              ],
+              if ((_info?.assignment.dueAt ?? 0) > 0 &&
+                  _info!.assignment.dueAt <
+                      DateTime.now().millisecondsSinceEpoch ~/ 1000) ...[
+                const SizedBox(width: 8),
+                tagChip(context, l10n.overdue),
+              ],
             ],
-            IconButton(
-              icon: const Icon(Icons.edit_note, size: 20),
-              tooltip: l10n.openScript,
-              onPressed: () =>
-                  _open(Api.i.scriptUrl(_p.id, theme: _theme(context))),
-            ),
-            IconButton(
-              icon: const Icon(Icons.view_carousel_outlined, size: 20),
-              tooltip: l10n.openBoards,
-              onPressed: () =>
-                  _open(Api.i.deckUrl(_p.id, theme: _theme(context))),
-            ),
-          ],
-          if (_p.mine && _p.status != 'reviewed')
-            IconButton(
-              icon: Icon(
-                  _p.status == 'submitted'
-                      ? Icons.undo_outlined
-                      : Icons.send_outlined,
-                  size: 20),
-              tooltip: _p.status == 'submitted'
-                  ? l10n.withdrawSubmission
-                  : l10n.submitForReview,
-              onPressed: _submitBlocked ? null : _submit,
-            ),
-          if (!_p.mine &&
-              (Api.i.user?.isStaff ?? false) &&
-              _info?.assignment == null)
-            IconButton(
-              icon: Icon(
+          ),
+          actions: [
+            if (!_p.editable)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Center(
+                  child: Text(
+                    l10n.readOnly,
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
+                ),
+              ),
+            if (_p.editable && !isMobile) ...[
+              if (tight)
+                IconButton(
+                  icon: const Icon(Icons.movie_edit, size: 20),
+                  tooltip: l10n.editInFilmcraft,
+                  onPressed: () =>
+                      _open(Api.i.projectUrl(_p.id, theme: _theme(context))),
+                )
+              else ...[
+                FilledButton.tonalIcon(
+                  onPressed: () =>
+                      _open(Api.i.projectUrl(_p.id, theme: _theme(context))),
+                  icon: const Icon(Icons.movie_edit, size: 18),
+                  label: Text(l10n.editInFilmcraft),
+                ),
+                const SizedBox(width: 8),
+              ],
+              if (!tight) ...[
+                IconButton(
+                  icon: const Icon(Icons.edit_note, size: 20),
+                  tooltip: l10n.openScript,
+                  onPressed: () =>
+                      _open(Api.i.scriptUrl(_p.id, theme: _theme(context))),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.view_carousel_outlined, size: 20),
+                  tooltip: l10n.openBoards,
+                  onPressed: () =>
+                      _open(Api.i.deckUrl(_p.id, theme: _theme(context))),
+                ),
+              ],
+            ],
+            if (_p.mine && !tight) ...[
+              if (_p.finalState != 'approved')
+                IconButton(
+                  icon: Icon(
+                    _p.finalState == 'final'
+                        ? Icons.undo_outlined
+                        : Icons.done_all_outlined,
+                    size: 20,
+                  ),
+                  tooltip: _p.finalState == 'final'
+                      ? l10n.removeFinalCut
+                      : l10n.markFinalCut,
+                  onPressed: _finalCut,
+                ),
+              if (_p.status != 'reviewed')
+                IconButton(
+                  icon: Icon(
+                    _p.status == 'submitted'
+                        ? Icons.undo_outlined
+                        : Icons.send_outlined,
+                    size: 20,
+                  ),
+                  tooltip: _p.status == 'submitted'
+                      ? l10n.withdrawSubmission
+                      : l10n.submitForReview,
+                  onPressed: _submitBlocked ? null : _submit,
+                ),
+            ],
+            if (!_p.mine &&
+                (Api.i.user?.isStaff ?? false) &&
+                _info?.assignment == null)
+              IconButton(
+                icon: Icon(
                   _p.submitAllowed
                       ? Icons.lock_open_outlined
                       : Icons.lock_outlined,
-                  size: 20),
-              tooltip: _p.submitAllowed
-                  ? l10n.closeSubmissions
-                  : l10n.openSubmissions,
-              onPressed: _toggleSubmitAllowed,
-            ),
-          if (!_p.mine &&
-              _p.status == 'submitted' &&
-              (Api.i.user?.isStaff ?? false)) ...[
-            IconButton(
-              icon: const Icon(Icons.check_circle_outline, size: 20),
-              tooltip: l10n.markReviewed,
-              onPressed: () => _review('reviewed'),
-            ),
-            IconButton(
-              icon: const Icon(Icons.undo_outlined, size: 20),
-              tooltip: l10n.returnToDraft,
-              onPressed: () => _review('draft'),
-            ),
-          ],
-          if (_p.mine)
-            IconButton(
-              icon: const Icon(Icons.share_outlined, size: 20),
-              tooltip: l10n.share,
-              onPressed: _share,
-            )
-          else ...[
-            if (_p.template)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: FilledButton.tonalIcon(
-                  onPressed: _duplicate,
-                  icon: const Icon(Icons.copy_outlined, size: 16),
-                  label: Text(l10n.useTemplate),
+                  size: 20,
                 ),
-              )
-            else
+                tooltip: _p.submitAllowed
+                    ? l10n.closeSubmissions
+                    : l10n.openSubmissions,
+                onPressed: _toggleSubmitAllowed,
+              ),
+            if (!_p.mine &&
+                _p.status == 'submitted' &&
+                (Api.i.user?.isStaff ?? false)) ...[
               IconButton(
-                icon: const Icon(Icons.copy_outlined, size: 20),
-                tooltip: l10n.saveCopy,
-                onPressed: _duplicate,
+                icon: const Icon(Icons.check_circle_outline, size: 20),
+                tooltip: l10n.markReviewed,
+                onPressed: () => _review('reviewed'),
+              ),
+              IconButton(
+                icon: const Icon(Icons.undo_outlined, size: 20),
+                tooltip: l10n.returnToDraft,
+                onPressed: () => _review('draft'),
+              ),
+            ],
+            if (_p.mine)
+              IconButton(
+                icon: const Icon(Icons.share_outlined, size: 20),
+                tooltip: l10n.share,
+                onPressed: _share,
+              )
+            else ...[
+              if (_p.template)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: FilledButton.tonalIcon(
+                    onPressed: _duplicate,
+                    icon: const Icon(Icons.copy_outlined, size: 16),
+                    label: Text(l10n.useTemplate),
+                  ),
+                )
+              else
+                IconButton(
+                  icon: const Icon(Icons.copy_outlined, size: 20),
+                  tooltip: l10n.saveCopy,
+                  onPressed: _duplicate,
+                ),
+            ],
+            if (_p.mine || _p.editable)
+              PopupMenuButton<String>(
+                onSelected: (v) => switch (v) {
+                  'final' => _finalCut(),
+                  'submit' => _submit(),
+                  'rename' => _rename(),
+                  'dup' => _duplicate(),
+                  'tpl' => _toggleTemplate(),
+                  'assign' => showDialog(
+                      context: context,
+                      builder: (_) => _AssignDialog(project: _p),
+                    ),
+                  'backup' => _backup(),
+                  _ => _delete(),
+                },
+                itemBuilder: (_) => [
+                  if (_p.mine) ...[
+                    if (tight && _p.finalState != 'approved')
+                      PopupMenuItem(
+                        value: 'final',
+                        child: Text(_p.finalState == 'final'
+                            ? l10n.removeFinalCut
+                            : l10n.markFinalCut),
+                      ),
+                    if (tight && _p.status != 'reviewed')
+                      PopupMenuItem(
+                        value: 'submit',
+                        enabled: !_submitBlocked,
+                        child: Text(_p.status == 'submitted'
+                            ? l10n.withdrawSubmission
+                            : l10n.submitForReview),
+                      ),
+                    if (!Privacy.enabled)
+                      PopupMenuItem(value: 'rename', child: Text(l10n.rename)),
+                    PopupMenuItem(value: 'dup', child: Text(l10n.duplicate)),
+                    PopupMenuItem(
+                      value: 'tpl',
+                      child: Text(
+                        _p.template ? l10n.unmarkTemplate : l10n.markTemplate,
+                      ),
+                    ),
+                    if (Api.i.user?.isStaff ?? false)
+                      PopupMenuItem(value: 'assign', child: Text(l10n.assign)),
+                  ],
+                  if (_p.editable)
+                    PopupMenuItem(
+                      value: 'backup',
+                      child: Text(l10n.createBackup),
+                    ),
+                  if (_p.mine)
+                    PopupMenuItem(value: 'delete', child: Text(l10n.delete)),
+                ],
               ),
           ],
-          if (_p.mine || _p.editable)
-            PopupMenuButton<String>(
-              onSelected: (v) => switch (v) {
-                'rename' => _rename(),
-                'dup' => _duplicate(),
-                'tpl' => _toggleTemplate(),
-                'assign' => showDialog(
-                    context: context,
-                    builder: (_) => _AssignDialog(project: _p)),
-                'backup' => _backup(),
-                _ => _delete(),
-              },
-              itemBuilder: (_) => [
-                if (_p.mine) ...[
-                  if (!Privacy.enabled)
-                    PopupMenuItem(value: 'rename', child: Text(l10n.rename)),
-                  PopupMenuItem(value: 'dup', child: Text(l10n.duplicate)),
-                  PopupMenuItem(
-                      value: 'tpl',
-                      child: Text(_p.template
-                          ? l10n.unmarkTemplate
-                          : l10n.markTemplate)),
-                  if (Api.i.user?.isStaff ?? false)
-                    PopupMenuItem(value: 'assign', child: Text(l10n.assign)),
-                ],
-                if (_p.editable)
-                  PopupMenuItem(
-                      value: 'backup', child: Text(l10n.createBackup)),
-                if (_p.mine)
-                  PopupMenuItem(value: 'delete', child: Text(l10n.delete)),
-              ],
-            ),
-        ],
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(40),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: SegmentedButton<int>(
-                  segments: [
-                    ButtonSegment(
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(40),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: SegmentedButton<int>(
+                    segments: [
+                      ButtonSegment(
                         value: 0,
                         icon: const Icon(Icons.folder_outlined),
-                        label: Text(l10n.files)),
-                    ButtonSegment(
+                        label: Text(l10n.files),
+                      ),
+                      ButtonSegment(
                         value: 3,
                         icon: const Icon(Icons.checklist_outlined),
-                        label: Text(l10n.progress)),
-                    ButtonSegment(
+                        label: Text(l10n.progress),
+                      ),
+                      ButtonSegment(
                         value: 1,
                         icon: const Icon(Icons.rocket_launch_outlined),
-                        label: Text(l10n.renders)),
-                    ButtonSegment(
+                        label: Text(l10n.renders),
+                      ),
+                      ButtonSegment(
                         value: 2,
                         icon: const Icon(Icons.comment_outlined),
-                        label: Text(l10n.comments)),
-                  ],
-                  selected: {_tab},
-                  onSelectionChanged: (s) => setState(() => _tab = s.first),
+                        label: Text(l10n.comments),
+                      ),
+                    ],
+                    selected: {_tab},
+                    onSelectionChanged: (s) => setState(() => _tab = s.first),
+                  ),
                 ),
               ),
             ),
           ),
         ),
-      ),
-      body: _tab == 0
-          ? FilesTab(
-              project: _p, path: _filesPath, onPath: (p) => _filesPath = p)
-          : _tab == 3
-              ? ProjectProgressTab(project: _p)
-              : _tab == 1
-                  ? RendersTab(project: _p)
-                  : CommentsTab(project: _p),
-    );
+        body: _tab == 0
+            ? FilesTab(
+                project: _p,
+                path: _filesPath,
+                onPath: (p) => _filesPath = p,
+              )
+            : _tab == 3
+                ? ProjectProgressTab(project: _p)
+                : _tab == 1
+                    ? RendersTab(project: _p)
+                    : CommentsTab(project: _p),
+      );
+    });
   }
 }
 
@@ -1331,8 +1705,12 @@ class FilesTab extends StatefulWidget {
   final Project project;
   final String path;
   final ValueChanged<String>? onPath;
-  const FilesTab(
-      {super.key, required this.project, this.path = '', this.onPath});
+  const FilesTab({
+    super.key,
+    required this.project,
+    this.path = '',
+    this.onPath,
+  });
   @override
   State<FilesTab> createState() => _FilesTabState();
 }
@@ -1382,8 +1760,10 @@ class _FilesTabState extends State<FilesTab> {
 
   void _syncYouTubePoll() {
     if (_youTubeUploads.any((u) => u.active)) {
-      _youTubeTimer ??=
-          Timer.periodic(const Duration(seconds: 5), (_) => _loadYouTube());
+      _youTubeTimer ??= Timer.periodic(
+        const Duration(seconds: 5),
+        (_) => _loadYouTube(),
+      );
     } else {
       _youTubeTimer?.cancel();
       _youTubeTimer = null;
@@ -1455,19 +1835,25 @@ class _FilesTabState extends State<FilesTab> {
   Future<void> _bulkDelete() async {
     final l10n = context.l10n;
     if (!await confirm(
-        context, l10n.deleteSelected, l10n.selectedCount(_selPaths.length))) {
+      context,
+      l10n.deleteSelected,
+      l10n.selectedCount(_selPaths.length),
+    )) {
       return;
     }
     final paths = _selPaths.toList();
     try {
       await Api.i.ops.run(
-          'bulkdel-${widget.project.id}', l10n.opDeletingFiles, paths.length,
-          (op) async {
-        for (final p in paths) {
-          await Api.i.deleteFile(widget.project.id, p);
-          op.bump();
-        }
-      });
+        'bulkdel-${widget.project.id}',
+        l10n.opDeletingFiles,
+        paths.length,
+        (op) async {
+          for (final p in paths) {
+            await Api.i.deleteFile(widget.project.id, p);
+            op.bump();
+          }
+        },
+      );
     } catch (e) {
       if (mounted) snack(context, e);
     }
@@ -1478,19 +1864,27 @@ class _FilesTabState extends State<FilesTab> {
   }
 
   Future<void> _bulkMove() async {
-    final dest = await promptText(context, context.l10n.moveSelected,
-        context.l10n.destFolder, _path.isEmpty ? 'Raw' : _path);
+    final dest = await promptText(
+      context,
+      context.l10n.moveSelected,
+      context.l10n.destFolder,
+      _path.isEmpty ? 'Raw' : _path,
+    );
     if (dest == null || dest.isEmpty || !mounted) return;
     final paths = _selPaths.toList();
     try {
-      await Api.i.ops.run('bulkmove-${widget.project.id}',
-          context.l10n.opMovingFiles, paths.length, (op) async {
-        for (final p in paths) {
-          final name = p.contains('/') ? p.split('/').last : p;
-          await Api.i.move(widget.project.id, p, '$dest/$name');
-          op.bump();
-        }
-      });
+      await Api.i.ops.run(
+        'bulkmove-${widget.project.id}',
+        context.l10n.opMovingFiles,
+        paths.length,
+        (op) async {
+          for (final p in paths) {
+            final name = p.contains('/') ? p.split('/').last : p;
+            await Api.i.move(widget.project.id, p, '$dest/$name');
+            op.bump();
+          }
+        },
+      );
     } catch (e) {
       if (mounted) snack(context, e);
     }
@@ -1526,14 +1920,17 @@ class _FilesTabState extends State<FilesTab> {
             title: Text(ctx.l10n.uploadFrom),
             actions: [
               TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: Text(ctx.l10n.cancel)),
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(ctx.l10n.cancel),
+              ),
               TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: Text(ctx.l10n.browseFiles)),
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(ctx.l10n.browseFiles),
+              ),
               FilledButton(
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: Text(ctx.l10n.photoLibrary)),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: Text(ctx.l10n.photoLibrary),
+              ),
             ],
           ),
         );
@@ -1552,11 +1949,11 @@ class _FilesTabState extends State<FilesTab> {
     if (picked.isEmpty || !mounted) return;
     final ok = [
       for (final f in picked)
-        if (uploadable(f.name)) f
+        if (uploadable(f.name)) f,
     ];
     final bad = [
       for (final f in picked)
-        if (!uploadable(f.name)) f.name
+        if (!uploadable(f.name)) f.name,
     ];
     if (bad.isNotEmpty) {
       snack(context, context.l10n.unsupportedUploadType(bad.join(', ')));
@@ -1566,25 +1963,36 @@ class _FilesTabState extends State<FilesTab> {
     final jobs = [
       for (final f in ok)
         UploadJob(
+          widget.project.id,
+          f.name,
+          f.size,
+          (onProgress) => uploadPicked(
+            Api.i,
             widget.project.id,
-            f.name,
-            f.size,
-            (onProgress) => uploadPicked(
-                Api.i, widget.project.id, '$folder/${f.name}', f, onProgress)),
+            '$folder/${f.name}',
+            f,
+            onProgress,
+          ),
+        ),
     ];
-    unawaited(Api.i.uploads.enqueue(jobs).then((_) {
-      if (mounted) _load();
-    }));
+    unawaited(
+      Api.i.uploads.enqueue(jobs).then((_) {
+        if (mounted) _load();
+      }),
+    );
     _showUploads();
   }
 
   void _showUploads() {
     if (_uploadsOpen || !mounted) return;
     _uploadsOpen = true;
-    unawaited(showUploadsPanel(context, Api.i.uploads, widget.project.id)
-        .whenComplete(() {
-      if (mounted) _uploadsOpen = false;
-    }));
+    unawaited(
+      showUploadsPanel(context, Api.i.uploads, widget.project.id).whenComplete(
+        () {
+          if (mounted) _uploadsOpen = false;
+        },
+      ),
+    );
   }
 
   Widget _progress() => AnimatedBuilder(
@@ -1612,29 +2020,40 @@ class _FilesTabState extends State<FilesTab> {
                 child: Padding(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                  child: Row(children: [
-                    if (running)
-                      const SizedBox(
+                  child: Row(
+                    children: [
+                      if (running)
+                        const SizedBox(
                           width: 16,
                           height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2))
-                    else
-                      Icon(Icons.error_outline,
-                          size: 18, color: Theme.of(c).colorScheme.error),
-                    const SizedBox(width: 8),
-                    Expanded(
-                        child: Text(label, overflow: TextOverflow.ellipsis)),
-                    if (stats.progress != null) ...[
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      else
+                        Icon(
+                          Icons.error_outline,
+                          size: 18,
+                          color: Theme.of(c).colorScheme.error,
+                        ),
                       const SizedBox(width: 8),
-                      Text('${(stats.progress! * 100).floor()}%',
-                          style: Theme.of(c).textTheme.labelSmall),
-                    ],
-                    const SizedBox(width: 8),
-                    SizedBox(
+                      Expanded(
+                          child: Text(label, overflow: TextOverflow.ellipsis)),
+                      if (stats.progress != null) ...[
+                        const SizedBox(width: 8),
+                        Text(
+                          '${(stats.progress! * 100).floor()}%',
+                          style: Theme.of(c).textTheme.labelSmall,
+                        ),
+                      ],
+                      const SizedBox(width: 8),
+                      SizedBox(
                         width: 72,
                         child: LinearProgressIndicator(
-                            value: stats.progress, minHeight: 4)),
-                  ]),
+                          value: stats.progress,
+                          minHeight: 4,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1644,11 +2063,16 @@ class _FilesTabState extends State<FilesTab> {
 
   Future<void> _mkdir() async {
     final name = await promptText(
-        context, context.l10n.newFolder, context.l10n.folderName);
+      context,
+      context.l10n.newFolder,
+      context.l10n.folderName,
+    );
     if (name == null || name.isEmpty || !mounted) return;
     try {
-      await Api.i
-          .mkdir(widget.project.id, _path.isEmpty ? name : '$_path/$name');
+      await Api.i.mkdir(
+        widget.project.id,
+        _path.isEmpty ? name : '$_path/$name',
+      );
       _load();
     } catch (e) {
       if (mounted) snack(context, e);
@@ -1657,7 +2081,11 @@ class _FilesTabState extends State<FilesTab> {
 
   Future<void> _rename(FileEntry e) async {
     final name = await promptText(
-        context, context.l10n.rename, context.l10n.newName, e.name);
+      context,
+      context.l10n.rename,
+      context.l10n.newName,
+      e.name,
+    );
     if (name == null || name.isEmpty || name == e.name || !mounted) return;
     final parent = e.path.contains('/')
         ? e.path.substring(0, e.path.lastIndexOf('/'))
@@ -1675,67 +2103,81 @@ class _FilesTabState extends State<FilesTab> {
     }
     try {
       await Api.i.ops.run(
-          'ren-${widget.project.id}-${e.path}',
-          context.l10n.opRenamingFile,
-          0,
-          (_) => Api.i.move(widget.project.id, e.path, dst));
+        'ren-${widget.project.id}-${e.path}',
+        context.l10n.opRenamingFile,
+        0,
+        (_) => Api.i.move(widget.project.id, e.path, dst),
+      );
       _load();
     } catch (err) {
       if (mounted) {
         snack(
-            context,
-            err is ApiException &&
-                    (err.status == 409 || err.message == 'exists')
-                ? context.l10n.fileExists
-                : context.l10n.renameFailed);
+          context,
+          err is ApiException && (err.status == 409 || err.message == 'exists')
+              ? context.l10n.fileExists
+              : context.l10n.renameFailed,
+        );
       }
     }
   }
 
   Future<void> _uploadToYouTube(FileEntry e) async {
     final upload = await showDialog<YouTubeUpload>(
-        context: context,
-        builder: (_) => YouTubeUploadDialog(
-              initialTitle: e.name.replaceFirst(RegExp(r'\.[^.]+$'), ''),
-              onUpload: (title, description, privacy, showOnWfm) => Api.i
-                  .createYouTubeFileUpload(widget.project.id, e.path,
-                      title: title,
-                      description: description,
-                      privacy: privacy,
-                      showOnWfm: showOnWfm),
-            ));
+      context: context,
+      builder: (_) => YouTubeUploadDialog(
+        initialTitle: e.name.replaceFirst(RegExp(r'\.[^.]+$'), ''),
+        onUpload: (title, description, privacy, showOnWfm) =>
+            Api.i.createYouTubeFileUpload(
+          widget.project.id,
+          e.path,
+          title: title,
+          description: description,
+          privacy: privacy,
+          showOnWfm: showOnWfm,
+        ),
+      ),
+    );
     if (upload != null) _loadYouTube();
   }
 
   YouTubeUpload? _publishedYouTubeUpload(FileEntry e) =>
-      firstPublishedYouTubeUpload(_youTubeUploads.where(
-          (u) => u.projectId == widget.project.id && u.sourcePath == e.path));
+      firstPublishedYouTubeUpload(
+        _youTubeUploads.where(
+          (u) => u.projectId == widget.project.id && u.sourcePath == e.path,
+        ),
+      );
 
   Future<void> _editYouTubeVideo(YouTubeUpload upload) async {
     final updated = await showDialog<YouTubeUpload>(
-        context: context,
-        builder: (_) => YouTubeEditDialog(
-              upload: upload,
-              onSave: (title, description, privacy, showOnWfm) => Api.i
-                  .updateYouTubeUpload(upload.id,
-                      title: title,
-                      description: description,
-                      privacy: privacy,
-                      showOnWfm: showOnWfm),
-            ));
+      context: context,
+      builder: (_) => YouTubeEditDialog(
+        upload: upload,
+        onSave: (title, description, privacy, showOnWfm) =>
+            Api.i.updateYouTubeUpload(
+          upload.id,
+          title: title,
+          description: description,
+          privacy: privacy,
+          showOnWfm: showOnWfm,
+        ),
+      ),
+    );
     if (updated != null) _loadYouTube();
   }
 
   Future<void> _delete(FileEntry e) async {
     if (!await confirm(
-        context, context.l10n.delete, context.l10n.deleteFileBody(e.path)))
-      return;
+      context,
+      context.l10n.delete,
+      context.l10n.deleteFileBody(e.path),
+    )) return;
     try {
       await Api.i.ops.run(
-          'delf-${widget.project.id}-${e.path}',
-          context.l10n.opDeletingFile,
-          0,
-          (_) => Api.i.deleteFile(widget.project.id, e.path));
+        'delf-${widget.project.id}-${e.path}',
+        context.l10n.opDeletingFile,
+        0,
+        (_) => Api.i.deleteFile(widget.project.id, e.path),
+      );
       _load();
     } catch (err) {
       if (mounted) snack(context, err);
@@ -1747,133 +2189,169 @@ class _FilesTabState extends State<FilesTab> {
     final l10n = context.l10n;
     final tight = MediaQuery.sizeOf(context).width < 720;
     final crumbs = _path.isEmpty ? <String>[] : _path.split('/');
-    return Column(children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-        child: _sel
-            ? Row(children: [
-                IconButton(
-                    icon: const Icon(Icons.select_all),
-                    tooltip: l10n.selectAll,
-                    onPressed: () => setState(() {
-                          for (final e in _items ?? []) {
-                            _selPaths.add(e.path);
-                          }
-                        })),
-                Flexible(
-                    child: Text(l10n.selectedCount(_selPaths.length),
-                        overflow: TextOverflow.ellipsis)),
-                const Spacer(),
-                IconButton(
-                    icon: const Icon(Icons.download),
-                    tooltip: l10n.downloadZip,
-                    onPressed: _selPaths.isEmpty ? null : _zipSel),
-                if (widget.project.editable) ...[
-                  IconButton(
-                      icon: const Icon(Icons.drive_file_move_outline),
-                      tooltip: l10n.moveSelected,
-                      onPressed: _selPaths.isEmpty ? null : _bulkMove),
-                  IconButton(
-                      icon: const Icon(Icons.delete_outline),
-                      tooltip: l10n.deleteSelected,
-                      onPressed: _selPaths.isEmpty ? null : _bulkDelete),
-                ],
-                IconButton(icon: const Icon(Icons.close), onPressed: _exitSel),
-              ])
-            : Row(children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(children: [
-                      InkWell(
-                          onTap: () => _go(''),
-                          child: const Icon(Icons.home_outlined, size: 20)),
-                      for (var i = 0; i < crumbs.length; i++) ...[
-                        const Icon(Icons.chevron_right, size: 18),
-                        InkWell(
-                          onTap: () => _go(crumbs.sublist(0, i + 1).join('/')),
-                          child: Text(crumbs[i],
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w600)),
-                        ),
-                      ],
-                    ]),
-                  ),
-                ),
-                if (_usage >= 0)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: Text(
-                        Api.i.user?.quotaBytes != null &&
-                                Api.i.user!.quotaBytes > 0
-                            ? l10n.storageUsed(fmtBytes(_usage),
-                                fmtBytes(Api.i.user!.quotaBytes))
-                            : fmtBytes(_usage),
-                        style: Theme.of(context).textTheme.bodySmall),
-                  ),
-                IconButton(
-                    icon: const Icon(Icons.checklist),
-                    tooltip: l10n.selectFiles,
-                    onPressed: () => setState(() => _sel = true)),
-                IconButton(
-                    icon: Icon(_view == 0 ? Icons.grid_view : Icons.view_list),
-                    tooltip: _view == 0 ? l10n.gridView : l10n.listView,
-                    onPressed: () => _setView(_view == 0 ? 1 : 0)),
-                if (widget.project.editable)
-                  IconButton(
-                      icon: const Icon(Icons.create_new_folder_outlined),
-                      tooltip: l10n.newFolder,
-                      onPressed: _mkdir),
-                IconButton(
-                    icon: const Icon(Icons.refresh),
-                    tooltip: l10n.refresh,
-                    onPressed: _load),
-                if (widget.project.editable)
-                  tight
-                      ? IconButton(
-                          icon: const Icon(Icons.upload_file),
-                          tooltip: l10n.upload,
-                          onPressed: _upload)
-                      : FilledButton.tonalIcon(
-                          onPressed: _upload,
-                          icon: const Icon(Icons.upload_file, size: 18),
-                          label: Text(l10n.upload),
-                        ),
-              ]),
-      ),
-      _progress(),
-      const Divider(height: 1),
-      Expanded(
-        child: _err.isNotEmpty
-            ? errorView(context, _err, _load)
-            : _items == null
-                ? const Center(child: CircularProgressIndicator())
-                : _items!.isEmpty
-                    ? Center(
-                        child: Text(widget.project.editable
-                            ? l10n.emptyFolderUpload
-                            : l10n.emptyFolder))
-                    : _view == 1
-                        ? GridView.extent(
-                            key: PageStorageKey(
-                                'files-grid-${widget.project.id}-$_path'),
-                            maxCrossAxisExtent: 220,
-                            childAspectRatio: 1.5,
-                            mainAxisSpacing: 8,
-                            crossAxisSpacing: 8,
-                            padding: const EdgeInsets.all(12),
-                            children: [
-                              for (final e in _items!) _cell(context, l10n, e)
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: _sel
+              ? Row(
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.select_all),
+                      tooltip: l10n.selectAll,
+                      onPressed: () => setState(() {
+                        for (final e in _items ?? []) {
+                          _selPaths.add(e.path);
+                        }
+                      }),
+                    ),
+                    Flexible(
+                      child: Text(
+                        l10n.selectedCount(_selPaths.length),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      icon: const Icon(Icons.download),
+                      tooltip: l10n.downloadZip,
+                      onPressed: _selPaths.isEmpty ? null : _zipSel,
+                    ),
+                    if (widget.project.editable) ...[
+                      IconButton(
+                        icon: const Icon(Icons.drive_file_move_outline),
+                        tooltip: l10n.moveSelected,
+                        onPressed: _selPaths.isEmpty ? null : _bulkMove,
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.delete_outline),
+                        tooltip: l10n.deleteSelected,
+                        onPressed: _selPaths.isEmpty ? null : _bulkDelete,
+                      ),
+                    ],
+                    IconButton(
+                      icon: const Icon(Icons.close),
+                      onPressed: _exitSel,
+                    ),
+                  ],
+                )
+              : Row(
+                  children: [
+                    Expanded(
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            InkWell(
+                              onTap: () => _go(''),
+                              child: const Icon(Icons.home_outlined, size: 20),
+                            ),
+                            for (var i = 0; i < crumbs.length; i++) ...[
+                              const Icon(Icons.chevron_right, size: 18),
+                              InkWell(
+                                onTap: () =>
+                                    _go(crumbs.sublist(0, i + 1).join('/')),
+                                child: Text(
+                                  crumbs[i],
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
                             ],
-                          )
-                        : ListView.builder(
-                            key: PageStorageKey(
-                                'files-list-${widget.project.id}-$_path'),
-                            itemCount: _items!.length,
-                            itemBuilder: (c, i) => _tile(c, l10n, _items![i]),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (_usage >= 0)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: Text(
+                          Api.i.user?.quotaBytes != null &&
+                                  Api.i.user!.quotaBytes > 0
+                              ? l10n.storageUsed(
+                                  fmtBytes(_usage),
+                                  fmtBytes(Api.i.user!.quotaBytes),
+                                )
+                              : fmtBytes(_usage),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                    IconButton(
+                      icon: const Icon(Icons.checklist),
+                      tooltip: l10n.selectFiles,
+                      onPressed: () => setState(() => _sel = true),
+                    ),
+                    IconButton(
+                      icon: Icon(
+                        _view == 0 ? Icons.grid_view : Icons.view_list,
+                      ),
+                      tooltip: _view == 0 ? l10n.gridView : l10n.listView,
+                      onPressed: () => _setView(_view == 0 ? 1 : 0),
+                    ),
+                    if (widget.project.editable)
+                      IconButton(
+                        icon: const Icon(Icons.create_new_folder_outlined),
+                        tooltip: l10n.newFolder,
+                        onPressed: _mkdir,
+                      ),
+                    IconButton(
+                      icon: const Icon(Icons.refresh),
+                      tooltip: l10n.refresh,
+                      onPressed: _load,
+                    ),
+                    if (widget.project.editable)
+                      tight
+                          ? IconButton(
+                              icon: const Icon(Icons.upload_file),
+                              tooltip: l10n.upload,
+                              onPressed: _upload,
+                            )
+                          : FilledButton.tonalIcon(
+                              onPressed: _upload,
+                              icon: const Icon(Icons.upload_file, size: 18),
+                              label: Text(l10n.upload),
+                            ),
+                  ],
+                ),
+        ),
+        _progress(),
+        const Divider(height: 1),
+        Expanded(
+          child: _err.isNotEmpty
+              ? errorView(context, _err, _load)
+              : _items == null
+                  ? const Center(child: CircularProgressIndicator())
+                  : _items!.isEmpty
+                      ? Center(
+                          child: Text(
+                            widget.project.editable
+                                ? l10n.emptyFolderUpload
+                                : l10n.emptyFolder,
                           ),
-      ),
-    ]);
+                        )
+                      : _view == 1
+                          ? GridView.extent(
+                              key: PageStorageKey(
+                                  'files-grid-${widget.project.id}-$_path'),
+                              maxCrossAxisExtent: 220,
+                              childAspectRatio: 1.5,
+                              mainAxisSpacing: 8,
+                              crossAxisSpacing: 8,
+                              padding: const EdgeInsets.all(12),
+                              children: [
+                                for (final e in _items!) _cell(context, l10n, e)
+                              ],
+                            )
+                          : ListView.builder(
+                              key: PageStorageKey(
+                                  'files-list-${widget.project.id}-$_path'),
+                              itemCount: _items!.length,
+                              itemBuilder: (c, i) => _tile(c, l10n, _items![i]),
+                            ),
+        ),
+      ],
+    );
   }
 
   Widget _thumb(FileEntry e, {double? h, double? w}) => Image.network(
@@ -1902,7 +2380,8 @@ class _FilesTabState extends State<FilesTab> {
             case 'download':
               try {
                 await openExternal(
-                    Api.i.downloadUrl(widget.project.id, e.path, dl: true));
+                  Api.i.downloadUrl(widget.project.id, e.path, dl: true),
+                );
               } catch (err) {
                 if (c.mounted) snack(c, err);
               }
@@ -1934,13 +2413,18 @@ class _FilesTabState extends State<FilesTab> {
             if (uploadable)
               youTubeUpload == null
                   ? PopupMenuItem(
-                      value: 'youtube', child: Text(l10n.youTubeUpload))
+                      value: 'youtube',
+                      child: Text(l10n.youTubeUpload),
+                    )
                   : PopupMenuItem(
                       value: 'youtube-edit',
-                      child: Text(l10n.youTubeEditVideo)),
+                      child: Text(l10n.youTubeEditVideo),
+                    ),
             if (uploadable && youTubeUpload != null)
               PopupMenuItem(
-                  value: 'youtube-copy', child: Text(l10n.youTubeCopyLink)),
+                value: 'youtube-copy',
+                child: Text(l10n.youTubeCopyLink),
+              ),
             if (widget.project.editable) ...[
               PopupMenuItem(value: 'rename', child: Text(l10n.rename)),
               PopupMenuItem(value: 'delete', child: Text(l10n.delete)),
@@ -1953,7 +2437,8 @@ class _FilesTabState extends State<FilesTab> {
         leading: _sel
             ? Checkbox(
                 value: _selPaths.contains(e.path),
-                onChanged: (_) => _toggleSel(e))
+                onChanged: (_) => _toggleSel(e),
+              )
             : SizedBox(
                 width: 40,
                 height: 40,
@@ -1961,7 +2446,9 @@ class _FilesTabState extends State<FilesTab> {
                     ? Icon(fileIcon(e))
                     : ClipRRect(
                         borderRadius: BorderRadius.circular(4),
-                        child: _thumb(e, h: 40, w: 40))),
+                        child: _thumb(e, h: 40, w: 40),
+                      ),
+              ),
         title: Text(e.name),
         subtitle: e.isDir ? null : Text(_fileInfo(l10n, e)),
         onTap: _sel
@@ -1988,34 +2475,44 @@ class _FilesTabState extends State<FilesTab> {
                       : null,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 4, 4, 10),
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Icon(fileIcon(e)),
-                const Spacer(),
-                if (_sel)
-                  SizedBox(
-                      width: 28,
-                      height: 28,
-                      child: Checkbox(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(fileIcon(e)),
+                    const Spacer(),
+                    if (_sel)
+                      SizedBox(
+                        width: 28,
+                        height: 28,
+                        child: Checkbox(
                           value: _selPaths.contains(e.path),
-                          onChanged: (_) => _toggleSel(e)))
-                else if (!e.isDir || widget.project.editable)
-                  _menu(c, l10n, e),
-              ]),
-              if (!e.isDir && thumbable(e.name))
-                Expanded(
+                          onChanged: (_) => _toggleSel(e),
+                        ),
+                      )
+                    else if (!e.isDir || widget.project.editable)
+                      _menu(c, l10n, e),
+                  ],
+                ),
+                if (!e.isDir && thumbable(e.name))
+                  Expanded(
                     child: ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
-                        child: _thumb(e, w: double.infinity)))
-              else
-                const Spacer(),
-              Text(e.name, overflow: TextOverflow.ellipsis),
-              if (!e.isDir)
-                Text(_fileInfo(l10n, e),
+                      borderRadius: BorderRadius.circular(6),
+                      child: _thumb(e, w: double.infinity),
+                    ),
+                  )
+                else
+                  const Spacer(),
+                Text(e.name, overflow: TextOverflow.ellipsis),
+                if (!e.isDir)
+                  Text(
+                    _fileInfo(l10n, e),
                     style: Theme.of(c).textTheme.bodySmall,
-                    overflow: TextOverflow.ellipsis),
-            ]),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+              ],
+            ),
           ),
         ),
       );
@@ -2054,8 +2551,10 @@ class _RendersTabState extends State<RendersTab> {
   Future<void> _load() async {
     try {
       final shown = _jobs?.length ?? _page;
-      final j = await Api.i
-          .renders(widget.project.id, limit: shown < _page ? _page : shown);
+      final j = await Api.i.renders(
+        widget.project.id,
+        limit: shown < _page ? _page : shown,
+      );
       if (mounted) {
         final now = DateTime.now().millisecondsSinceEpoch;
         for (final job in j) {
@@ -2096,8 +2595,12 @@ class _RendersTabState extends State<RendersTab> {
 
   Future<void> _cancel(RenderJob j) async {
     try {
-      await Api.i.ops.run('cancelrender-${j.id}',
-          context.l10n.opCancelingRender, 0, (_) => Api.i.cancelRender(j.id));
+      await Api.i.ops.run(
+        'cancelrender-${j.id}',
+        context.l10n.opCancelingRender,
+        0,
+        (_) => Api.i.cancelRender(j.id),
+      );
       _load();
     } catch (e) {
       if (mounted) snack(context, e);
@@ -2107,11 +2610,17 @@ class _RendersTabState extends State<RendersTab> {
   Future<void> _retry(RenderJob j) async {
     final theme = _theme(context);
     try {
-      final next = await Api.i.ops.run('retryrender-${j.id}',
-          context.l10n.opRetryingRender, 0, (_) => Api.i.retryRender(j.id));
+      final next = await Api.i.ops.run(
+        'retryrender-${j.id}',
+        context.l10n.opRetryingRender,
+        0,
+        (_) => Api.i.retryRender(j.id),
+      );
       if (next.mode == 'device' && mounted) {
         await _openCraft(
-            context, Api.i.renderUrl(widget.project.id, next.id, theme: theme));
+          context,
+          Api.i.renderUrl(widget.project.id, next.id, theme: theme),
+        );
       }
       _load();
     } catch (e) {
@@ -2120,13 +2629,20 @@ class _RendersTabState extends State<RendersTab> {
   }
 
   Future<void> _delete(RenderJob j) async {
-    if (!await confirm(context, context.l10n.delete,
-        context.l10n.deleteRenderBody(j.outputName))) {
+    if (!await confirm(
+      context,
+      context.l10n.delete,
+      context.l10n.deleteRenderBody(j.outputName),
+    )) {
       return;
     }
     try {
-      await Api.i.ops.run('delrender-${j.id}', context.l10n.opDeletingRender, 0,
-          (_) => Api.i.deleteRender(j.id));
+      await Api.i.ops.run(
+        'delrender-${j.id}',
+        context.l10n.opDeletingRender,
+        0,
+        (_) => Api.i.deleteRender(j.id),
+      );
       _load();
     } catch (e) {
       if (mounted) snack(context, e);
@@ -2137,14 +2653,22 @@ class _RendersTabState extends State<RendersTab> {
     try {
       final files = await Api.i.files(widget.project.id, 'Exports');
       final f = files
-          .where((e) =>
-              !e.isDir &&
-              (e.name == j.outputName || e.name.startsWith('${j.outputName}.')))
+          .where(
+            (e) =>
+                !e.isDir &&
+                (e.name == j.outputName ||
+                    e.name.startsWith('${j.outputName}.')),
+          )
           .toList();
       if (f.isEmpty) throw StateError('not found');
       f.sort((a, b) => b.size.compareTo(a.size));
-      await openExternal(Api.i
-          .downloadUrl(widget.project.id, 'Exports/${f.first.name}', dl: true));
+      await openExternal(
+        Api.i.downloadUrl(
+          widget.project.id,
+          'Exports/${f.first.name}',
+          dl: true,
+        ),
+      );
     } catch (e) {
       if (mounted) snack(context, e);
     }
@@ -2163,9 +2687,9 @@ class _RendersTabState extends State<RendersTab> {
                   ? null
                   : () async {
                       final queued = await showDialog<bool>(
-                          context: context,
-                          builder: (_) =>
-                              RenderDialog(project: widget.project));
+                        context: context,
+                        builder: (_) => RenderDialog(project: widget.project),
+                      );
                       if (queued == true) _load();
                     },
               icon: const Icon(Icons.add),
@@ -2197,9 +2721,10 @@ class _RendersTabState extends State<RendersTab> {
                       }),
                       title: Text(j.outputName),
                       subtitle: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text([
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            [
                               if (j.active && j.statusText.isNotEmpty)
                                 j.statusText
                               else
@@ -2208,43 +2733,54 @@ class _RendersTabState extends State<RendersTab> {
                               if (j.status == 'running' &&
                                   (_eta[j.id] ?? 0) > 0)
                                 l10n.etaLeft(fmtDur(_eta[j.id]!)),
-                            ].join('  ·  ')),
-                            if (j.active)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 4),
-                                child: LinearProgressIndicator(
-                                    value: j.status == 'running'
-                                        ? j.progress
-                                        : null),
-                              ),
-                            if (j.error.isNotEmpty)
-                              Text(j.error,
-                                  style: TextStyle(
-                                      color: Theme.of(c).colorScheme.error)),
-                          ]),
-                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                        if (j.status == 'done')
-                          IconButton(
-                            icon: const Icon(Icons.download),
-                            tooltip: l10n.download,
-                            onPressed: () => _download(j),
+                            ].join('  ·  '),
                           ),
-                        if (j.active && widget.project.editable)
-                          IconButton(
+                          if (j.active)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: LinearProgressIndicator(
+                                value:
+                                    j.status == 'running' ? j.progress : null,
+                              ),
+                            ),
+                          if (j.error.isNotEmpty)
+                            Text(
+                              j.error,
+                              style: TextStyle(
+                                color: Theme.of(c).colorScheme.error,
+                              ),
+                            ),
+                        ],
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (j.status == 'done')
+                            IconButton(
+                              icon: const Icon(Icons.download),
+                              tooltip: l10n.download,
+                              onPressed: () => _download(j),
+                            ),
+                          if (j.active && widget.project.editable)
+                            IconButton(
                               icon: const Icon(Icons.stop),
                               tooltip: l10n.cancel,
-                              onPressed: () => _cancel(j)),
-                        if (!j.active && widget.project.editable) ...[
-                          IconButton(
+                              onPressed: () => _cancel(j),
+                            ),
+                          if (!j.active && widget.project.editable) ...[
+                            IconButton(
                               icon: const Icon(Icons.refresh),
                               tooltip: l10n.retry,
-                              onPressed: () => _retry(j)),
-                          IconButton(
+                              onPressed: () => _retry(j),
+                            ),
+                            IconButton(
                               icon: const Icon(Icons.delete_outline),
                               tooltip: l10n.delete,
-                              onPressed: () => _delete(j)),
+                              onPressed: () => _delete(j),
+                            ),
+                          ],
                         ],
-                      ]),
+                      ),
                     );
                   },
                 ),
@@ -2429,19 +2965,22 @@ class _RenderDialogState extends State<RenderDialog> {
     }
     if (!mounted) return null;
     final overwrite = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-              title: Text(ctx.l10n.renderNameTaken),
-              content: Text(ctx.l10n.renderNameTakenBody(name)),
-              actions: [
-                TextButton(
-                    onPressed: () => Navigator.pop(ctx, false),
-                    child: Text(ctx.l10n.useOtherName(next))),
-                FilledButton(
-                    onPressed: () => Navigator.pop(ctx, true),
-                    child: Text(ctx.l10n.overwrite)),
-              ],
-            ));
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(ctx.l10n.renderNameTaken),
+        content: Text(ctx.l10n.renderNameTakenBody(name)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(ctx.l10n.useOtherName(next)),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(ctx.l10n.overwrite),
+          ),
+        ],
+      ),
+    );
     if (overwrite == null) return null;
     return overwrite ? name : next;
   }
@@ -2464,32 +3003,46 @@ class _RenderDialogState extends State<RenderDialog> {
       });
       if (_mode == 'device' && mounted) {
         await _openCraft(
-            context, Api.i.renderUrl(widget.project.id, job.id, theme: theme));
+          context,
+          Api.i.renderUrl(widget.project.id, job.id, theme: theme),
+        );
       }
       if (_mode == 'client') {
-        unawaited(Api.i.ops
-            .run('render-${job.id}', context.l10n.opClientRender, 0,
-                (_) => launchClientRender(Api.i, widget.project.id, job))
-            .catchError((_) {}));
+        unawaited(
+          Api.i.ops
+              .run(
+                'render-${job.id}',
+                context.l10n.opClientRender,
+                0,
+                (_) => launchClientRender(Api.i, widget.project.id, job),
+              )
+              .catchError((_) {}),
+        );
       }
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted) {
         if (context.mounted) {
           snack(
-              context,
-              e is ApiException && e.status == 409
-                  ? context.l10n.renderAlreadyActive
-                  : e);
+            context,
+            e is ApiException && e.status == 409
+                ? context.l10n.renderAlreadyActive
+                : e,
+          );
         }
         setState(() => _busy = false);
       }
     }
   }
 
-  Widget _drop<T>(String label, T? value, List<(T?, String)> items,
-          void Function(T?) set,
-          [Set<T> disabled = const {}, String? hint]) =>
+  Widget _drop<T>(
+    String label,
+    T? value,
+    List<(T?, String)> items,
+    void Function(T?) set, [
+    Set<T> disabled = const {},
+    String? hint,
+  ]) =>
       DropdownButtonFormField<T>(
         isExpanded: true,
         initialValue: value,
@@ -2497,7 +3050,10 @@ class _RenderDialogState extends State<RenderDialog> {
         items: [
           for (final (v, label) in items)
             DropdownMenuItem<T>(
-                value: v, enabled: !disabled.contains(v), child: Text(label)),
+              value: v,
+              enabled: !disabled.contains(v),
+              child: Text(label),
+            ),
         ],
         onChanged: set,
       );
@@ -2531,101 +3087,111 @@ class _RenderDialogState extends State<RenderDialog> {
                     ? Center(child: Text(l10n.openInFilmcraftFirst))
                     : SingleChildScrollView(
                         child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (info.sequences.isEmpty)
-                                Text(l10n.noSequences),
-                              _drop<String>(
-                                  l10n.renderMode,
-                                  _mode,
-                                  [
-                                    (
-                                      'device',
-                                      '${l10n.renderWeb} (${l10n.unstable})'
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (info.sequences.isEmpty) Text(l10n.noSequences),
+                            _drop<String>(
+                              l10n.renderMode,
+                              _mode,
+                              [
+                                (
+                                  'device',
+                                  '${l10n.renderWeb} (${l10n.unstable})'
+                                ),
+                                ('server', l10n.renderOnServer),
+                                ('client', l10n.renderClient),
+                              ],
+                              (v) => setState(() => _mode = v ?? 'device'),
+                              {
+                                if (!info.serverRender) 'server',
+                                if (!isDesktop) 'client',
+                                if (isMobile) 'device',
+                              },
+                            ),
+                            if (!info.serverRender)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Icon(
+                                      Icons.dns_outlined,
+                                      size: 16,
+                                      color:
+                                          Theme.of(context).colorScheme.outline,
                                     ),
-                                    ('server', l10n.renderOnServer),
-                                    ('client', l10n.renderClient),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        l10n.renderNoNode,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
+                                      ),
+                                    ),
                                   ],
-                                  (v) => setState(() => _mode = v ?? 'device'),
-                                  {
-                                    if (!info.serverRender) 'server',
-                                    if (!isDesktop) 'client',
-                                    if (isMobile) 'device',
-                                  }),
-                              if (!info.serverRender)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 4),
-                                  child: Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Icon(Icons.dns_outlined,
-                                            size: 16,
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .outline),
-                                        const SizedBox(width: 6),
-                                        Expanded(
-                                          child: Text(l10n.renderNoNode,
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .bodySmall),
-                                        ),
-                                      ]),
                                 ),
-                              if (!isNativeApp)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 4),
-                                  child: Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Icon(Icons.desktop_windows_outlined,
-                                            size: 16,
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .outline),
-                                        const SizedBox(width: 6),
-                                        Expanded(
-                                          child: Text(l10n.renderClientNote,
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .bodySmall),
-                                        ),
-                                      ]),
+                              ),
+                            if (!isNativeApp)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Icon(
+                                      Icons.desktop_windows_outlined,
+                                      size: 16,
+                                      color:
+                                          Theme.of(context).colorScheme.outline,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        l10n.renderClientNote,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              if (_mode == 'device')
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 4),
-                                  child: Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Icon(Icons.warning_amber_outlined,
-                                            size: 16,
-                                            color: Theme.of(context)
-                                                .colorScheme
-                                                .error),
-                                        const SizedBox(width: 6),
-                                        Expanded(
-                                          child: Text(l10n.renderWebUnstable,
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .bodySmall),
-                                        ),
-                                      ]),
+                              ),
+                            if (_mode == 'device')
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Icon(
+                                      Icons.warning_amber_outlined,
+                                      size: 16,
+                                      color:
+                                          Theme.of(context).colorScheme.error,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        l10n.renderWebUnstable,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              const SizedBox(height: 8),
-                              _field(l10n.outputName, _out),
-                              const SizedBox(height: 8),
-                              Row(children: [
+                              ),
+                            const SizedBox(height: 8),
+                            _field(l10n.outputName, _out),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
                                 Expanded(
                                   child: _drop<String>(
                                       l10n.outputFormat,
                                       _format,
                                       [
                                         for (final e in _formats.entries)
-                                          (e.key, e.value)
+                                          (e.key, e.value),
                                       ],
                                       (v) => setState(
                                           () => _format = v ?? 'h264')),
@@ -2644,22 +3210,24 @@ class _RenderDialogState extends State<RenderDialog> {
                                       ],
                                       (v) => setState(() => _res = v)),
                                 ),
-                              ]),
-                              if (info.sequences.isNotEmpty) ...[
-                                const SizedBox(height: 8),
-                                _drop<int>(
-                                    l10n.sequence,
-                                    _seq,
-                                    [
-                                      for (final s in info.sequences)
-                                        (s.id, s.name)
-                                    ],
-                                    (v) => setState(() => _seq = v),
-                                    const <int>{},
-                                    l10n.chooseSequence),
                               ],
+                            ),
+                            if (info.sequences.isNotEmpty) ...[
                               const SizedBox(height: 8),
-                              Row(children: [
+                              _drop<int>(
+                                l10n.sequence,
+                                _seq,
+                                [
+                                  for (final s in info.sequences) (s.id, s.name)
+                                ],
+                                (v) => setState(() => _seq = v),
+                                const <int>{},
+                                l10n.chooseSequence,
+                              ),
+                            ],
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
                                 Expanded(
                                   child: _drop<String>(
                                       l10n.exportRange,
@@ -2670,7 +3238,7 @@ class _RenderDialogState extends State<RenderDialog> {
                                           sequenceName == null
                                               ? l10n.rangeEntire
                                               : l10n.rangeEntireSequence(
-                                                  sequenceName)
+                                                  sequenceName),
                                         ),
                                         ('inOut', l10n.rangeInOut),
                                         ('workArea', l10n.rangeWorkArea),
@@ -2688,19 +3256,21 @@ class _RenderDialogState extends State<RenderDialog> {
                                   Expanded(
                                       child: _field(l10n.rangeEnd, _rangeEnd)),
                                 ],
-                              ]),
-                              SwitchListTile(
-                                contentPadding: EdgeInsets.zero,
-                                title: Text(l10n.renderAudio),
-                                value: _audio,
-                                onChanged: (v) => setState(() => _audio = v),
-                              ),
-                              _field(l10n.preset, _preset),
-                              ExpansionTile(
-                                tilePadding: EdgeInsets.zero,
-                                title: Text(l10n.advancedOptions),
-                                children: [
-                                  Row(children: [
+                              ],
+                            ),
+                            SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(l10n.renderAudio),
+                              value: _audio,
+                              onChanged: (v) => setState(() => _audio = v),
+                            ),
+                            _field(l10n.preset, _preset),
+                            ExpansionTile(
+                              tilePadding: EdgeInsets.zero,
+                              title: Text(l10n.advancedOptions),
+                              children: [
+                                Row(
+                                  children: [
                                     Expanded(
                                         child: _field(l10n.quality, _quality)),
                                     const SizedBox(width: 8),
@@ -2709,55 +3279,60 @@ class _RenderDialogState extends State<RenderDialog> {
                                             _field(l10n.bitrateKbps, _bitrate)),
                                     const SizedBox(width: 8),
                                     Expanded(child: _field(l10n.crf, _crf)),
-                                  ]),
-                                  const SizedBox(height: 8),
-                                  Row(children: [
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
                                     Expanded(
                                       child: _drop<String>(
-                                          l10n.bitrateMode,
-                                          _bitrateMode,
-                                          [
-                                            (null, l10n.defaultOption),
-                                            ('cbr', 'CBR'),
-                                            ('vbr1Pass', 'VBR 1-pass'),
-                                            ('vbr2Pass', 'VBR 2-pass'),
-                                            ('crf', 'CRF'),
-                                          ],
-                                          (v) =>
-                                              setState(() => _bitrateMode = v)),
+                                        l10n.bitrateMode,
+                                        _bitrateMode,
+                                        [
+                                          (null, l10n.defaultOption),
+                                          ('cbr', 'CBR'),
+                                          ('vbr1Pass', 'VBR 1-pass'),
+                                          ('vbr2Pass', 'VBR 2-pass'),
+                                          ('crf', 'CRF'),
+                                        ],
+                                        (v) => setState(() => _bitrateMode = v),
+                                      ),
                                     ),
                                     const SizedBox(width: 8),
                                     Expanded(
                                       child: _drop<String>(
-                                          l10n.audioCodec,
-                                          _audioCodec,
-                                          [
-                                            (null, l10n.defaultOption),
-                                            ('auto', 'Auto'),
-                                            ('aac', 'AAC'),
-                                            ('pcm', 'PCM'),
-                                            ('flac', 'FLAC'),
-                                          ],
-                                          (v) =>
-                                              setState(() => _audioCodec = v)),
+                                        l10n.audioCodec,
+                                        _audioCodec,
+                                        [
+                                          (null, l10n.defaultOption),
+                                          ('auto', 'Auto'),
+                                          ('aac', 'AAC'),
+                                          ('pcm', 'PCM'),
+                                          ('flac', 'FLAC'),
+                                        ],
+                                        (v) => setState(() => _audioCodec = v),
+                                      ),
                                     ),
                                     const SizedBox(width: 8),
                                     Expanded(
                                         child:
                                             _field(l10n.flacLevel, _flacLevel)),
-                                  ]),
-                                  const SizedBox(height: 8),
-                                  Row(children: [
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
                                     Expanded(
                                       child: _drop<String>(
-                                          l10n.hardwareEncoding,
-                                          _hardware,
-                                          [
-                                            (null, l10n.defaultOption),
-                                            ('auto', 'Auto'),
-                                            ('off', 'Off'),
-                                          ],
-                                          (v) => setState(() => _hardware = v)),
+                                        l10n.hardwareEncoding,
+                                        _hardware,
+                                        [
+                                          (null, l10n.defaultOption),
+                                          ('auto', 'Auto'),
+                                          ('off', 'Off'),
+                                        ],
+                                        (v) => setState(() => _hardware = v),
+                                      ),
                                     ),
                                     const SizedBox(width: 8),
                                     Expanded(
@@ -2765,149 +3340,169 @@ class _RenderDialogState extends State<RenderDialog> {
                                             _field(l10n.renderScale, _scale)),
                                     const SizedBox(width: 8),
                                     Expanded(
-                                        child: _field(
-                                            l10n.loudnessLufs, _loudness)),
-                                  ]),
-                                  const SizedBox(height: 8),
-                                  Row(children: [
+                                      child:
+                                          _field(l10n.loudnessLufs, _loudness),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
                                     Expanded(
                                       child: _drop<String>(
-                                          l10n.h264Profile,
-                                          _h264Profile,
-                                          [
-                                            (null, l10n.defaultOption),
-                                            ('baseline', 'Baseline'),
-                                            ('main', 'Main'),
-                                            ('high', 'High'),
-                                            ('high10', 'High 10'),
-                                          ],
-                                          (v) =>
-                                              setState(() => _h264Profile = v)),
+                                        l10n.h264Profile,
+                                        _h264Profile,
+                                        [
+                                          (null, l10n.defaultOption),
+                                          ('baseline', 'Baseline'),
+                                          ('main', 'Main'),
+                                          ('high', 'High'),
+                                          ('high10', 'High 10'),
+                                        ],
+                                        (v) => setState(() => _h264Profile = v),
+                                      ),
                                     ),
                                     const SizedBox(width: 8),
                                     Expanded(
                                       child: _drop<String>(
-                                          l10n.proresProfile,
-                                          _proresProfile,
-                                          [
-                                            (null, l10n.defaultOption),
-                                            ('proxy', 'Proxy'),
-                                            ('lt', 'LT'),
-                                            ('standard', 'Standard'),
-                                            ('hq', 'HQ'),
-                                            ('4444', '4444'),
-                                            ('4444xq', '4444 XQ'),
-                                          ],
-                                          (v) => setState(
-                                              () => _proresProfile = v)),
+                                        l10n.proresProfile,
+                                        _proresProfile,
+                                        [
+                                          (null, l10n.defaultOption),
+                                          ('proxy', 'Proxy'),
+                                          ('lt', 'LT'),
+                                          ('standard', 'Standard'),
+                                          ('hq', 'HQ'),
+                                          ('4444', '4444'),
+                                          ('4444xq', '4444 XQ'),
+                                        ],
+                                        (v) =>
+                                            setState(() => _proresProfile = v),
+                                      ),
                                     ),
-                                  ]),
-                                  const SizedBox(height: 8),
-                                  Row(children: [
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
                                     Expanded(
                                       child: _drop<String>(
-                                          l10n.dnxProfile,
-                                          _dnxProfile,
-                                          [
-                                            (null, l10n.defaultOption),
-                                            ('lb', 'LB'),
-                                            ('sq', 'SQ'),
-                                            ('hq', 'HQ'),
-                                            ('hqx', 'HQX'),
-                                          ],
-                                          (v) =>
-                                              setState(() => _dnxProfile = v)),
+                                        l10n.dnxProfile,
+                                        _dnxProfile,
+                                        [
+                                          (null, l10n.defaultOption),
+                                          ('lb', 'LB'),
+                                          ('sq', 'SQ'),
+                                          ('hq', 'HQ'),
+                                          ('hqx', 'HQX'),
+                                        ],
+                                        (v) => setState(() => _dnxProfile = v),
+                                      ),
                                     ),
                                     const SizedBox(width: 8),
                                     Expanded(
                                       child: _drop<String>(
-                                          l10n.apvProfile,
-                                          _apvProfile,
-                                          [
-                                            (null, l10n.defaultOption),
-                                            ('422-10', '422-10'),
-                                            ('422-12', '422-12'),
-                                            ('444-10', '444-10'),
-                                            ('444-12', '444-12'),
-                                            ('4444-10', '4444-10'),
-                                            ('4444-12', '4444-12'),
-                                            ('400-10', '400-10'),
-                                          ],
-                                          (v) =>
-                                              setState(() => _apvProfile = v)),
+                                        l10n.apvProfile,
+                                        _apvProfile,
+                                        [
+                                          (null, l10n.defaultOption),
+                                          ('422-10', '422-10'),
+                                          ('422-12', '422-12'),
+                                          ('444-10', '444-10'),
+                                          ('444-12', '444-12'),
+                                          ('4444-10', '4444-10'),
+                                          ('4444-12', '4444-12'),
+                                          ('400-10', '400-10'),
+                                        ],
+                                        (v) => setState(() => _apvProfile = v),
+                                      ),
                                     ),
-                                  ]),
-                                  const SizedBox(height: 8),
-                                  Row(children: [
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
                                     Expanded(
                                       child: _drop<String>(
-                                          l10n.mxfVideoCodec,
-                                          _mxfCodec,
-                                          [
-                                            (null, l10n.defaultOption),
-                                            ('dnxhr', 'DNxHR'),
-                                            ('proRes', 'ProRes'),
-                                            ('h264', 'H.264'),
-                                          ],
-                                          (v) => setState(() => _mxfCodec = v)),
+                                        l10n.mxfVideoCodec,
+                                        _mxfCodec,
+                                        [
+                                          (null, l10n.defaultOption),
+                                          ('dnxhr', 'DNxHR'),
+                                          ('proRes', 'ProRes'),
+                                          ('h264', 'H.264'),
+                                        ],
+                                        (v) => setState(() => _mxfCodec = v),
+                                      ),
                                     ),
                                     const SizedBox(width: 8),
                                     Expanded(
                                       child: _drop<String>(
-                                          l10n.exrCompression,
-                                          _exrCompression,
-                                          [
-                                            (null, l10n.defaultOption),
-                                            ('none', 'None'),
-                                            ('rle', 'RLE'),
-                                            ('zips', 'ZIPS'),
-                                            ('zip', 'ZIP'),
-                                          ],
-                                          (v) => setState(
-                                              () => _exrCompression = v)),
+                                        l10n.exrCompression,
+                                        _exrCompression,
+                                        [
+                                          (null, l10n.defaultOption),
+                                          ('none', 'None'),
+                                          ('rle', 'RLE'),
+                                          ('zips', 'ZIPS'),
+                                          ('zip', 'ZIP'),
+                                        ],
+                                        (v) =>
+                                            setState(() => _exrCompression = v),
+                                      ),
                                     ),
                                     const SizedBox(width: 8),
                                     Expanded(
                                       child: _drop<String>(
-                                          l10n.captionSidecar,
-                                          _captionSidecar,
-                                          [
-                                            (null, l10n.defaultOption),
-                                            ('srt', 'SRT'),
-                                            ('vtt', 'VTT'),
-                                          ],
-                                          (v) => setState(
-                                              () => _captionSidecar = v)),
+                                        l10n.captionSidecar,
+                                        _captionSidecar,
+                                        [
+                                          (null, l10n.defaultOption),
+                                          ('srt', 'SRT'),
+                                          ('vtt', 'VTT'),
+                                        ],
+                                        (v) =>
+                                            setState(() => _captionSidecar = v),
+                                      ),
                                     ),
-                                  ]),
-                                  _field(l10n.extraParams, _extra),
-                                  const SizedBox(height: 8),
-                                  Wrap(spacing: 8, children: [
+                                  ],
+                                ),
+                                _field(l10n.extraParams, _extra),
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 8,
+                                  children: [
                                     FilterChip(
-                                        label: Text(l10n.h264IntraOnly),
-                                        selected: _h264Intra,
-                                        onSelected: (v) =>
-                                            setState(() => _h264Intra = v)),
+                                      label: Text(l10n.h264IntraOnly),
+                                      selected: _h264Intra,
+                                      onSelected: (v) =>
+                                          setState(() => _h264Intra = v),
+                                    ),
                                     FilterChip(
-                                        label: Text(l10n.burnCaptions),
-                                        selected: _burnCaptions,
-                                        onSelected: (v) =>
-                                            setState(() => _burnCaptions = v)),
+                                      label: Text(l10n.burnCaptions),
+                                      selected: _burnCaptions,
+                                      onSelected: (v) =>
+                                          setState(() => _burnCaptions = v),
+                                    ),
                                     FilterChip(
-                                        label: Text(l10n.alphaChannel),
-                                        selected: _alpha,
-                                        onSelected: (v) =>
-                                            setState(() => _alpha = v)),
-                                  ]),
-                                ],
-                              ),
-                            ]),
+                                      label: Text(l10n.alphaChannel),
+                                      selected: _alpha,
+                                      onSelected: (v) =>
+                                          setState(() => _alpha = v),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(l10n.cancel)),
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text(l10n.cancel),
+        ),
         FilledButton(
           onPressed: canSubmit ? _submit : null,
           child: Text(_busy ? l10n.queuing : l10n.render),
@@ -2967,12 +3562,14 @@ class _ShareDialogState extends State<_ShareDialog> {
     try {
       final cs = await Api.i.classes();
       if (mounted) {
-        setState(() => _classNames = {
-              for (final c in cs)
-                c.id: c.unmanaged
-                    ? context.l10n.unmanagedClass
-                    : Privacy.classLabel(context.l10n, c),
-            });
+        setState(
+          () => _classNames = {
+            for (final c in cs)
+              c.id: c.unmanaged
+                  ? context.l10n.unmanagedClass
+                  : Privacy.classLabel(context.l10n, c),
+          },
+        );
       }
     } catch (_) {}
   }
@@ -2981,10 +3578,13 @@ class _ShareDialogState extends State<_ShareDialog> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final r = await Api.i.linkCreate(widget.project.id, _scope,
-          expiresAt: _days > 0
-              ? DateTime.now().millisecondsSinceEpoch ~/ 1000 + _days * 86400
-              : 0);
+      final r = await Api.i.linkCreate(
+        widget.project.id,
+        _scope,
+        expiresAt: _days > 0
+            ? DateTime.now().millisecondsSinceEpoch ~/ 1000 + _days * 86400
+            : 0,
+      );
       _tokens['${r['id']}'] = '${r['token']}';
       await _load();
     } catch (e) {
@@ -3025,11 +3625,12 @@ class _ShareDialogState extends State<_ShareDialog> {
       dropdownMenuEntries: [
         for (final u in _targets ?? const <User>[])
           DropdownMenuEntry(
-              value: u,
-              label: [
-                Privacy.personDetail(l10n, u.id, u.username, u.name),
-                if (_classNames[u.classId] != null) _classNames[u.classId]!
-              ].join(' · ')),
+            value: u,
+            label: [
+              Privacy.personDetail(l10n, u.id, u.username, u.name),
+              if (_classNames[u.classId] != null) _classNames[u.classId]!,
+            ].join(' · '),
+          ),
       ],
       onSelected: (u) => setState(() => _invitee = u),
     );
@@ -3042,9 +3643,10 @@ class _ShareDialogState extends State<_ShareDialog> {
       onChanged: (v) => setState(() => _level = v!),
     );
     final send = IconButton(
-        icon: const Icon(Icons.send),
-        tooltip: l10n.send,
-        onPressed: _busy ? null : _send);
+      icon: const Icon(Icons.send),
+      tooltip: l10n.send,
+      onPressed: _busy ? null : _send,
+    );
     final scope = DropdownButton<String>(
       value: _scope,
       isExpanded: true,
@@ -3067,119 +3669,160 @@ class _ShareDialogState extends State<_ShareDialog> {
     );
     return AlertDialog(
       title: Text(l10n.shareProject),
-      insetPadding:
-          EdgeInsets.symmetric(horizontal: tight ? 16 : 40, vertical: 24),
-      contentPadding:
-          EdgeInsets.fromLTRB(tight ? 16 : 24, 20, tight ? 16 : 24, 24),
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: tight ? 16 : 40,
+        vertical: 24,
+      ),
+      contentPadding: EdgeInsets.fromLTRB(
+        tight ? 16 : 24,
+        20,
+        tight ? 16 : 24,
+        24,
+      ),
       content: SizedBox(
         width: 400,
         child: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            if (tight) ...[
-              SizedBox(width: double.infinity, child: invitee),
-              Row(children: [level, const Spacer(), send]),
-            ] else
-              Row(children: [
-                Expanded(child: invitee),
-                const SizedBox(width: 8),
-                level,
-                send,
-              ]),
-            const SizedBox(height: 8),
-            if (shares == null)
-              const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: CircularProgressIndicator())
-            else
-              for (final sh in shares)
-                ListTile(
-                  dense: true,
-                  leading: const Icon(Icons.person_outline),
-                  title: Text(Privacy.person(
-                      l10n, sh.inviteeId, sh.inviteeUsername, sh.inviteeName)),
-                  subtitle: Text(
-                      '${sh.level == 'edit' ? l10n.canEdit : l10n.canView}  ·  ${sh.status == 'pending' ? l10n.pending : sh.status == 'accepted' ? l10n.accepted : l10n.declined}'),
-                  trailing: PopupMenuButton<String>(
-                    icon: const Icon(Icons.more_vert, size: 20),
-                    onSelected: (v) async {
-                      try {
-                        if (v == 'revoke') {
-                          await Api.i.shareRevoke(widget.project.id, sh.id);
-                        } else {
-                          await Api.i.shareLevel(widget.project.id, sh.id, v);
-                        }
-                        _load();
-                      } catch (e) {
-                        if (context.mounted) snack(context, e);
-                      }
-                    },
-                    itemBuilder: (_) => [
-                      PopupMenuItem(value: 'view', child: Text(l10n.canView)),
-                      PopupMenuItem(value: 'edit', child: Text(l10n.canEdit)),
-                      PopupMenuItem(value: 'revoke', child: Text(l10n.revoke)),
-                    ],
-                  ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (tight) ...[
+                SizedBox(width: double.infinity, child: invitee),
+                Row(children: [level, const Spacer(), send]),
+              ] else
+                Row(
+                  children: [
+                    Expanded(child: invitee),
+                    const SizedBox(width: 8),
+                    level,
+                    send,
+                  ],
                 ),
-            const Divider(height: 24),
-            Row(children: [
-              Text(l10n.shareLinks,
-                  style: Theme.of(context).textTheme.labelLarge),
-              const Spacer(),
-              IconButton(
-                  icon: const Icon(Icons.add_link),
-                  tooltip: l10n.createLink,
-                  onPressed: _busy ? null : _createLink),
-            ]),
-            if (tight) ...[
-              scope,
-              days,
-            ] else
-              Row(children: [
-                Expanded(child: scope),
-                const SizedBox(width: 8),
-                Expanded(child: days),
-              ]),
-            if (_links != null)
-              for (final l in _links!)
-                if (!l.revoked)
+              const SizedBox(height: 8),
+              if (shares == null)
+                const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: CircularProgressIndicator(),
+                )
+              else
+                for (final sh in shares)
                   ListTile(
                     dense: true,
-                    leading: const Icon(Icons.link, size: 20),
-                    title: Text(l.scope == 'renders'
-                        ? l10n.scopeRenders
-                        : l10n.scopeProject),
-                    subtitle: Text(l.expiresAt > 0
-                        ? l10n.linkExpires(fmtTime(l10n, l.expiresAt))
-                        : l10n.expiryNever),
-                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                      if (_tokens.containsKey(l.id))
-                        IconButton(
-                            icon: const Icon(Icons.copy, size: 18),
-                            tooltip: l10n.copy,
-                            onPressed: () {
-                              Clipboard.setData(
-                                  ClipboardData(text: _linkUrl(l)));
-                              snack(context, l10n.copied, good: true);
-                            }),
-                      IconButton(
-                          icon: const Icon(Icons.delete_outline, size: 18),
-                          tooltip: l10n.revoke,
-                          onPressed: () async {
-                            try {
-                              await Api.i.linkRevoke(widget.project.id, l.id);
-                              _load();
-                            } catch (e) {
-                              if (context.mounted) snack(context, e);
-                            }
-                          }),
-                    ]),
+                    leading: const Icon(Icons.person_outline),
+                    title: Text(
+                      Privacy.person(
+                        l10n,
+                        sh.inviteeId,
+                        sh.inviteeUsername,
+                        sh.inviteeName,
+                      ),
+                    ),
+                    subtitle: Text(
+                      '${sh.level == 'edit' ? l10n.canEdit : l10n.canView}  ·  ${sh.status == 'pending' ? l10n.pending : sh.status == 'accepted' ? l10n.accepted : l10n.declined}',
+                    ),
+                    trailing: PopupMenuButton<String>(
+                      icon: const Icon(Icons.more_vert, size: 20),
+                      onSelected: (v) async {
+                        try {
+                          if (v == 'revoke') {
+                            await Api.i.shareRevoke(widget.project.id, sh.id);
+                          } else {
+                            await Api.i.shareLevel(widget.project.id, sh.id, v);
+                          }
+                          _load();
+                        } catch (e) {
+                          if (context.mounted) snack(context, e);
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        PopupMenuItem(value: 'view', child: Text(l10n.canView)),
+                        PopupMenuItem(value: 'edit', child: Text(l10n.canEdit)),
+                        PopupMenuItem(
+                          value: 'revoke',
+                          child: Text(l10n.revoke),
+                        ),
+                      ],
+                    ),
                   ),
-          ]),
+              const Divider(height: 24),
+              Row(
+                children: [
+                  Text(
+                    l10n.shareLinks,
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    icon: const Icon(Icons.add_link),
+                    tooltip: l10n.createLink,
+                    onPressed: _busy ? null : _createLink,
+                  ),
+                ],
+              ),
+              if (tight) ...[
+                scope,
+                days,
+              ] else
+                Row(
+                  children: [
+                    Expanded(child: scope),
+                    const SizedBox(width: 8),
+                    Expanded(child: days),
+                  ],
+                ),
+              if (_links != null)
+                for (final l in _links!)
+                  if (!l.revoked)
+                    ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.link, size: 20),
+                      title: Text(
+                        l.scope == 'renders'
+                            ? l10n.scopeRenders
+                            : l10n.scopeProject,
+                      ),
+                      subtitle: Text(
+                        l.expiresAt > 0
+                            ? l10n.linkExpires(fmtTime(l10n, l.expiresAt))
+                            : l10n.expiryNever,
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_tokens.containsKey(l.id))
+                            IconButton(
+                              icon: const Icon(Icons.copy, size: 18),
+                              tooltip: l10n.copy,
+                              onPressed: () {
+                                Clipboard.setData(
+                                  ClipboardData(text: _linkUrl(l)),
+                                );
+                                snack(context, l10n.copied, good: true);
+                              },
+                            ),
+                          IconButton(
+                            icon: const Icon(Icons.delete_outline, size: 18),
+                            tooltip: l10n.revoke,
+                            onPressed: () async {
+                              try {
+                                await Api.i.linkRevoke(widget.project.id, l.id);
+                                _load();
+                              } catch (e) {
+                                if (context.mounted) snack(context, e);
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+            ],
+          ),
         ),
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context), child: Text(l10n.ok)),
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.ok),
+        ),
       ],
     );
   }
@@ -3222,7 +3865,7 @@ class _AssignDialogState extends State<_AssignDialog> {
         final t = await Api.i.shareTargets();
         _students = [
           for (final u in t)
-            if (u.role == 'student') u
+            if (u.role == 'student') u,
         ];
       }
     } catch (e) {
@@ -3269,12 +3912,12 @@ class _AssignDialogState extends State<_AssignDialog> {
   Future<void> _pickDue() async {
     final now = DateTime.now();
     final d = await showDatePicker(
-        context: context,
-        initialDate: _dueAt > 0
-            ? DateTime.fromMillisecondsSinceEpoch(_dueAt * 1000)
-            : now,
-        firstDate: now.subtract(const Duration(days: 365)),
-        lastDate: now.add(const Duration(days: 365 * 5)));
+      context: context,
+      initialDate:
+          _dueAt > 0 ? DateTime.fromMillisecondsSinceEpoch(_dueAt * 1000) : now,
+      firstDate: now.subtract(const Duration(days: 365)),
+      lastDate: now.add(const Duration(days: 365 * 5)),
+    );
     if (d == null || !mounted) return;
     final at =
         DateTime(d.year, d.month, d.day, 23, 59).millisecondsSinceEpoch ~/ 1000;
@@ -3327,147 +3970,194 @@ class _AssignDialogState extends State<_AssignDialog> {
         child: !_ready
             ? const Center(child: CircularProgressIndicator())
             : SingleChildScrollView(
-                child: _info != null ? _manage(l10n) : _form(l10n)),
+                child: _info != null ? _manage(l10n) : _form(l10n),
+              ),
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(l10n.cancel)),
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.cancel),
+        ),
         if (_info == null && _ready)
           FilledButton(
-              onPressed: _picked.isEmpty || _busy ? null : _assign,
-              child: Text(l10n.assign)),
+            onPressed: _picked.isEmpty || _busy ? null : _assign,
+            child: Text(l10n.assign),
+          ),
       ],
     );
   }
 
   Widget _form(AppLocalizations l10n) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              height: 180,
-              child: (_students ?? []).isEmpty
-                  ? Center(child: Text(l10n.noStudents))
-                  : ListView(shrinkWrap: true, children: [
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            height: 180,
+            child: (_students ?? []).isEmpty
+                ? Center(child: Text(l10n.noStudents))
+                : ListView(
+                    shrinkWrap: true,
+                    children: [
                       for (final u in _students!)
                         CheckboxListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            value: _picked.contains(u.id),
-                            title: Text(Privacy.personDetail(
-                                l10n, u.id, u.username, u.name)),
-                            onChanged: (v) => setState(() => v == true
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          value: _picked.contains(u.id),
+                          title: Text(
+                            Privacy.personDetail(
+                                l10n, u.id, u.username, u.name),
+                          ),
+                          onChanged: (v) => setState(
+                            () => v == true
                                 ? _picked.add(u.id)
-                                : _picked.remove(u.id))),
-                    ]),
-            ),
-            _options(l10n),
-          ]);
+                                : _picked.remove(u.id),
+                          ),
+                        ),
+                    ],
+                  ),
+          ),
+          _options(l10n),
+        ],
+      );
 
   Widget _manage(AppLocalizations l10n) {
     final a = _info!.assignment;
     return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _options(l10n),
-          const Divider(),
-          Text(l10n.submissions, style: Theme.of(context).textTheme.titleSmall),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 200),
-            child: _info!.submissions.isEmpty
-                ? Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Text(l10n.noStudents))
-                : ListView(shrinkWrap: true, children: [
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _options(l10n),
+        const Divider(),
+        Text(l10n.submissions, style: Theme.of(context).textTheme.titleSmall),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 200),
+          child: _info!.submissions.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Text(l10n.noStudents),
+                )
+              : ListView(
+                  shrinkWrap: true,
+                  children: [
                     for (final s in _info!.submissions)
                       ListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,
-                        title: Text(Privacy.personDetail(l10n, s.studentId,
-                            s.studentUsername, s.studentName)),
-                        subtitle: Text(a.maxSubmissions > 0
-                            ? l10n.attemptsUsed(a.maxSubmissions, s.submissions)
-                            : '${s.submissions}'),
-                        trailing:
-                            Row(mainAxisSize: MainAxisSize.min, children: [
-                          if (s.late) ...[
-                            tagChip(context, l10n.lateSubmission),
-                            const SizedBox(width: 4),
-                          ],
-                          if (s.status != 'draft')
-                            tagChip(
+                        title: Text(
+                          Privacy.personDetail(
+                            l10n,
+                            s.studentId,
+                            s.studentUsername,
+                            s.studentName,
+                          ),
+                        ),
+                        subtitle: Text(
+                          a.maxSubmissions > 0
+                              ? l10n.attemptsUsed(
+                                  a.maxSubmissions,
+                                  s.submissions,
+                                )
+                              : '${s.submissions}',
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (s.late) ...[
+                              tagChip(context, l10n.lateSubmission),
+                              const SizedBox(width: 4),
+                            ],
+                            if (s.status != 'draft')
+                              tagChip(
                                 context,
                                 s.status == 'reviewed'
                                     ? l10n.statusReviewed
-                                    : l10n.statusSubmitted),
-                        ]),
+                                    : l10n.statusSubmitted,
+                              ),
+                          ],
+                        ),
                       ),
-                  ]),
+                  ],
+                ),
+        ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            icon: const Icon(Icons.link_off, size: 18),
+            label: Text(l10n.unassign),
+            onPressed: _unassign,
           ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
-                icon: const Icon(Icons.link_off, size: 18),
-                label: Text(l10n.unassign),
-                onPressed: _unassign),
-          ),
-        ]);
+        ),
+      ],
+    );
   }
 
-  Widget _options(AppLocalizations l10n) =>
-      Column(mainAxisSize: MainAxisSize.min, children: [
-        SwitchListTile(
+  Widget _options(AppLocalizations l10n) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SwitchListTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
             title: Text(l10n.allowWithdraw),
             value: _withdraw,
-            onChanged: (v) => _opt('allowWithdraw', v)),
-        SwitchListTile(
+            onChanged: (v) => _opt('allowWithdraw', v),
+          ),
+          SwitchListTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
             title: Text(l10n.hiddenFromStudents),
             value: _hidden,
-            onChanged: (v) => _opt('hidden', v)),
-        SwitchListTile(
+            onChanged: (v) => _opt('hidden', v),
+          ),
+          SwitchListTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
             title: Text(l10n.lockedForStudents),
             value: _lock,
-            onChanged: (v) => _opt('locked', v)),
-        Row(children: [
-          Expanded(child: Text(l10n.maxSubmissions)),
-          SizedBox(
-            width: 72,
-            child: TextField(
-                controller: _maxCtl,
-                keyboardType: TextInputType.number,
-                textAlign: TextAlign.end,
-                decoration: const InputDecoration(isDense: true),
-                onSubmitted: (_) {
-                  if (_info != null) {
-                    _patch({'maxSubmissions': _max});
-                  }
-                }),
+            onChanged: (v) => _opt('locked', v),
           ),
-        ]),
-        Row(children: [
-          Expanded(
-              child: Text(_dueAt > 0
-                  ? '${l10n.dueDate}: ${fmtTime(l10n, _dueAt)}'
-                  : l10n.noDueDate)),
-          IconButton(
-              icon: const Icon(Icons.event_outlined, size: 20),
-              tooltip: l10n.dueDate,
-              onPressed: _pickDue),
-          if (_dueAt > 0)
-            IconButton(
-                icon: const Icon(Icons.clear, size: 18),
-                tooltip: l10n.remove,
-                onPressed: () => _info == null
-                    ? setState(() => _dueAt = 0)
-                    : _patch({'dueAt': 0})),
-        ]),
-      ]);
+          Row(
+            children: [
+              Expanded(child: Text(l10n.maxSubmissions)),
+              SizedBox(
+                width: 72,
+                child: TextField(
+                  controller: _maxCtl,
+                  keyboardType: TextInputType.number,
+                  textAlign: TextAlign.end,
+                  decoration: const InputDecoration(isDense: true),
+                  onSubmitted: (_) {
+                    if (_info != null) {
+                      _patch({'maxSubmissions': _max});
+                    }
+                  },
+                ),
+              ),
+            ],
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _dueAt > 0
+                      ? '${l10n.dueDate}: ${fmtTime(l10n, _dueAt)}'
+                      : l10n.noDueDate,
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.event_outlined, size: 20),
+                tooltip: l10n.dueDate,
+                onPressed: _pickDue,
+              ),
+              if (_dueAt > 0)
+                IconButton(
+                  icon: const Icon(Icons.clear, size: 18),
+                  tooltip: l10n.remove,
+                  onPressed: () => _info == null
+                      ? setState(() => _dueAt = 0)
+                      : _patch({'dueAt': 0}),
+                ),
+            ],
+          ),
+        ],
+      );
 }

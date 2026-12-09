@@ -111,6 +111,16 @@ pub struct Project {
     pub reviewed_by: String,
     #[serde(rename = "submitAllowed")]
     pub submit_allowed: bool,
+    #[serde(rename = "submissionExportPath")]
+    pub submission_export_path: String,
+    #[serde(rename = "finalState")]
+    pub final_state: String,
+    #[serde(rename = "finalAt")]
+    pub final_at: i64,
+    #[serde(rename = "finalExportPath")]
+    pub final_export_path: String,
+    #[serde(rename = "finalReviewedBy")]
+    pub final_reviewed_by: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -569,6 +579,71 @@ pub struct MyAssignment {
     #[serde(rename = "teacherName")]
     pub teacher_name: String,
     pub status: String,
+}
+
+#[derive(Clone, Serialize)]
+pub struct TurnedInReview {
+    #[serde(rename = "assignmentId")]
+    pub assignment_id: String,
+    #[serde(rename = "assignmentName")]
+    pub assignment_name: String,
+    #[serde(rename = "projectId")]
+    pub project_id: String,
+    #[serde(rename = "projectName")]
+    pub project_name: String,
+    #[serde(rename = "studentId")]
+    pub student_id: String,
+    #[serde(rename = "studentUsername")]
+    pub student_username: String,
+    #[serde(rename = "studentName")]
+    pub student_name: String,
+    #[serde(rename = "classId")]
+    pub class_id: String,
+    #[serde(rename = "className")]
+    pub class_name: String,
+    #[serde(rename = "classUnmanaged")]
+    pub class_unmanaged: bool,
+    #[serde(rename = "teacherId")]
+    pub teacher_id: String,
+    #[serde(rename = "teacherName")]
+    pub teacher_name: String,
+    pub status: String,
+    #[serde(rename = "submittedAt")]
+    pub submitted_at: i64,
+    pub submissions: i64,
+    pub late: bool,
+    #[serde(rename = "exportPath")]
+    pub export_path: String,
+}
+
+#[derive(Clone, Serialize)]
+pub struct FinalCutReview {
+    #[serde(rename = "projectId")]
+    pub project_id: String,
+    #[serde(rename = "projectName")]
+    pub project_name: String,
+    #[serde(rename = "studentId")]
+    pub student_id: String,
+    #[serde(rename = "studentUsername")]
+    pub student_username: String,
+    #[serde(rename = "studentName")]
+    pub student_name: String,
+    #[serde(rename = "classId")]
+    pub class_id: String,
+    #[serde(rename = "className")]
+    pub class_name: String,
+    #[serde(rename = "classUnmanaged")]
+    pub class_unmanaged: bool,
+    #[serde(rename = "teacherId")]
+    pub teacher_id: String,
+    #[serde(rename = "teacherName")]
+    pub teacher_name: String,
+    #[serde(rename = "finalState")]
+    pub final_state: String,
+    #[serde(rename = "finalAt")]
+    pub final_at: i64,
+    #[serde(rename = "exportPath")]
+    pub export_path: String,
 }
 
 /// A copy joined with its student and project for the teacher's submissions view.

@@ -1179,6 +1179,11 @@ mod tests {
             submitted_at: 0,
             reviewed_by: String::new(),
             submit_allowed: false,
+            submission_export_path: String::new(),
+            final_state: String::new(),
+            final_at: 0,
+            final_export_path: String::new(),
+            final_reviewed_by: String::new(),
         }
     }
 

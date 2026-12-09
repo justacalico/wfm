@@ -2233,6 +2233,76 @@ class AppLocalizationsGa extends AppLocalizations {
       'Theip ar an uaslódáil YouTube. Bain triail eile as níos déanaí.';
 
   @override
+  String get navForReview => 'Le hathbhreithniú';
+
+  @override
+  String get turnedIn => 'Tugtha isteach';
+
+  @override
+  String get finalCuts => 'Gearradh deiridh';
+
+  @override
+  String get finalCut => 'Gearradh deiridh';
+
+  @override
+  String get finalCutApproved => 'Deimhnithe go deiridh';
+
+  @override
+  String get markFinalCut => 'Marcáil mar an gearradh deiridh';
+
+  @override
+  String get removeFinalCut => 'Bain an gearradh deiridh';
+
+  @override
+  String removeFinalCutBody(String name) {
+    return 'An bhfuil tú ag iarraidh an gearradh deiridh a bhaint de $name?';
+  }
+
+  @override
+  String finalCutConfirmBody(String name) {
+    return 'An bhfuil tú ag iarraidh $name a mharcáil mar an gearradh deiridh?';
+  }
+
+  @override
+  String get noReviewItems => 'Níl aon rud ag fanacht le hathbhreithniú';
+
+  @override
+  String reviewItemCount(int count) {
+    return '$count mír';
+  }
+
+  @override
+  String get teacherFilter => 'Múinteoir';
+
+  @override
+  String get allTeachers => 'Gach múinteoir';
+
+  @override
+  String get noClass => 'Gan rang';
+
+  @override
+  String get reviewExport => 'Oscail onnmhairiú an athbhreithnithe';
+
+  @override
+  String get noExportsToSend =>
+      'Níl aon onnmhairiú ann fós. Rindreáil an tionscadal ar dtús.';
+
+  @override
+  String notifFinalCut(String from, String project) {
+    return 'Mharcáil $from $project mar an gearradh deiridh';
+  }
+
+  @override
+  String notifFinalApproved(String from, String project) {
+    return 'Cheadaigh $from gearradh deiridh $project';
+  }
+
+  @override
+  String notifFinalReturned(String from, String project) {
+    return 'Thug $from gearradh deiridh $project ar ais';
+  }
+
+  @override
   String get navVideos => 'Físeáin';
 
   @override

@@ -2169,6 +2169,75 @@ class AppLocalizationsZh extends AppLocalizations {
   String get youTubeErrorApi => 'YouTube 上传失败。请稍后重试。';
 
   @override
+  String get navForReview => '待审核';
+
+  @override
+  String get turnedIn => '已提交';
+
+  @override
+  String get finalCuts => '最终定稿';
+
+  @override
+  String get finalCut => '最终定稿';
+
+  @override
+  String get finalCutApproved => '最终已通过';
+
+  @override
+  String get markFinalCut => '标为最终定稿';
+
+  @override
+  String get removeFinalCut => '取消最终定稿';
+
+  @override
+  String removeFinalCutBody(String name) {
+    return '要取消“$name”的最终定稿吗？';
+  }
+
+  @override
+  String finalCutConfirmBody(String name) {
+    return '要将“$name”标为最终定稿吗？';
+  }
+
+  @override
+  String get noReviewItems => '没有待审核内容';
+
+  @override
+  String reviewItemCount(int count) {
+    return '$count 个项目';
+  }
+
+  @override
+  String get teacherFilter => '教师';
+
+  @override
+  String get allTeachers => '所有教师';
+
+  @override
+  String get noClass => '无班级';
+
+  @override
+  String get reviewExport => '打开审核导出';
+
+  @override
+  String get noExportsToSend => '还没有导出。请先渲染项目。';
+
+  @override
+  String notifFinalCut(String from, String project) {
+    return '$from 将 $project 标为了最终定稿';
+  }
+
+  @override
+  String notifFinalApproved(String from, String project) {
+    return '$from 通过了 $project 的最终定稿';
+  }
+
+  @override
+  String notifFinalReturned(String from, String project) {
+    return '$from 退回了 $project 的最终定稿';
+  }
+
+  @override
   String get navVideos => '视频';
 
   @override
