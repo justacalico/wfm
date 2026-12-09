@@ -142,14 +142,6 @@ impl ProviderService for YouTubeService {
         complete_oauth(state, user_id, code, redirect).await
     }
 
-    async fn access_token(
-        &self,
-        state: &Arc<AppState>,
-        account: &mut ProviderAccount,
-    ) -> ProviderResult<String> {
-        access_token(state, account).await
-    }
-
     async fn revoke(&self, cfg: &crate::config::Config, account: &ProviderAccount) {
         revoke_connection(cfg, account).await;
     }

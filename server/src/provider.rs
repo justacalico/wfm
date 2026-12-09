@@ -40,11 +40,6 @@ pub trait ProviderService: Send + Sync {
         code: &str,
         redirect: &str,
     ) -> ProviderResult<ProviderAccount>;
-    async fn access_token(
-        &self,
-        state: &Arc<AppState>,
-        account: &mut ProviderAccount,
-    ) -> ProviderResult<String>;
     async fn revoke(&self, cfg: &Config, account: &ProviderAccount);
 }
 
