@@ -910,17 +910,21 @@ Future<void> openYouTubeEmbedWindow(String videoId, String title) async {
   // coverage:ignore-end
 }
 
-Widget Function(String url, bool audio)? mediaPlayerForTesting;
+Widget Function(String url, bool audio,
+    {void Function(double aspectRatio)? onAspectRatio})? mediaPlayerForTesting;
 
 Widget mediaPlayer(String url,
-    {required bool audio, required String openLabel}) {
+    {required bool audio,
+    required String openLabel,
+    void Function(double aspectRatio)? onAspectRatio}) {
   final t = mediaPlayerForTesting;
-  if (t != null) return t(url, audio);
+  if (t != null) return t(url, audio, onAspectRatio: onAspectRatio);
   return NativeMediaPlayer(
     url: url,
     audio: audio,
     openLabel: openLabel,
     headers: Api.i.imageHeaders,
     openExternally: () => openExternal(url),
+    onAspectRatio: onAspectRatio,
   );
 }
