@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.94.0 - 2026-12-10
+#### Features
+- 允许所有者停用视频标签页 - (f666ef1) - calico
+
+- - -
+
 ## v0.93.4 - 2026-12-10
 #### Bug Fixes
 - 修正视频预览比例 - (ac52370) - calico
