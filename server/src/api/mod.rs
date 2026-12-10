@@ -5741,9 +5741,6 @@ async fn instant_upload(
     if !files::upload_allowed(&key) {
         return err(StatusCode::UNSUPPORTED_MEDIA_TYPE, "unsupported file type");
     }
-    if req.size > s.cfg.max_upload {
-        return err(StatusCode::PAYLOAD_TOO_LARGE, "file too large");
-    }
     if let Err(r) = check_write_lock(&s, &id, &key, &req.client_id).await {
         return r;
     }
@@ -5808,17 +5805,11 @@ async fn upload_start(
     if b.size == 0 {
         return err(StatusCode::BAD_REQUEST, "file size required");
     }
-    if b.size > s.cfg.max_upload {
-        return err(StatusCode::PAYLOAD_TOO_LARGE, "file too large");
-    }
-    if !crate::auth::upload_try_start(&s, &session.user.id, b.size) {
-        return err(
-            StatusCode::TOO_MANY_REQUESTS,
-            "too much upload data in flight",
-        );
+    if !crate::auth::upload_try_start(&s, &session.user.id) {
+        return err(StatusCode::TOO_MANY_REQUESTS, "too many uploads in flight");
     }
     if !crate::auth::quota_try_reserve(&s, &p.owner_id, b.size).await {
-        crate::auth::upload_finish(&s, &session.user.id, b.size);
+        crate::auth::upload_finish(&s, &session.user.id);
         return err(StatusCode::PAYLOAD_TOO_LARGE, "storage quota exceeded");
     }
     let uid = model::new_id();
@@ -5826,7 +5817,7 @@ async fn upload_start(
     let _ = tokio::fs::create_dir_all(tmp.parent().unwrap()).await;
     if let Err(e) = tokio::fs::File::create(&tmp).await {
         crate::auth::quota_release(&s, &p.owner_id, b.size);
-        crate::auth::upload_finish(&s, &session.user.id, b.size);
+        crate::auth::upload_finish(&s, &session.user.id);
         return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string());
     }
     s.chunk_uploads.lock().unwrap().insert(
@@ -5854,7 +5845,7 @@ async fn upload_start(
 fn chunk_remove(s: &AppState, uid: &str) -> Option<ChunkUpload> {
     let u = s.chunk_uploads.lock().unwrap().remove(uid)?;
     crate::auth::quota_release(s, &u.owner, u.size);
-    crate::auth::upload_finish(s, &u.user, u.size);
+    crate::auth::upload_finish(s, &u.user);
     Some(u)
 }
 
@@ -5951,7 +5942,8 @@ async fn upload_chunk(
                 }
                 n += b.len() as u64;
                 hasher.update(&b);
-                if u.received + n > u.size
+                if n > s.cfg.max_upload
+                    || u.received + n > u.size
                     || tokio::io::AsyncWriteExt::write_all(&mut f, &b)
                         .await
                         .is_err()
@@ -9608,6 +9600,117 @@ mod tests {
             s.db.cas_object(&before.hash).await.unwrap().unwrap().refs,
             2
         );
+    }
+
+    #[tokio::test]
+    async fn chunked_upload_total_is_not_capped_by_the_request_limit() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut s = state(&dir);
+        Arc::get_mut(&mut s).unwrap().cfg.max_upload = 16;
+        let student = user(Role::Student);
+        let p = project(&student);
+        s.db.create_project(&p).await.unwrap();
+
+        let start = upload_start(
+            State(s.clone()),
+            session(&student),
+            Path(p.id.clone()),
+            Json(UploadStart {
+                path: "Raw/chunked.mp4".into(),
+                size: 32,
+                client_id: String::new(),
+                base: String::new(),
+            }),
+        )
+        .await;
+        assert_eq!(start.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(start.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let uid = serde_json::from_slice::<Value>(&body).unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        for (offset, bytes) in [
+            (0, &b"\x00\x00\x00\x18ftypisomrest"[..]),
+            (16, &b"restxxxxxxxxxxxx"[..]),
+        ] {
+            let chunk = upload_chunk(
+                State(s.clone()),
+                session(&student),
+                Path(uid.clone()),
+                Query(ChunkQuery { offset }),
+                HeaderMap::new(),
+                Body::from(bytes),
+            )
+            .await;
+            assert_eq!(chunk.status(), StatusCode::OK);
+        }
+        let done = upload_complete(State(s.clone()), session(&student), Path(uid)).await;
+        assert_eq!(done.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn instant_upload_size_is_not_capped_by_the_request_limit() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut s = state(&dir);
+        Arc::get_mut(&mut s).unwrap().cfg.max_upload = 16;
+        let student = user(Role::Student);
+        let p = project(&student);
+        s.db.create_project(&p).await.unwrap();
+        let (parts, _) = axum::http::Request::builder()
+            .body(())
+            .unwrap()
+            .into_parts();
+
+        let r = instant_upload(
+            State(s.clone()),
+            session(&student),
+            Path(p.id.clone()),
+            parts,
+            Json(InstantUploadReq {
+                path: "Raw/clip.mp4".into(),
+                sha256: "0".repeat(64),
+                size: 32,
+                client_id: String::new(),
+                base: String::new(),
+            }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert_eq!(body_json(r).await["uploadRequired"], true);
+    }
+
+    #[tokio::test]
+    async fn chunk_requests_stay_capped_without_a_length_header() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut s = state(&dir);
+        Arc::get_mut(&mut s).unwrap().cfg.max_upload = 16;
+        let student = user(Role::Student);
+        let p = project(&student);
+        s.db.create_project(&p).await.unwrap();
+        let (r, uid) = start_chunk(s.clone(), &student, &p, "Raw/clip.mp4", 32).await;
+        assert_eq!(r.status(), StatusCode::OK);
+
+        let chunk = upload_chunk(
+            State(s.clone()),
+            session(&student),
+            Path(uid.clone()),
+            Query(ChunkQuery { offset: 0 }),
+            HeaderMap::new(),
+            Body::from(&b"\x00\x00\x00\x18ftypisomrestx"[..]),
+        )
+        .await;
+        assert_eq!(chunk.status(), StatusCode::PAYLOAD_TOO_LARGE);
+        assert_eq!(
+            chunk_upload(&s, &session(&student), &uid).unwrap().received,
+            0
+        );
+        let r = upload_cancel(State(s.clone()), session(&student), Path(uid)).await;
+        assert_eq!(r.status(), StatusCode::OK);
     }
 
     #[tokio::test]

@@ -319,7 +319,7 @@ impl Config {
                          --data DIR             data directory (default wfm-data)\n\
                          --web-dir DIR          serve app from DIR instead of embedded\n\
                          --filmcraft-dir DIR    serve filmcraft from DIR instead of embedded\n\
-                         --max-upload-mb N      max upload size in MiB (default 4096)\n\
+                         --max-upload-mb N      max upload request size in MiB (default 4096)\n\
                          --secure-cookies       mark cookies Secure (use behind HTTPS)\n\
                          --enforce-https        redirect HTTP to HTTPS (locks the setting)\n\
                          --no-enforce-https     disable HTTPS enforcement (locks the setting)\n\
