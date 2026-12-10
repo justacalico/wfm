@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.93.4 - 2026-12-10
+#### Bug Fixes
+- 修正视频预览比例 - (ac52370) - calico
+
+- - -
+
 ## v0.93.3 - 2026-12-10
 #### Bug Fixes
 - 修复大文件分块上传被误拒 - (8681859) - calico
