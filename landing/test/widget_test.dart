@@ -13,6 +13,30 @@ ReleaseFetcher mockReleases([String body = '[]']) {
 }
 
 void main() {
+  test('oled theme uses black neutral surfaces', () {
+    final theme = landingThemeData(Brightness.dark, oled: true);
+    final scheme = theme.colorScheme;
+    for (final color in [
+      scheme.surface,
+      scheme.surfaceDim,
+      scheme.surfaceBright,
+      scheme.surfaceContainerLowest,
+      scheme.surfaceContainerLow,
+      scheme.surfaceContainer,
+      scheme.surfaceContainerHigh,
+      scheme.surfaceContainerHighest,
+    ]) {
+      expect(color, Colors.black);
+    }
+    expect(theme.scaffoldBackgroundColor, Colors.black);
+    expect(theme.cardTheme.color, Colors.black);
+    expect(theme.popupMenuTheme.color, Colors.black);
+    expect(
+      landingThemeData(Brightness.dark).colorScheme.surfaceContainerHighest,
+      isNot(Colors.black),
+    );
+  });
+
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     DownloadsPage.releaseFactoryForTesting = () => mockReleases();

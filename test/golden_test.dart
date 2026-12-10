@@ -10,6 +10,7 @@ import 'package:wfm/l10n/app_localizations.dart';
 import 'package:wfm/main.dart';
 import 'package:wfm/platform.dart';
 import 'package:wfm/projects.dart';
+import 'package:wfm/theme.dart';
 import 'package:wfm/uploads.dart';
 import 'package:wfm/videos.dart';
 import 'helpers.dart';
@@ -542,17 +543,10 @@ void main() {
     return jobs;
   }
 
-  ThemeData uploadTheme(AppTheme theme) {
-    final dark = theme != AppTheme.light;
-    return ThemeData(
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xFF8B5CF6),
-        brightness: dark ? Brightness.dark : Brightness.light,
-      ).copyWith(surface: theme == AppTheme.oled ? Colors.black : null),
-      fontFamily: 'Noto Sans',
-      scaffoldBackgroundColor: theme == AppTheme.oled ? Colors.black : null,
-    );
-  }
+  ThemeData uploadTheme(AppTheme theme) => wfmThemeData(
+        theme == AppTheme.light ? Brightness.light : Brightness.dark,
+        oled: theme == AppTheme.oled,
+      );
 
   Future<void> pumpUploadPage(WidgetTester t, AppTheme theme, Size size) async {
     await t.binding.setSurfaceSize(null);

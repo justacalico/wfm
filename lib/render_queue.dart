@@ -9,6 +9,7 @@ import 'l10n/app_localizations.dart';
 import 'main.dart';
 import 'platform.dart';
 import 'privacy.dart';
+import 'theme.dart';
 import 'util.dart';
 import 'youtube.dart';
 
@@ -117,14 +118,11 @@ class _RenderQueueButtonState extends State<RenderQueueButton> {
     if (_sheetOpen) return;
     _sheetOpen = true;
     void Function()? closeSheet;
-    final cs = Theme.of(context).colorScheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
     unawaited(showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useRootNavigator: true,
       showDragHandle: true,
-      backgroundColor: dark ? Colors.black : cs.surfaceContainerHigh,
       builder: (sheetContext) {
         final navigator = Navigator.of(sheetContext);
         closeSheet = () {
@@ -447,10 +445,10 @@ class _RenderQueueFlyout extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final cs = Theme.of(context).colorScheme;
-    final oled = Theme.of(context).brightness == Brightness.dark;
+    final oled = isOledTheme(context);
     final size = MediaQuery.sizeOf(context);
     return Material(
-      color: oled ? Colors.black : cs.surfaceContainerHigh,
+      color: cs.surfaceContainerHigh,
       elevation: mobile ? 0 : 8,
       borderRadius: mobile ? null : BorderRadius.circular(14),
       clipBehavior: Clip.antiAlias,

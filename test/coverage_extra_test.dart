@@ -6,6 +6,7 @@ import 'package:wfm/api.dart';
 import 'package:wfm/main.dart' as app;
 import 'package:wfm/manage.dart';
 import 'package:wfm/platform.dart';
+import 'package:wfm/theme.dart';
 import 'helpers.dart';
 
 void main() {
@@ -14,6 +15,46 @@ void main() {
     openExternalForTesting = null;
     openEditorForTesting = null;
     pickFilesForTesting = null;
+  });
+
+  test('oled theme uses black neutral surfaces', () {
+    final theme = wfmThemeData(Brightness.dark, oled: true);
+    final scheme = theme.colorScheme;
+    for (final color in [
+      scheme.surface,
+      scheme.surfaceDim,
+      scheme.surfaceBright,
+      scheme.surfaceContainerLowest,
+      scheme.surfaceContainerLow,
+      scheme.surfaceContainer,
+      scheme.surfaceContainerHigh,
+      scheme.surfaceContainerHighest,
+    ]) {
+      expect(color, Colors.black);
+    }
+    expect(theme.scaffoldBackgroundColor, Colors.black);
+    expect(theme.appBarTheme.backgroundColor, Colors.black);
+    expect(theme.cardTheme.color, Colors.black);
+    expect(theme.dialogTheme.backgroundColor, Colors.black);
+    expect(theme.drawerTheme.backgroundColor, Colors.black);
+    expect(theme.bottomSheetTheme.backgroundColor, Colors.black);
+    expect(theme.popupMenuTheme.color, Colors.black);
+    expect(
+      theme.menuTheme.style?.backgroundColor?.resolve({}),
+      Colors.black,
+    );
+    expect(theme.snackBarTheme.backgroundColor, Colors.black);
+    expect(
+      (theme.tooltipTheme.decoration! as BoxDecoration).color,
+      Colors.black,
+    );
+    expect(theme.datePickerTheme.backgroundColor, Colors.black);
+    expect(theme.datePickerTheme.rangePickerBackgroundColor, Colors.black);
+    expect(theme.timePickerTheme.backgroundColor, Colors.black);
+    expect(
+      wfmThemeData(Brightness.dark).colorScheme.surfaceContainerHighest,
+      isNot(Colors.black),
+    );
   });
 
   testWidgets('setup submits via password field done action', (t) async {
