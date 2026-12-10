@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.95.0 - 2026-12-10
+#### Features
+- (**landing**) 重做为多页面网站 - (037a66d) - calico
+
+- - -
+
 ## v0.94.0 - 2026-12-10
 #### Features
 - 允许所有者停用视频标签页 - (f666ef1) - calico
