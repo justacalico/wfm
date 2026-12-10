@@ -2567,7 +2567,7 @@ void main() {
         (t) async {
       var opened = '';
       openExternalForTesting = (u) => opened = u;
-      mediaPlayerForTesting = (_, __) => const Text('player');
+      mediaPlayerForTesting = (_, __, {onAspectRatio}) => const Text('player');
       installApi(extra: {
         'GET /api/projects/p1/files': (_) => [
               {
@@ -2619,9 +2619,54 @@ void main() {
       expect(find.byType(Dialog), findsNothing);
     });
 
+    testWidgets('video preview keeps the player aspect ratio', (t) async {
+      void Function(double)? emitAspectRatio;
+      mediaPlayerForTesting = (_, __, {onAspectRatio}) {
+        emitAspectRatio = onAspectRatio;
+        return const ColoredBox(
+          key: Key('square-player'),
+          color: Colors.black,
+          child: SizedBox.expand(),
+        );
+      };
+      installApi(extra: {
+        'GET /api/projects/p1/files': (_) => [
+              {
+                'name': 'clip.mp4',
+                'path': 'clip.mp4',
+                'type': 'file',
+                'size': 2048,
+                'modified': 1
+              },
+            ],
+      });
+      await pump(t, Scaffold(body: FilesTab(project: p1)));
+      await t.tap(find.text('clip.mp4'));
+      await settle(t);
+      final aspectRatio = find.ancestor(
+        of: find.byKey(const Key('square-player')),
+        matching: find.byType(AspectRatio),
+      );
+      expect(t.widget<AspectRatio>(aspectRatio).aspectRatio, 16 / 9);
+      emitAspectRatio!(1);
+      await settle(t);
+      expect(t.widget<AspectRatio>(aspectRatio).aspectRatio, 1);
+      final player = t.getSize(find.byKey(const Key('square-player')));
+      expect(player.width, moreOrLessEquals(player.height, epsilon: 0.1));
+      expect(player.width, lessThan(650));
+      final titleRow = find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byType(Row),
+      );
+      expect(
+        t.getSize(titleRow).width,
+        moreOrLessEquals(player.width, epsilon: 0.1),
+      );
+    });
+
     testWidgets('media preview uses an injected player', (t) async {
       var madeAudio = false;
-      mediaPlayerForTesting = (url, audio) {
+      mediaPlayerForTesting = (url, audio, {onAspectRatio}) {
         if (audio) madeAudio = true;
         return const Text('player');
       };

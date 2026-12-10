@@ -254,7 +254,8 @@ void _checkStatus(Api api, web.XMLHttpRequest xhr) {
   }
 }
 
-Widget Function(String url, bool audio)? mediaPlayerForTesting;
+Widget Function(String url, bool audio,
+    {void Function(double aspectRatio)? onAspectRatio})? mediaPlayerForTesting;
 
 var _mediaSeq = 0;
 
@@ -292,25 +293,71 @@ Future<void> openYouTubeEmbedWindow(String videoId, String title) {
 /// Inline media player for the preview modal: a native <video>/<audio>
 /// element, so the browser streams with Range requests and cookies.
 Widget mediaPlayer(String url,
-    {required bool audio, required String openLabel}) {
+    {required bool audio,
+    required String openLabel,
+    void Function(double aspectRatio)? onAspectRatio}) {
   final t = mediaPlayerForTesting;
-  if (t != null) return t(url, audio);
+  if (t != null) return t(url, audio, onAspectRatio: onAspectRatio);
+  if (!audio) return _WebVideoPlayer(url: url, onAspectRatio: onAspectRatio);
   final viewType = 'wfm-media-${_mediaSeq++}';
   ui_web.platformViewRegistry.registerViewFactory(viewType, (int _) {
-    if (audio) {
-      return web.HTMLAudioElement()
-        ..src = url
-        ..controls = true
-        ..style.width = '100%';
-    }
-    return web.HTMLVideoElement()
+    return web.HTMLAudioElement()
       ..src = url
       ..controls = true
-      ..style.width = '100%'
-      ..style.height = '100%'
-      ..style.background = '#000';
+      ..style.width = '100%';
   });
   return HtmlElementView(viewType: viewType);
+}
+
+class _WebVideoPlayer extends StatefulWidget {
+  final String url;
+  final void Function(double aspectRatio)? onAspectRatio;
+
+  const _WebVideoPlayer({required this.url, this.onAspectRatio});
+
+  @override
+  State<_WebVideoPlayer> createState() => _WebVideoPlayerState();
+}
+
+class _WebVideoPlayerState extends State<_WebVideoPlayer> {
+  late final String _viewType;
+  var _disposed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewType = 'wfm-media-${_mediaSeq++}';
+    ui_web.platformViewRegistry.registerViewFactory(_viewType, (int _) {
+      final video = web.HTMLVideoElement()
+        ..controls = true
+        ..style.width = '100%'
+        ..style.height = '100%'
+        ..style.objectFit = 'contain'
+        ..style.background = '#000';
+      void updateAspectRatio() {
+        if (_disposed) return;
+        final width = video.videoWidth;
+        final height = video.videoHeight;
+        if (width > 0 && height > 0) {
+          widget.onAspectRatio?.call(width / height);
+        }
+      }
+
+      video.onLoadedMetadata.listen((_) => updateAspectRatio());
+      video.src = widget.url;
+      updateAspectRatio();
+      return video;
+    });
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => HtmlElementView(viewType: _viewType);
 }
 
 Future<void> uploadAvatarPicked(Api api, PickedFile f) async {

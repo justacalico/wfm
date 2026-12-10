@@ -16,6 +16,7 @@ abstract class NativePlayback {
   Stream<Duration> get positionChanges;
   Stream<Duration> get durationChanges;
   Stream<double> get volumeChanges;
+  Stream<double> get videoAspectRatioChanges;
   Stream<String> get errors;
   Widget get videoWidget;
   Future<void> open();
@@ -40,7 +41,9 @@ class VideoPlayerPlayback implements NativePlayback {
   final _positionCtl = StreamController<Duration>.broadcast();
   final _durationCtl = StreamController<Duration>.broadcast();
   final _volumeCtl = StreamController<double>.broadcast();
+  final _videoAspectRatioCtl = StreamController<double>.broadcast();
   final _errorCtl = StreamController<String>.broadcast();
+  var _videoAspectRatio = 16 / 9;
 
   factory VideoPlayerPlayback.create(
       String url, Map<String, String> headers, bool audio) {
@@ -73,6 +76,14 @@ class VideoPlayerPlayback implements NativePlayback {
     _positionCtl.add(value.position);
     _durationCtl.add(value.duration);
     _volumeCtl.add(value.volume * 100);
+    if (value.isInitialized) {
+      var aspectRatio = value.aspectRatio;
+      if (value.rotationCorrection % 180 != 0) aspectRatio = 1 / aspectRatio;
+      if ((aspectRatio - _videoAspectRatio).abs() > 0.0001) {
+        _videoAspectRatio = aspectRatio;
+        _videoAspectRatioCtl.add(aspectRatio);
+      }
+    }
     if (value.hasError) {
       _errorCtl.add(value.errorDescription ?? 'playback error');
     }
@@ -103,6 +114,9 @@ class VideoPlayerPlayback implements NativePlayback {
   Stream<double> get volumeChanges => _volumeCtl.stream;
 
   @override
+  Stream<double> get videoAspectRatioChanges => _videoAspectRatioCtl.stream;
+
+  @override
   Stream<String> get errors => _errorCtl.stream;
 
   @override
@@ -131,6 +145,7 @@ class VideoPlayerPlayback implements NativePlayback {
     await _positionCtl.close();
     await _durationCtl.close();
     await _volumeCtl.close();
+    await _videoAspectRatioCtl.close();
     await _errorCtl.close();
   }
 }
@@ -141,6 +156,7 @@ class NativeMediaPlayer extends StatefulWidget {
   final bool audio;
   final Map<String, String> headers;
   final Future<void> Function() openExternally;
+  final void Function(double aspectRatio)? onAspectRatio;
 
   const NativeMediaPlayer({
     super.key,
@@ -149,6 +165,7 @@ class NativeMediaPlayer extends StatefulWidget {
     required this.openLabel,
     required this.headers,
     required this.openExternally,
+    this.onAspectRatio,
   });
 
   @override
@@ -158,6 +175,7 @@ class NativeMediaPlayer extends StatefulWidget {
 class _NativeMediaPlayerState extends State<NativeMediaPlayer> {
   NativePlayback? _playback;
   StreamSubscription<String>? _errorSub;
+  StreamSubscription<double>? _aspectRatioSub;
   bool _failed = false;
 
   @override
@@ -168,6 +186,9 @@ class _NativeMediaPlayerState extends State<NativeMediaPlayer> {
           VideoPlayerPlayback.create)(widget.url, widget.headers, widget.audio);
       _playback = playback;
       _errorSub = playback.errors.listen((_) => _fail());
+      _aspectRatioSub = playback.videoAspectRatioChanges.listen((ratio) {
+        widget.onAspectRatio?.call(ratio);
+      });
       unawaited(playback.open().catchError((_) => _fail()));
     } catch (_) {
       _failed = true;
@@ -182,6 +203,8 @@ class _NativeMediaPlayerState extends State<NativeMediaPlayer> {
   void dispose() {
     final sub = _errorSub;
     if (sub != null) unawaited(sub.cancel());
+    final aspectRatioSub = _aspectRatioSub;
+    if (aspectRatioSub != null) unawaited(aspectRatioSub.cancel());
     final playback = _playback;
     if (playback != null) unawaited(playback.dispose());
     super.dispose();

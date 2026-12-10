@@ -12,6 +12,7 @@ class FakeNativePlayback implements NativePlayback {
   final positionCtl = StreamController<Duration>.broadcast();
   final durationCtl = StreamController<Duration>.broadcast();
   final volumeCtl = StreamController<double>.broadcast();
+  final videoAspectRatioCtl = StreamController<double>.broadcast();
   final errorCtl = StreamController<String>.broadcast();
   final Widget video = const ColoredBox(
       key: Key('native-video'), color: Colors.black, child: SizedBox.expand());
@@ -50,6 +51,9 @@ class FakeNativePlayback implements NativePlayback {
 
   @override
   Stream<double> get volumeChanges => volumeCtl.stream;
+
+  @override
+  Stream<double> get videoAspectRatioChanges => videoAspectRatioCtl.stream;
 
   @override
   Stream<String> get errors => errorCtl.stream;
@@ -91,6 +95,7 @@ class FakeNativePlayback implements NativePlayback {
     await positionCtl.close();
     await durationCtl.close();
     await volumeCtl.close();
+    await videoAspectRatioCtl.close();
     await errorCtl.close();
   }
 }
@@ -134,6 +139,24 @@ void main() {
     await t.pumpWidget(const SizedBox());
     await settle(t);
     expect(playback.disposed, isTrue);
+  });
+
+  testWidgets('video aspect ratio changes are forwarded', (t) async {
+    var ratio = 0.0;
+    final playback = FakeNativePlayback();
+    nativePlaybackFactoryForTesting = (_, __, ___) => playback;
+    await t.pumpWidget(testApp(Scaffold(
+        body: NativeMediaPlayer(
+            url: 'http://media/clip.mp4',
+            audio: false,
+            openLabel: 'Open',
+            headers: const {},
+            openExternally: () async {},
+            onAspectRatio: (v) => ratio = v))));
+    await settle(t);
+    playback.videoAspectRatioCtl.add(1);
+    await settle(t);
+    expect(ratio, 1);
   });
 
   testWidgets('audio controls play seek format time and change volume',
