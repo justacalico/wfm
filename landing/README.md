@@ -1,8 +1,8 @@
-# WFM landing page
+# WFM landing site
 
-Standalone Flutter web page served at the site root; the app itself lives under
-`/app/`. Shows a short feature overview, screenshots, and the latest releases
-fetched from the GitLab API.
+Standalone Flutter web site served at the site root; the app itself lives under
+`/app/`. The site has a shared header and separate pages for the product
+overview, server creation, client setup, deployment guidance and downloads.
 
 ## Develop
 
@@ -20,7 +20,11 @@ flutter test --update-goldens   # regenerate test/goldens/*.png
 
 ## Layout
 
-- `lib/main.dart` - page layout, theme and locale switching
+- `lib/app.dart` - app shell, theme, locale and named routes
+- `lib/shell.dart` - shared header, footer and content building blocks
+- `lib/pages/` - home, info, server, clients, deployment and downloads pages
+- `lib/lightbox.dart` - screenshot lightbox viewer
+- `lib/screenshot.dart` - theme and locale aware screenshot loading
 - `lib/showcase.dart` - hand-drawn feature mockups
 - `lib/releases.dart` - GitLab releases fetcher (injected in tests)
 - `lib/l10n/` - own ARB set (en, en_GB, zh, ru, ga), separate from the app

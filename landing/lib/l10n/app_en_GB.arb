@@ -1,8 +1,5 @@
 {
   "featureMediaTitle": "Organised media",
   "screenshotsTitle": "Screenshots",
-  "@@locale": "en_GB",
-  "@screenshotsTitle": {
-    "description": "Section title above the app screenshots"
-  }
+  "@@locale": "en_GB"
 }
