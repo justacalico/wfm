@@ -1,4 +1,5 @@
-use std::sync::Arc;
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use aes_gcm::aead::{Aead, KeyInit};
@@ -835,21 +836,54 @@ async fn poll_processing(state: &Arc<AppState>, mut job: YouTubeUpload) {
     }
 }
 
-pub async fn run_once(state: &Arc<AppState>) {
-    let jobs = state.db.youtube_uploads_active().await.unwrap_or_default();
-    for job in jobs {
-        match job.status.as_str() {
-            "processing" => poll_processing(state, job).await,
-            "queued" | "uploading" => process_upload(state, job).await,
-            _ => {}
+#[derive(Default)]
+struct UploadTasks {
+    inflight: Arc<Mutex<HashSet<String>>>,
+}
+
+impl UploadTasks {
+    async fn run_once(&self, state: &Arc<AppState>) {
+        let jobs = state.db.youtube_uploads_active().await.unwrap_or_default();
+        for job in jobs {
+            if !matches!(job.status.as_str(), "processing" | "queued" | "uploading") {
+                continue;
+            }
+            {
+                let mut inflight = self.inflight.lock().unwrap();
+                if !inflight.insert(job.id.clone()) {
+                    continue;
+                }
+            }
+            let id = job.id.clone();
+            let state = state.clone();
+            let inflight = self.inflight.clone();
+            tokio::spawn(async move {
+                match job.status.as_str() {
+                    "processing" => poll_processing(&state, job).await,
+                    "queued" | "uploading" => process_upload(&state, job).await,
+                    _ => {}
+                }
+                inflight.lock().unwrap().remove(&id);
+            });
+        }
+    }
+
+    #[cfg(test)]
+    async fn wait_idle(&self) {
+        loop {
+            if self.inflight.lock().unwrap().is_empty() {
+                return;
+            }
+            tokio::task::yield_now().await;
         }
     }
 }
 
 pub fn spawn_worker(state: Arc<AppState>) {
     tokio::spawn(async move {
+        let tasks = UploadTasks::default();
         loop {
-            run_once(&state).await;
+            tasks.run_once(&state).await;
             tokio::time::sleep(Duration::from_secs(10)).await;
         }
     });
@@ -1041,6 +1075,9 @@ mod tests {
         metadata: std::sync::Mutex<Vec<Value>>,
         updates: std::sync::Mutex<Vec<Value>>,
         uploads: std::sync::Mutex<Vec<(String, usize)>>,
+        active_uploads: std::sync::atomic::AtomicUsize,
+        max_uploads: std::sync::atomic::AtomicUsize,
+        upload_gate: std::sync::Mutex<Option<Arc<tokio::sync::Barrier>>>,
         invalid_refresh: bool,
         processing: std::sync::Mutex<String>,
     }
@@ -1143,6 +1180,18 @@ mod tests {
                 .insert(header::RANGE, "bytes=0-0".parse().unwrap());
             return response;
         }
+        let active = mock
+            .active_uploads
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+            + 1;
+        mock.max_uploads
+            .fetch_max(active, std::sync::atomic::Ordering::SeqCst);
+        let gate = mock.upload_gate.lock().unwrap().clone();
+        if let Some(gate) = gate {
+            let _ = tokio::time::timeout(Duration::from_millis(500), gate.wait()).await;
+        }
+        mock.active_uploads
+            .fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
         mock.uploads.lock().unwrap().push((range, body.len()));
         axum::Json(json!({"id": "video-1"})).into_response()
     }
@@ -1332,6 +1381,12 @@ mod tests {
         (state, upload)
     }
 
+    async fn drain_uploads(state: &Arc<AppState>) {
+        let tasks = UploadTasks::default();
+        tasks.run_once(state).await;
+        tasks.wait_idle().await;
+    }
+
     #[tokio::test]
     async fn oauth_completion_persists_only_encrypted_tokens() {
         let (base, mock) = mock_google(false).await;
@@ -1369,7 +1424,7 @@ mod tests {
     async fn upload_refreshes_streams_resumably_and_reaches_published() {
         let (base, mock) = mock_google(false).await;
         let (state, upload) = fixture(&base, String::new(), "queued").await;
-        run_once(&state).await;
+        drain_uploads(&state).await;
         let got = state.db.youtube_upload_by_id(&upload.id).await.unwrap();
         assert_eq!(got.status, "published");
         assert_eq!(got.progress, 1.0);
@@ -1405,6 +1460,56 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn queued_uploads_run_concurrently_without_starting_duplicates() {
+        let (base, mock) = mock_google(false).await;
+        let (state, upload) = fixture(&base, String::new(), "queued").await;
+        let mut project = test_project();
+        project.id = "project-2".into();
+        project.name = "project-2".into();
+        project.display_name = "Project 2".into();
+        project.dir = "project-dir-2".into();
+        state.db.create_project(&project).await.unwrap();
+        let bytes = b"video";
+        let hash = hex::encode(Sha256::digest(bytes));
+        state
+            .db
+            .file_ref_put(
+                &project.id,
+                "Exports/final.mp4",
+                &hash,
+                bytes.len() as u64,
+                1,
+                "r2",
+                false,
+            )
+            .await
+            .unwrap();
+        let mut second = upload.clone();
+        second.id = "upload-2".into();
+        second.project_id = project.id.clone();
+        second.render_id = "render-2".into();
+        state.db.youtube_upload_create(&second).await.unwrap();
+        *mock.upload_gate.lock().unwrap() = Some(Arc::new(tokio::sync::Barrier::new(2)));
+
+        let tasks = UploadTasks::default();
+        tasks.run_once(&state).await;
+        tasks.run_once(&state).await;
+        tasks.wait_idle().await;
+
+        assert_eq!(
+            mock.max_uploads.load(std::sync::atomic::Ordering::SeqCst),
+            2
+        );
+        assert_eq!(mock.uploads.lock().unwrap().len(), 2);
+        for id in [&upload.id, &second.id] {
+            assert_eq!(
+                state.db.youtube_upload_by_id(id).await.unwrap().status,
+                "published"
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn metadata_update_preserves_existing_video_settings() {
         let (base, mock) = mock_google(false).await;
         let (state, mut upload) = fixture(&base, String::new(), "published").await;
@@ -1434,7 +1539,7 @@ mod tests {
             encrypt_secret(&c, &format!("{base}/upload/session")).unwrap()
         };
         let (state, upload) = fixture(&base, encrypted_url, "uploading").await;
-        run_once(&state).await;
+        drain_uploads(&state).await;
         assert_eq!(mock.uploads.lock().unwrap()[0].0, "bytes 1-4/5");
         assert_eq!(mock.uploads.lock().unwrap()[0].1, 4);
         let got = state.db.youtube_upload_by_id(&upload.id).await.unwrap();
@@ -1445,7 +1550,7 @@ mod tests {
     async fn invalid_refresh_marks_reconnect_and_audits_failure() {
         let (base, _mock) = mock_google(true).await;
         let (state, upload) = fixture(&base, String::new(), "queued").await;
-        run_once(&state).await;
+        drain_uploads(&state).await;
         let got = state.db.youtube_upload_by_id(&upload.id).await.unwrap();
         assert_eq!(got.status, AUTH_REQUIRED);
         assert_eq!(got.error, AUTH_REQUIRED);
@@ -1476,7 +1581,7 @@ mod tests {
         };
         let (state, upload) = fixture(&base, encrypted_url, "uploading").await;
         state.db.provider_account_delete("account-1").await.unwrap();
-        run_once(&state).await;
+        drain_uploads(&state).await;
         let got = state.db.youtube_upload_by_id(&upload.id).await.unwrap();
         assert_eq!(got.status, AUTH_REQUIRED);
         assert!(!got.upload_url_enc.is_empty());
