@@ -2,6 +2,13 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.93.3 - 2026-12-10
+#### Bug Fixes
+- 修复大文件分块上传被误拒 - (8681859) - calico
+- 允许同时上传多个 YouTube 视频 - (1f271fe) - calico
+
+- - -
+
 ## v0.93.2 - 2026-12-09
 #### Bug Fixes
 - 修复上传中视频被提前清出队列 - (40b080a) - calico
