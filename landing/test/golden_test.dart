@@ -2,15 +2,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wfm_landing/main.dart';
-import 'package:wfm_landing/releases.dart';
 
 /// The screenshots section embeds the app's own golden PNGs. Their decode is
-/// racy under the test binding, so fail fast and let the cards collapse via
-/// their error builders instead of landing mid-decode.
+/// racy under the test binding, so fail fast and render their placeholders
+/// instead of landing mid-decode.
 class _NoScreenshots extends CachingAssetBundle {
   @override
   Future<ByteData> load(String key) => key.startsWith('assets/screenshots/')
@@ -48,10 +45,6 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
-    LandingPage.releaseFactoryForTesting = () => ReleaseFetcher(MockClient(
-        (_) async => http.Response(
-            '[{"tag_name":"v1.0.0","name":"WFM 1.0","_links":{"self":"https://gitlab.com/x"},"assets":{"links":[{"name":"wfm-linux.tar.gz","direct_asset_url":"https://gitlab.com/x/dl"}]}}]',
-            200)));
   });
 
   Future<void> snap(WidgetTester t, String name) async {

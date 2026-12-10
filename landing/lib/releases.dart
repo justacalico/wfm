@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:http/http.dart' as http;
 
 class Release {
@@ -32,8 +33,10 @@ class ReleaseFetcher {
           e['tag_name'] == null ? pageUrl : '$pageUrl/${e['tag_name']}',
           [
             for (final a in (e['assets']?['links'] as List? ?? []))
-              ReleaseAsset('${a['name'] ?? ''}',
-                  '${a['direct_asset_url'] ?? a['url'] ?? ''}'),
+              ReleaseAsset(
+                '${a['name'] ?? ''}',
+                '${a['direct_asset_url'] ?? a['url'] ?? ''}',
+              ),
           ],
         ),
     ];
