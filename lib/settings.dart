@@ -140,6 +140,15 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
+  Future<void> _saveVideosEnabled(bool v) async {
+    try {
+      await Api.i.saveVideosEnabled(v);
+      if (mounted) setState(() => _server!.videosEnabled = v);
+    } catch (e) {
+      if (mounted) snack(context, e);
+    }
+  }
+
   Future<void> _saveEnforceHttps(bool v) async {
     try {
       await Api.i.saveEnforceHttps(v);
@@ -557,6 +566,15 @@ class _SettingsPageState extends State<SettingsPage> {
               subtitle: Text(l10n.serverLogsHint),
               value: _server!.serverLogs,
               onChanged: _saveServerLogs,
+            ),
+            SwitchListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              secondary: const Icon(Icons.smart_display_outlined, size: 18),
+              title: Text(l10n.videosEnabled),
+              subtitle: Text(l10n.videosEnabledHint),
+              value: _server!.videosEnabled,
+              onChanged: _saveVideosEnabled,
             ),
             SwitchListTile(
               dense: true,

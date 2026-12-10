@@ -566,6 +566,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get serverSection => 'Server';
 
   @override
+  String get videosEnabled => 'Videos tab';
+
+  @override
+  String get videosEnabledHint =>
+      'Let everyone browse shared videos and choose whether to show them on WFM.';
+
+  @override
   String get trustedProxiesHelp =>
       'X-Forwarded-For is only trusted from these addresses. Leave empty unless the server sits behind a reverse proxy.';
 
@@ -2422,6 +2429,13 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get noAccounts => 'No accounts';
+
+  @override
+  String get videosEnabled => 'Videos tab';
+
+  @override
+  String get videosEnabledHint =>
+      'Let everyone browse shared videos and choose whether to show them on WFM.';
 
   @override
   String get allowOutdatedWebClients => 'Allow outdated web clients';

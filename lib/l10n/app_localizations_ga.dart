@@ -573,6 +573,13 @@ class AppLocalizationsGa extends AppLocalizations {
   String get serverSection => 'Freastalaí';
 
   @override
+  String get videosEnabled => 'Cluaisín físeáin';
+
+  @override
+  String get videosEnabledHint =>
+      'Ligeann sé do chách físeáin roinnte a bhrabhsáil agus a roghnú an ndéanfar iad a thaispeáint ar WFM.';
+
+  @override
   String get trustedProxiesHelp =>
       'Ní chuirtear muinín in X-Forwarded-For ach ó na seoltaí seo. Fág folamh é mura bhfuil an freastalaí taobh thiar de sheachfhreastalaí.';
 

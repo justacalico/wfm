@@ -615,6 +615,52 @@ void main() {
     expect(t.widget<SwitchListTile>(tile).value, isFalse);
   });
 
+  testWidgets('owner disables and re-enables the videos tab', (t) async {
+    String? body;
+    var fail = true;
+    installApi(extra: {
+      'PUT /api/settings': (req) {
+        if (fail) {
+          fail = false;
+          return http.Response('{"error":"nope"}', 500);
+        }
+        body = req.body;
+        return {'ok': true};
+      },
+      'GET *': (_) => [],
+    });
+    t.view.physicalSize = const Size(800, 1800);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.reset);
+    await goSettings(t);
+    expect(find.widgetWithText(ListTile, 'Videos'), findsOneWidget);
+    final tile = find.widgetWithText(SwitchListTile, 'Videos tab');
+    await t.ensureVisible(tile);
+    expect(t.widget<SwitchListTile>(tile).value, isTrue);
+
+    await t.tap(tile);
+    await settle(t);
+    expect(find.textContaining('nope'), findsOneWidget);
+    expect(t.widget<SwitchListTile>(tile).value, isTrue);
+    expect(find.widgetWithText(ListTile, 'Videos'), findsOneWidget);
+
+    await t.tap(tile);
+    await settle(t);
+    expect(jsonDecode(body!)['videosEnabled'], false);
+    expect(Api.i.videosEnabled.value, isFalse);
+    expect(t.widget<SwitchListTile>(tile).value, isFalse);
+    expect(find.widgetWithText(ListTile, 'Videos'), findsNothing);
+    expect(find.byType(SettingsPage), findsOneWidget);
+
+    await t.tap(tile);
+    await settle(t);
+    expect(jsonDecode(body!)['videosEnabled'], true);
+    expect(Api.i.videosEnabled.value, isTrue);
+    expect(t.widget<SwitchListTile>(tile).value, isTrue);
+    expect(find.widgetWithText(ListTile, 'Videos'), findsOneWidget);
+    expect(find.byType(SettingsPage), findsOneWidget);
+  });
+
   testWidgets('owner toggles enforce https and errors revert it', (t) async {
     String? body;
     var fail = false;

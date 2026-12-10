@@ -282,6 +282,8 @@
   "currentPassword": "当前密码",
   "passwordChanged": "密码已修改",
   "serverSection": "服务器",
+  "videosEnabled": "视频标签页",
+  "videosEnabledHint": "允许所有人浏览共享视频，并选择是否在 WFM 上显示。",
   "trustedProxiesHelp": "仅信任来自这些地址的 X-Forwarded-For。除非服务器位于反向代理之后，否则请留空。",
   "enforceHttps": "强制 HTTPS",
   "enforceHttpsHint": "将所有 HTTP 流量重定向到 HTTPS。若位于反向代理之后，请先将代理加入受信任的代理列表。",

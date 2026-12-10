@@ -326,10 +326,11 @@ void main() {
 
     test('_go error paths', () async {
       final api = Api(client({
-        'GET /api/version': {'version': '2.0'},
+        'GET /api/version': {'version': '2.0', 'videosEnabled': false},
         'POST /api/login': 403,
       }));
       expect(await api.serverVersion(), '2.0');
+      expect(api.videosEnabled.value, isFalse);
       expect(() => api.login('a', 'b'), throwsA(isA<ApiException>()));
       final c2 = FakeClient({
         'GET /api/version': (_) => http.Response('garbage{', 200),
@@ -358,6 +359,10 @@ void main() {
       expect(defaults.allowOutdatedWebClients, isFalse);
       expect(defaults.allowOutdatedDesktopClients, isFalse);
       expect(defaults.allowOutdatedMobileClients, isTrue);
+      expect(defaults.videosEnabled, isTrue);
+      final disabled = ServerVersionInfo.fromJson(
+          {'version': '2.0', 'videosEnabled': false});
+      expect(disabled.videosEnabled, isFalse);
       final info = ServerVersionInfo.fromJson(
           {'version': '2.0', 'allowOutdatedClients': true});
       expect(info.version, '2.0');
@@ -405,6 +410,9 @@ void main() {
       expect(settings.allowOutdatedWebClients, isFalse);
       expect(settings.allowOutdatedDesktopClients, isFalse);
       expect(settings.allowOutdatedMobileClients, isTrue);
+      expect(settings.videosEnabled, isTrue);
+      expect(ServerSettings.fromJson({'videosEnabled': false}).videosEnabled,
+          isFalse);
       await api.saveSettings('192.168.0.1');
       expect(jsonDecode(lastRequest!.body)['trustedProxies'], '192.168.0.1');
       expect(lastRequest!.headers['x-csrf-token'], isNull);
@@ -422,6 +430,13 @@ void main() {
         'trustedProxies': '10.0.0.0/8',
         'enforceHttps': true,
       });
+      api.videosEnabled.value = true;
+      await api.saveVideosEnabled(false);
+      expect(jsonDecode(lastRequest!.body), {
+        'trustedProxies': '10.0.0.0/8',
+        'videosEnabled': false,
+      });
+      expect(api.videosEnabled.value, isFalse);
       await api.saveAllowOutdatedClients(web: true);
       expect(jsonDecode(lastRequest!.body), {
         'trustedProxies': '10.0.0.0/8',

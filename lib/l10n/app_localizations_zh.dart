@@ -563,6 +563,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get serverSection => '服务器';
 
   @override
+  String get videosEnabled => '视频标签页';
+
+  @override
+  String get videosEnabledHint => '允许所有人浏览共享视频，并选择是否在 WFM 上显示。';
+
+  @override
   String get trustedProxiesHelp =>
       '仅信任来自这些地址的 X-Forwarded-For。除非服务器位于反向代理之后，否则请留空。';
 
