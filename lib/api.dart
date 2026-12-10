@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:http/http.dart' as http;
 
 import 'ops.dart';
@@ -693,6 +694,7 @@ class ServerSettings {
   final int proxyJobs;
   final String proxyPolicy;
   bool serverLogs;
+  bool videosEnabled;
   ServerSettings.fromJson(Map<String, dynamic> j)
       : trustedProxies = j['trustedProxies'] ?? '',
         backupCount = j['backupCount'] as int? ?? 5,
@@ -713,7 +715,8 @@ class ServerSettings {
         ),
         proxyJobs = j['proxyJobs'] as int? ?? 2,
         proxyPolicy = j['proxyPolicy'] ?? 'user',
-        serverLogs = j['serverLogs'] ?? true;
+        serverLogs = j['serverLogs'] ?? true,
+        videosEnabled = j['videosEnabled'] != false;
 }
 
 class ProxyQueueItem {
@@ -749,8 +752,10 @@ class ServerVersionInfo {
   final bool allowOutdatedWebClients;
   final bool allowOutdatedDesktopClients;
   final bool allowOutdatedMobileClients;
+  final bool videosEnabled;
   ServerVersionInfo.fromJson(Map<String, dynamic> j)
       : version = '${j['version'] ?? ''}',
+        videosEnabled = j['videosEnabled'] != false,
         allowOutdatedWebClients =
             _outdatedJsonBool(j, 'allowOutdatedWebClients'),
         allowOutdatedDesktopClients = _outdatedJsonBool(
@@ -874,6 +879,7 @@ class Api {
   String csrf = '';
   User? user;
   Caps caps = Caps.none;
+  final videosEnabled = ValueNotifier<bool>(true);
 
   /// Called once per request that gets a 401, after [user] is cleared.
   /// The app wires this to drop back to the gate/login screen.
@@ -1058,8 +1064,11 @@ class Api {
 
   Future<void> revokeSession(String id) => del('/sessions/$id');
 
-  Future<ServerVersionInfo> serverInfo() async =>
-      ServerVersionInfo.fromJson(await get('/version'));
+  Future<ServerVersionInfo> serverInfo() async {
+    final info = ServerVersionInfo.fromJson(await get('/version'));
+    videosEnabled.value = info.videosEnabled;
+    return info;
+  }
 
   Future<String> serverVersion() async => (await serverInfo()).version;
 
@@ -1078,6 +1087,15 @@ class Api {
       'trustedProxies': s.trustedProxies,
       'serverLogs': enabled,
     });
+  }
+
+  Future<void> saveVideosEnabled(bool enabled) async {
+    final s = await serverSettings();
+    await put('/settings', {
+      'trustedProxies': s.trustedProxies,
+      'videosEnabled': enabled,
+    });
+    videosEnabled.value = enabled;
   }
 
   Future<void> saveEnforceHttps(bool enforce) async {

@@ -850,6 +850,8 @@ class Shell extends StatefulWidget {
 
 class ShellState extends State<Shell> {
   int _page = 0;
+  final _videosEnabledListenable = Api.i.videosEnabled;
+  bool _videosEnabled = Api.i.videosEnabled.value;
   Project? _open;
   int _openTab = 0;
   User? _openUser;
@@ -860,9 +862,18 @@ class ShellState extends State<Shell> {
   @override
   void initState() {
     super.initState();
-    if (widget.openSettings) _page = _pages(_showManage).length - 1;
+    _videosEnabledListenable.addListener(_syncVideosEnabled);
+    if (widget.openSettings) {
+      _page = _pages(_showManage, _videosEnabled).length - 1;
+    }
     refreshShared();
     refreshNotifs();
+  }
+
+  @override
+  void dispose() {
+    _videosEnabledListenable.removeListener(_syncVideosEnabled);
+    super.dispose();
   }
 
   Future<void> refreshShared() async {
@@ -896,7 +907,7 @@ class ShellState extends State<Shell> {
 
   void closeUser() => setState(() => _openUser = null);
 
-  Widget _body(bool showManage) {
+  Widget _body(bool showManage, bool videosEnabled) {
     Widget page() {
       if (_open != null) {
         return ProjectPage(
@@ -908,7 +919,7 @@ class ShellState extends State<Shell> {
       if (_openUser != null) {
         return UserProjectsPage(user: _openUser!, onBack: closeUser);
       }
-      final pages = _pages(showManage);
+      final pages = _pages(showManage, videosEnabled);
       return pages[_page < pages.length ? _page : pages.length - 1];
     }
 
@@ -923,14 +934,19 @@ class ShellState extends State<Shell> {
     );
   }
 
-  List<(IconData, String)> _items(AppLocalizations l10n, bool showManage) => [
+  List<(IconData, String)> _items(
+    AppLocalizations l10n,
+    bool showManage,
+    bool videosEnabled,
+  ) =>
+      [
         (Icons.home_outlined, l10n.navHome),
         (Icons.movie_outlined, l10n.navProjects),
         (Icons.folder_shared_outlined, l10n.navShared),
         (Icons.notifications_outlined, l10n.navNotifications),
         (Icons.campaign_outlined, l10n.navAnnouncements),
         if (showManage) (Icons.manage_accounts_outlined, l10n.navManage),
-        (Icons.smart_display_outlined, l10n.navVideos),
+        if (videosEnabled) (Icons.smart_display_outlined, l10n.navVideos),
         if (Api.i.user?.isStaff ?? false)
           (Icons.fact_check_outlined, l10n.navForReview),
         if (Api.i.user?.role == 'owner' && !Privacy.enabled)
@@ -939,7 +955,7 @@ class ShellState extends State<Shell> {
         (Icons.settings_outlined, l10n.navSettings),
       ];
 
-  List<Widget> _pages(bool showManage) => [
+  List<Widget> _pages(bool showManage, bool videosEnabled) => [
         HomePage(),
         ProjectsPage(
           initialFolder: _projectsFolder,
@@ -949,7 +965,7 @@ class ShellState extends State<Shell> {
         NotificationsPage(),
         AnnouncementsPage(),
         if (showManage) ManagePage(),
-        VideosPage(),
+        if (videosEnabled) VideosPage(),
         if (Api.i.user?.isStaff ?? false) ReviewPage(),
         if (Api.i.user?.role == 'owner' && !Privacy.enabled) ServerLogsPage(),
         if (!isNativeApp) DownloadsPage(),
@@ -1001,10 +1017,14 @@ class ShellState extends State<Shell> {
     );
   }
 
-  Widget _navColumn(AppLocalizations l10n, {VoidCallback? onTap}) {
+  Widget _navColumn(
+    AppLocalizations l10n,
+    bool videosEnabled, {
+    VoidCallback? onTap,
+  }) {
     final u = Api.i.user;
     if (u == null) return const SizedBox.shrink();
-    final items = _items(l10n, _showManage);
+    final items = _items(l10n, _showManage, videosEnabled);
     final pinned = isNativeApp ? 1 : 2;
     return Column(
       children: [
@@ -1099,18 +1119,37 @@ class ShellState extends State<Shell> {
     );
   }
 
+  void _syncVideosEnabled() {
+    final enabled = _videosEnabledListenable.value;
+    if (enabled == _videosEnabled) return;
+    setState(() {
+      final insertAt = _showManage ? 6 : 5;
+      if (enabled) {
+        if (_page >= insertAt) _page++;
+      } else if (_page > insertAt) {
+        _page--;
+      }
+      _videosEnabled = enabled;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final showManage = _showManage;
-    final pages = _pages(showManage);
+    final videosEnabled = _videosEnabled;
+    final pages = _pages(showManage, videosEnabled);
     if (_page >= pages.length) _page = pages.length - 1;
     return LayoutBuilder(
       builder: (context, box) {
         final narrow = box.maxWidth < 720;
         return Scaffold(
           appBar: narrow && _open == null && _openUser == null
-              ? AppBar(title: Text(_items(l10n, showManage)[_page].$2))
+              ? AppBar(
+                  title: Text(
+                    _items(l10n, showManage, videosEnabled)[_page].$2,
+                  ),
+                )
               : null,
           drawer: narrow
               ? Drawer(
@@ -1119,6 +1158,7 @@ class ShellState extends State<Shell> {
                       valueListenable: streamerModeCtl,
                       builder: (context, _, __) => _navColumn(
                         l10n,
+                        videosEnabled,
                         onTap: () => Navigator.of(context).pop(),
                       ),
                     ),
@@ -1133,13 +1173,17 @@ class ShellState extends State<Shell> {
                   child: SafeArea(
                     child: ValueListenableBuilder<bool>(
                       valueListenable: streamerModeCtl,
-                      builder: (context, _, __) => _navColumn(l10n),
+                      builder: (context, _, __) =>
+                          _navColumn(l10n, videosEnabled),
                     ),
                   ),
                 ),
                 const VerticalDivider(width: 1),
               ],
-              Expanded(key: const Key('shell-body'), child: _body(showManage)),
+              Expanded(
+                key: const Key('shell-body'),
+                child: _body(showManage, videosEnabled),
+              ),
             ],
           ),
         );

@@ -246,6 +246,18 @@ void main() {
     expect(find.byType(SettingsPage), findsOneWidget);
   });
 
+  testWidgets('shell hides the videos nav when the server disables it',
+      (t) async {
+    installApi(extra: {
+      'GET /api/version': (_) => {'version': '1.2.3', 'videosEnabled': false},
+      'GET *': (_) => [],
+    });
+    await pumpWfm(t);
+    expect(find.byType(Shell), findsOneWidget);
+    expect(Api.i.videosEnabled.value, isFalse);
+    expect(find.widgetWithText(ListTile, 'Videos'), findsNothing);
+  });
+
   testWidgets('web shell shows downloads nav', (t) async {
     isNativeAppForTesting = false;
     addTearDown(() => isNativeAppForTesting = null);

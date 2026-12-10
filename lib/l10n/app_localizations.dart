@@ -1118,6 +1118,18 @@ abstract class AppLocalizations {
   /// **'Server'**
   String get serverSection;
 
+  /// No description provided for @videosEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Videos tab'**
+  String get videosEnabled;
+
+  /// No description provided for @videosEnabledHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Let everyone browse shared videos and choose whether to show them on WFM.'**
+  String get videosEnabledHint;
+
   /// No description provided for @trustedProxiesHelp.
   ///
   /// In en, this message translates to:

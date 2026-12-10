@@ -284,6 +284,10 @@ async fn outdated_client_settings(db: &Arc<dyn Db>) -> (bool, bool, bool) {
     )
 }
 
+async fn videos_enabled(db: &Arc<dyn Db>) -> bool {
+    setting_bool(db, "videos_enabled", true).await
+}
+
 async fn version(State(s): State<Arc<AppState>>) -> Json<Value> {
     let (web, desktop, mobile) = outdated_client_settings(&s.db).await;
     Json(json!({
@@ -293,6 +297,7 @@ async fn version(State(s): State<Arc<AppState>>) -> Json<Value> {
         "allowOutdatedWebClients": web,
         "allowOutdatedDesktopClients": desktop,
         "allowOutdatedMobileClients": mobile,
+        "videosEnabled": videos_enabled(&s.db).await,
     }))
 }
 
@@ -8168,6 +8173,39 @@ mod tests {
         assert_eq!(body[0]["projectName"], "p");
         assert_eq!(body[0]["showOnWfm"], true);
 
+        s.db.setting_set("videos_enabled", "false").await.unwrap();
+        let disabled = list_videos(
+            State(s.clone()),
+            session(&student),
+            Query(ListVideosQuery {
+                search: String::new(),
+                offset: 0,
+                limit: Some(10),
+            }),
+        )
+        .await;
+        assert_eq!(disabled.status(), StatusCode::FORBIDDEN);
+        let preserved = update_youtube_upload(
+            State(s.clone()),
+            session(&student),
+            Path(upload.id.clone()),
+            Json(YouTubeUploadReq {
+                title: "New title".into(),
+                description: "New description".into(),
+                privacy: "unlisted".into(),
+                account_id: String::new(),
+                show_on_wfm: Some(false),
+            }),
+        )
+        .await;
+        assert_eq!(preserved.status(), StatusCode::OK);
+        assert!(
+            s.db.youtube_upload_by_id(&upload.id)
+                .await
+                .unwrap()
+                .show_on_wfm
+        );
+
         let audit =
             s.db.audit_list(
                 "project",
@@ -8180,7 +8218,7 @@ mod tests {
             )
             .await
             .unwrap();
-        assert_eq!(audit.len(), 2);
+        assert_eq!(audit.len(), 3);
     }
 
     #[tokio::test]
@@ -8214,6 +8252,7 @@ mod tests {
             .await
             .unwrap();
         }
+        s.db.setting_set("videos_enabled", "false").await.unwrap();
         let created = create_youtube_upload(
             State(s.clone()),
             session(&student),
@@ -8221,14 +8260,17 @@ mod tests {
             Json(YouTubeUploadReq {
                 title: "final".into(),
                 description: String::new(),
-                privacy: "private".into(),
+                privacy: "unlisted".into(),
                 account_id: String::new(),
-                show_on_wfm: None,
+                show_on_wfm: Some(true),
             }),
         )
         .await;
         assert_eq!(created.status(), StatusCode::OK);
-        assert_eq!(body_json(created).await["accountId"], "account-one");
+        let created_body = body_json(created).await;
+        assert_eq!(created_body["accountId"], "account-one");
+        assert_eq!(created_body["showOnWfm"], false);
+        s.db.setting_set("videos_enabled", "true").await.unwrap();
 
         s.db.provider_account_put(&model::ProviderAccount {
             id: "account-two".into(),
@@ -11942,6 +11984,7 @@ mod tests {
             proxy_jobs: None,
             proxy_policy: None,
             server_logs: None,
+            videos_enabled: None,
         })
     }
 
@@ -11969,6 +12012,7 @@ mod tests {
                 proxy_jobs: None,
                 proxy_policy: None,
                 server_logs: None,
+                videos_enabled: None,
             }),
         )
         .await;
@@ -11993,6 +12037,7 @@ mod tests {
                 proxy_jobs: None,
                 proxy_policy: None,
                 server_logs: None,
+                videos_enabled: None,
             }),
         )
         .await;
@@ -12055,6 +12100,65 @@ mod tests {
         let v = body_json(get_settings(State(s.clone()), session(&owner)).await).await;
         assert_eq!(v["enforceHttps"], json!(true));
         assert_eq!(v["enforceHttpsLocked"], json!(true));
+    }
+
+    #[tokio::test]
+    async fn videos_enabled_setting_roundtrip() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let owner = user(Role::Owner);
+        let teacher = user(Role::Teacher);
+        let student = user(Role::Student);
+
+        let v = body_json(version(State(s.clone())).await.into_response()).await;
+        assert_eq!(v["videosEnabled"], json!(true));
+        let v = body_json(get_settings(State(s.clone()), session(&owner)).await).await;
+        assert_eq!(v["videosEnabled"], json!(true));
+
+        let mut body = settings_body(None);
+        body.videos_enabled = Some(false);
+        let r = put_settings(State(s.clone()), session(&teacher), body).await;
+        assert_eq!(r.status(), StatusCode::FORBIDDEN);
+        let mut body = settings_body(None);
+        body.videos_enabled = Some(false);
+        let r = put_settings(State(s.clone()), session(&owner), body).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert_eq!(
+            s.db.setting_get("videos_enabled").await.unwrap().as_deref(),
+            Some("false")
+        );
+        let v = body_json(version(State(s.clone())).await.into_response()).await;
+        assert_eq!(v["videosEnabled"], json!(false));
+        let v = body_json(get_settings(State(s.clone()), session(&owner)).await).await;
+        assert_eq!(v["videosEnabled"], json!(false));
+        let r = list_videos(
+            State(s.clone()),
+            session(&student),
+            Query(ListVideosQuery {
+                search: String::new(),
+                offset: 0,
+                limit: Some(10),
+            }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::FORBIDDEN);
+
+        let mut body = settings_body(None);
+        body.videos_enabled = Some(true);
+        let r = put_settings(State(s.clone()), session(&owner), body).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let r = list_videos(
+            State(s.clone()),
+            session(&student),
+            Query(ListVideosQuery {
+                search: String::new(),
+                offset: 0,
+                limit: Some(10),
+            }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
     }
 
     #[tokio::test]
@@ -12521,6 +12625,9 @@ async fn list_videos(
     _session: Session,
     Query(q): Query<ListVideosQuery>,
 ) -> Response {
+    if !videos_enabled(&s.db).await {
+        return err(StatusCode::FORBIDDEN, "videos are disabled");
+    }
     let limit = q.limit.unwrap_or(50).clamp(1, 100);
     match s
         .db
@@ -12561,8 +12668,13 @@ async fn update_youtube_upload(
     if upload.user_id != session.user.id {
         return err(StatusCode::FORBIDDEN, "not your upload");
     }
-    let show_on_wfm = req.show_on_wfm.unwrap_or(upload.show_on_wfm);
-    if show_on_wfm && privacy == "private" {
+    let videos_on = videos_enabled(&s.db).await;
+    let show_on_wfm = if videos_on {
+        req.show_on_wfm.unwrap_or(upload.show_on_wfm)
+    } else {
+        upload.show_on_wfm
+    };
+    if videos_on && show_on_wfm && privacy == "private" {
         return err(
             StatusCode::BAD_REQUEST,
             "show on WFM needs unlisted or public privacy",
@@ -12649,7 +12761,7 @@ async fn insert_youtube_upload(
     if !crate::youtube::validate_metadata(&title, &req.description, privacy) {
         return err(StatusCode::BAD_REQUEST, crate::youtube::INVALID_METADATA);
     }
-    let show_on_wfm = req.show_on_wfm.unwrap_or(false);
+    let show_on_wfm = req.show_on_wfm.unwrap_or(false) && videos_enabled(&s.db).await;
     if show_on_wfm && privacy == "private" {
         return err(
             StatusCode::BAD_REQUEST,
@@ -13525,6 +13637,7 @@ async fn get_settings(State(s): State<Arc<AppState>>, session: Session) -> Respo
         "proxyJobs": crate::proxies::job_limit(&s).await,
         "proxyPolicy": crate::proxies::policy(&s).await,
         "serverLogs": s.db.setting_get("server_logs").await.ok().flatten().as_deref() != Some("false"),
+        "videosEnabled": videos_enabled(&s.db).await,
     }))
     .into_response()
 }
@@ -13576,6 +13689,7 @@ struct SettingsReq {
     proxy_jobs: Option<u32>,
     proxy_policy: Option<String>,
     server_logs: Option<bool>,
+    videos_enabled: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -13746,6 +13860,14 @@ async fn put_settings(
             return db_resp(e);
         }
         crate::logbuf::set_enabled(v);
+    }
+    if let Some(v) = req.videos_enabled {
+        if let Err(e) =
+            s.db.setting_set("videos_enabled", if v { "true" } else { "false" })
+                .await
+        {
+            return db_resp(e);
+        }
     }
     if let Some(v) = req.allow_outdated_clients {
         for key in [

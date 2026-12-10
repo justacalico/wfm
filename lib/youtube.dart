@@ -367,21 +367,22 @@ class _YouTubeMetadataDialogState extends State<YouTubeMetadataDialog> {
                       }
                     },
             ),
-            CheckboxListTile(
-              value: _showOnWfm,
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              title: Text(l10n.showOnWfm),
-              subtitle: Text(l10n.showOnWfmHint),
-              onChanged: _busy
-                  ? null
-                  : (v) => setState(() {
-                        _showOnWfm = v ?? false;
-                        if (_showOnWfm && _privacy == 'private') {
-                          _privacy = 'unlisted';
-                        }
-                      }),
-            ),
+            if (Api.i.videosEnabled.value)
+              CheckboxListTile(
+                value: _showOnWfm,
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: Text(l10n.showOnWfm),
+                subtitle: Text(l10n.showOnWfmHint),
+                onChanged: _busy
+                    ? null
+                    : (v) => setState(() {
+                          _showOnWfm = v ?? false;
+                          if (_showOnWfm && _privacy == 'private') {
+                            _privacy = 'unlisted';
+                          }
+                        }),
+              ),
           ],
         ),
       ),

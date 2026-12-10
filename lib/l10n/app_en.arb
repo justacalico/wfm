@@ -282,6 +282,8 @@
   "currentPassword": "Current password",
   "passwordChanged": "Password changed",
   "serverSection": "Server",
+  "videosEnabled": "Videos tab",
+  "videosEnabledHint": "Let everyone browse shared videos and choose whether to show them on WFM.",
   "trustedProxiesHelp": "X-Forwarded-For is only trusted from these addresses. Leave empty unless the server sits behind a reverse proxy.",
   "enforceHttps": "Require HTTPS",
   "enforceHttpsHint": "Redirect all HTTP traffic to HTTPS. Behind a reverse proxy, add it to trusted proxies first.",

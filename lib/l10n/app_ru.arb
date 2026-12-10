@@ -282,6 +282,8 @@
   "currentPassword": "Текущий пароль",
   "passwordChanged": "Пароль изменён",
   "serverSection": "Сервер",
+  "videosEnabled": "Вкладка «Видео»",
+  "videosEnabledHint": "Позволяет всем просматривать общие видео и выбирать, показывать ли их в WFM.",
   "trustedProxiesHelp": "X-Forwarded-For принимается только с этих адресов. Оставьте пустым, если сервер не за обратным прокси.",
   "enforceHttps": "Требовать HTTPS",
   "enforceHttpsHint": "Перенаправлять весь HTTP-трафик на HTTPS. За обратным прокси сначала добавьте его в доверенные прокси.",

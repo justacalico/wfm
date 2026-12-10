@@ -278,6 +278,32 @@ void main() {
     expect(sent, [true]);
   });
 
+  testWidgets('metadata dialog hides WFM visibility when videos are disabled',
+      (t) async {
+    installApi();
+    Api.i.videosEnabled.value = false;
+    addTearDown(() => Api.i.videosEnabled.value = true);
+    final sent = <bool>[];
+    final upload = YouTubeUpload.fromJson(uploadJson(
+        status: 'published',
+        videoId: 'videoabc',
+        privacy: 'unlisted',
+        showOnWfm: true));
+    await t.pumpWidget(testApp(Scaffold(
+        body: YouTubeEditDialog(
+            upload: upload,
+            onSave: (title, description, privacy, showOnWfm) async {
+              sent.add(showOnWfm);
+              return upload;
+            }))));
+    await settle(t);
+    expect(find.byType(CheckboxListTile), findsNothing);
+    expect(find.text('Show on WFM'), findsNothing);
+    await t.tap(find.widgetWithText(FilledButton, 'Save'));
+    await settle(t);
+    expect(sent, [true]);
+  });
+
   testWidgets('upload dialog chooses among linked accounts', (t) async {
     final sent = <String>[];
     final accounts = [

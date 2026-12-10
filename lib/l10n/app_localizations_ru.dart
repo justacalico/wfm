@@ -568,6 +568,13 @@ class AppLocalizationsRu extends AppLocalizations {
   String get serverSection => 'Сервер';
 
   @override
+  String get videosEnabled => 'Вкладка «Видео»';
+
+  @override
+  String get videosEnabledHint =>
+      'Позволяет всем просматривать общие видео и выбирать, показывать ли их в WFM.';
+
+  @override
   String get trustedProxiesHelp =>
       'X-Forwarded-For принимается только с этих адресов. Оставьте пустым, если сервер не за обратным прокси.';
 
