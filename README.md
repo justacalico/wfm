@@ -85,7 +85,10 @@ Everything is a flag or env var (`wfm --help`):
   warns at startup when the binary is missing or reports another version.
 - `WFM_WEB_DIR` / `WFM_FILMCRAFT_DIR` / `WFM_SCRIPTCRAFT_DIR` /
   `WFM_DECKCRAFT_DIR` - serve frontends from disk instead of embedded
-- `WFM_MAX_UPLOAD_MB`, `WFM_SESSION_DAYS`, `WFM_LOCK_TTL`, `WFM_SECURE_COOKIES`
+- `WFM_MAX_UPLOAD_MB` - largest single upload request or chunk. Files can be
+  larger because the app uploads them in chunks; use account quotas for total
+  storage limits.
+- `WFM_SESSION_DAYS`, `WFM_LOCK_TTL`, `WFM_SECURE_COOKIES`
 - `WFM_TRUSTED_PROXIES` - comma-separated proxy IPs/CIDRs. Off by default; when
   set, `X-Forwarded-For` is only honored from those addresses. Owners can
   change it later under Settings > Server, and first-time setup offers it too.

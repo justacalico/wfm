@@ -100,7 +100,7 @@ pub struct AppState {
     pub proxy_jobs: Mutex<HashSet<String>>,
     pub provider_states: Mutex<HashMap<String, (String, String, i64)>>,
     pub quota_reserved: Mutex<HashMap<String, u64>>,
-    pub upload_inflight: Mutex<HashMap<String, (u32, u64)>>,
+    pub upload_inflight: Mutex<HashMap<String, u32>>,
     pub thumb_jobs: Mutex<HashSet<String>>,
     pub thumb_permits: Arc<tokio::sync::Semaphore>,
     pub write_hits: Mutex<HashMap<String, (u32, Instant)>>,
@@ -249,32 +249,21 @@ impl FromRequestParts<Arc<AppState>> for Session {
 
 const UPLOAD_MAX_SESSIONS: u32 = 4;
 
-pub fn upload_try_start(state: &AppState, user: &str, bytes: u64) -> bool {
-    if bytes > state.cfg.max_upload {
-        return false;
-    }
-    if bytes == 0 {
-        return true;
-    }
+pub fn upload_try_start(state: &AppState, user: &str) -> bool {
     let mut m = state.upload_inflight.lock().unwrap();
-    let e = m.entry(user.to_string()).or_insert((0, 0));
-    if e.0 >= UPLOAD_MAX_SESSIONS || e.1.saturating_add(bytes) > state.cfg.max_upload {
+    let e = m.entry(user.to_string()).or_insert(0);
+    if *e >= UPLOAD_MAX_SESSIONS {
         return false;
     }
-    e.0 += 1;
-    e.1 += bytes;
+    *e += 1;
     true
 }
 
-pub fn upload_finish(state: &AppState, user: &str, bytes: u64) {
-    if bytes == 0 {
-        return;
-    }
+pub fn upload_finish(state: &AppState, user: &str) {
     let mut m = state.upload_inflight.lock().unwrap();
     if let Some(e) = m.get_mut(user) {
-        e.0 = e.0.saturating_sub(1);
-        e.1 = e.1.saturating_sub(bytes);
-        if e.0 == 0 || e.1 == 0 {
+        *e = e.saturating_sub(1);
+        if *e == 0 {
             m.remove(user);
         }
     }
@@ -312,7 +301,6 @@ pub fn quota_release(state: &AppState, owner: &str, bytes: u64) {
 pub struct UploadPermit {
     state: Arc<AppState>,
     user: String,
-    bytes: u64,
 }
 
 impl UploadPermit {
@@ -320,23 +308,22 @@ impl UploadPermit {
         if bytes > state.cfg.max_upload {
             return Err(err(StatusCode::PAYLOAD_TOO_LARGE, "file too large"));
         }
-        if !upload_try_start(state, user, bytes) {
+        if !upload_try_start(state, user) {
             return Err(err(
                 StatusCode::TOO_MANY_REQUESTS,
-                "too much upload data in flight",
+                "too many uploads in flight",
             ));
         }
         Ok(UploadPermit {
             state: state.clone(),
             user: user.to_string(),
-            bytes,
         })
     }
 }
 
 impl Drop for UploadPermit {
     fn drop(&mut self) {
-        upload_finish(&self.state, &self.user, self.bytes);
+        upload_finish(&self.state, &self.user);
     }
 }
 

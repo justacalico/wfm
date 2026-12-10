@@ -447,7 +447,7 @@ pub fn spawn_janitor(state: Arc<AppState>) {
                     for u in stale {
                         let _ = tokio::fs::remove_file(&u.tmp).await;
                         crate::auth::quota_release(&state, &u.owner, u.size);
-                        crate::auth::upload_finish(&state, &u.user, u.size);
+                        crate::auth::upload_finish(&state, &u.user);
                     }
                     state
                         .handoffs
