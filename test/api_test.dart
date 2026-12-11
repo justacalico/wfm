@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:wfm/api.dart';
+
 import 'helpers.dart';
 
 FakeClient client(Map<String, dynamic> canned) => FakeClient(apiRoutes(canned));
@@ -50,8 +52,12 @@ void main() {
       expect(m.rank, 1);
       final t = User.fromJson({'role': 'teacher'});
       expect(t.rank, 2);
-      final a = User.fromJson(
-          {'role': 'admin', 'disabled': true, 'studentId': 'S1', 'note': 'n'});
+      final a = User.fromJson({
+        'role': 'admin',
+        'disabled': true,
+        'studentId': 'S1',
+        'note': 'n',
+      });
       expect(a.rank, 3);
       expect(a.disabled, isTrue);
       expect(a.studentId, 'S1');
@@ -63,7 +69,7 @@ void main() {
       final c = Caps.fromJson({
         'creatable': ['student'],
         'canManage': true,
-        'canAudit': true
+        'canAudit': true,
       });
       expect(c.creatable, ['student']);
       expect(c.manage, isTrue);
@@ -84,18 +90,24 @@ void main() {
       expect(leaf.doneLeafCount, 1);
       expect(leaf.checkState, isTrue);
       expect(leaf.completion, 1);
-      final partial = ProgressItem(id: 'p', title: 'Parent', children: [
-        leaf,
-        ProgressItem(id: 'b', title: 'Other'),
-      ]);
+      final partial = ProgressItem(
+        id: 'p',
+        title: 'Parent',
+        children: [
+          leaf,
+          ProgressItem(id: 'b', title: 'Other'),
+        ],
+      );
       expect(partial.leafCount, 2);
       expect(partial.doneLeafCount, 1);
       expect(partial.checkState, isNull);
       expect(partial.completion, .5);
       expect((partial.toJson()['children'] as List).length, 2);
-      final none = ProgressItem(id: 'n', title: 'None', children: [
-        ProgressItem(id: 'x', title: 'X'),
-      ]);
+      final none = ProgressItem(
+        id: 'n',
+        title: 'None',
+        children: [ProgressItem(id: 'x', title: 'X')],
+      );
       expect(none.checkState, isFalse);
       final all = ProgressItem(id: 'all', title: 'All', children: [leaf]);
       expect(all.checkState, isTrue);
@@ -104,8 +116,8 @@ void main() {
         'title': 'Json',
         'done': true,
         'children': [
-          {'id': 'c', 'title': 'Child'}
-        ]
+          {'id': 'c', 'title': 'Child'},
+        ],
       });
       expect(parsed.children.single.title, 'Child');
     });
@@ -113,8 +125,10 @@ void main() {
     test('Project/FileEntry/RenderJob/RenderNode/AuditEntry', () {
       expect(Project.fromJson({}).displayName, '');
       expect(Project.fromJson({'name': 'n'}).displayName, 'n');
-      expect(Project.fromJson({'relationship': 'student'}).relationship,
-          'student');
+      expect(
+        Project.fromJson({'relationship': 'student'}).relationship,
+        'student',
+      );
       final f = FileEntry.fromJson({'name': 'x', 'type': 'dir'});
       expect(f.isDir, isTrue);
       expect(FileEntry.fromJson({}).isDir, isFalse);
@@ -123,7 +137,7 @@ void main() {
         'progress': 1,
         'projectId': 'p1',
         'projectName': 'Short Film',
-        'userId': 'u1'
+        'userId': 'u1',
       });
       expect(r.active, isTrue);
       expect(r.projectId, 'p1');
@@ -140,7 +154,7 @@ void main() {
         'actorName': 'x',
         'action': 'y',
         'target': 'z',
-        'detail': 'd'
+        'detail': 'd',
       });
       expect(a.actor, 'x');
       expect(a.detail, 'd');
@@ -199,7 +213,7 @@ void main() {
         'ownerUsername': 'ada',
         'ownerName': 'Ada',
         'ownerAvatar': 'a.png',
-        'projectName': 'Film'
+        'projectName': 'Film',
       });
       expect(video.id, 'v1');
       expect(video.showOnWfm, isTrue);
@@ -210,65 +224,85 @@ void main() {
       for (final status in ['queued', 'processing']) {
         expect(YouTubeUpload.fromJson({'status': status}).active, isTrue);
       }
-      expect(YouTubeUpload.fromJson({'status': 'auth_required'}).needsReconnect,
-          isTrue);
+      expect(
+        YouTubeUpload.fromJson({'status': 'auth_required'}).needsReconnect,
+        isTrue,
+      );
     });
   });
 
   group('Api', () {
     test('needsSetup', () async {
-      final api = Api(client({
-        'GET /api/setup': {'needsSetup': true}
-      }));
+      final api = Api(
+        client({
+          'GET /api/setup': {'needsSetup': true},
+        }),
+      );
       expect(await api.needsSetup(), isTrue);
-      final api2 = Api(client({
-        'GET /api/setup': {'needsSetup': false}
-      }));
+      final api2 = Api(
+        client({
+          'GET /api/setup': {'needsSetup': false},
+        }),
+      );
       expect(await api2.needsSetup(), isFalse);
     });
 
     test('youtube endpoints', () async {
       final bodies = <String>[];
-      final api = Api(FakeClient({
-        'GET /api/providers/youtube': (_) =>
-            {'configured': true, 'connected': true, 'channelTitle': 'School'},
-        'GET /api/youtube/uploads': (_) => [
-              {'id': 'y1', 'status': 'queued'}
-            ],
-        'GET /api/videos': (_) => [
-              {'id': 'v1', 'ownerUsername': 'ada', 'ownerName': 'Ada'}
-            ],
-        'POST /api/renders/r1/youtube': (req) {
-          bodies.add(req.body);
-          return {'id': 'y1', 'status': 'queued'};
-        },
-        'POST /api/projects/p1/youtube': (req) {
-          bodies.add(req.body);
-          return {'id': 'y2', 'status': 'queued'};
-        },
-        'PATCH /api/youtube/uploads/y1': (req) {
-          bodies.add(req.body);
-          return {'id': 'y1', 'status': 'published'};
-        },
-        'POST /api/providers/youtube/accounts/a1/disconnect': (_) =>
-            {'ok': true},
-      }));
+      final api = Api(
+        FakeClient({
+          'GET /api/providers/youtube': (_) => {
+                'configured': true,
+                'connected': true,
+                'channelTitle': 'School',
+              },
+          'GET /api/youtube/uploads': (_) => [
+                {'id': 'y1', 'status': 'queued'},
+              ],
+          'GET /api/videos': (_) => [
+                {'id': 'v1', 'ownerUsername': 'ada', 'ownerName': 'Ada'},
+              ],
+          'POST /api/renders/r1/youtube': (req) {
+            bodies.add(req.body);
+            return {'id': 'y1', 'status': 'queued'};
+          },
+          'POST /api/projects/p1/youtube': (req) {
+            bodies.add(req.body);
+            return {'id': 'y2', 'status': 'queued'};
+          },
+          'PATCH /api/youtube/uploads/y1': (req) {
+            bodies.add(req.body);
+            return {'id': 'y1', 'status': 'published'};
+          },
+          'POST /api/providers/youtube/accounts/a1/disconnect': (_) => {
+                'ok': true,
+              },
+        }),
+      );
       api.baseUrl = 'https://wfm.test';
-      expect(api.youTubeConnectUrl(),
-          'https://wfm.test/api/providers/youtube/connect');
+      expect(
+        api.youTubeConnectUrl(),
+        'https://wfm.test/api/providers/youtube/connect',
+      );
       expect((await api.youTubeConnection()).channelTitle, 'School');
       expect((await api.youTubeUploads()).single.id, 'y1');
-      expect((await api.videos(search: 'robot', limit: 40)).single.ownerName,
-          'Ada');
+      expect(
+        (await api.videos(search: 'robot', limit: 40)).single.ownerName,
+        'Ada',
+      );
       final localThumb = YouTubeThumbnailInput.local(
-          'cover.jpg', Uint8List.fromList(const [0xff, 0xd8, 0xff, 1]));
-      final upload = await api.createYouTubeUpload('r1',
-          title: 'Title',
-          description: 'Desc',
-          privacy: 'public',
-          showOnWfm: true,
-          accountId: 'a1',
-          thumbnail: localThumb);
+        'cover.jpg',
+        Uint8List.fromList(const [0xff, 0xd8, 0xff, 1]),
+      );
+      final upload = await api.createYouTubeUpload(
+        'r1',
+        title: 'Title',
+        description: 'Desc',
+        privacy: 'public',
+        showOnWfm: true,
+        accountId: 'a1',
+        thumbnail: localThumb,
+      );
       expect(upload.id, 'y1');
       expect(jsonDecode(bodies.first), {
         'title': 'Title',
@@ -276,15 +310,17 @@ void main() {
         'privacy': 'public',
         'showOnWfm': true,
         'accountId': 'a1',
-        'thumbnailData': base64Encode(localThumb.bytes)
+        'thumbnailData': base64Encode(localThumb.bytes),
       });
       final projectThumb = YouTubeThumbnailInput.project('Art/cover.png');
       final fileUpload = await api.createYouTubeFileUpload(
-          'p1', 'Exports/final.mp4',
-          title: 'File title',
-          description: 'File desc',
-          privacy: 'unlisted',
-          thumbnail: projectThumb);
+        'p1',
+        'Exports/final.mp4',
+        title: 'File title',
+        description: 'File desc',
+        privacy: 'unlisted',
+        thumbnail: projectThumb,
+      );
       expect(fileUpload.id, 'y2');
       expect(jsonDecode(bodies.last), {
         'path': 'Exports/final.mp4',
@@ -292,18 +328,20 @@ void main() {
         'description': 'File desc',
         'privacy': 'unlisted',
         'showOnWfm': false,
-        'thumbnailPath': 'Art/cover.png'
+        'thumbnailPath': 'Art/cover.png',
       });
-      await api.updateYouTubeUpload('y1',
-          title: 'Title',
-          description: 'Desc',
-          privacy: 'public',
-          thumbnail: localThumb);
+      await api.updateYouTubeUpload(
+        'y1',
+        title: 'Title',
+        description: 'Desc',
+        privacy: 'public',
+        thumbnail: localThumb,
+      );
       expect(jsonDecode(bodies.last), {
         'title': 'Title',
         'description': 'Desc',
         'privacy': 'public',
-        'thumbnailData': base64Encode(localThumb.bytes)
+        'thumbnailData': base64Encode(localThumb.bytes),
       });
       await api.disconnectProviderAccount('youtube', 'a1');
     });
@@ -317,8 +355,12 @@ void main() {
         },
       });
       final api = Api(c);
-      final u = await api.setupOwner('ada', 'pw', 'Ada',
-          trustedProxies: ' 10.0.0.0/8 ');
+      final u = await api.setupOwner(
+        'ada',
+        'pw',
+        'Ada',
+        trustedProxies: ' 10.0.0.0/8 ',
+      );
       expect(u.username, 'ada');
       expect(api.csrf, 't');
       expect(jsonDecode(bodies.single)['trustedProxies'], '10.0.0.0/8');
@@ -329,11 +371,13 @@ void main() {
     });
 
     test('login/me/logout', () async {
-      final api = Api(client({
-        'POST /api/login': {'csrf': 'x', 'user': userJson},
-        'GET /api/me': {'csrf': 'x', 'user': userJson},
-        'POST /api/logout': {'ok': true},
-      }));
+      final api = Api(
+        client({
+          'POST /api/login': {'csrf': 'x', 'user': userJson},
+          'GET /api/me': {'csrf': 'x', 'user': userJson},
+          'POST /api/logout': {'ok': true},
+        }),
+      );
       await api.login('ada', 'pw');
       expect(api.user?.username, 'ada');
       expect(api.csrf, 'x');
@@ -345,22 +389,22 @@ void main() {
     });
 
     test('me returns null on 401 and logout swallows errors', () async {
-      final api = Api(client({
-        'GET /api/me': 401,
-        'POST /api/logout': 500,
-      }));
+      final api = Api(client({'GET /api/me': 401, 'POST /api/logout': 500}));
       expect(await api.me(), isNull);
       await api.logout();
       expect(api.user, isNull);
     });
 
     test('_go error paths', () async {
-      final api = Api(client({
-        'GET /api/version': {'version': '2.0', 'videosEnabled': false},
-        'POST /api/login': 403,
-      }));
+      final api = Api(
+        client({
+          'GET /api/version': {'version': '2.0', 'videosEnabled': false},
+          'POST /api/login': 403,
+        }),
+      );
       expect(await api.serverVersion(), '2.0');
       expect(api.videosEnabled.value, isFalse);
+      expect(api.pages.value.videos, isFalse);
       expect(() => api.login('a', 'b'), throwsA(isA<ApiException>()));
       final c2 = FakeClient({
         'GET /api/version': (_) => http.Response('garbage{', 200),
@@ -390,11 +434,54 @@ void main() {
       expect(defaults.allowOutdatedDesktopClients, isFalse);
       expect(defaults.allowOutdatedMobileClients, isTrue);
       expect(defaults.videosEnabled, isTrue);
-      final disabled = ServerVersionInfo.fromJson(
-          {'version': '2.0', 'videosEnabled': false});
+      expect(defaults.pages.home, isTrue);
+      expect(defaults.pages.downloads, isTrue);
+      final disabled = ServerVersionInfo.fromJson({
+        'version': '2.0',
+        'videosEnabled': false,
+      });
       expect(disabled.videosEnabled, isFalse);
-      final info = ServerVersionInfo.fromJson(
-          {'version': '2.0', 'allowOutdatedClients': true});
+      expect(disabled.pages.videos, isTrue);
+      final pagesOff = ServerVersionInfo.fromJson({
+        'version': '2.0',
+        'pages': {
+          'home': false,
+          'shared': false,
+          'announcements': false,
+          'manage': false,
+          'videos': false,
+          'review': false,
+          'logs': false,
+          'downloads': false,
+        },
+      });
+      expect(pagesOff.pages.home, isFalse);
+      expect(pagesOff.pages.shared, isFalse);
+      expect(pagesOff.pages.announcements, isFalse);
+      expect(pagesOff.pages.manage, isFalse);
+      expect(pagesOff.pages.videos, isFalse);
+      expect(pagesOff.pages.review, isFalse);
+      expect(pagesOff.pages.logs, isFalse);
+      expect(pagesOff.pages.downloads, isFalse);
+      var flags = const PageFlags();
+      for (final key in [
+        'home',
+        'shared',
+        'announcements',
+        'manage',
+        'videos',
+        'review',
+        'logs',
+        'downloads',
+      ]) {
+        flags = flags.set(key, false);
+      }
+      expect(flags.home, isFalse);
+      expect(flags.set('other', true).home, isFalse);
+      final info = ServerVersionInfo.fromJson({
+        'version': '2.0',
+        'allowOutdatedClients': true,
+      });
       expect(info.version, '2.0');
       expect(info.allowOutdatedWebClients, isTrue);
       expect(info.allowOutdatedDesktopClients, isTrue);
@@ -410,25 +497,27 @@ void main() {
     });
 
     test('roles/serverSettings/saveSettings', () async {
-      final api = Api(client({
-        'GET /api/roles': {
-          'creatable': ['student'],
-          'canManage': true,
-          'canAudit': false
-        },
-        'GET /api/settings': {
-          'trustedProxies': '10.0.0.0/8',
-          'backupCount': 6,
-          'allowOutdatedWebClients': false,
-          'allowOutdatedDesktopClients': false,
-          'allowOutdatedMobileClients': true,
-        },
-        'PUT /api/settings': {'ok': true},
-        'GET /api/projects/p1/proxy-status': {
-          'policy': 'user',
-          'generating': <String>[]
-        },
-      }));
+      final api = Api(
+        client({
+          'GET /api/roles': {
+            'creatable': ['student'],
+            'canManage': true,
+            'canAudit': false,
+          },
+          'GET /api/settings': {
+            'trustedProxies': '10.0.0.0/8',
+            'backupCount': 6,
+            'allowOutdatedWebClients': false,
+            'allowOutdatedDesktopClients': false,
+            'allowOutdatedMobileClients': true,
+          },
+          'PUT /api/settings': {'ok': true},
+          'GET /api/projects/p1/proxy-status': {
+            'policy': 'user',
+            'generating': <String>[],
+          },
+        }),
+      );
       final caps = await api.roles();
       expect(caps.manage, isTrue);
       expect(api.caps.creatable, ['student']);
@@ -441,8 +530,17 @@ void main() {
       expect(settings.allowOutdatedDesktopClients, isFalse);
       expect(settings.allowOutdatedMobileClients, isTrue);
       expect(settings.videosEnabled, isTrue);
-      expect(ServerSettings.fromJson({'videosEnabled': false}).videosEnabled,
-          isFalse);
+      expect(settings.pages.home, isTrue);
+      expect(
+        ServerSettings.fromJson({'videosEnabled': false}).videosEnabled,
+        isFalse,
+      );
+      expect(
+        ServerSettings.fromJson({
+          'pages': {'home': false, 'logs': false},
+        }).pages.logs,
+        isFalse,
+      );
       await api.saveSettings('192.168.0.1');
       expect(jsonDecode(lastRequest!.body)['trustedProxies'], '192.168.0.1');
       expect(lastRequest!.headers['x-csrf-token'], isNull);
@@ -467,6 +565,18 @@ void main() {
         'videosEnabled': false,
       });
       expect(api.videosEnabled.value, isFalse);
+      expect(api.pages.value.videos, isFalse);
+      await api.savePageEnabled('home', false);
+      expect(jsonDecode(lastRequest!.body), {
+        'trustedProxies': '10.0.0.0/8',
+        'pages': {'home': false},
+      });
+      expect(api.pages.value.home, isFalse);
+      expect(api.videosEnabled.value, isFalse);
+      await api.savePageEnabled('videos', true);
+      expect(jsonDecode(lastRequest!.body)['pages'], {'videos': true});
+      expect(api.videosEnabled.value, isTrue);
+      expect(api.pages.value.videos, isTrue);
       await api.saveAllowOutdatedClients(web: true);
       expect(jsonDecode(lastRequest!.body), {
         'trustedProxies': '10.0.0.0/8',
@@ -500,32 +610,34 @@ void main() {
     });
 
     test('projects/files/upload/mkdir/move/delete', () async {
-      final api = Api(client({
-        'GET /api/projects': [
-          {'id': 'p1', 'name': 'n', 'displayName': 'N', 'createdAt': 1}
-        ],
-        'POST /api/projects': {'id': 'p2', 'name': 'n2', 'displayName': 'n2'},
-        'GET /api/projects/p1': {
-          'id': 'p1',
-          'name': 'n',
-          'displayName': 'N',
-          'createdAt': 1
-        },
-        'GET /api/folders': [
-          {'id': 'f1', 'name': 'Class A', 'parentId': ''}
-        ],
-        'POST /api/folders': {'id': 'f2', 'name': 'f2', 'parentId': 'f1'},
-        'PATCH *': {'ok': true},
-        'DELETE *': {'ok': true},
-        'GET /api/projects/p1/files': [
-          {'name': 'a.txt', 'path': 'a.txt', 'type': 'file'}
-        ],
-        'GET /api/accounts/u2/projects': [
-          {'id': 'sp', 'name': 's', 'ownerId': 'u2', 'access': 'view'}
-        ],
-        'POST *': {'ok': true},
-        'PUT *': {'ok': true},
-      }));
+      final api = Api(
+        client({
+          'GET /api/projects': [
+            {'id': 'p1', 'name': 'n', 'displayName': 'N', 'createdAt': 1},
+          ],
+          'POST /api/projects': {'id': 'p2', 'name': 'n2', 'displayName': 'n2'},
+          'GET /api/projects/p1': {
+            'id': 'p1',
+            'name': 'n',
+            'displayName': 'N',
+            'createdAt': 1,
+          },
+          'GET /api/folders': [
+            {'id': 'f1', 'name': 'Class A', 'parentId': ''},
+          ],
+          'POST /api/folders': {'id': 'f2', 'name': 'f2', 'parentId': 'f1'},
+          'PATCH *': {'ok': true},
+          'DELETE *': {'ok': true},
+          'GET /api/projects/p1/files': [
+            {'name': 'a.txt', 'path': 'a.txt', 'type': 'file'},
+          ],
+          'GET /api/accounts/u2/projects': [
+            {'id': 'sp', 'name': 's', 'ownerId': 'u2', 'access': 'view'},
+          ],
+          'POST *': {'ok': true},
+          'PUT *': {'ok': true},
+        }),
+      );
       final ps = await api.projects();
       expect(ps.single.id, 'p1');
       final p1 = await api.project('p1');
@@ -573,22 +685,24 @@ void main() {
 
     test('manifest/backups/createBackup', () async {
       var calls = 0;
-      final api = Api(FakeClient({
-        'GET /api/projects/p1/manifest': (_) => [
-              {
-                'name': 'project.fcproj',
-                'path': 'project.fcproj',
-                'type': 'file'
-              }
-            ],
-        'GET /api/projects/p1/backups': (_) => calls++ == 0
-            ? {
-                'backups': ['a.fcproj'],
-                'limit': 3
-              }
-            : {'backups': []},
-        'POST /api/projects/p1/backups': (_) => {'ok': true},
-      }));
+      final api = Api(
+        FakeClient({
+          'GET /api/projects/p1/manifest': (_) => [
+                {
+                  'name': 'project.fcproj',
+                  'path': 'project.fcproj',
+                  'type': 'file',
+                },
+              ],
+          'GET /api/projects/p1/backups': (_) => calls++ == 0
+              ? {
+                  'backups': ['a.fcproj'],
+                  'limit': 3,
+                }
+              : {'backups': []},
+          'POST /api/projects/p1/backups': (_) => {'ok': true},
+        }),
+      );
       expect((await api.manifest('p1')).single.path, 'project.fcproj');
       final b = await api.backups('p1');
       expect(b.names, ['a.fcproj']);
@@ -600,14 +714,20 @@ void main() {
         'path': 'project.fcproj',
         'replaceOldest': false,
       });
-      await api.createBackup('p1', 'deckcraft', 'Boards/b.deckcraft',
-          replaceOldest: true);
+      await api.createBackup(
+        'p1',
+        'deckcraft',
+        'Boards/b.deckcraft',
+        replaceOldest: true,
+      );
       expect(jsonDecode(lastRequest!.body)['replaceOldest'], true);
 
-      final limited = Api(FakeClient({
-        'POST /api/projects/p1/backups': (_) =>
-            http.Response('{"error":"backup limit reached","limit":3}', 409),
-      }));
+      final limited = Api(
+        FakeClient({
+          'POST /api/projects/p1/backups': (_) =>
+              http.Response('{"error":"backup limit reached","limit":3}', 409),
+        }),
+      );
       try {
         await limited.createBackup('p1', 'filmcraft', 'project.fcproj');
         fail('expected');
@@ -620,44 +740,53 @@ void main() {
     test('chunked upload flow', () async {
       final chunks = <List<int>>[];
       String? startPath;
-      final api = Api(FakeClient({
-        'POST /api/projects/p1/files/upload': (req) {
-          startPath = jsonDecode(req.body)['path'];
-          return {'id': 'u1'};
-        },
-        'PUT /api/uploads/u1/chunk': (req) {
-          chunks.add(req.bodyBytes);
-          return {'received': 0};
-        },
-        'GET /api/uploads/u1': (req) => {'received': 4},
-        'POST /api/uploads/u1/complete': (req) => {'ok': true},
-      }));
+      final api = Api(
+        FakeClient({
+          'POST /api/projects/p1/files/upload': (req) {
+            startPath = jsonDecode(req.body)['path'];
+            return {'id': 'u1'};
+          },
+          'PUT /api/uploads/u1/chunk': (req) {
+            chunks.add(req.bodyBytes);
+            return {'received': 0};
+          },
+          'GET /api/uploads/u1': (req) => {'received': 4},
+          'POST /api/uploads/u1/complete': (req) => {'ok': true},
+        }),
+      );
       api.chunkSize = 4;
       await api.upload('p1', 'a.bin', Uint8List.fromList([1, 2, 3, 4, 5, 6]));
       expect(startPath, 'a.bin');
       expect(chunks, [
         [1, 2, 3, 4],
-        [5, 6]
+        [5, 6],
       ]);
       expect(await api.uploadReceived('u1'), 4);
       final prog = <List<int>>[];
-      await api.uploadChunked('p1', 'b.bin', 6,
-          (a, b) async => Uint8List(b - a), (s, t) => prog.add([s, t]));
+      await api.uploadChunked(
+        'p1',
+        'b.bin',
+        6,
+        (a, b) async => Uint8List(b - a),
+        (s, t) => prog.add([s, t]),
+      );
       expect(prog.last, [6, 6]);
 
       final streamed = <List<int>>[];
-      final apiS = Api(FakeClient({
-        'POST /api/projects/p1/files/upload': (_) => {'id': 'u1'},
-        'PUT /api/uploads/u1/chunk': (req) {
-          streamed.add(req.bodyBytes);
-          return {'ok': true};
-        },
-        'POST /api/uploads/u1/complete': (_) => {'ok': true},
-        'PUT /api/projects/p1/files': (req) {
-          streamed.add(req.bodyBytes);
-          return {'ok': true};
-        },
-      }));
+      final apiS = Api(
+        FakeClient({
+          'POST /api/projects/p1/files/upload': (_) => {'id': 'u1'},
+          'PUT /api/uploads/u1/chunk': (req) {
+            streamed.add(req.bodyBytes);
+            return {'ok': true};
+          },
+          'POST /api/uploads/u1/complete': (_) => {'ok': true},
+          'PUT /api/projects/p1/files': (req) {
+            streamed.add(req.bodyBytes);
+            return {'ok': true};
+          },
+        }),
+      );
       apiS.chunkSize = 4;
       final live = <int>[];
       await apiS.uploadChunkedStream('p1', 'c.bin', 6, (a, b) async* {
@@ -669,103 +798,136 @@ void main() {
       }, (s, _) => live.add(s));
       expect(streamed, [
         [1, 2, 3, 4],
-        [5, 6]
+        [5, 6],
       ]);
       expect(live.first, lessThan(6));
       expect(live.last, 6);
       await apiS.uploadStream(
-          'p1', 'd.bin', Stream.value(Uint8List.fromList([7, 8])), 2);
+        'p1',
+        'd.bin',
+        Stream.value(Uint8List.fromList([7, 8])),
+        2,
+      );
       expect(streamed.last, [7, 8]);
     });
 
     test('stream upload cleans up a closed request', () async {
       await expectLater(
-          Api(_ClosedUpload()).uploadStream(
-              'p1', 'e.bin', Stream.value(Uint8List.fromList([1])), 1),
-          throwsA(isA<StateError>()));
+        Api(
+          _ClosedUpload(),
+        ).uploadStream('p1', 'e.bin', Stream.value(Uint8List.fromList([1])), 1),
+        throwsA(isA<StateError>()),
+      );
     });
 
     test('chunked upload 413 stepdown and aborts', () async {
       final sizes = <int>[];
       var aborts = 0;
-      final api = Api(FakeClient({
-        'POST *': (req) => {'id': 'u1'},
-        'PUT *': (req) {
-          sizes.add(req.bodyBytes.length);
-          return req.bodyBytes.length > 1048576
-              ? http.Response('{"error":"too large"}', 413)
-              : {'ok': true};
-        },
-        'DELETE *': (req) {
-          aborts++;
-          return {'ok': true};
-        },
-      }));
+      final api = Api(
+        FakeClient({
+          'POST *': (req) => {'id': 'u1'},
+          'PUT *': (req) {
+            sizes.add(req.bodyBytes.length);
+            return req.bodyBytes.length > 1048576
+                ? http.Response('{"error":"too large"}', 413)
+                : {'ok': true};
+          },
+          'DELETE *': (req) {
+            aborts++;
+            return {'ok': true};
+          },
+        }),
+      );
       api.chunkSize = 2 * 1048576;
       await api.uploadChunked(
-          'p1', 'a', 3 * 1048576, (a, b) async => Uint8List(b - a));
+        'p1',
+        'a',
+        3 * 1048576,
+        (a, b) async => Uint8List(b - a),
+      );
       expect(sizes, [2 * 1048576, 1048576, 1048576, 1048576]);
       expect(aborts, 0);
-      final api2 = Api(FakeClient({
-        'POST *': (req) => {'id': 'u2'},
-        'PUT *': (_) => http.Response('{"error":"too large"}', 413),
-        'DELETE *': (req) {
-          aborts++;
-          return {'ok': true};
-        },
-      }));
+      final api2 = Api(
+        FakeClient({
+          'POST *': (req) => {'id': 'u2'},
+          'PUT *': (_) => http.Response('{"error":"too large"}', 413),
+          'DELETE *': (req) {
+            aborts++;
+            return {'ok': true};
+          },
+        }),
+      );
       api2.chunkSize = 4;
       await expectLater(
-          api2.upload('p1', 'b', Uint8List.fromList([1, 2, 3, 4, 5])),
-          throwsA(isA<ApiException>()));
+        api2.upload('p1', 'b', Uint8List.fromList([1, 2, 3, 4, 5])),
+        throwsA(isA<ApiException>()),
+      );
       expect(aborts, 1);
-      final api3 = Api(FakeClient({
-        'POST *': (req) => {'id': 'u3'},
-        'PUT *': (_) => http.Response('{"error":"boom"}', 500),
-        'DELETE *': (req) {
-          aborts++;
-          return {'ok': true};
-        },
-      }));
+      final api3 = Api(
+        FakeClient({
+          'POST *': (req) => {'id': 'u3'},
+          'PUT *': (_) => http.Response('{"error":"boom"}', 500),
+          'DELETE *': (req) {
+            aborts++;
+            return {'ok': true};
+          },
+        }),
+      );
       api3.chunkSize = 2;
-      await expectLater(api3.upload('p1', 'c', Uint8List.fromList([1, 2, 3])),
-          throwsA(isA<ApiException>()));
+      await expectLater(
+        api3.upload('p1', 'c', Uint8List.fromList([1, 2, 3])),
+        throwsA(isA<ApiException>()),
+      );
       expect(aborts, 2);
     });
 
     test('instant upload posts the digest and reports hits', () async {
-      final api = Api(client({
-        'POST /api/projects/p1/files/instant': {'stored': true},
-      }));
+      final api = Api(
+        client({
+          'POST /api/projects/p1/files/instant': {'stored': true},
+        }),
+      );
       expect(await api.instantUpload('p1', 'Raw/a.mp4', 'abc', 12), isTrue);
       expect(jsonDecode(lastRequest!.body), {
         'path': 'Raw/a.mp4',
         'sha256': 'abc',
         'size': 12,
         'clientId': '',
-        'base': ''
+        'base': '',
       });
-      final miss = Api(client({
-        'POST /api/projects/p1/files/instant': {'stored': false},
-      }));
+      final miss = Api(
+        client({
+          'POST /api/projects/p1/files/instant': {'stored': false},
+        }),
+      );
       expect(await miss.instantUpload('p1', 'Raw/a.mp4', 'abc', 12), isFalse);
     });
 
     test('urls', () {
       final api = Api(client({}));
       expect(api.projectUrl('p1'), '/filmcraft/wfm.html?project=p1');
-      expect(api.projectUrl('p1', theme: 'dark'),
-          '/filmcraft/wfm.html?project=p1&theme=dark');
+      expect(
+        api.projectUrl('p1', theme: 'dark'),
+        '/filmcraft/wfm.html?project=p1&theme=dark',
+      );
       expect(api.scriptUrl('p1'), '/scriptcraft/wfm.html?project=p1');
-      expect(api.scriptUrl('p1', theme: 'dark'),
-          '/scriptcraft/wfm.html?project=p1&theme=dark');
+      expect(
+        api.scriptUrl('p1', theme: 'dark'),
+        '/scriptcraft/wfm.html?project=p1&theme=dark',
+      );
       expect(api.deckUrl('p1'), '/deckcraft/wfm.html?project=p1');
-      expect(api.deckUrl('p1', theme: 'dark'),
-          '/deckcraft/wfm.html?project=p1&theme=dark');
-      expect(api.downloadUrl('p1', 'a b.mp4'),
-          '/api/projects/p1/download?path=a%20b.mp4');
-      expect(api.downloadUrl('p1', 'a.mp4', dl: true),
-          '/api/projects/p1/download?path=a.mp4&dl=true');
+      expect(
+        api.deckUrl('p1', theme: 'dark'),
+        '/deckcraft/wfm.html?project=p1&theme=dark',
+      );
+      expect(
+        api.downloadUrl('p1', 'a b.mp4'),
+        '/api/projects/p1/download?path=a%20b.mp4',
+      );
+      expect(
+        api.downloadUrl('p1', 'a.mp4', dl: true),
+        '/api/projects/p1/download?path=a.mp4&dl=true',
+      );
     });
 
     test('imageHeaders carries the bearer token when signed in', () {
@@ -778,9 +940,14 @@ void main() {
     test('downloadInto signs out on 401 and reports other errors', () async {
       var signedOut = false;
       String? token;
-      final api = Api(client({
-        'GET /api/projects/p1/download': http.Response('{"error":"gone"}', 401),
-      }))
+      final api = Api(
+        client({
+          'GET /api/projects/p1/download': http.Response(
+            '{"error":"gone"}',
+            401,
+          ),
+        }),
+      )
         ..user = User.fromJson(userJson)
         ..csrf = 'c'
         ..sessionToken = 's'
@@ -790,69 +957,94 @@ void main() {
         ..onSignedOut = (() {
           signedOut = true;
         });
-      await expectLater(api.downloadInto('p1', 'a', _DevNull()),
-          throwsA(predicate((e) => e is ApiException && e.status == 401)));
+      await expectLater(
+        api.downloadInto('p1', 'a', _DevNull()),
+        throwsA(predicate((e) => e is ApiException && e.status == 401)),
+      );
       expect(api.user, isNull);
       expect(api.csrf, isEmpty);
       expect(api.sessionToken, isEmpty);
       expect(token, '');
       expect(signedOut, isTrue);
 
-      final api2 = Api(client({
-        'GET /api/projects/p1/download': http.Response('{"error":"down"}', 500),
-      }));
-      await expectLater(api2.downloadInto('p1', 'a', _DevNull()),
-          throwsA(predicate((e) => e is ApiException && e.status == 500)));
+      final api2 = Api(
+        client({
+          'GET /api/projects/p1/download': http.Response(
+            '{"error":"down"}',
+            500,
+          ),
+        }),
+      );
+      await expectLater(
+        api2.downloadInto('p1', 'a', _DevNull()),
+        throwsA(predicate((e) => e is ApiException && e.status == 500)),
+      );
     });
 
     test('desktop baseUrl, bearer token and handoff', () async {
-      final api = Api(client({
-        'POST /api/login': {'user': userJson, 'csrf': 'c', 'token': 'sess'},
-        'GET /api/me': {'user': userJson, 'csrf': 'c'},
-        'POST /api/logout': {'ok': true},
-        'POST /api/handoff': {'t': 'h9'},
-      }));
+      final api = Api(
+        client({
+          'POST /api/login': {'user': userJson, 'csrf': 'c', 'token': 'sess'},
+          'GET /api/me': {'user': userJson, 'csrf': 'c'},
+          'POST /api/logout': {'ok': true},
+          'POST /api/handoff': {'t': 'h9'},
+        }),
+      );
       api.baseUrl = 'https://s.example';
       await api.login('ada', 'pw');
       expect(api.sessionToken, 'sess');
       await api.me();
       expect(lastRequest!.headers['authorization'], 'Bearer sess');
-      expect(api.projectUrl('p1'),
-          'https://s.example/filmcraft/wfm.html?project=p1');
-      expect(api.scriptUrl('p1'),
-          'https://s.example/scriptcraft/wfm.html?project=p1');
       expect(
-          api.deckUrl('p1'), 'https://s.example/deckcraft/wfm.html?project=p1');
-      expect(api.renderUrl('p1', 'r9'),
-          'https://s.example/filmcraft/wfm.html?project=p1&render=r9');
+        api.projectUrl('p1'),
+        'https://s.example/filmcraft/wfm.html?project=p1',
+      );
+      expect(
+        api.scriptUrl('p1'),
+        'https://s.example/scriptcraft/wfm.html?project=p1',
+      );
+      expect(
+        api.deckUrl('p1'),
+        'https://s.example/deckcraft/wfm.html?project=p1',
+      );
+      expect(
+        api.renderUrl('p1', 'r9'),
+        'https://s.example/filmcraft/wfm.html?project=p1&render=r9',
+      );
       final u = await api.handoffUrl('/filmcraft/wfm.html?project=p1');
-      expect(u,
-          'https://s.example/api/handoff?t=h9&to=%2Ffilmcraft%2Fwfm.html%3Fproject%3Dp1');
-      expect(jsonDecode(lastRequest!.body)['to'],
-          '/filmcraft/wfm.html?project=p1');
+      expect(
+        u,
+        'https://s.example/api/handoff?t=h9&to=%2Ffilmcraft%2Fwfm.html%3Fproject%3Dp1',
+      );
+      expect(
+        jsonDecode(lastRequest!.body)['to'],
+        '/filmcraft/wfm.html?project=p1',
+      );
       await api.logout();
       expect(api.sessionToken, '');
     });
 
     test('renders', () async {
-      final api = Api(client({
-        'GET /api/projects/p1/renders': [
-          {'id': 'r1', 'status': 'done'}
-        ],
-        'GET /api/renders': [
-          {'id': 'r9', 'status': 'running', 'projectId': 'p1'}
-        ],
-        'POST /api/projects/p1/renders': {'id': 'r2', 'status': 'queued'},
-        'POST /api/renders/r2/cancel': {'ok': true},
-        'GET /api/projects/p1/render-info': {
-          'sequences': [
-            {'id': 21, 'name': 'Main Edit'}
+      final api = Api(
+        client({
+          'GET /api/projects/p1/renders': [
+            {'id': 'r1', 'status': 'done'},
           ],
-          'activeSequence': 21,
-          'serverRender': false,
-          'project': true,
-        },
-      }));
+          'GET /api/renders': [
+            {'id': 'r9', 'status': 'running', 'projectId': 'p1'},
+          ],
+          'POST /api/projects/p1/renders': {'id': 'r2', 'status': 'queued'},
+          'POST /api/renders/r2/cancel': {'ok': true},
+          'GET /api/projects/p1/render-info': {
+            'sequences': [
+              {'id': 21, 'name': 'Main Edit'},
+            ],
+            'activeSequence': 21,
+            'serverRender': false,
+            'project': true,
+          },
+        }),
+      );
       expect((await api.renders('p1')).single.id, 'r1');
       expect((await api.myRenders()).single.id, 'r9');
       expect(lastRequest!.url.query, 'offset=0&limit=100');
@@ -866,30 +1058,36 @@ void main() {
       expect(info.activeSequence, 21);
       expect(info.serverRender, isFalse);
       expect(info.project, isTrue);
-      expect(api.renderUrl('p1', 'r9'),
-          '/filmcraft/wfm.html?project=p1&render=r9');
-      expect(api.renderUrl('p1', 'r9', theme: 'oled'),
-          '/filmcraft/wfm.html?project=p1&render=r9&theme=oled');
+      expect(
+        api.renderUrl('p1', 'r9'),
+        '/filmcraft/wfm.html?project=p1&render=r9',
+      );
+      expect(
+        api.renderUrl('p1', 'r9', theme: 'oled'),
+        '/filmcraft/wfm.html?project=p1&render=r9&theme=oled',
+      );
     });
 
     test('accounts/audit/nodes', () async {
-      final api = Api(client({
-        'GET /api/accounts': [userJson],
-        'POST /api/accounts': userJson,
-        'PATCH /api/accounts/u1': userJson,
-        'POST /api/accounts/u1/password': {'ok': true},
-        'POST /api/accounts/u1/status': {'ok': true},
-        'POST /api/me/password': {'ok': true},
-        'GET /api/audit': [
-          {'ts': 1, 'action': 'login'}
-        ],
-        'GET /api/nodes': [
-          {'id': 'n1', 'name': 'box'}
-        ],
-        'POST /api/nodes': {'id': 'n2', 'name': 'box2', 'token': 'sekrit'},
-        'PATCH *': {'ok': true},
-        'DELETE *': {'ok': true},
-      }));
+      final api = Api(
+        client({
+          'GET /api/accounts': [userJson],
+          'POST /api/accounts': userJson,
+          'PATCH /api/accounts/u1': userJson,
+          'POST /api/accounts/u1/password': {'ok': true},
+          'POST /api/accounts/u1/status': {'ok': true},
+          'POST /api/me/password': {'ok': true},
+          'GET /api/audit': [
+            {'ts': 1, 'action': 'login'},
+          ],
+          'GET /api/nodes': [
+            {'id': 'n1', 'name': 'box'},
+          ],
+          'POST /api/nodes': {'id': 'n2', 'name': 'box2', 'token': 'sekrit'},
+          'PATCH *': {'ok': true},
+          'DELETE *': {'ok': true},
+        }),
+      );
       expect((await api.accounts()).single.username, 'ada');
       expect((await api.createAccount({'username': 'x'})).username, 'ada');
       expect((await api.updateAccount('u1', {'name': 'Ada'})).id, 'u1');
@@ -917,38 +1115,40 @@ void main() {
     });
 
     test('classes endpoints and model', () async {
-      final api = Api(client({
-        'GET /api/classes': [
-          {
-            'id': 'c1',
-            'name': 'Period 1',
+      final api = Api(
+        client({
+          'GET /api/classes': [
+            {
+              'id': 'c1',
+              'name': 'Period 1',
+              'ownerId': 'u1',
+              'unmanaged': false,
+              'members': 2,
+              'teachers': 1,
+              'createdAt': 9,
+            },
+          ],
+          'POST /api/classes': {
+            'id': 'c2',
+            'name': 'unmanaged',
             'ownerId': 'u1',
-            'unmanaged': false,
-            'members': 2,
-            'teachers': 1,
-            'createdAt': 9
-          }
-        ],
-        'POST /api/classes': {
-          'id': 'c2',
-          'name': 'unmanaged',
-          'ownerId': 'u1',
-          'unmanaged': true,
-          'members': 0,
-          'createdAt': 1
-        },
-        'PATCH /api/classes/c1': {'ok': true},
-        'DELETE /api/classes/c1': {'ok': true},
-        'GET /api/classes/c1/teachers': [
-          {'id': 't2', 'username': 'co', 'role': 'teacher'}
-        ],
-        'POST /api/classes/c1/teachers': {
-          'id': 't3',
-          'username': 'newco',
-          'role': 'teacher'
-        },
-        'DELETE /api/classes/c1/teachers/t2': {'ok': true},
-      }));
+            'unmanaged': true,
+            'members': 0,
+            'createdAt': 1,
+          },
+          'PATCH /api/classes/c1': {'ok': true},
+          'DELETE /api/classes/c1': {'ok': true},
+          'GET /api/classes/c1/teachers': [
+            {'id': 't2', 'username': 'co', 'role': 'teacher'},
+          ],
+          'POST /api/classes/c1/teachers': {
+            'id': 't3',
+            'username': 'newco',
+            'role': 'teacher',
+          },
+          'DELETE /api/classes/c1/teachers/t2': {'ok': true},
+        }),
+      );
       final cs = await api.classes();
       expect(cs.single.name, 'Period 1');
       expect(cs.single.members, 2);
@@ -974,45 +1174,47 @@ void main() {
   });
   group('invites', () {
     test('Invite model and endpoints', () async {
-      final api = Api(client({
-        'GET /api/invites': [
-          {
-            'id': 'i1',
-            'role': 'student',
-            'presetUsername': 'ann',
-            'presetName': 'Ann',
-            'usedBy': '',
-            'usedAt': 0,
-            'expiresAt': 9999999999,
-            'revoked': false,
-            'createdAt': 1
+      final api = Api(
+        client({
+          'GET /api/invites': [
+            {
+              'id': 'i1',
+              'role': 'student',
+              'presetUsername': 'ann',
+              'presetName': 'Ann',
+              'usedBy': '',
+              'usedAt': 0,
+              'expiresAt': 9999999999,
+              'revoked': false,
+              'createdAt': 1,
+            },
+            {
+              'id': 'i2',
+              'role': 'mod',
+              'usedBy': 'u9',
+              'usedAt': 5,
+              'expiresAt': 9999999999,
+              'createdAt': 1,
+            },
+            {'id': 'i3', 'role': 'student', 'expiresAt': 1, 'createdAt': 1},
+            {
+              'id': 'i4',
+              'role': 'student',
+              'expiresAt': 9999999999,
+              'revoked': true,
+              'createdAt': 1,
+            },
+          ],
+          'POST /api/invites': {'code': 'c9', 'invite': {}},
+          'DELETE /api/invites/i1': {'ok': true},
+          'GET /api/invites/c9': {'username': 'ann', 'name': 'Ann'},
+          'POST /api/invites/c9/redeem': {
+            'user': userJson,
+            'csrf': 'tok',
+            'token': 't',
           },
-          {
-            'id': 'i2',
-            'role': 'mod',
-            'usedBy': 'u9',
-            'usedAt': 5,
-            'expiresAt': 9999999999,
-            'createdAt': 1
-          },
-          {'id': 'i3', 'role': 'student', 'expiresAt': 1, 'createdAt': 1},
-          {
-            'id': 'i4',
-            'role': 'student',
-            'expiresAt': 9999999999,
-            'revoked': true,
-            'createdAt': 1
-          },
-        ],
-        'POST /api/invites': {'code': 'c9', 'invite': {}},
-        'DELETE /api/invites/i1': {'ok': true},
-        'GET /api/invites/c9': {'username': 'ann', 'name': 'Ann'},
-        'POST /api/invites/c9/redeem': {
-          'user': userJson,
-          'csrf': 'tok',
-          'token': 't'
-        },
-      }));
+        }),
+      );
       final inv = await api.invites();
       expect(inv.length, 4);
       expect(inv[0].presetUsername, 'ann');
@@ -1031,30 +1233,37 @@ void main() {
   });
   group('shares', () {
     test('Share model and endpoints', () async {
-      final api = Api(client({
-        'GET /api/projects/p1/shares': [
-          {
-            'id': 's1',
-            'projectId': 'p1',
-            'projectName': 'Short Film',
-            'inviterUsername': 'ada',
-            'inviteeId': 'u2',
-            'inviteeUsername': 'bob',
-            'inviteeName': 'Bob',
-            'level': 'view',
-            'status': 'pending',
-            'createdAt': 5
-          }
-        ],
-        'GET /api/shares': [
-          {'id': 's2', 'projectId': 'p2', 'level': 'edit', 'status': 'accepted'}
-        ],
-        'POST /api/projects/p1/shares': {'ok': true},
-        'PATCH /api/projects/p1/shares/s1': {'ok': true},
-        'DELETE /api/projects/p1/shares/s1': {'ok': true},
-        'POST /api/shares/s2/accept': {'ok': true},
-        'POST /api/shares/s3/decline': {'ok': true},
-      }));
+      final api = Api(
+        client({
+          'GET /api/projects/p1/shares': [
+            {
+              'id': 's1',
+              'projectId': 'p1',
+              'projectName': 'Short Film',
+              'inviterUsername': 'ada',
+              'inviteeId': 'u2',
+              'inviteeUsername': 'bob',
+              'inviteeName': 'Bob',
+              'level': 'view',
+              'status': 'pending',
+              'createdAt': 5,
+            },
+          ],
+          'GET /api/shares': [
+            {
+              'id': 's2',
+              'projectId': 'p2',
+              'level': 'edit',
+              'status': 'accepted',
+            },
+          ],
+          'POST /api/projects/p1/shares': {'ok': true},
+          'PATCH /api/projects/p1/shares/s1': {'ok': true},
+          'DELETE /api/projects/p1/shares/s1': {'ok': true},
+          'POST /api/shares/s2/accept': {'ok': true},
+          'POST /api/shares/s3/decline': {'ok': true},
+        }),
+      );
       final sh = (await api.projectShares('p1')).first;
       expect(sh.projectName, 'Short Film');
       expect(sh.inviteeUsername, 'bob');
@@ -1076,20 +1285,20 @@ void main() {
         'title': 'Plan',
         'done': false,
         'children': [
-          {'id': 'b', 'title': 'Script', 'done': true, 'children': []}
-        ]
+          {'id': 'b', 'title': 'Script', 'done': true, 'children': []},
+        ],
       };
       final bodies = <String>[];
       final c = FakeClient({
         'GET /api/me/progress-template': (_) => {
-              'items': [item]
+              'items': [item],
             },
         'PUT /api/me/progress-template': (req) {
           bodies.add(req.body);
           return {'items': jsonDecode(req.body)['items']};
         },
         'GET /api/projects/p1/progress': (_) => {
-              'items': [item]
+              'items': [item],
             },
         'PUT /api/projects/p1/progress': (req) {
           bodies.add(req.body);
@@ -1098,7 +1307,7 @@ void main() {
         'PATCH /api/projects/p1/progress/a': (req) {
           bodies.add(req.body);
           return {
-            'items': [item]
+            'items': [item],
           };
         },
       });
@@ -1107,41 +1316,47 @@ void main() {
       final items = [ProgressItem(id: 'a', title: 'Plan')];
       expect((await api.saveProgressTemplate(items)).single.id, 'a');
       expect(jsonDecode(bodies.last)['items'][0]['title'], 'Plan');
-      expect((await api.projectProgress('p1')).single.children.single.done,
-          isTrue);
+      expect(
+        (await api.projectProgress('p1')).single.children.single.done,
+        isTrue,
+      );
       expect((await api.saveProjectProgress('p1', items)).single.id, 'a');
       expect((await api.setProgressDone('p1', 'a', true)).single.id, 'a');
       expect(jsonDecode(bodies.last)['done'], isTrue);
 
-      final empty = Api(FakeClient({
-        'PUT /api/me/progress-template': (_) => {},
-        'PUT /api/projects/p1/progress': (_) => {},
-        'PATCH /api/projects/p1/progress/a': (_) => {},
-      }));
+      final empty = Api(
+        FakeClient({
+          'PUT /api/me/progress-template': (_) => {},
+          'PUT /api/projects/p1/progress': (_) => {},
+          'PATCH /api/projects/p1/progress/a': (_) => {},
+        }),
+      );
       expect(await empty.saveProgressTemplate(items), isEmpty);
       expect(await empty.saveProjectProgress('p1', items), isEmpty);
       expect(await empty.setProgressDone('p1', 'a', true), isEmpty);
     });
 
     test('duplicate and template endpoints', () async {
-      final api = Api(client({
-        'POST /api/projects/p1/duplicate': {
-          'id': 'p9',
-          'name': 'x copy',
-          'displayName': 'X (copy)',
-          'template': true
-        },
-        'PATCH /api/projects/p1': {'ok': true},
-        'GET /api/shares': [
-          {
-            'id': 's1',
-            'projectId': 'p1',
-            'level': 'edit',
-            'status': 'accepted',
-            'template': true
-          }
-        ],
-      }));
+      final api = Api(
+        client({
+          'POST /api/projects/p1/duplicate': {
+            'id': 'p9',
+            'name': 'x copy',
+            'displayName': 'X (copy)',
+            'template': true,
+          },
+          'PATCH /api/projects/p1': {'ok': true},
+          'GET /api/shares': [
+            {
+              'id': 's1',
+              'projectId': 'p1',
+              'level': 'edit',
+              'status': 'accepted',
+              'template': true,
+            },
+          ],
+        }),
+      );
       final p = await api.duplicateProject('p1');
       expect(lastRequest!.url.path, '/api/projects/p1/duplicate');
       expect(p.id, 'p9');
@@ -1155,69 +1370,71 @@ void main() {
     });
 
     test('Assignment models and endpoints', () async {
-      final api = Api(client({
-        'POST /api/projects/p1/assign': {
-          'assignment': {'id': 'a1', 'projectId': 'p1', 'teacherId': 'u1'},
-          'copies': [
-            {
+      final api = Api(
+        client({
+          'POST /api/projects/p1/assign': {
+            'assignment': {'id': 'a1', 'projectId': 'p1', 'teacherId': 'u1'},
+            'copies': [
+              {
+                'projectId': 'c1',
+                'assignmentId': 'a1',
+                'studentId': 'u2',
+                'submissions': 0,
+              },
+            ],
+          },
+          'GET /api/projects/p1/assignment': {
+            'assignment': {
+              'id': 'a1',
+              'projectId': 'p1',
+              'teacherId': 'u1',
+              'allowWithdraw': true,
+              'maxSubmissions': 2,
+              'dueAt': 9,
+              'hidden': true,
+              'locked': true,
+              'createdAt': 1,
+            },
+            'copy': {
               'projectId': 'c1',
               'assignmentId': 'a1',
               'studentId': 'u2',
-              'submissions': 0
-            }
-          ]
-        },
-        'GET /api/projects/p1/assignment': {
-          'assignment': {
-            'id': 'a1',
-            'projectId': 'p1',
-            'teacherId': 'u1',
-            'allowWithdraw': true,
-            'maxSubmissions': 2,
-            'dueAt': 9,
-            'hidden': true,
-            'locked': true,
-            'createdAt': 1
-          },
-          'copy': {
-            'projectId': 'c1',
-            'assignmentId': 'a1',
-            'studentId': 'u2',
-            'submissions': 1
-          },
-          'submissions': [
-            {
-              'projectId': 'c1',
-              'projectName': 'P - K',
-              'studentId': 'u2',
-              'studentUsername': 'kid',
-              'studentName': 'Kid',
-              'status': 'submitted',
-              'submittedAt': 2,
               'submissions': 1,
-              'late': true
-            }
-          ]
-        },
-        'PATCH /api/assignments/a1': {'id': 'a1', 'locked': false},
-        'DELETE /api/assignments/a1': {'ok': true},
-        'GET /api/assignments': [
-          {
-            'id': 'a1',
-            'copy': {'projectId': 'c1', 'submissions': 3},
-            'projectName': 'P - K',
-            'teacherName': 'Ms T',
-            'status': 'draft'
-          }
-        ],
-      }));
+            },
+            'submissions': [
+              {
+                'projectId': 'c1',
+                'projectName': 'P - K',
+                'studentId': 'u2',
+                'studentUsername': 'kid',
+                'studentName': 'Kid',
+                'status': 'submitted',
+                'submittedAt': 2,
+                'submissions': 1,
+                'late': true,
+              },
+            ],
+          },
+          'PATCH /api/assignments/a1': {'id': 'a1', 'locked': false},
+          'DELETE /api/assignments/a1': {'ok': true},
+          'GET /api/assignments': [
+            {
+              'id': 'a1',
+              'copy': {'projectId': 'c1', 'submissions': 3},
+              'projectName': 'P - K',
+              'teacherName': 'Ms T',
+              'status': 'draft',
+            },
+          ],
+        }),
+      );
       final res = await api.assignProject('p1', {
         'students': ['u2'],
         'allowWithdraw': true,
         'maxSubmissions': 2,
         'dueAt': 9,
         'hidden': true,
-        'locked': true
+        'locked': true,
       });
       expect(lastRequest!.url.path, '/api/projects/p1/assign');
       expect(res['copies'], hasLength(1));
@@ -1237,21 +1454,23 @@ void main() {
     });
 
     test('AutoShare model and endpoints', () async {
-      final api = Api(client({
-        'GET /api/auto-shares': [
-          {
-            'id': 'a1',
-            'inviteeId': 'u2',
-            'inviteeUsername': 'bob',
-            'inviteeName': 'Bob',
-            'level': 'edit',
-            'createdAt': 7
-          },
-          {'id': 'a2', 'inviteeId': 'u3'}
-        ],
-        'POST /api/auto-shares': {'ok': true},
-        'DELETE /api/auto-shares/a1': {'ok': true},
-      }));
+      final api = Api(
+        client({
+          'GET /api/auto-shares': [
+            {
+              'id': 'a1',
+              'inviteeId': 'u2',
+              'inviteeUsername': 'bob',
+              'inviteeName': 'Bob',
+              'level': 'edit',
+              'createdAt': 7,
+            },
+            {'id': 'a2', 'inviteeId': 'u3'},
+          ],
+          'POST /api/auto-shares': {'ok': true},
+          'DELETE /api/auto-shares/a1': {'ok': true},
+        }),
+      );
       final list = await api.autoShares();
       expect(list.first.inviteeUsername, 'bob');
       expect(list.first.level, 'edit');
@@ -1264,10 +1483,12 @@ void main() {
     });
 
     test('storage usage endpoints', () async {
-      final api = Api(client({
-        'GET /api/projects/p1/usage': {'bytes': 2048},
-        'GET /api/accounts/u2/usage': {'bytes': 99},
-      }));
+      final api = Api(
+        client({
+          'GET /api/projects/p1/usage': {'bytes': 2048},
+          'GET /api/accounts/u2/usage': {'bytes': 99},
+        }),
+      );
       expect(await api.projectUsage('p1'), 2048);
       expect(await api.accountUsage('u2'), 99);
     });
@@ -1278,24 +1499,26 @@ void main() {
       expect(n.kind, '');
       expect(n.payload, isEmpty);
       expect(n.readAt, 0);
-      final api = Api(client({
-        'GET /api/notifications': {
-          'list': [
-            {
-              'id': 'n1',
-              'kind': 'render_done',
-              'payload': {'project': 'p1'},
-              'readAt': 5,
-              'createdAt': 9
-            }
-          ],
-          'unread': 2
-        },
-        'POST /api/notifications/n1/read': {'ok': true},
-        'POST /api/notifications/read-all': {'ok': true},
-        'DELETE /api/notifications/n1': {'ok': true},
-        'DELETE /api/notifications': {'ok': true},
-      }));
+      final api = Api(
+        client({
+          'GET /api/notifications': {
+            'list': [
+              {
+                'id': 'n1',
+                'kind': 'render_done',
+                'payload': {'project': 'p1'},
+                'readAt': 5,
+                'createdAt': 9,
+              },
+            ],
+            'unread': 2,
+          },
+          'POST /api/notifications/n1/read': {'ok': true},
+          'POST /api/notifications/read-all': {'ok': true},
+          'DELETE /api/notifications/n1': {'ok': true},
+          'DELETE /api/notifications': {'ok': true},
+        }),
+      );
       final (list, unread) = await api.notifications(before: 5, limit: 10);
       expect(unread, 2);
       expect(list.single.id, 'n1');
@@ -1317,27 +1540,29 @@ void main() {
       final l = ShareLink.fromJson({});
       expect(l.scope, 'project');
       expect(l.revoked, isFalse);
-      final api = Api(client({
-        'POST /api/projects/p1/links': {'id': 'l1', 'token': 'tok'},
-        'GET /api/projects/p1/links': [
-          {
-            'id': 'l1',
-            'projectId': 'p1',
+      final api = Api(
+        client({
+          'POST /api/projects/p1/links': {'id': 'l1', 'token': 'tok'},
+          'GET /api/projects/p1/links': [
+            {
+              'id': 'l1',
+              'projectId': 'p1',
+              'scope': 'renders',
+              'createdAt': 5,
+              'expiresAt': 9,
+              'revoked': false,
+            },
+          ],
+          'DELETE /api/projects/p1/links/l1': {'ok': true},
+          'GET /api/link/tok': {
+            'name': 'Cut',
             'scope': 'renders',
-            'createdAt': 5,
-            'expiresAt': 9,
-            'revoked': false
-          }
-        ],
-        'DELETE /api/projects/p1/links/l1': {'ok': true},
-        'GET /api/link/tok': {
-          'name': 'Cut',
-          'scope': 'renders',
-          'files': [
-            {'path': 'Exports/final.mp4', 'size': 10}
-          ]
-        },
-      }));
+            'files': [
+              {'path': 'Exports/final.mp4', 'size': 10},
+            ],
+          },
+        }),
+      );
       final r = await api.linkCreate('p1', 'renders', expiresAt: 99);
       expect(r['token'], 'tok');
       expect(jsonDecode(utf8.decode(lastRequest!.bodyBytes))['expiresAt'], 99);
@@ -1348,67 +1573,74 @@ void main() {
       expect(lastRequest!.url.path, '/api/projects/p1/links/l1');
       final v = await api.linkResolve('tok');
       expect(v['name'], 'Cut');
-      expect(api.linkFileUrl('tok', 'Exports/final.mp4'),
-          contains('/api/link/tok/file?path='));
+      expect(
+        api.linkFileUrl('tok', 'Exports/final.mp4'),
+        contains('/api/link/tok/file?path='),
+      );
     });
 
     test('comments and review endpoints', () async {
-      final api = Api(client({
-        'GET /api/projects/p1/comments': [
-          {
-            'id': 'c1',
-            'projectId': 'p1',
-            'userId': 'u2',
-            'username': 'bob',
-            'body': 'nice cut',
-            'createdAt': 5,
-            'editedAt': 6
-          },
-          {'id': 'c2', 'userId': 'u3', 'displayName': 'Ms T'}
-        ],
-        'POST /api/projects/p1/comments': {'ok': true},
-        'PATCH /api/projects/p1/comments/c1': {'ok': true},
-        'DELETE /api/projects/p1/comments/c1': {'ok': true},
-        'POST /api/projects/p1/submit': {'ok': true, 'status': 'submitted'},
-        'POST /api/projects/p1/review': {'ok': true, 'status': 'reviewed'},
-        'POST /api/projects/p1/final-cut': {'ok': true, 'finalState': 'final'},
-        'POST /api/projects/p1/final-cut/review': {
-          'ok': true,
-          'finalState': 'approved'
-        },
-        'GET /api/review/turned-in': [
-          {
-            'assignmentId': 'a1',
-            'assignmentName': 'Assignment',
-            'projectId': 'p1',
-            'projectName': 'Project',
-            'studentId': 'u2',
-            'studentUsername': 'bob',
-            'studentName': 'Bob',
-            'classId': 'c1',
-            'className': 'Class',
-            'classUnmanaged': true,
-            'teacherId': 't1',
-            'teacherName': 'Teacher',
-            'status': 'submitted',
-            'submittedAt': 2,
-            'submissions': 3,
-            'late': true,
-            'exportPath': 'Exports/final.mp4'
-          }
-        ],
-        'GET /api/review/final-cuts': [
-          {
-            'projectId': 'p2',
-            'projectName': 'Final',
-            'studentId': 'u2',
-            'studentUsername': 'bob',
+      final api = Api(
+        client({
+          'GET /api/projects/p1/comments': [
+            {
+              'id': 'c1',
+              'projectId': 'p1',
+              'userId': 'u2',
+              'username': 'bob',
+              'body': 'nice cut',
+              'createdAt': 5,
+              'editedAt': 6,
+            },
+            {'id': 'c2', 'userId': 'u3', 'displayName': 'Ms T'},
+          ],
+          'POST /api/projects/p1/comments': {'ok': true},
+          'PATCH /api/projects/p1/comments/c1': {'ok': true},
+          'DELETE /api/projects/p1/comments/c1': {'ok': true},
+          'POST /api/projects/p1/submit': {'ok': true, 'status': 'submitted'},
+          'POST /api/projects/p1/review': {'ok': true, 'status': 'reviewed'},
+          'POST /api/projects/p1/final-cut': {
+            'ok': true,
             'finalState': 'final',
-            'finalAt': 4,
-            'exportPath': 'Exports/final.mp4'
-          }
-        ],
-      }));
+          },
+          'POST /api/projects/p1/final-cut/review': {
+            'ok': true,
+            'finalState': 'approved',
+          },
+          'GET /api/review/turned-in': [
+            {
+              'assignmentId': 'a1',
+              'assignmentName': 'Assignment',
+              'projectId': 'p1',
+              'projectName': 'Project',
+              'studentId': 'u2',
+              'studentUsername': 'bob',
+              'studentName': 'Bob',
+              'classId': 'c1',
+              'className': 'Class',
+              'classUnmanaged': true,
+              'teacherId': 't1',
+              'teacherName': 'Teacher',
+              'status': 'submitted',
+              'submittedAt': 2,
+              'submissions': 3,
+              'late': true,
+              'exportPath': 'Exports/final.mp4',
+            },
+          ],
+          'GET /api/review/final-cuts': [
+            {
+              'projectId': 'p2',
+              'projectName': 'Final',
+              'studentId': 'u2',
+              'studentUsername': 'bob',
+              'finalState': 'final',
+              'finalAt': 4,
+              'exportPath': 'Exports/final.mp4',
+            },
+          ],
+        }),
+      );
       final cs = await api.comments('p1');
       expect(cs.length, 2);
       expect(cs[0].body, 'nice cut');
@@ -1420,13 +1652,19 @@ void main() {
       await api.editComment('p1', 'c1', 'revised');
       expect(lastRequest!.url.path, '/api/projects/p1/comments/c1');
       await api.deleteComment('p1', 'c1');
-      expect(await api.submitProject('p1', exportPath: 'Exports/final.mp4'),
-          'submitted');
+      expect(
+        await api.submitProject('p1', exportPath: 'Exports/final.mp4'),
+        'submitted',
+      );
       expect(lastRequest!.url.path, '/api/projects/p1/submit');
-      expect(jsonDecode(utf8.decode(lastRequest!.bodyBytes))['exportPath'],
-          'Exports/final.mp4');
-      expect(await api.finalCutProject('p1', exportPath: 'Exports/final.mp4'),
-          'final');
+      expect(
+        jsonDecode(utf8.decode(lastRequest!.bodyBytes))['exportPath'],
+        'Exports/final.mp4',
+      );
+      expect(
+        await api.finalCutProject('p1', exportPath: 'Exports/final.mp4'),
+        'final',
+      );
       expect(await api.reviewFinalCut('p1', 'approved'), 'approved');
       final turned = await api.turnedInReview();
       expect(turned.single.assignmentName, 'Assignment');
@@ -1439,8 +1677,10 @@ void main() {
       expect(finals.single.finalState, 'final');
       expect(finals.single.studentLabel, 'bob');
       expect(await api.reviewProject('p1', 'reviewed'), 'reviewed');
-      expect(jsonDecode(utf8.decode(lastRequest!.bodyBytes))['status'],
-          'reviewed');
+      expect(
+        jsonDecode(utf8.decode(lastRequest!.bodyBytes))['status'],
+        'reviewed',
+      );
       final p = Project.fromJson({
         'id': 'p1',
         'status': 'submitted',
@@ -1450,7 +1690,7 @@ void main() {
         'finalState': 'final',
         'finalAt': 7,
         'finalExportPath': 'Exports/final.mp4',
-        'finalReviewedBy': 't2'
+        'finalReviewedBy': 't2',
       });
       expect(p.locked, isTrue);
       expect(p.editable, isFalse);
@@ -1469,8 +1709,12 @@ void main() {
       expect(e.seq, 0);
       expect(e.level, 'info');
       expect(e.msg, '');
-      final e2 =
-          LogEntry.fromJson({'seq': 5, 'ts': 9, 'level': 'warn', 'msg': 'm'});
+      final e2 = LogEntry.fromJson({
+        'seq': 5,
+        'ts': 9,
+        'level': 'warn',
+        'msg': 'm',
+      });
       expect(e2.seq, 5);
       expect(e2.ts, 9);
       final r = ReleaseAssets.fromJson({});
@@ -1482,8 +1726,8 @@ void main() {
         'url': 'u',
         'desktopBuildsPending': true,
         'assets': [
-          {'name': 'a', 'url': 'b'}
-        ]
+          {'name': 'a', 'url': 'b'},
+        ],
       });
       expect(r2.desktopBuildsPending, isTrue);
       expect(r2.assets.single, ('a', 'b'));
@@ -1491,8 +1735,12 @@ void main() {
       expect(g.mode, 'off');
       expect(g.value, 0);
       expect(g.tripped, isFalse);
-      final g2 = StorageGate.fromJson(
-          {'mode': 'gb', 'value': 2.5, 'quotaGb': 10, 'tripped': true});
+      final g2 = StorageGate.fromJson({
+        'mode': 'gb',
+        'value': 2.5,
+        'quotaGb': 10,
+        'tripped': true,
+      });
       expect(g2.value, 2.5);
       expect(g2.quotaGb, 10);
       expect(g2.tripped, isTrue);
@@ -1501,8 +1749,8 @@ void main() {
       final st2 = StorageStats.fromJson({
         'gate': {'mode': 'percent'},
         'pools': [
-          {'id': 'media'}
-        ]
+          {'id': 'media'},
+        ],
       });
       expect(st2.gate.mode, 'percent');
       expect(st2.pools.single.id, 'media');
@@ -1510,30 +1758,32 @@ void main() {
 
     test('endpoints', () async {
       String? putBody;
-      final api = Api(FakeClient({
-        ...apiRoutes({
-          'GET /api/downloads': {
-            'tag': 'v2',
-            'url': 'https://x',
-            'assets': [
-              {'name': 'wfm-desktop-linux', 'url': 'u1'}
-            ]
+      final api = Api(
+        FakeClient({
+          ...apiRoutes({
+            'GET /api/downloads': {
+              'tag': 'v2',
+              'url': 'https://x',
+              'assets': [
+                {'name': 'wfm-desktop-linux', 'url': 'u1'},
+              ],
+            },
+            'GET /api/settings': {'trustedProxies': 'p', 'backupCount': 2},
+            'GET /api/logs': {
+              'entries': [
+                {'seq': 1, 'ts': 2, 'level': 'error', 'msg': 'boom'},
+              ],
+            },
+            'POST /api/renders/r1/progress': {'canceled': true},
+            'POST /api/renders/r1/finish': {'ok': true},
+            'POST /api/renders/r1/retry': {'id': 'r2', 'status': 'queued'},
+          }),
+          'PUT /api/settings': (req) {
+            putBody = req.body;
+            return {'ok': true};
           },
-          'GET /api/settings': {'trustedProxies': 'p', 'backupCount': 2},
-          'GET /api/logs': {
-            'entries': [
-              {'seq': 1, 'ts': 2, 'level': 'error', 'msg': 'boom'}
-            ]
-          },
-          'POST /api/renders/r1/progress': {'canceled': true},
-          'POST /api/renders/r1/finish': {'ok': true},
-          'POST /api/renders/r1/retry': {'id': 'r2', 'status': 'queued'},
         }),
-        'PUT /api/settings': (req) {
-          putBody = req.body;
-          return {'ok': true};
-        },
-      }));
+      );
       final rel = await api.downloads();
       expect(rel.tag, 'v2');
       expect(rel.assets.single.$1, 'wfm-desktop-linux');
@@ -1549,8 +1799,10 @@ void main() {
       expect(lastRequest!.url.query, contains('level=error'));
       expect(lastRequest!.url.query, contains('after=3'));
       expect(await api.renderProgress('r1', 0.5, 'encoding'), isTrue);
-      expect(jsonDecode(lastRequest!.body),
-          {'progress': 0.5, 'status': 'encoding'});
+      expect(jsonDecode(lastRequest!.body), {
+        'progress': 0.5,
+        'status': 'encoding',
+      });
       await api.renderFinish('r1', '');
       expect(jsonDecode(lastRequest!.body), {'error': ''});
       final r2 = await api.retryRender('r1');

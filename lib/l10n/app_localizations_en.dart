@@ -573,6 +573,55 @@ class AppLocalizationsEn extends AppLocalizations {
       'Let everyone browse shared videos and choose whether to show them on WFM.';
 
   @override
+  String get pagesSection => 'Pages';
+
+  @override
+  String get pagesSectionHint =>
+      'Choose which pages people can open. Projects, notifications, queue, and settings stay available.';
+
+  @override
+  String get homeEnabled => 'Home tab';
+
+  @override
+  String get homeEnabledHint => 'Show the Home page.';
+
+  @override
+  String get sharedEnabled => 'Shared tab';
+
+  @override
+  String get sharedEnabledHint => 'Show projects that were shared with people.';
+
+  @override
+  String get announcementsEnabled => 'Announcements tab';
+
+  @override
+  String get announcementsEnabledHint => 'Show announcements.';
+
+  @override
+  String get manageEnabled => 'Manage tab';
+
+  @override
+  String get manageEnabledHint => 'Show account and server management.';
+
+  @override
+  String get reviewEnabled => 'For review tab';
+
+  @override
+  String get reviewEnabledHint => 'Show the review queue for staff.';
+
+  @override
+  String get logsPageEnabled => 'Server logs tab';
+
+  @override
+  String get logsPageEnabledHint => 'Show the server logs page.';
+
+  @override
+  String get downloadsEnabled => 'Downloads tab';
+
+  @override
+  String get downloadsEnabledHint => 'Show desktop and mobile downloads.';
+
+  @override
   String get trustedProxiesHelp =>
       'X-Forwarded-For is only trusted from these addresses. Leave empty unless the server sits behind a reverse proxy.';
 
@@ -2468,6 +2517,55 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
   @override
   String get videosEnabledHint =>
       'Let everyone browse shared videos and choose whether to show them on WFM.';
+
+  @override
+  String get pagesSection => 'Pages';
+
+  @override
+  String get pagesSectionHint =>
+      'Choose which pages people can open. Projects, notifications, queue, and settings stay available.';
+
+  @override
+  String get homeEnabled => 'Home tab';
+
+  @override
+  String get homeEnabledHint => 'Show the Home page.';
+
+  @override
+  String get sharedEnabled => 'Shared tab';
+
+  @override
+  String get sharedEnabledHint => 'Show projects that were shared with people.';
+
+  @override
+  String get announcementsEnabled => 'Announcements tab';
+
+  @override
+  String get announcementsEnabledHint => 'Show announcements.';
+
+  @override
+  String get manageEnabled => 'Manage tab';
+
+  @override
+  String get manageEnabledHint => 'Show account and server management.';
+
+  @override
+  String get reviewEnabled => 'For review tab';
+
+  @override
+  String get reviewEnabledHint => 'Show the review queue for staff.';
+
+  @override
+  String get logsPageEnabled => 'Server logs tab';
+
+  @override
+  String get logsPageEnabledHint => 'Show the server logs page.';
+
+  @override
+  String get downloadsEnabled => 'Downloads tab';
+
+  @override
+  String get downloadsEnabledHint => 'Show desktop and mobile downloads.';
 
   @override
   String get allowOutdatedWebClients => 'Allow outdated web clients';

@@ -298,6 +298,51 @@ async fn videos_enabled(db: &Arc<dyn Db>) -> bool {
     setting_bool(db, "videos_enabled", true).await
 }
 
+const PAGE_IDS: &[&str] = &[
+    "home",
+    "shared",
+    "announcements",
+    "manage",
+    "videos",
+    "review",
+    "logs",
+    "downloads",
+];
+
+fn page_setting_key(page: &str) -> Option<&'static str> {
+    Some(match page {
+        "home" => "page_home",
+        "shared" => "page_shared",
+        "announcements" => "page_announcements",
+        "manage" => "page_manage",
+        "videos" => "videos_enabled",
+        "review" => "page_review",
+        "logs" => "page_logs",
+        "downloads" => "page_downloads",
+        _ => return None,
+    })
+}
+
+async fn page_enabled(db: &Arc<dyn Db>, page: &str) -> bool {
+    setting_bool(db, page_setting_key(page).unwrap(), true).await
+}
+
+async fn page_disabled(db: &Arc<dyn Db>, page: &str) -> Option<Response> {
+    if page_enabled(db, page).await {
+        None
+    } else {
+        Some(err(StatusCode::FORBIDDEN, "page disabled"))
+    }
+}
+
+async fn pages_json(db: &Arc<dyn Db>) -> Value {
+    let mut pages = serde_json::Map::new();
+    for page in PAGE_IDS {
+        pages.insert((*page).to_string(), json!(page_enabled(db, page).await));
+    }
+    Value::Object(pages)
+}
+
 async fn version(State(s): State<Arc<AppState>>) -> Json<Value> {
     let (web, desktop, mobile) = outdated_client_settings(&s.db).await;
     Json(json!({
@@ -308,6 +353,7 @@ async fn version(State(s): State<Arc<AppState>>) -> Json<Value> {
         "allowOutdatedDesktopClients": desktop,
         "allowOutdatedMobileClients": mobile,
         "videosEnabled": videos_enabled(&s.db).await,
+        "pages": pages_json(&s.db).await,
     }))
 }
 
@@ -446,6 +492,9 @@ async fn fetch_downloads() -> Result<Value, String> {
 }
 
 async fn downloads(State(s): State<Arc<AppState>>, _session: Session) -> Response {
+    if let Some(r) = page_disabled(&s.db, "downloads").await {
+        return r;
+    }
     if let Some((at, v)) = s.downloads.lock().unwrap().clone() {
         let ttl = if v["desktopBuildsPending"].as_bool() == Some(true) {
             60
@@ -2956,6 +3005,9 @@ async fn delete_share(
 }
 
 async fn list_my_shares(State(s): State<Arc<AppState>>, session: Session) -> Response {
+    if let Some(r) = page_disabled(&s.db, "shared").await {
+        return r;
+    }
     match s.db.shares_for_user(&session.user.id).await {
         Ok(v) => Json(json!(v)).into_response(),
         Err(e) => db_resp(e),
@@ -3156,6 +3208,9 @@ async fn delete_share_leave(
     session: Session,
     Path(sid): Path<String>,
 ) -> Response {
+    if let Some(r) = page_disabled(&s.db, "shared").await {
+        return r;
+    }
     let sh = s.db.share_by_id(&sid).await.ok();
     match s.db.share_leave(&sid, &session.user.id).await {
         Ok(true) => {
@@ -3246,6 +3301,9 @@ async fn accept_share(
     session: Session,
     Path(sid): Path<String>,
 ) -> Response {
+    if let Some(r) = page_disabled(&s.db, "shared").await {
+        return r;
+    }
     respond_share(&s, &session, &sid, "accepted").await
 }
 
@@ -3254,6 +3312,9 @@ async fn decline_share(
     session: Session,
     Path(sid): Path<String>,
 ) -> Response {
+    if let Some(r) = page_disabled(&s.db, "shared").await {
+        return r;
+    }
     respond_share(&s, &session, &sid, "declined").await
 }
 
@@ -3272,6 +3333,9 @@ async fn list_announcements(
     session: Session,
     Query(q): Query<PageQuery>,
 ) -> Response {
+    if let Some(r) = page_disabled(&s.db, "announcements").await {
+        return r;
+    }
     let limit = q.limit.unwrap_or(50).clamp(1, 100);
     match s
         .db
@@ -3298,6 +3362,9 @@ async fn create_announcement(
     session: Session,
     Json(req): Json<AnnounceReq>,
 ) -> Response {
+    if let Some(r) = page_disabled(&s.db, "announcements").await {
+        return r;
+    }
     if !can_announce(&session.user) {
         return err(StatusCode::FORBIDDEN, "staff only");
     }
@@ -3373,6 +3440,9 @@ async fn update_announcement(
     Path(id): Path<String>,
     Json(req): Json<AnnounceReq>,
 ) -> Response {
+    if let Some(r) = page_disabled(&s.db, "announcements").await {
+        return r;
+    }
     let a = match fetch_announcement(&s, &id).await {
         Ok(a) => a,
         Err(r) => return r,
@@ -3415,6 +3485,9 @@ async fn delete_announcement(
     session: Session,
     Path(id): Path<String>,
 ) -> Response {
+    if let Some(r) = page_disabled(&s.db, "announcements").await {
+        return r;
+    }
     let a = match fetch_announcement(&s, &id).await {
         Ok(a) => a,
         Err(r) => return r,
@@ -3451,6 +3524,9 @@ async fn react_announcement(
     Path(id): Path<String>,
     Json(req): Json<ReactReq>,
 ) -> Response {
+    if let Some(r) = page_disabled(&s.db, "announcements").await {
+        return r;
+    }
     let a = match fetch_announcement(&s, &id).await {
         Ok(a) => a,
         Err(r) => return r,
@@ -3478,6 +3554,9 @@ async fn list_ann_comments(
     Path(id): Path<String>,
     Query(q): Query<PageQuery>,
 ) -> Response {
+    if let Some(r) = page_disabled(&s.db, "announcements").await {
+        return r;
+    }
     if let Err(r) = fetch_announcement(&s, &id).await {
         return r;
     }
@@ -3494,6 +3573,9 @@ async fn add_ann_comment(
     Path(id): Path<String>,
     Json(req): Json<CommentReq>,
 ) -> Response {
+    if let Some(r) = page_disabled(&s.db, "announcements").await {
+        return r;
+    }
     let a = match fetch_announcement(&s, &id).await {
         Ok(a) => a,
         Err(r) => return r,
@@ -3552,6 +3634,9 @@ async fn edit_ann_comment(
     Path((id, cid)): Path<(String, String)>,
     Json(req): Json<CommentReq>,
 ) -> Response {
+    if let Some(r) = page_disabled(&s.db, "announcements").await {
+        return r;
+    }
     if let Err(r) = fetch_announcement(&s, &id).await {
         return r;
     }
@@ -3575,6 +3660,9 @@ async fn delete_ann_comment(
     session: Session,
     Path((id, cid)): Path<(String, String)>,
 ) -> Response {
+    if let Some(r) = page_disabled(&s.db, "announcements").await {
+        return r;
+    }
     let a = match fetch_announcement(&s, &id).await {
         Ok(a) => a,
         Err(r) => return r,
@@ -4951,6 +5039,9 @@ async fn review_final_cut(
 }
 
 async fn turned_in_review(State(s): State<Arc<AppState>>, session: Session) -> Response {
+    if let Some(r) = page_disabled(&s.db, "review").await {
+        return r;
+    }
     if session.user.role < Role::Teacher {
         return err(StatusCode::FORBIDDEN, "staff only");
     }
@@ -4961,6 +5052,9 @@ async fn turned_in_review(State(s): State<Arc<AppState>>, session: Session) -> R
 }
 
 async fn final_cut_review(State(s): State<Arc<AppState>>, session: Session) -> Response {
+    if let Some(r) = page_disabled(&s.db, "review").await {
+        return r;
+    }
     if session.user.role < Role::Teacher {
         return err(StatusCode::FORBIDDEN, "staff only");
     }
@@ -12257,6 +12351,7 @@ mod tests {
             proxy_policy: None,
             server_logs: None,
             videos_enabled: None,
+            pages: None,
         })
     }
 
@@ -12285,6 +12380,7 @@ mod tests {
                 proxy_policy: None,
                 server_logs: None,
                 videos_enabled: None,
+                pages: None,
             }),
         )
         .await;
@@ -12310,6 +12406,7 @@ mod tests {
                 proxy_policy: None,
                 server_logs: None,
                 videos_enabled: None,
+                pages: None,
             }),
         )
         .await;
@@ -12431,6 +12528,255 @@ mod tests {
         )
         .await;
         assert_eq!(r.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn owner_can_disable_pages() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let owner = user(Role::Owner);
+        let teacher = user(Role::Teacher);
+        let student = user(Role::Student);
+
+        let v = body_json(version(State(s.clone())).await.into_response()).await;
+        for page in PAGE_IDS {
+            assert_eq!(v["pages"][page], json!(true));
+        }
+        let v = body_json(get_settings(State(s.clone()), session(&owner)).await).await;
+        assert_eq!(v["pages"]["downloads"], json!(true));
+
+        let parsed: SettingsReq = serde_json::from_str(
+            r#"{"trustedProxies":"10.0.0.0/8","pages":{"projects":false}}"#,
+        )
+        .unwrap();
+        let r = put_settings(State(s.clone()), session(&owner), Json(parsed)).await;
+        assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+
+        let mut off = std::collections::BTreeMap::new();
+        for page in PAGE_IDS {
+            off.insert((*page).to_string(), false);
+        }
+        let mut body = settings_body(None);
+        body.pages = Some(off.clone());
+        let r = put_settings(State(s.clone()), session(&teacher), body).await;
+        assert_eq!(r.status(), StatusCode::FORBIDDEN);
+
+        let mut body = settings_body(None);
+        body.pages = Some(off);
+        let r = put_settings(State(s.clone()), session(&owner), body).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert_eq!(
+            s.db.setting_get("page_home").await.unwrap().as_deref(),
+            Some("false")
+        );
+        assert_eq!(
+            s.db.setting_get("videos_enabled").await.unwrap().as_deref(),
+            Some("false")
+        );
+        let v = body_json(version(State(s.clone())).await.into_response()).await;
+        assert_eq!(v["pages"]["home"], json!(false));
+        assert_eq!(v["videosEnabled"], json!(false));
+
+        let ann = AnnounceReq {
+            title: None,
+            body: None,
+            comments_enabled: None,
+            reactions_enabled: None,
+        };
+        let comment = CommentReq {
+            body: "hi".into(),
+            parent_id: String::new(),
+        };
+        assert_eq!(
+            list_my_shares(State(s.clone()), session(&student)).await.status(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            accept_share(State(s.clone()), session(&student), Path("x".into()))
+                .await
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            decline_share(State(s.clone()), session(&student), Path("x".into()))
+                .await
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            delete_share_leave(State(s.clone()), session(&student), Path("x".into()))
+                .await
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            list_announcements(
+                State(s.clone()),
+                session(&student),
+                Query(PageQuery {
+                    before: None,
+                    limit: None,
+                }),
+            )
+            .await
+            .status(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            create_announcement(State(s.clone()), session(&owner), Json(ann))
+                .await
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            update_announcement(
+                State(s.clone()),
+                session(&owner),
+                Path("a".into()),
+                Json(AnnounceReq {
+                    title: None,
+                    body: None,
+                    comments_enabled: None,
+                    reactions_enabled: None,
+                }),
+            )
+            .await
+            .status(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            delete_announcement(State(s.clone()), session(&owner), Path("a".into()))
+                .await
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            react_announcement(
+                State(s.clone()),
+                session(&student),
+                Path("a".into()),
+                Json(ReactReq { emoji: "ok".into() }),
+            )
+            .await
+            .status(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            list_ann_comments(
+                State(s.clone()),
+                session(&student),
+                Path("a".into()),
+                Query(PageQuery {
+                    before: None,
+                    limit: None,
+                }),
+            )
+            .await
+            .status(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            add_ann_comment(
+                State(s.clone()),
+                session(&student),
+                Path("a".into()),
+                Json(comment),
+            )
+            .await
+            .status(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            edit_ann_comment(
+                State(s.clone()),
+                session(&student),
+                Path(("a".into(), "c".into())),
+                Json(CommentReq {
+                    body: "hi".into(),
+                    parent_id: String::new(),
+                }),
+            )
+            .await
+            .status(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            delete_ann_comment(
+                State(s.clone()),
+                session(&student),
+                Path(("a".into(), "c".into())),
+            )
+            .await
+            .status(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            turned_in_review(State(s.clone()), session(&teacher))
+                .await
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            final_cut_review(State(s.clone()), session(&teacher))
+                .await
+                .status(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            get_logs(
+                State(s.clone()),
+                session(&owner),
+                Query(LogsQuery {
+                    level: None,
+                    after: None,
+                }),
+            )
+            .await
+            .status(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            downloads(State(s.clone()), session(&student)).await.status(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            list_videos(
+                State(s.clone()),
+                session(&student),
+                Query(ListVideosQuery {
+                    search: String::new(),
+                    offset: 0,
+                    limit: Some(10),
+                }),
+            )
+            .await
+            .status(),
+            StatusCode::FORBIDDEN
+        );
+
+        let parsed: SettingsReq = serde_json::from_str(
+            r#"{"trustedProxies":"10.0.0.0/8","pages":{"shared":true,"announcements":true,"review":true,"logs":true,"downloads":true,"videos":true}}"#,
+        )
+        .unwrap();
+        let r = put_settings(State(s.clone()), session(&owner), Json(parsed)).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert_eq!(
+            list_my_shares(State(s.clone()), session(&student)).await.status(),
+            StatusCode::OK
+        );
+        assert_eq!(
+            s.db.setting_get("page_home").await.unwrap().as_deref(),
+            Some("false")
+        );
+        assert_eq!(
+            s.db.setting_get("page_manage").await.unwrap().as_deref(),
+            Some("false")
+        );
+        let v = body_json(get_settings(State(s.clone()), session(&owner)).await).await;
+        assert_eq!(v["pages"]["home"], json!(false));
+        assert_eq!(v["pages"]["shared"], json!(true));
+        assert_eq!(v["videosEnabled"], json!(true));
     }
 
     #[tokio::test]
@@ -14129,6 +14475,7 @@ async fn get_settings(State(s): State<Arc<AppState>>, session: Session) -> Respo
         "proxyPolicy": crate::proxies::policy(&s).await,
         "serverLogs": s.db.setting_get("server_logs").await.ok().flatten().as_deref() != Some("false"),
         "videosEnabled": videos_enabled(&s.db).await,
+        "pages": pages_json(&s.db).await,
     }))
     .into_response()
 }
@@ -14168,19 +14515,34 @@ async fn proxy_queue(State(s): State<Arc<AppState>>, session: Session) -> Respon
 #[serde(rename_all = "camelCase")]
 struct SettingsReq {
     trusted_proxies: String,
+    #[serde(default)]
     backup_count: Option<usize>,
+    #[serde(default)]
     enforce_https: Option<bool>,
+    #[serde(default)]
     storage_gate_mode: Option<String>,
+    #[serde(default)]
     storage_gate_value: Option<f64>,
+    #[serde(default)]
     storage_quota_gb: Option<f64>,
+    #[serde(default)]
     allow_outdated_clients: Option<bool>,
+    #[serde(default)]
     allow_outdated_web_clients: Option<bool>,
+    #[serde(default)]
     allow_outdated_desktop_clients: Option<bool>,
+    #[serde(default)]
     allow_outdated_mobile_clients: Option<bool>,
+    #[serde(default)]
     proxy_jobs: Option<u32>,
+    #[serde(default)]
     proxy_policy: Option<String>,
+    #[serde(default)]
     server_logs: Option<bool>,
+    #[serde(default)]
     videos_enabled: Option<bool>,
+    #[serde(default)]
+    pages: Option<std::collections::BTreeMap<String, bool>>,
 }
 
 #[derive(Deserialize)]
@@ -14197,6 +14559,9 @@ async fn get_logs(
     let _ = &s;
     if session.user.role != Role::Owner {
         return err(StatusCode::FORBIDDEN, "owner only");
+    }
+    if let Some(r) = page_disabled(&s.db, "logs").await {
+        return r;
     }
     if s.db
         .setting_get("server_logs")
@@ -14310,6 +14675,11 @@ async fn put_settings(
             return err(StatusCode::BAD_REQUEST, "bad proxy policy");
         }
     }
+    if let Some(pages) = &req.pages {
+        if pages.keys().any(|page| page_setting_key(page).is_none()) {
+            return err(StatusCode::BAD_REQUEST, "unknown page");
+        }
+    }
     if let Err(e) = s.db.setting_set("trusted_proxies", list).await {
         return db_resp(e);
     }
@@ -14358,6 +14728,18 @@ async fn put_settings(
                 .await
         {
             return db_resp(e);
+        }
+    }
+    if let Some(pages) = &req.pages {
+        for (page, enabled) in pages {
+            let key = page_setting_key(page).unwrap();
+            if let Err(e) = s
+                .db
+                .setting_set(key, if *enabled { "true" } else { "false" })
+                .await
+            {
+                return db_resp(e);
+            }
         }
     }
     if let Some(v) = req.allow_outdated_clients {

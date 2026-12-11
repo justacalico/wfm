@@ -580,6 +580,60 @@ class AppLocalizationsGa extends AppLocalizations {
       'Ligeann sé do chách físeáin roinnte a bhrabhsáil agus a roghnú an ndéanfar iad a thaispeáint ar WFM.';
 
   @override
+  String get pagesSection => 'Leathanaigh';
+
+  @override
+  String get pagesSectionHint =>
+      'Roghnaigh cé na leathanaigh is féidir a oscailt. Fanann tionscadail, fógraí, an scuaine agus socruithe ar fáil.';
+
+  @override
+  String get homeEnabled => 'Cluaisín baile';
+
+  @override
+  String get homeEnabledHint => 'Taispeáin an leathanach baile.';
+
+  @override
+  String get sharedEnabled => 'Cluaisín roinnte';
+
+  @override
+  String get sharedEnabledHint =>
+      'Taispeáin tionscadail a roinneadh le daoine.';
+
+  @override
+  String get announcementsEnabled => 'Cluaisín fógraí';
+
+  @override
+  String get announcementsEnabledHint => 'Taispeáin fógraí.';
+
+  @override
+  String get manageEnabled => 'Cluaisín bainistíochta';
+
+  @override
+  String get manageEnabledHint =>
+      'Taispeáin bainistíocht cuntas agus freastalaí.';
+
+  @override
+  String get reviewEnabled => 'Cluaisín athbhreithnithe';
+
+  @override
+  String get reviewEnabledHint =>
+      'Taispeáin scuaine athbhreithnithe na foirne.';
+
+  @override
+  String get logsPageEnabled => 'Cluaisín logaí';
+
+  @override
+  String get logsPageEnabledHint =>
+      'Taispeáin leathanach logaí an fhreastalaí.';
+
+  @override
+  String get downloadsEnabled => 'Cluaisín íoslódálacha';
+
+  @override
+  String get downloadsEnabledHint =>
+      'Taispeáin íoslódálacha deisce agus móibíleacha.';
+
+  @override
   String get trustedProxiesHelp =>
       'Ní chuirtear muinín in X-Forwarded-For ach ó na seoltaí seo. Fág folamh é mura bhfuil an freastalaí taobh thiar de sheachfhreastalaí.';
 

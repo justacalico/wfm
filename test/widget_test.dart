@@ -5,14 +5,21 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:wfm/announcements.dart';
 import 'package:wfm/api.dart';
 import 'package:wfm/downloads.dart';
 import 'package:wfm/l10n/app_localizations.dart';
+import 'package:wfm/logs.dart';
 import 'package:wfm/main.dart';
 import 'package:wfm/manage.dart';
+import 'package:wfm/notifications.dart';
 import 'package:wfm/platform.dart';
 import 'package:wfm/projects.dart';
+import 'package:wfm/review.dart';
 import 'package:wfm/settings.dart';
+import 'package:wfm/shared.dart';
+import 'package:wfm/videos.dart';
+
 import 'helpers.dart';
 
 void main() {
@@ -33,9 +40,13 @@ void main() {
       t.tap(find.widgetWithText(ListTile, label).first).then((_) => settle(t));
 
   testWidgets('gate shows setup when needed', (t) async {
-    Api.i = Api(sessionClient(extra: {
-      'GET /api/setup': (_) => {'needsSetup': true}
-    }));
+    Api.i = Api(
+      sessionClient(
+        extra: {
+          'GET /api/setup': (_) => {'needsSetup': true},
+        },
+      ),
+    );
     await pumpWfm(t);
     expect(find.byType(SetupPage), findsOneWidget);
     expect(find.byType(CheckboxListTile), findsNothing);
@@ -44,19 +55,21 @@ void main() {
 
   testWidgets('setup creates owner and lands on shell', (t) async {
     String? body;
-    Api.i = Api(FakeClient({
-      'GET /api/setup': (_) => {'needsSetup': true},
-      'POST /api/setup': (req) {
-        body = req.body;
-        return {'csrf': 'c', 'user': userJson};
-      },
-      'GET /api/roles': (_) => {
-            'creatable': ['student'],
-            'canManage': true,
-            'canAudit': true
-          },
-      'GET *': (_) => [],
-    }));
+    Api.i = Api(
+      FakeClient({
+        'GET /api/setup': (_) => {'needsSetup': true},
+        'POST /api/setup': (req) {
+          body = req.body;
+          return {'csrf': 'c', 'user': userJson};
+        },
+        'GET /api/roles': (_) => {
+              'creatable': ['student'],
+              'canManage': true,
+              'canAudit': true,
+            },
+        'GET *': (_) => [],
+      }),
+    );
     await pumpWfm(t);
     await t.enterText(find.byType(TextField).at(0), 'Ada');
     await t.enterText(find.byType(TextField).at(1), 'ada');
@@ -68,10 +81,12 @@ void main() {
   });
 
   testWidgets('setup error is displayed', (t) async {
-    Api.i = Api(FakeClient({
-      'GET /api/setup': (_) => {'needsSetup': true},
-      'POST /api/setup': (_) => http.Response('{"error":"taken"}', 409),
-    }));
+    Api.i = Api(
+      FakeClient({
+        'GET /api/setup': (_) => {'needsSetup': true},
+        'POST /api/setup': (_) => http.Response('{"error":"taken"}', 409),
+      }),
+    );
     await pumpWfm(t);
     await t.tap(find.byType(FilledButton));
     await settle(t);
@@ -81,20 +96,22 @@ void main() {
 
   testWidgets('gate shows login when signed out, login works', (t) async {
     var posts = 0;
-    Api.i = Api(FakeClient({
-      'GET /api/setup': (_) => {'needsSetup': false},
-      'GET /api/me': (_) => http.Response('{"error":"auth"}', 401),
-      'POST /api/login': (_) {
-        posts++;
-        return {'csrf': 'c', 'user': userJson};
-      },
-      'GET /api/roles': (_) => {
-            'creatable': ['student'],
-            'canManage': true,
-            'canAudit': true
-          },
-      'GET *': (_) => [],
-    }));
+    Api.i = Api(
+      FakeClient({
+        'GET /api/setup': (_) => {'needsSetup': false},
+        'GET /api/me': (_) => http.Response('{"error":"auth"}', 401),
+        'POST /api/login': (_) {
+          posts++;
+          return {'csrf': 'c', 'user': userJson};
+        },
+        'GET /api/roles': (_) => {
+              'creatable': ['student'],
+              'canManage': true,
+              'canAudit': true,
+            },
+        'GET *': (_) => [],
+      }),
+    );
     await pumpWfm(t);
     expect(find.byType(LoginPage), findsOneWidget);
     await t.enterText(find.byType(TextField).at(0), 'ada');
@@ -106,11 +123,13 @@ void main() {
   });
 
   testWidgets('login failure shows error', (t) async {
-    Api.i = Api(FakeClient({
-      'GET /api/setup': (_) => {'needsSetup': false},
-      'GET /api/me': (_) => http.Response('{"error":"auth"}', 401),
-      'POST /api/login': (_) => http.Response('{"error":"bad"}', 403),
-    }));
+    Api.i = Api(
+      FakeClient({
+        'GET /api/setup': (_) => {'needsSetup': false},
+        'GET /api/me': (_) => http.Response('{"error":"auth"}', 401),
+        'POST /api/login': (_) => http.Response('{"error":"bad"}', 403),
+      }),
+    );
     await pumpWfm(t);
     await t.tap(find.byType(FilledButton));
     await settle(t);
@@ -119,11 +138,13 @@ void main() {
 
   testWidgets('gate shows error and retry when server is down', (t) async {
     var down = true;
-    Api.i = Api(FakeClient({
-      'GET /api/setup': (_) =>
-          down ? http.Response('x', 500) : {'needsSetup': false},
-      'GET /api/me': (_) => http.Response('{"error":"auth"}', 401),
-    }));
+    Api.i = Api(
+      FakeClient({
+        'GET /api/setup': (_) =>
+            down ? http.Response('x', 500) : {'needsSetup': false},
+        'GET /api/me': (_) => http.Response('{"error":"auth"}', 401),
+      }),
+    );
     await pumpWfm(t);
     expect(find.byType(GateError), findsOneWidget);
     expect(find.byType(LoginPage), findsNothing);
@@ -134,10 +155,12 @@ void main() {
   });
 
   testWidgets('gate shows error when me fails non-auth', (t) async {
-    Api.i = Api(FakeClient({
-      'GET /api/setup': (_) => {'needsSetup': false},
-      'GET /api/me': (_) => http.Response('{"error":"boom"}', 500),
-    }));
+    Api.i = Api(
+      FakeClient({
+        'GET /api/setup': (_) => {'needsSetup': false},
+        'GET /api/me': (_) => http.Response('{"error":"boom"}', 500),
+      }),
+    );
     await pumpWfm(t);
     expect(find.byType(GateError), findsOneWidget);
     expect(find.byType(LoginPage), findsNothing);
@@ -145,19 +168,21 @@ void main() {
 
   testWidgets('mid-session 401 returns to login', (t) async {
     var expired = false;
-    Api.i = Api(FakeClient({
-      'GET /api/setup': (_) => {'needsSetup': false},
-      'GET /api/me': (_) => expired
-          ? http.Response('{"error":"auth"}', 401)
-          : {'csrf': 'c', 'user': userJson},
-      'GET /api/roles': (_) => {
-            'creatable': ['student'],
-            'canManage': true,
-            'canAudit': true
-          },
-      'GET /api/ping': (_) => http.Response('{"error":"x"}', 401),
-      'GET *': (_) => [],
-    }));
+    Api.i = Api(
+      FakeClient({
+        'GET /api/setup': (_) => {'needsSetup': false},
+        'GET /api/me': (_) => expired
+            ? http.Response('{"error":"auth"}', 401)
+            : {'csrf': 'c', 'user': userJson},
+        'GET /api/roles': (_) => {
+              'creatable': ['student'],
+              'canManage': true,
+              'canAudit': true,
+            },
+        'GET /api/ping': (_) => http.Response('{"error":"x"}', 401),
+        'GET *': (_) => [],
+      }),
+    );
     await pumpWfm(t);
     expect(find.byType(Shell), findsOneWidget);
     expired = true;
@@ -170,16 +195,18 @@ void main() {
   testWidgets('pages do not crash on a null user', (t) async {
     installApi(extra: {'GET *': (_) => []});
     Api.i.user = null;
-    Future<void> bare(Widget w) => t.pumpWidget(MaterialApp(
-          localizationsDelegates: const [
-            AppLocalizations.delegate,
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          supportedLocales: appLocales,
-          home: w,
-        ));
+    Future<void> bare(Widget w) => t.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            supportedLocales: appLocales,
+            home: w,
+          ),
+        );
     await bare(const Shell());
     await bare(const HomePage());
     await bare(const SettingsPage());
@@ -195,27 +222,32 @@ void main() {
 
   testWidgets('shell nav and logout', (t) async {
     var authed = true;
-    Api.i = Api(FakeClient({
-      'GET /api/setup': (_) => {'needsSetup': false},
-      'GET /api/me': (_) => authed
-          ? {'csrf': 'c', 'user': userJson}
-          : http.Response('{"error":"auth"}', 401),
-      'GET /api/roles': (_) => {
-            'creatable': ['student'],
-            'canManage': true,
-            'canAudit': true
-          },
-      'GET /api/version': (_) => {'version': '1.2.3'},
-      'POST /api/logout': (_) {
-        authed = false;
-        return {'ok': true};
-      },
-      'POST /api/projects': (_) =>
-          {'id': 'p9', 'name': 'x', 'displayName': 'x'},
-      'GET /api/projects/p9/assignment': (_) =>
-          http.Response('{"error":"none"}', 404),
-      'GET *': (_) => [],
-    }));
+    Api.i = Api(
+      FakeClient({
+        'GET /api/setup': (_) => {'needsSetup': false},
+        'GET /api/me': (_) => authed
+            ? {'csrf': 'c', 'user': userJson}
+            : http.Response('{"error":"auth"}', 401),
+        'GET /api/roles': (_) => {
+              'creatable': ['student'],
+              'canManage': true,
+              'canAudit': true,
+            },
+        'GET /api/version': (_) => {'version': '1.2.3'},
+        'POST /api/logout': (_) {
+          authed = false;
+          return {'ok': true};
+        },
+        'POST /api/projects': (_) => {
+              'id': 'p9',
+              'name': 'x',
+              'displayName': 'x',
+            },
+        'GET /api/projects/p9/assignment': (_) =>
+            http.Response('{"error":"none"}', 404),
+        'GET *': (_) => [],
+      }),
+    );
     await pumpWfm(t);
     expect(find.byType(Shell), findsOneWidget);
     await tapNav(t, 'Projects');
@@ -246,38 +278,135 @@ void main() {
     expect(find.byType(SettingsPage), findsOneWidget);
   });
 
-  testWidgets('shell hides the videos nav when the server disables it',
-      (t) async {
-    installApi(extra: {
-      'GET /api/version': (_) => {'version': '1.2.3', 'videosEnabled': false},
-      'GET *': (_) => [],
-    });
+  testWidgets('shell hides the videos nav when the server disables it', (
+    t,
+  ) async {
+    installApi(
+      extra: {
+        'GET /api/version': (_) => {'version': '1.2.3', 'videosEnabled': false},
+        'GET *': (_) => [],
+      },
+    );
     await pumpWfm(t);
     expect(find.byType(Shell), findsOneWidget);
     expect(Api.i.videosEnabled.value, isFalse);
     expect(find.widgetWithText(ListTile, 'Videos'), findsNothing);
   });
 
+  testWidgets('owner page flags hide every page except the fixed ones', (
+    t,
+  ) async {
+    isNativeAppForTesting = false;
+    t.view.physicalSize = const Size(1200, 2000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(() {
+      isNativeAppForTesting = null;
+      t.view.reset();
+      Api.i.pages.value = const PageFlags();
+      Api.i.videosEnabled.value = true;
+    });
+    final pages = {
+      'home': false,
+      'shared': false,
+      'announcements': false,
+      'manage': false,
+      'videos': false,
+      'review': false,
+      'logs': false,
+      'downloads': false,
+    };
+    installApi(
+      extra: {
+        'GET /api/version': (_) => {
+              'version': '1.2.3',
+              'videosEnabled': true,
+              'pages': pages,
+            },
+        'GET /api/downloads': (_) => {'tag': 'v9', 'url': 'u', 'assets': []},
+        'GET /api/logs': (_) => {'entries': []},
+        'GET *': (_) => [],
+      },
+    );
+    await pumpWfm(t);
+    expect(find.byType(ProjectsPage), findsOneWidget);
+    expect(find.byType(HomePage), findsNothing);
+    for (final label in [
+      'Home',
+      'Shared with me',
+      'Announcements',
+      'Manage',
+      'Videos',
+      'For review',
+      'Server logs',
+      'Downloads',
+    ]) {
+      expect(find.widgetWithText(ListTile, label), findsNothing);
+    }
+    for (final label in ['Projects', 'Notifications', 'Queue', 'Settings']) {
+      expect(find.widgetWithText(ListTile, label), findsOneWidget);
+    }
+    t.state<ShellState>(find.byType(Shell)).go(ShellPage.shared);
+    await settle(t);
+    expect(find.byType(SharedPage), findsNothing);
+
+    for (final key in pages.keys) {
+      pages[key] = true;
+    }
+    Api.i.pages.value = const PageFlags();
+    Api.i.videosEnabled.value = true;
+    await settle(t);
+    await tapNav(t, 'Home');
+    expect(find.byType(HomePage), findsOneWidget);
+    await tapNav(t, 'Shared with me');
+    expect(find.byType(SharedPage), findsOneWidget);
+    await tapNav(t, 'Announcements');
+    expect(find.byType(AnnouncementsPage), findsOneWidget);
+    await tapNav(t, 'Manage');
+    expect(find.byType(ManagePage), findsOneWidget);
+    await tapNav(t, 'Videos');
+    expect(find.byType(VideosPage), findsOneWidget);
+    await tapNav(t, 'For review');
+    expect(find.byType(ReviewPage), findsOneWidget);
+    await tapNav(t, 'Server logs');
+    expect(find.byType(ServerLogsPage), findsOneWidget);
+    await tapNav(t, 'Downloads');
+    expect(find.byType(DownloadsPage), findsOneWidget);
+    await tapNav(t, 'Notifications');
+    expect(find.byType(NotificationsPage), findsOneWidget);
+    await tapNav(t, 'Settings');
+    expect(find.byType(SettingsPage), findsOneWidget);
+    await tapNav(t, 'Home');
+    Api.i.pages.value = Api.i.pages.value.set('home', false);
+    await settle(t);
+    expect(find.byType(ProjectsPage), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Home'), findsNothing);
+  });
+
   testWidgets('web shell shows downloads nav', (t) async {
     isNativeAppForTesting = false;
     addTearDown(() => isNativeAppForTesting = null);
-    installApi(extra: {
-      'GET /api/downloads': (_) => {'tag': 'v9', 'url': 'u', 'assets': []},
-      'GET *': (_) => [],
-    });
+    installApi(
+      extra: {
+        'GET /api/downloads': (_) => {'tag': 'v9', 'url': 'u', 'assets': []},
+        'GET *': (_) => [],
+      },
+    );
     await pumpWfm(t);
     expect(find.byType(Shell), findsOneWidget);
     await tapNav(t, 'Downloads');
     expect(find.byType(DownloadsPage), findsOneWidget);
   });
 
-  Map<String, dynamic> assignment(String id, String name,
-          {int due = 0,
-          bool locked = false,
-          String teacher = 'Ms T',
-          int subs = 0,
-          int created = 1,
-          String status = 'draft'}) =>
+  Map<String, dynamic> assignment(
+    String id,
+    String name, {
+    int due = 0,
+    bool locked = false,
+    String teacher = 'Ms T',
+    int subs = 0,
+    int created = 1,
+    String status = 'draft',
+  }) =>
       {
         'id': id,
         'projectId': 's$id',
@@ -292,26 +421,28 @@ void main() {
           'projectId': 'c$id',
           'assignmentId': id,
           'studentId': 'u1',
-          'submissions': subs
+          'submissions': subs,
         },
         'projectName': name,
         'teacherName': teacher,
-        'status': status
+        'status': status,
       };
 
   testWidgets('home lists assignments with lock, due and status', (t) async {
     final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    installApi(extra: {
-      'GET /api/assignments': (_) => [
-            assignment('a1', 'Essay', teacher: ''),
-            assignment('a2', 'Quiz', due: now - 60, locked: true),
-            assignment('a3', 'Lab', due: now + 200000, status: 'reviewed'),
-            assignment('a4', 'Report', due: now + 5400, subs: 1),
-            assignment('a5', 'Model', due: now + 30, status: 'submitted'),
-            assignment('a6', 'Draft', due: now + 1800),
-            assignment('a7', 'Notes', created: 2),
-          ],
-    });
+    installApi(
+      extra: {
+        'GET /api/assignments': (_) => [
+              assignment('a1', 'Essay', teacher: ''),
+              assignment('a2', 'Quiz', due: now - 60, locked: true),
+              assignment('a3', 'Lab', due: now + 200000, status: 'reviewed'),
+              assignment('a4', 'Report', due: now + 5400, subs: 1),
+              assignment('a5', 'Model', due: now + 30, status: 'submitted'),
+              assignment('a6', 'Draft', due: now + 1800),
+              assignment('a7', 'Notes', created: 2),
+            ],
+      },
+    );
     await pumpWfm(t);
     expect(find.text('Assigned to you'), findsOneWidget);
     expect(find.text('Quiz'), findsOneWidget);
@@ -324,7 +455,8 @@ void main() {
     expect(find.text('Reviewed'), findsWidgets);
     expect(find.byIcon(Icons.lock_outline), findsOneWidget);
     final locked = t.widget<ListTile>(
-        find.ancestor(of: find.text('Quiz'), matching: find.byType(ListTile)));
+      find.ancestor(of: find.text('Quiz'), matching: find.byType(ListTile)),
+    );
     expect(locked.onTap, isNull);
     await t.tap(find.text('Report'));
     await settle(t);
@@ -332,9 +464,11 @@ void main() {
   });
 
   testWidgets('home assignment tile pushes page without a shell', (t) async {
-    installApi(extra: {
-      'GET /api/assignments': (_) => [assignment('a1', 'Essay')],
-    });
+    installApi(
+      extra: {
+        'GET /api/assignments': (_) => [assignment('a1', 'Essay')],
+      },
+    );
     await t.pumpWidget(testApp(const HomePage()));
     await settle(t);
     expect(find.text('Essay'), findsOneWidget);
@@ -344,24 +478,31 @@ void main() {
   });
 
   testWidgets('back from a project returns to its folder', (t) async {
-    installApi(extra: {
-      'GET /api/projects': (_) => [
-            {
-              'id': 'p1',
-              'name': 'alpha',
-              'displayName': 'Alpha',
-              'folderId': 'f1',
-              'createdAt': 1
-            },
-            {'id': 'p2', 'name': 'beta', 'displayName': 'Beta', 'createdAt': 1},
-          ],
-      'GET /api/folders': (_) => [
-            {'id': 'f1', 'name': 'Class A'}
-          ],
-      'GET /api/projects/p1/assignment': (_) =>
-          http.Response('{"error":"none"}', 404),
-      'GET *': (_) => [],
-    });
+    installApi(
+      extra: {
+        'GET /api/projects': (_) => [
+              {
+                'id': 'p1',
+                'name': 'alpha',
+                'displayName': 'Alpha',
+                'folderId': 'f1',
+                'createdAt': 1,
+              },
+              {
+                'id': 'p2',
+                'name': 'beta',
+                'displayName': 'Beta',
+                'createdAt': 1
+              },
+            ],
+        'GET /api/folders': (_) => [
+              {'id': 'f1', 'name': 'Class A'},
+            ],
+        'GET /api/projects/p1/assignment': (_) =>
+            http.Response('{"error":"none"}', 404),
+        'GET *': (_) => [],
+      },
+    );
     await pumpWfm(t);
     await tapNav(t, 'Projects');
     await t.tap(find.text('Class A'));
@@ -379,22 +520,29 @@ void main() {
   });
 
   testWidgets('leaving projects returns to the root', (t) async {
-    installApi(extra: {
-      'GET /api/projects': (_) => [
-            {
-              'id': 'p1',
-              'name': 'alpha',
-              'displayName': 'Alpha',
-              'folderId': 'f1',
-              'createdAt': 1
-            },
-            {'id': 'p2', 'name': 'beta', 'displayName': 'Beta', 'createdAt': 1},
-          ],
-      'GET /api/folders': (_) => [
-            {'id': 'f1', 'name': 'Class A'}
-          ],
-      'GET *': (_) => [],
-    });
+    installApi(
+      extra: {
+        'GET /api/projects': (_) => [
+              {
+                'id': 'p1',
+                'name': 'alpha',
+                'displayName': 'Alpha',
+                'folderId': 'f1',
+                'createdAt': 1,
+              },
+              {
+                'id': 'p2',
+                'name': 'beta',
+                'displayName': 'Beta',
+                'createdAt': 1
+              },
+            ],
+        'GET /api/folders': (_) => [
+              {'id': 'f1', 'name': 'Class A'},
+            ],
+        'GET *': (_) => [],
+      },
+    );
     await pumpWfm(t);
     await tapNav(t, 'Projects');
     await t.tap(find.text('Class A'));
@@ -421,22 +569,27 @@ void main() {
   });
 
   testWidgets('student without manage caps sees fewer tabs', (t) async {
-    Api.i = Api(FakeClient({
-      'GET /api/setup': (_) => {'needsSetup': false},
-      'GET /api/me': (_) => {
-            'csrf': 'c',
-            'user': {
-              'id': 'u9',
-              'username': 'stu',
-              'role': 'student',
-              'displayName': ''
-            }
-          },
-      'GET /api/roles': (_) =>
-          {'creatable': [], 'canManage': false, 'canAudit': false},
-      'GET /api/version': (_) => {'version': '1.2.3'},
-      'GET *': (_) => [],
-    }));
+    Api.i = Api(
+      FakeClient({
+        'GET /api/setup': (_) => {'needsSetup': false},
+        'GET /api/me': (_) => {
+              'csrf': 'c',
+              'user': {
+                'id': 'u9',
+                'username': 'stu',
+                'role': 'student',
+                'displayName': '',
+              },
+            },
+        'GET /api/roles': (_) => {
+              'creatable': [],
+              'canManage': false,
+              'canAudit': false,
+            },
+        'GET /api/version': (_) => {'version': '1.2.3'},
+        'GET *': (_) => [],
+      }),
+    );
     isDesktopForTesting = false;
     addTearDown(() => isDesktopForTesting = null);
     await pumpWfm(t);
@@ -447,22 +600,27 @@ void main() {
   });
 
   testWidgets('desktop student still gets manage for local storage', (t) async {
-    Api.i = Api(FakeClient({
-      'GET /api/setup': (_) => {'needsSetup': false},
-      'GET /api/me': (_) => {
-            'csrf': 'c',
-            'user': {
-              'id': 'u9',
-              'username': 'stu',
-              'role': 'student',
-              'displayName': ''
-            }
-          },
-      'GET /api/roles': (_) =>
-          {'creatable': [], 'canManage': false, 'canAudit': false},
-      'GET /api/version': (_) => {'version': '1.2.3'},
-      'GET *': (_) => [],
-    }));
+    Api.i = Api(
+      FakeClient({
+        'GET /api/setup': (_) => {'needsSetup': false},
+        'GET /api/me': (_) => {
+              'csrf': 'c',
+              'user': {
+                'id': 'u9',
+                'username': 'stu',
+                'role': 'student',
+                'displayName': '',
+              },
+            },
+        'GET /api/roles': (_) => {
+              'creatable': [],
+              'canManage': false,
+              'canAudit': false,
+            },
+        'GET /api/version': (_) => {'version': '1.2.3'},
+        'GET *': (_) => [],
+      }),
+    );
     final support = Directory.systemTemp.createTempSync('wfm-student-local');
     appSupportForTesting = support.path;
     addTearDown(() {
@@ -500,8 +658,12 @@ void main() {
   });
 
   testWidgets('saved theme and locale restore on boot', (t) async {
-    SharedPreferences.setMockInitialValues(
-        {'server': 'http://test', 'theme': 3, 'locale': 'zh', 'chunkMb': 16});
+    SharedPreferences.setMockInitialValues({
+      'server': 'http://test',
+      'theme': 3,
+      'locale': 'zh',
+      'chunkMb': 16,
+    });
     installApi(extra: {'GET *': (_) => []});
     await pumpWfm(t);
     final app = t.state<WfmAppState>(find.byType(WfmApp));

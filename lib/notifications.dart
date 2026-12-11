@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'api.dart';
 import 'main.dart';
 import 'projects.dart';
@@ -47,8 +48,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
     final list = _list;
     if (list == null || list.isEmpty) return;
     try {
-      final (v, unread) =
-          await Api.i.notifications(before: list.last.createdAt);
+      final (v, unread) = await Api.i.notifications(
+        before: list.last.createdAt,
+      );
       setState(() {
         _list = [...list, ...v];
         _unread = unread;
@@ -69,8 +71,11 @@ class _NotificationsPageState extends State<NotificationsPage> {
   }
 
   Future<void> _deleteAll() async {
-    if (!await confirm(context, context.l10n.deleteAllNotifications,
-        context.l10n.deleteAllNotificationsConfirm)) {
+    if (!await confirm(
+      context,
+      context.l10n.deleteAllNotifications,
+      context.l10n.deleteAllNotificationsConfirm,
+    )) {
       return;
     }
     try {
@@ -171,17 +176,18 @@ class _NotificationsPageState extends State<NotificationsPage> {
     switch (n.kind) {
       case 'share_invite' || 'share_auto' || 'auto_share_invite':
         if (shell != null) {
-          shell.go(2);
+          shell.go(ShellPage.shared);
         } else {
           Navigator.of(context)
               .push(MaterialPageRoute(builder: (_) => const SharedPage()));
         }
       case 'announcement' || 'announcement_comment':
         if (shell != null) {
-          shell.go(4);
+          shell.go(ShellPage.announcements);
         } else {
-          Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const AnnouncementsPage()));
+          Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const AnnouncementsPage()));
         }
       case 'render_done' ||
             'render_failed' ||
@@ -199,10 +205,11 @@ class _NotificationsPageState extends State<NotificationsPage> {
         } catch (e) {
           if (mounted) {
             snack(
-                context,
-                e is ApiException && e.status == 404
-                    ? context.l10n.projectGone
-                    : e);
+              context,
+              e is ApiException && e.status == 404
+                  ? context.l10n.projectGone
+                  : e,
+            );
           }
           return;
         }
@@ -210,8 +217,11 @@ class _NotificationsPageState extends State<NotificationsPage> {
         if (shell != null) {
           shell.openProject(p, tab: tab);
         } else {
-          Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => ProjectPage(project: p, initialTab: tab)));
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => ProjectPage(project: p, initialTab: tab),
+            ),
+          );
         }
     }
   }
@@ -245,72 +255,83 @@ class _NotificationsPageState extends State<NotificationsPage> {
           ? const Center(child: CircularProgressIndicator())
           : list.isEmpty
               ? Center(child: Text(l10n.noNotifications))
-              : ListView(padding: const EdgeInsets.all(16), children: [
-                  for (final n in list)
-                    Dismissible(
-                      key: ValueKey('notif-${n.id}'),
-                      direction: DismissDirection.endToStart,
-                      confirmDismiss: (_) => _dismiss(n),
-                      onDismissed: (_) => _remove(n),
-                      background: Container(
-                        alignment: Alignment.centerRight,
-                        padding: const EdgeInsets.only(right: 16),
-                        color: Theme.of(context).colorScheme.errorContainer,
-                        child: Icon(Icons.delete_outline,
+              : ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    for (final n in list)
+                      Dismissible(
+                        key: ValueKey('notif-${n.id}'),
+                        direction: DismissDirection.endToStart,
+                        confirmDismiss: (_) => _dismiss(n),
+                        onDismissed: (_) => _remove(n),
+                        background: Container(
+                          alignment: Alignment.centerRight,
+                          padding: const EdgeInsets.only(right: 16),
+                          color: Theme.of(context).colorScheme.errorContainer,
+                          child: Icon(
+                            Icons.delete_outline,
                             color:
-                                Theme.of(context).colorScheme.onErrorContainer),
-                      ),
-                      child: Card(
-                        child: ListTile(
-                          leading: Icon(_icon(n)),
-                          title: Text(_text(l10n, n),
-                              maxLines: 2, overflow: TextOverflow.ellipsis),
-                          subtitle: Text(fmtAgo(l10n, n.createdAt)),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (n.readAt == 0)
-                                Padding(
-                                  padding: const EdgeInsets.only(right: 8),
-                                  child: Icon(Icons.circle,
+                                Theme.of(context).colorScheme.onErrorContainer,
+                          ),
+                        ),
+                        child: Card(
+                          child: ListTile(
+                            leading: Icon(_icon(n)),
+                            title: Text(
+                              _text(l10n, n),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            subtitle: Text(fmtAgo(l10n, n.createdAt)),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (n.readAt == 0)
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 8),
+                                    child: Icon(
+                                      Icons.circle,
                                       size: 10,
                                       color:
-                                          Theme.of(context).colorScheme.error),
-                                ),
-                              IconButton(
-                                tooltip: n.readAt == 0
-                                    ? l10n.markRead
-                                    : l10n.markUnread,
-                                icon: Icon(
+                                          Theme.of(context).colorScheme.error,
+                                    ),
+                                  ),
+                                IconButton(
+                                  tooltip: n.readAt == 0
+                                      ? l10n.markRead
+                                      : l10n.markUnread,
+                                  icon: Icon(
                                     n.readAt == 0
                                         ? Icons.visibility_outlined
                                         : Icons.visibility_off_outlined,
-                                    size: 18),
-                                onPressed: () => _toggleRead(n),
-                              ),
-                              IconButton(
-                                tooltip: l10n.dismissNotification,
-                                icon: const Icon(Icons.close, size: 18),
-                                onPressed: () async {
-                                  if (await _dismiss(n) && mounted) {
-                                    _remove(n);
-                                  }
-                                },
-                              ),
-                            ],
+                                    size: 18,
+                                  ),
+                                  onPressed: () => _toggleRead(n),
+                                ),
+                                IconButton(
+                                  tooltip: l10n.dismissNotification,
+                                  icon: const Icon(Icons.close, size: 18),
+                                  onPressed: () async {
+                                    if (await _dismiss(n) && mounted) {
+                                      _remove(n);
+                                    }
+                                  },
+                                ),
+                              ],
+                            ),
+                            onTap: () => _tap(n),
                           ),
-                          onTap: () => _tap(n),
                         ),
                       ),
-                    ),
-                  if (_more)
-                    Center(
-                      child: TextButton(
-                        onPressed: _loadMore,
-                        child: Text(l10n.loadMore),
+                    if (_more)
+                      Center(
+                        child: TextButton(
+                          onPressed: _loadMore,
+                          child: Text(l10n.loadMore),
+                        ),
                       ),
-                    ),
-                ]),
+                  ],
+                ),
     );
   }
 }
@@ -351,9 +372,13 @@ String notifText(AppLocalizations l10n, AppNotification n) {
       return l10n.notifNodeOffline(name);
     case 'co_teacher':
       return l10n.notifCoTeacher(
-          from,
-          Privacy.schoolClass(
-              l10n, '${p['className'] ?? ''}', '${p['className'] ?? ''}'));
+        from,
+        Privacy.schoolClass(
+          l10n,
+          '${p['className'] ?? ''}',
+          '${p['className'] ?? ''}',
+        ),
+      );
     case 'comment':
       return l10n.notifComment(from, project);
     case 'reply':
