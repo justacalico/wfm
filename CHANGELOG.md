@@ -2,6 +2,14 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.96.0 - 2026-12-11
+#### Features
+- (**youtube**) 添加视频缩略图 - (d8a56d6) - calico
+#### Bug Fixes
+- (**youtube**) 修正缩略图上传和存储 - (0270b22) - calico
+
+- - -
+
 ## v0.95.0 - 2026-12-10
 #### Features
 - (**landing**) 重做为多页面网站 - (037a66d) - calico
