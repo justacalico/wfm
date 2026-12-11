@@ -8012,6 +8012,7 @@ mod tests {
             .and_then(|v| v.to_str().ok())
             .unwrap_or("")
             .to_string();
+        assert_eq!(q.get("uploadType").map(String::as_str), Some("media"));
         mock.thumbnails.lock().unwrap().push((
             q.get("videoId").cloned().unwrap_or_default(),
             mime,
@@ -8056,6 +8057,7 @@ mod tests {
             video_id: "video-1".into(),
             thumbnail_mime: String::new(),
             thumbnail_size: 0,
+            thumbnail_hash: String::new(),
             attempts: 1,
             created_at: 1,
             updated_at: 1,
@@ -8263,12 +8265,43 @@ mod tests {
         let stored = s.db.youtube_upload_by_id(&upload.id).await.unwrap();
         assert_eq!(stored.thumbnail_mime, "image/jpeg");
         assert_eq!(stored.thumbnail_size, thumb.len() as i64);
+        let first_key =
+            crate::youtube::thumbnail_key(&upload.id, &hex::encode(Sha256::digest(thumb)));
+        assert!(s.blobs.head(&first_key).await.is_ok());
         let sent_thumbnails = youtube_mock.thumbnails.lock().unwrap();
         assert_eq!(sent_thumbnails.len(), 1);
         assert_eq!(sent_thumbnails[0].0, "video-1");
         assert_eq!(sent_thumbnails[0].1, "image/jpeg");
         assert_eq!(sent_thumbnails[0].2, thumb);
         drop(sent_thumbnails);
+
+        let replacement_thumb = [0xff, 0xd8, 0xff, 0xe1, 3, 4];
+        let replaced = update_youtube_upload(
+            State(s.clone()),
+            session(&student),
+            Path(upload.id.clone()),
+            Json(YouTubeUploadReq {
+                title: "New title".into(),
+                description: "New description".into(),
+                privacy: "unlisted".into(),
+                account_id: String::new(),
+                show_on_wfm: None,
+                thumbnail_data: base64::engine::general_purpose::STANDARD.encode(replacement_thumb),
+                thumbnail_path: String::new(),
+            }),
+        )
+        .await;
+        assert_eq!(replaced.status(), StatusCode::OK);
+        let replacement_key = crate::youtube::thumbnail_key(
+            &upload.id,
+            &hex::encode(Sha256::digest(replacement_thumb)),
+        );
+        assert!(s.blobs.head(&first_key).await.is_err());
+        assert_eq!(
+            s.blobs.head(&replacement_key).await.unwrap(),
+            replacement_thumb.len() as u64
+        );
+        assert_eq!(youtube_mock.thumbnails.lock().unwrap().len(), 2);
 
         let videos = list_videos(
             State(s.clone()),
@@ -8334,7 +8367,7 @@ mod tests {
             )
             .await
             .unwrap();
-        assert_eq!(audit.len(), 4);
+        assert_eq!(audit.len(), 5);
     }
 
     #[tokio::test]
@@ -8413,7 +8446,10 @@ mod tests {
         let id = body["id"].as_str().unwrap();
         assert_eq!(
             s.blobs
-                .head(&crate::youtube::thumbnail_key(id))
+                .head(&crate::youtube::thumbnail_key(
+                    id,
+                    &hex::encode(Sha256::digest(png)),
+                ))
                 .await
                 .unwrap(),
             png.len() as u64
@@ -12968,10 +13004,10 @@ async fn store_youtube_thumbnail(
     s: &AppState,
     upload_id: &str,
     bytes: &[u8],
-) -> Result<(&'static str, i64), Response> {
+) -> Result<(&'static str, i64, String), Response> {
     crate::youtube::store_thumbnail(s, upload_id, bytes)
         .await
-        .map(|mime| (mime, bytes.len() as i64))
+        .map(|(mime, hash)| (mime, bytes.len() as i64, hash))
         .map_err(|e| {
             if e == crate::youtube::INVALID_THUMBNAIL {
                 err(StatusCode::BAD_REQUEST, crate::youtube::INVALID_THUMBNAIL)
@@ -13050,7 +13086,16 @@ async fn update_youtube_upload(
             return youtube_api_error_response(e);
         }
     }
+    let old_thumbnail_key = if thumbnail_changed && !upload.thumbnail_hash.is_empty() {
+        Some(crate::youtube::thumbnail_key(
+            &upload.id,
+            &upload.thumbnail_hash,
+        ))
+    } else {
+        None
+    };
     let mut next_thumbnail = None;
+    let mut next_thumbnail_key = None;
     if thumbnail_changed {
         let project = if req.thumbnail_path.trim().is_empty() {
             None
@@ -13079,25 +13124,37 @@ async fn update_youtube_upload(
             Ok(v) => v,
             Err(r) => return r,
         };
+        let stored_key = crate::youtube::thumbnail_key(&upload.id, &stored.2);
         if published {
             if let Err(e) = crate::youtube::set_video_thumbnail(&s, &upload, bytes, stored.0).await
             {
+                let _ = s.blobs.delete(&stored_key).await;
                 return youtube_api_error_response(e);
             }
         }
+        next_thumbnail_key = Some(stored_key);
         next_thumbnail = Some(stored);
     }
     upload.title = title.into();
     upload.description = description.into();
     upload.privacy = privacy.into();
     upload.show_on_wfm = show_on_wfm;
-    if let Some((mime, size)) = next_thumbnail {
+    if let Some((mime, size, hash)) = next_thumbnail {
         upload.thumbnail_mime = mime.into();
         upload.thumbnail_size = size;
+        upload.thumbnail_hash = hash;
     }
     upload.updated_at = AppState::now();
     if let Err(e) = s.db.youtube_upload_save(&upload).await {
+        if let Some(key) = next_thumbnail_key {
+            let _ = s.blobs.delete(&key).await;
+        }
         return db_resp(e);
+    }
+    if let Some(key) = old_thumbnail_key {
+        if next_thumbnail_key.as_ref() != Some(&key) {
+            let _ = s.blobs.delete(&key).await;
+        }
     }
     let target =
         s.db.project_by_id(&upload.project_id)
@@ -13203,11 +13260,13 @@ async fn insert_youtube_upload(
     let upload_id = model::new_id();
     let mut thumbnail_mime = String::new();
     let mut thumbnail_size = 0;
+    let mut thumbnail_hash = String::new();
     if let Some(bytes) = thumbnail_bytes {
         match store_youtube_thumbnail(s, &upload_id, &bytes).await {
-            Ok((mime, size)) => {
+            Ok((mime, size, hash)) => {
                 thumbnail_mime = mime.into();
                 thumbnail_size = size;
+                thumbnail_hash = hash;
             }
             Err(r) => return r,
         }
@@ -13231,6 +13290,7 @@ async fn insert_youtube_upload(
         video_id: String::new(),
         thumbnail_mime,
         thumbnail_size,
+        thumbnail_hash,
         attempts: 0,
         created_at: now,
         updated_at: now,
@@ -13240,7 +13300,10 @@ async fn insert_youtube_upload(
         if !upload.thumbnail_mime.is_empty() {
             let _ = s
                 .blobs
-                .delete(&crate::youtube::thumbnail_key(&upload_id))
+                .delete(&crate::youtube::thumbnail_key(
+                    &upload_id,
+                    &upload.thumbnail_hash,
+                ))
                 .await;
         }
         return db_resp(e);

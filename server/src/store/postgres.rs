@@ -281,6 +281,7 @@ fn row_youtube_upload(r: sqlx::postgres::PgRow) -> YouTubeUpload {
         video_id: r.get("video_id"),
         thumbnail_mime: r.get("thumbnail_mime"),
         thumbnail_size: r.get("thumbnail_size"),
+        thumbnail_hash: r.get("thumbnail_hash"),
         attempts: r.get::<i32, _>("attempts") as i64,
         created_at: r.get("created_at"),
         updated_at: r.get("updated_at"),
@@ -2488,8 +2489,8 @@ impl Db for PgDb {
 
     async fn youtube_upload_create(&self, upload: &YouTubeUpload) -> DbResult<()> {
         sqlx::query(
-            "INSERT INTO youtube_uploads(id,user_id,project_id,render_id,account_id,source_path,title,description,privacy,status,progress,error,upload_url_enc,video_id,attempts,created_at,updated_at,finished_at,show_on_wfm,thumbnail_mime,thumbnail_size)
-             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)",
+            "INSERT INTO youtube_uploads(id,user_id,project_id,render_id,account_id,source_path,title,description,privacy,status,progress,error,upload_url_enc,video_id,attempts,created_at,updated_at,finished_at,show_on_wfm,thumbnail_mime,thumbnail_size,thumbnail_hash)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)",
         )
         .bind(&upload.id)
         .bind(&upload.user_id)
@@ -2512,6 +2513,7 @@ impl Db for PgDb {
         .bind(upload.show_on_wfm as i32)
         .bind(&upload.thumbnail_mime)
         .bind(upload.thumbnail_size)
+        .bind(&upload.thumbnail_hash)
         .execute(&self.pool)
         .await
         .map(|_| ())
@@ -2588,7 +2590,7 @@ impl Db for PgDb {
 
     async fn youtube_upload_save(&self, upload: &YouTubeUpload) -> DbResult<()> {
         sqlx::query(
-            "UPDATE youtube_uploads SET account_id=$1,title=$2,description=$3,privacy=$4,status=$5,progress=$6,error=$7,upload_url_enc=$8,video_id=$9,attempts=$10,updated_at=$11,finished_at=$12,show_on_wfm=$13,thumbnail_mime=$14,thumbnail_size=$15 WHERE id=$16",
+            "UPDATE youtube_uploads SET account_id=$1,title=$2,description=$3,privacy=$4,status=$5,progress=$6,error=$7,upload_url_enc=$8,video_id=$9,attempts=$10,updated_at=$11,finished_at=$12,show_on_wfm=$13,thumbnail_mime=$14,thumbnail_size=$15,thumbnail_hash=$16 WHERE id=$17",
         )
         .bind(&upload.account_id)
         .bind(&upload.title)
@@ -2605,6 +2607,7 @@ impl Db for PgDb {
         .bind(upload.show_on_wfm as i32)
         .bind(&upload.thumbnail_mime)
         .bind(upload.thumbnail_size)
+        .bind(&upload.thumbnail_hash)
         .bind(&upload.id)
         .execute(&self.pool)
         .await
@@ -4385,6 +4388,7 @@ mod tests {
             video_id: String::new(),
             thumbnail_mime: "image/png".into(),
             thumbnail_size: 8,
+            thumbnail_hash: "hash-a".into(),
             attempts: 0,
             created_at: 1,
             updated_at: 1,
@@ -4401,9 +4405,11 @@ mod tests {
         let mut upload = db.youtube_upload_by_id(&upload_id).await.unwrap();
         assert_eq!(upload.thumbnail_mime, "image/png");
         assert_eq!(upload.thumbnail_size, 8);
+        assert_eq!(upload.thumbnail_hash, "hash-a");
         upload.status = "uploading".into();
         upload.thumbnail_mime = "image/jpeg".into();
         upload.thumbnail_size = 12;
+        upload.thumbnail_hash = "hash-b".into();
         let public_title = format!("renamed-{suffix}");
         upload.title = public_title.clone();
         upload.description = "new description".into();
@@ -4414,6 +4420,7 @@ mod tests {
         assert_eq!(saved.title, public_title);
         assert_eq!(saved.thumbnail_mime, "image/jpeg");
         assert_eq!(saved.thumbnail_size, 12);
+        assert_eq!(saved.thumbnail_hash, "hash-b");
         assert_eq!(saved.description, "new description");
         assert_eq!(saved.privacy, "unlisted");
         assert!(saved.show_on_wfm);

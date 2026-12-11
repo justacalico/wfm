@@ -161,6 +161,9 @@ fn classify(status: reqwest::StatusCode, body: &str) -> &'static str {
     {
         return QUOTA_EXCEEDED;
     }
+    if lower.contains("invalidimage") || lower.contains("mediabodyrequired") {
+        return INVALID_THUMBNAIL;
+    }
     match status.as_u16() {
         401 | 403 => AUTH_REQUIRED,
         400 => INVALID_METADATA,
@@ -503,28 +506,33 @@ pub fn thumbnail_mime(bytes: &[u8]) -> Option<&'static str> {
     None
 }
 
-pub fn thumbnail_key(upload_id: &str) -> String {
-    format!("youtube-thumbnails/{upload_id}")
+pub fn thumbnail_key(upload_id: &str, hash: &str) -> String {
+    format!("youtube-thumbnails/{upload_id}/{hash}")
 }
 
 pub async fn store_thumbnail(
     state: &AppState,
     upload_id: &str,
     bytes: &[u8],
-) -> Result<&'static str, String> {
+) -> Result<(&'static str, String), String> {
     let mime = thumbnail_mime(bytes).ok_or_else(|| INVALID_THUMBNAIL.to_string())?;
+    let hash = hex::encode(Sha256::digest(bytes));
     let mut data = bytes;
     state
         .blobs
-        .put(&thumbnail_key(upload_id), bytes.len() as u64, &mut data)
+        .put(
+            &thumbnail_key(upload_id, &hash),
+            bytes.len() as u64,
+            &mut data,
+        )
         .await?;
-    Ok(mime)
+    Ok((mime, hash))
 }
 
-async fn stored_thumbnail(state: &Arc<AppState>, upload_id: &str) -> ProviderResult<Vec<u8>> {
+async fn stored_thumbnail(state: &Arc<AppState>, job: &YouTubeUpload) -> ProviderResult<Vec<u8>> {
     let (_, mut stream) = state
         .blobs
-        .get(&thumbnail_key(upload_id))
+        .get(&thumbnail_key(&job.id, &job.thumbnail_hash))
         .await
         .map_err(|_| ProviderError(INVALID_THUMBNAIL))?;
     let mut bytes = Vec::new();
@@ -547,7 +555,7 @@ pub async fn set_video_thumbnail(
     let access = access_token(state, &mut conn).await?;
     let resp = reqwest::Client::new()
         .post(format!(
-            "{}/thumbnails/set?videoId={}",
+            "{}/thumbnails/set?videoId={}&uploadType=media",
             state.cfg.youtube_upload_base.trim_end_matches('/'),
             enc(&job.video_id)
         ))
@@ -562,7 +570,7 @@ pub async fn set_video_thumbnail(
 }
 
 async fn upload_stored_thumbnail(state: &Arc<AppState>, job: &YouTubeUpload) -> ProviderResult<()> {
-    let bytes = stored_thumbnail(state, &job.id).await?;
+    let bytes = stored_thumbnail(state, job).await?;
     set_video_thumbnail(state, job, bytes, &job.thumbnail_mime).await
 }
 
@@ -1110,6 +1118,10 @@ mod tests {
             QUOTA_EXCEEDED
         );
         assert_eq!(
+            classify(reqwest::StatusCode::BAD_REQUEST, "invalidImage"),
+            INVALID_THUMBNAIL
+        );
+        assert_eq!(
             classify(reqwest::StatusCode::UNAUTHORIZED, ""),
             AUTH_REQUIRED
         );
@@ -1161,6 +1173,7 @@ mod tests {
             video_id: String::new(),
             thumbnail_mime: String::new(),
             thumbnail_size: 0,
+            thumbnail_hash: String::new(),
             attempts: 0,
             created_at: 1,
             updated_at: 1,
@@ -1277,6 +1290,7 @@ mod tests {
             .and_then(|v| v.to_str().ok())
             .unwrap_or("")
             .to_string();
+        assert_eq!(q.get("uploadType").map(String::as_str), Some("media"));
         mock.thumbnails.lock().unwrap().push((
             q.get("videoId").cloned().unwrap_or_default(),
             mime,
@@ -1498,6 +1512,7 @@ mod tests {
             video_id: String::new(),
             thumbnail_mime: String::new(),
             thumbnail_size: 0,
+            thumbnail_hash: String::new(),
             attempts: 0,
             created_at: 1,
             updated_at: 1,
@@ -1551,10 +1566,11 @@ mod tests {
         let (base, mock) = mock_google(false).await;
         let (state, upload) = fixture(&base, String::new(), "queued").await;
         let thumb = b"\x89PNG\r\n\x1a\nthumbnail";
-        let mime = store_thumbnail(&state, &upload.id, thumb).await.unwrap();
+        let (mime, hash) = store_thumbnail(&state, &upload.id, thumb).await.unwrap();
         let mut with_thumbnail = upload.clone();
         with_thumbnail.thumbnail_mime = mime.into();
         with_thumbnail.thumbnail_size = thumb.len() as i64;
+        with_thumbnail.thumbnail_hash = hash;
         state.db.youtube_upload_save(&with_thumbnail).await.unwrap();
         drain_uploads(&state).await;
         let got = state.db.youtube_upload_by_id(&upload.id).await.unwrap();
