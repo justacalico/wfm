@@ -63,13 +63,59 @@ void main() {
     expect(fetches, 0);
   });
 
+  testWidgets('header stays put while the page changes', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 900));
+    await tester.pumpWidget(const LandingApp());
+    await tester.pumpAndSettle();
+
+    expect(find.text('Self-hosted film production for schools'), findsNothing);
+    expect(find.bySemanticsLabel('Home'), findsOneWidget);
+    expect(find.bySemanticsLabel('Info'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(LandingHeader),
+        matching: find.byType(Image),
+      ),
+      findsOneWidget,
+    );
+
+    final before = tester.getRect(find.byType(LandingHeader));
+    await tester.tap(
+      find.descendant(
+          of: find.byType(LandingHeader), matching: find.text('Info')),
+    );
+    await tester.pump();
+
+    expect(find.byType(LandingHeader), findsOneWidget);
+    expect(tester.getRect(find.byType(LandingHeader)), before);
+    expect(find.text('A production system, not just storage'), findsOneWidget);
+
+    final pages = tester.state<NavigatorState>(find.byType(Navigator));
+    expect(pages.canPop(), isTrue);
+    final popped = await WidgetsBinding.instance.handlePopRoute();
+    await tester.pump();
+
+    expect(popped, isTrue);
+    expect(
+      find.text('Film projects for a whole class, in one place.'),
+      findsOneWidget,
+    );
+    expect(tester.getRect(find.byType(LandingHeader)), before);
+    expect(pages.canPop(), isFalse);
+  });
+
   testWidgets('header navigates between content pages', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1280, 900));
     await tester.pumpWidget(const LandingApp());
     await tester.pumpAndSettle();
 
     Future<void> open(String label) async {
-      await tester.tap(find.text(label).first);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(LandingHeader),
+          matching: find.text(label),
+        ),
+      );
       await tester.pumpAndSettle();
     }
 
@@ -126,9 +172,21 @@ void main() {
     );
     expect(tester.getSize(viewerImage), const Size(1200, 780));
 
-    await tester.tap(find.byTooltip('Close image viewer'));
+    final header = tester.getRect(find.byType(LandingHeader));
+    final barrier = find.byWidgetPredicate(
+      (widget) => widget is ModalBarrier && (widget.color?.a ?? 0) > 0.5,
+    );
+    expect(tester.getRect(barrier).top, lessThanOrEqualTo(header.top));
+    expect(tester.getRect(barrier).bottom, greaterThanOrEqualTo(header.bottom));
+
+    final closed = await WidgetsBinding.instance.handlePopRoute();
     await tester.pumpAndSettle();
+    expect(closed, isTrue);
     expect(find.byTooltip('Close image viewer'), findsNothing);
+    expect(
+      find.text('Film projects for a whole class, in one place.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('small width keeps cards inside the viewport', (tester) async {
@@ -142,7 +200,10 @@ void main() {
     expect(tile.left, greaterThanOrEqualTo(0));
     expect(tile.right, lessThanOrEqualTo(320));
 
-    await tester.tap(find.text('Info').first);
+    await tester.tap(
+      find.descendant(
+          of: find.byType(LandingHeader), matching: find.text('Info')),
+    );
     await tester.pumpAndSettle();
     final card = tester.getRect(find.byType(GuideCard).first);
     expect(card.left, greaterThanOrEqualTo(0));
@@ -171,5 +232,14 @@ void main() {
     await tester.tap(find.byIcon(Icons.brightness_6_outlined));
     await tester.pumpAndSettle();
     expect(find.text('OLED'), findsOneWidget);
+
+    final closed = await WidgetsBinding.instance.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(closed, isTrue);
+    expect(find.text('OLED'), findsNothing);
+    expect(
+      find.text('Film projects for a whole class, in one place.'),
+      findsOneWidget,
+    );
   });
 }

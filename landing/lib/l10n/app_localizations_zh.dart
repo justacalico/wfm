@@ -112,9 +112,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get navDownloads => '下载';
 
   @override
-  String get heroEyebrow => '面向学校的自托管影片制作';
-
-  @override
   String get heroPrimaryAction => '创建服务器';
 
   @override

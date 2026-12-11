@@ -14,7 +14,6 @@ class HomePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return LandingPageScaffold(
-      currentRoute: LandingRoutes.home,
       children: [
         LayoutBuilder(
           builder: (context, constraints) {
@@ -138,22 +137,6 @@ class _HeroCopy extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-          decoration: BoxDecoration(
-            color: cs.primaryContainer,
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Text(
-            l10n.heroEyebrow,
-            style: TextStyle(
-              color: cs.onPrimaryContainer,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-        const SizedBox(height: 20),
         Text(
           l10n.tagline,
           style: TextStyle(

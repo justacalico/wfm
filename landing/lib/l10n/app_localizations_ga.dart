@@ -119,9 +119,6 @@ class AppLocalizationsGa extends AppLocalizations {
   String get navDownloads => 'Íoslódálacha';
 
   @override
-  String get heroEyebrow => 'Léiriú scannáin féin-óstáilte do scoileanna';
-
-  @override
   String get heroPrimaryAction => 'Cruthaigh freastalaí';
 
   @override

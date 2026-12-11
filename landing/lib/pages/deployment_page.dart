@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../common.dart';
-import '../routes.dart';
 import '../shell.dart';
 
 class DeploymentPage extends StatelessWidget {
@@ -11,7 +10,6 @@ class DeploymentPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return LandingPageScaffold(
-      currentRoute: LandingRoutes.deployment,
       children: [
         SectionHeader(title: l10n.deploymentTitle, body: l10n.deploymentIntro),
         const SizedBox(height: 30),

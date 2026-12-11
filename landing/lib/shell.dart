@@ -12,42 +12,53 @@ void openLink(String url) {
   } catch (_) {}
 }
 
+class LandingChrome extends InheritedWidget {
+  final OverlayState overlay;
+  final void Function(VoidCallback dismiss) register;
+  final void Function(VoidCallback dismiss) unregister;
+
+  const LandingChrome({
+    super.key,
+    required this.overlay,
+    required this.register,
+    required this.unregister,
+    required super.child,
+  });
+
+  static LandingChrome of(BuildContext context) {
+    final chrome = context.dependOnInheritedWidgetOfExactType<LandingChrome>();
+    assert(chrome != null);
+    return chrome!;
+  }
+
+  @override
+  bool updateShouldNotify(LandingChrome old) => overlay != old.overlay;
+}
+
 class LandingPageScaffold extends StatelessWidget {
-  final String currentRoute;
   final List<Widget> children;
 
-  const LandingPageScaffold({
-    super.key,
-    required this.currentRoute,
-    required this.children,
-  });
+  const LandingPageScaffold({super.key, required this.children});
 
   @override
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width > 720;
     return Scaffold(
-      body: Column(
-        children: [
-          LandingHeader(currentRoute: currentRoute),
-          Expanded(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1180),
-                child: ListView(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: wide ? 34 : 20,
-                    vertical: wide ? 42 : 28,
-                  ),
-                  children: [
-                    ...children,
-                    const SizedBox(height: 48),
-                    const LandingFooter(),
-                  ],
-                ),
-              ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1180),
+          child: ListView(
+            padding: EdgeInsets.symmetric(
+              horizontal: wide ? 34 : 20,
+              vertical: wide ? 42 : 28,
             ),
+            children: [
+              ...children,
+              const SizedBox(height: 48),
+              const LandingFooter(),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -55,12 +66,17 @@ class LandingPageScaffold extends StatelessWidget {
 
 class LandingHeader extends StatelessWidget {
   final String currentRoute;
+  final ValueChanged<String> onNavigate;
 
-  const LandingHeader({super.key, required this.currentRoute});
+  const LandingHeader({
+    super.key,
+    required this.currentRoute,
+    required this.onNavigate,
+  });
 
-  void _go(BuildContext context, String route) {
+  void _go(String route) {
     if (currentRoute == route) return;
-    Navigator.of(context).pushNamed(route);
+    onNavigate(route);
   }
 
   List<(String, String)> _destinations(BuildContext context) {
@@ -95,10 +111,10 @@ class LandingHeader extends StatelessWidget {
                   final nav = _NavRow(
                     destinations: _destinations(context),
                     currentRoute: currentRoute,
-                    onSelected: (route) => _go(context, route),
+                    onSelected: _go,
                   );
                   final brand = _Brand(
-                    onTap: () => _go(context, LandingRoutes.home),
+                    onTap: () => _go(LandingRoutes.home),
                   );
                   final controls = HeaderControls(compact: compact);
                   if (compact) {
@@ -149,7 +165,6 @@ class _Brand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     return InkWell(
       borderRadius: BorderRadius.circular(10),
       onTap: onTap,
@@ -158,14 +173,14 @@ class _Brand extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: cs.primary,
-                borderRadius: BorderRadius.circular(9),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.asset(
+                'assets/icon.png',
+                width: 32,
+                height: 32,
+                filterQuality: FilterQuality.medium,
               ),
-              child: Icon(Icons.movie_outlined, color: cs.onPrimary, size: 19),
             ),
             const SizedBox(width: 9),
             Text(
@@ -227,6 +242,67 @@ class _NavRow extends StatelessWidget {
   }
 }
 
+class _IconMenu<T> extends StatefulWidget {
+  final String tooltip;
+  final IconData icon;
+  final T selected;
+  final List<(T, String)> items;
+  final ValueChanged<T> onSelected;
+
+  const _IconMenu({
+    required this.tooltip,
+    required this.icon,
+    required this.selected,
+    required this.items,
+    required this.onSelected,
+  });
+
+  @override
+  State<_IconMenu<T>> createState() => _IconMenuState<T>();
+}
+
+class _IconMenuState<T> extends State<_IconMenu<T>> {
+  final _controller = MenuController();
+  late final VoidCallback _dismiss = _controller.close;
+
+  @override
+  Widget build(BuildContext context) {
+    final iconTheme = IconTheme.of(context);
+    final selectedColor = Theme.of(context).colorScheme.secondaryContainer;
+    return MenuAnchor(
+      controller: _controller,
+      consumeOutsideTap: true,
+      onOpen: () => LandingChrome.of(context).register(_dismiss),
+      onClose: () => LandingChrome.of(context).unregister(_dismiss),
+      menuChildren: [
+        for (final (value, label) in widget.items)
+          MenuItemButton(
+            onPressed: () => widget.onSelected(value),
+            style: MenuItemButton.styleFrom(
+              backgroundColor: value == widget.selected ? selectedColor : null,
+            ),
+            child: Text(label),
+          ),
+      ],
+      builder: (context, controller, child) {
+        return IconButton(
+          tooltip: widget.tooltip,
+          color: iconTheme.color,
+          iconSize: iconTheme.size,
+          onPressed: () {
+            if (controller.isOpen) {
+              controller.close();
+            } else {
+              controller.open();
+            }
+          },
+          icon: Icon(widget.icon, size: 21),
+        );
+      },
+    );
+  }
+}
+
 class HeaderControls extends StatelessWidget {
   final bool compact;
   const HeaderControls({super.key, required this.compact});
@@ -235,17 +311,14 @@ class HeaderControls extends StatelessWidget {
   Widget build(BuildContext context) {
     final settings = LandingSettings.of(context);
     final l10n = context.l10n;
-    final language = PopupMenuButton<Locale?>(
+    final language = _IconMenu<Locale?>(
       tooltip: l10n.language,
-      icon: const Icon(Icons.language, size: 21),
-      initialValue: settings.locale,
+      icon: Icons.language,
+      selected: settings.locale,
       onSelected: settings.onLocaleChanged,
-      itemBuilder: (context) => [
+      items: [
         for (final e in landingLangs.entries)
-          PopupMenuItem(
-            value: e.key,
-            child: Text(e.key == null ? l10n.langSystem : e.value),
-          ),
+          (e.key, e.key == null ? l10n.langSystem : e.value),
       ],
     );
     if (compact) {
@@ -253,28 +326,16 @@ class HeaderControls extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           language,
-          PopupMenuButton<LandingTheme>(
+          _IconMenu<LandingTheme>(
             tooltip: l10n.themeSystem,
-            icon: const Icon(Icons.brightness_6_outlined, size: 21),
-            initialValue: settings.theme,
+            icon: Icons.brightness_6_outlined,
+            selected: settings.theme,
             onSelected: settings.onThemeChanged,
-            itemBuilder: (context) => [
-              PopupMenuItem(
-                value: LandingTheme.system,
-                child: Text(l10n.themeSystem),
-              ),
-              PopupMenuItem(
-                value: LandingTheme.light,
-                child: Text(l10n.themeLight),
-              ),
-              PopupMenuItem(
-                value: LandingTheme.dark,
-                child: Text(l10n.themeDark),
-              ),
-              PopupMenuItem(
-                value: LandingTheme.oled,
-                child: Text(l10n.themeOled),
-              ),
+            items: [
+              (LandingTheme.system, l10n.themeSystem),
+              (LandingTheme.light, l10n.themeLight),
+              (LandingTheme.dark, l10n.themeDark),
+              (LandingTheme.oled, l10n.themeOled),
             ],
           ),
         ],

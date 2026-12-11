@@ -26,6 +26,7 @@ flutter:
   uses-material-design: true
   generate: true
   assets:
+    - assets/icon.png
     - assets/screenshots/light/
     - assets/screenshots/dark/
     - assets/screenshots/oled/

@@ -116,9 +116,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get navDownloads => 'Downloads';
 
   @override
-  String get heroEyebrow => 'Self-hosted film production for schools';
-
-  @override
   String get heroPrimaryAction => 'Create a server';
 
   @override

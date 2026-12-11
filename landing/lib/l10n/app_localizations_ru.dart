@@ -116,10 +116,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get navDownloads => 'Загрузки';
 
   @override
-  String get heroEyebrow =>
-      'Самостоятельное размещение видеопроизводства для школ';
-
-  @override
   String get heroPrimaryAction => 'Создать сервер';
 
   @override
