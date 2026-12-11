@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.96.2 - 2026-12-11
+#### Bug Fixes
+- 只有一个审核标签时不显示标签栏 - (9a24e5b) - calico
+
+- - -
+
 ## v0.96.1 - 2026-12-11
 #### Bug Fixes
 - (**theme**) 补齐 OLED 纯黑界面 - (abab988) - calico
