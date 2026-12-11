@@ -2,6 +2,14 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.97.0 - 2026-12-11
+#### Features
+- 所有者可以关闭除项目、通知、队列和设置以外的页面 - (0d346c8) - calico
+#### Bug Fixes
+- (**landing**) 去掉首页胶囊并固定顶栏 - (27f61a6) - calico
+
+- - -
+
 ## v0.96.2 - 2026-12-11
 #### Bug Fixes
 - 只有一个审核标签时不显示标签栏 - (9a24e5b) - calico
