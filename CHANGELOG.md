@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.96.1 - 2026-12-11
+#### Bug Fixes
+- (**theme**) 补齐 OLED 纯黑界面 - (abab988) - calico
+
+- - -
+
 ## v0.96.0 - 2026-12-11
 #### Features
 - (**youtube**) 添加视频缩略图 - (d8a56d6) - calico
