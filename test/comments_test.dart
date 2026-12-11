@@ -62,7 +62,7 @@ void main() {
     expect(t.getTopLeft(find.text('teacher note')).dy,
         lessThan(t.getTopLeft(find.textContaining('edited')).dy));
     await t.enterText(find.byType(TextField), 'looks good');
-    await t.tap(find.byIcon(Icons.send));
+    await t.tap(find.byIcon(Icons.arrow_upward));
     await settle(t);
     expect(posted, contains('looks good'));
     await t.enterText(find.byType(TextField), 'via key');
@@ -163,7 +163,7 @@ void main() {
     await settle(t);
     expect(find.text('hi'), findsOneWidget);
     await t.enterText(find.byType(TextField), 'x');
-    await t.tap(find.byIcon(Icons.send));
+    await t.tap(find.byIcon(Icons.arrow_upward));
     await settle(t);
     expect(find.text('nope'), findsWidgets);
     await t.tap(find.byType(PopupMenuButton<String>));
@@ -193,7 +193,7 @@ void main() {
     });
     await pump(t, Scaffold(body: CommentsTab(project: p1)));
     expect(find.text('No comments yet'), findsOneWidget);
-    await t.tap(find.byIcon(Icons.send));
+    await t.tap(find.byIcon(Icons.arrow_upward));
     await settle(t);
     expect(posts, 0);
   });

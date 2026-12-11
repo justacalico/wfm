@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,15 +28,19 @@ class FakeClient extends MockClient {
           }
           final v = await f(req);
           if (v is http.Response) return v;
-          return http.Response.bytes(utf8.encode(jsonEncode(v)), 200,
-              headers: {'content-type': 'application/json; charset=utf-8'});
+          return http.Response.bytes(
+            utf8.encode(jsonEncode(v)),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
         });
 }
 
 http.Request? lastRequest;
 
 Map<String, dynamic Function(http.Request)> apiRoutes(
-    Map<String, dynamic> canned) {
+  Map<String, dynamic> canned,
+) {
   return {
     for (final e in canned.entries)
       '${e.key.split(' ').first} ${e.key.split(' ').last}': (req) {
@@ -66,7 +71,7 @@ FakeClient sessionClient({Map<String, dynamic> extra = const {}}) =>
       'GET /api/roles': (_) => {
             'creatable': ['student', 'mod', 'teacher'],
             'canManage': true,
-            'canAudit': true
+            'canAudit': true,
           },
       'GET /api/version': (_) => {
             'version': '1.2.3',
@@ -81,14 +86,16 @@ FakeClient sessionClient({Map<String, dynamic> extra = const {}}) =>
             'allowOutdatedMobileClients': true,
           },
       'PUT /api/settings': (_) => {'ok': true},
-      'GET /api/projects/p1/proxy-status': (_) =>
-          {'policy': 'user', 'generating': <String>[]},
+      'GET /api/projects/p1/proxy-status': (_) => {
+            'policy': 'user',
+            'generating': <String>[],
+          },
       'GET /api/projects': (_) => [
             {
               'id': 'p1',
               'name': 'short-film',
               'displayName': 'Short Film',
-              'createdAt': 1700000000
+              'createdAt': 1700000000,
             },
           ],
       'GET /api/folders': (_) => [],
@@ -99,7 +106,7 @@ FakeClient sessionClient({Map<String, dynamic> extra = const {}}) =>
             'ownerId': 'u1',
             'ownerName': 'Ada Lovelace',
             'access': 'edit',
-            'createdAt': 1700000000
+            'createdAt': 1700000000,
           },
       'GET /api/projects/p1/files': (req) =>
           req.url.queryParameters['path'] == 'Exports'
@@ -109,7 +116,7 @@ FakeClient sessionClient({Map<String, dynamic> extra = const {}}) =>
                     'path': 'Exports/final.mp4',
                     'type': 'file',
                     'size': 2048,
-                    'modified': 1700000000
+                    'modified': 1700000000,
                   },
                 ]
               : [
@@ -119,28 +126,28 @@ FakeClient sessionClient({Map<String, dynamic> extra = const {}}) =>
                     'path': 'clip.mp4',
                     'type': 'file',
                     'size': 2048,
-                    'modified': 1700000000
+                    'modified': 1700000000,
                   },
                   {
                     'name': 'song.mp3',
                     'path': 'song.mp3',
                     'type': 'file',
                     'size': 512,
-                    'modified': 0
+                    'modified': 0,
                   },
                   {
                     'name': 'poster.png',
                     'path': 'poster.png',
                     'type': 'file',
                     'size': 99,
-                    'modified': 1
+                    'modified': 1,
                   },
                   {
                     'name': 'notes.txt',
                     'path': 'notes.txt',
                     'type': 'file',
                     'size': 10,
-                    'modified': 0
+                    'modified': 0,
                   },
                 ],
       'GET /api/renders': (_) => <dynamic>[],
@@ -161,7 +168,7 @@ FakeClient sessionClient({Map<String, dynamic> extra = const {}}) =>
               'submittedAt': 1700000000,
               'submissions': 1,
               'late': true,
-              'exportPath': 'Exports/final.mp4'
+              'exportPath': 'Exports/final.mp4',
             },
             {
               'assignmentId': 'a2',
@@ -178,7 +185,7 @@ FakeClient sessionClient({Map<String, dynamic> extra = const {}}) =>
               'status': 'reviewed',
               'submittedAt': 0,
               'submissions': 2,
-              'exportPath': ''
+              'exportPath': '',
             },
           ],
       'GET /api/review/final-cuts': (_) => [
@@ -194,7 +201,7 @@ FakeClient sessionClient({Map<String, dynamic> extra = const {}}) =>
               'teacherName': 'Teacher One',
               'finalState': 'final',
               'finalAt': 1700000000,
-              'exportPath': 'Exports/final.mp4'
+              'exportPath': 'Exports/final.mp4',
             },
             {
               'projectId': 'p4',
@@ -208,7 +215,7 @@ FakeClient sessionClient({Map<String, dynamic> extra = const {}}) =>
               'teacherName': 'Teacher One',
               'finalState': 'approved',
               'finalAt': 1700000000,
-              'exportPath': ''
+              'exportPath': '',
             },
           ],
       'POST /api/renders/r2/cancel': (_) => {'ok': true},
@@ -219,7 +226,7 @@ FakeClient sessionClient({Map<String, dynamic> extra = const {}}) =>
               'outputName': 'final',
               'worker': 'local',
               'createdAt': 1700000000,
-              'finishedAt': 1700000060
+              'finishedAt': 1700000060,
             },
             {
               'id': 'r2',
@@ -227,7 +234,7 @@ FakeClient sessionClient({Map<String, dynamic> extra = const {}}) =>
               'outputName': 'scene2.mp4',
               'progress': 0.5,
               'worker': '',
-              'createdAt': 1700000000
+              'createdAt': 1700000000,
             },
             {
               'id': 'r3',
@@ -235,26 +242,31 @@ FakeClient sessionClient({Map<String, dynamic> extra = const {}}) =>
               'outputName': 'bad',
               'error': 'ffmpeg exploded',
               'worker': 'n1',
-              'createdAt': 0
+              'createdAt': 0,
             },
             {
               'id': 'r4',
               'status': 'canceled',
               'outputName': 'nope',
               'worker': '',
-              'createdAt': 0
+              'createdAt': 0,
             },
             {
               'id': 'r5',
               'status': 'queued',
               'outputName': 'wait',
               'worker': '',
-              'createdAt': 0
+              'createdAt': 0,
             },
           ],
       'GET /api/accounts': (_) => [
             userJson,
-            {'id': 'u2', 'username': 'bob', 'role': 'student', 'disabled': true}
+            {
+              'id': 'u2',
+              'username': 'bob',
+              'role': 'student',
+              'disabled': true
+            },
           ],
       'GET /api/audit': (_) => [
             {
@@ -262,14 +274,14 @@ FakeClient sessionClient({Map<String, dynamic> extra = const {}}) =>
               'actorName': 'Ada',
               'action': 'login',
               'target': '',
-              'detail': 'ok'
+              'detail': 'ok',
             },
             {
               'ts': 0,
               'actorName': 'Bob',
               'action': 'upload',
               'target': 'clip.mp4',
-              'detail': ''
+              'detail': '',
             },
           ],
       'GET /api/nodes': (_) => [
@@ -279,14 +291,14 @@ FakeClient sessionClient({Map<String, dynamic> extra = const {}}) =>
               'disabled': true,
               'createdAt': 0,
               'lastSeen': 0,
-              'internal': true
+              'internal': true,
             },
             {
               'id': 'n1',
               'name': 'render-box',
               'disabled': false,
               'createdAt': 0,
-              'lastSeen': 1700000000
+              'lastSeen': 1700000000,
             },
             {
               'id': 'n2',
@@ -294,18 +306,21 @@ FakeClient sessionClient({Map<String, dynamic> extra = const {}}) =>
               'disabled': true,
               'createdAt': 0,
               'lastSeen': 9999999999,
-              'disabledAt': 1700000000
+              'disabledAt': 1700000000,
             },
             {
               'id': 'n3',
               'name': 'workstation',
               'disabled': false,
               'createdAt': 0,
-              'lastSeen': DateTime.now().millisecondsSinceEpoch ~/ 1000
+              'lastSeen': DateTime.now().millisecondsSinceEpoch ~/ 1000,
             },
           ],
-      'GET /api/providers/youtube': (_) =>
-          {'configured': true, 'connected': false, 'channelTitle': ''},
+      'GET /api/providers/youtube': (_) => {
+            'configured': true,
+            'connected': false,
+            'channelTitle': '',
+          },
       'GET /api/youtube/uploads': (_) => <dynamic>[],
       'GET /api/videos': (_) => <dynamic>[],
       'POST /api/youtube/disconnect': (_) => {'ok': true},
@@ -323,7 +338,7 @@ Api installApi({Map<String, dynamic> extra = const {}}) {
     ..caps = Caps.fromJson({
       'creatable': ['student', 'mod', 'teacher'],
       'canManage': true,
-      'canAudit': true
+      'canAudit': true,
     });
   Api.i = api;
   Privacy.enabled = false;
@@ -343,10 +358,15 @@ Future<void> loadTestFonts() async {
     ..addFont(Future.value(reg.buffer.asByteData()))
     ..addFont(Future.value(bold.buffer.asByteData()));
   await loader.load();
+  final sc = await rootBundle.load('assets/fonts/NotoSansSC-Regular.ttf');
+  final scLoader = FontLoader('Noto Sans SC')
+    ..addFont(Future.value(sc.buffer.asByteData()));
+  await scLoader.load();
   final root = Platform.environment['FLUTTER_ROOT'];
   if (root != null) {
     final icons = File(
-        '$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
+      '$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+    );
     if (icons.existsSync()) {
       final iconLoader = FontLoader('MaterialIcons')
         ..addFont(Future.value(icons.readAsBytesSync().buffer.asByteData()));
@@ -355,13 +375,19 @@ Future<void> loadTestFonts() async {
   }
 }
 
-Widget testApp(Widget home,
-    {Locale? locale, ThemeMode mode = ThemeMode.light}) {
+Widget testApp(
+  Widget home, {
+  Locale? locale,
+  ThemeMode mode = ThemeMode.light,
+}) {
   return MaterialApp(
     locale: locale,
     supportedLocales: appLocales,
     localizationsDelegates: AppLocalizations.localizationsDelegates,
-    theme: ThemeData(fontFamily: 'Noto Sans'),
+    theme: ThemeData(
+      fontFamily: 'Noto Sans',
+      fontFamilyFallback: const ['Noto Sans SC'],
+    ),
     themeMode: mode,
     home: home,
   );

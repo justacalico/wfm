@@ -13,10 +13,14 @@ import 'youtube.dart';
 class VideosPage extends StatelessWidget {
   const VideosPage({super.key});
 
-  TabBar _tabs(AppLocalizations l10n) => TabBar(tabs: [
-        Tab(text: l10n.videosBrowse),
-        Tab(text: l10n.videosManage),
-      ]);
+  TabBar _tabs(AppLocalizations l10n) => TabBar(
+        isScrollable: true,
+        tabAlignment: TabAlignment.start,
+        tabs: [
+          Tab(text: l10n.videosBrowse),
+          Tab(text: l10n.videosManage),
+        ],
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -29,15 +33,20 @@ class VideosPage extends StatelessWidget {
           appBar: tight
               ? null
               : AppBar(title: Text(l10n.navVideos), bottom: _tabs(l10n)),
-          body: Column(children: [
-            if (tight)
-              Material(
+          body: Column(
+            children: [
+              if (tight)
+                Material(
                   color: Theme.of(context).colorScheme.surface,
-                  child: _tabs(l10n)),
-            const Expanded(
-              child: TabBarView(children: [VideoBrowseTab(), VideoManageTab()]),
-            ),
-          ]),
+                  child: _tabs(l10n),
+                ),
+              const Expanded(
+                child: TabBarView(
+                  children: [VideoBrowseTab(), VideoManageTab()],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -111,8 +120,11 @@ class _VideoBrowseTabState extends State<VideoBrowseTab> {
     final search = _search.text.trim();
     final offset = _videos!.length;
     try {
-      final videos =
-          await Api.i.videos(search: search, offset: offset, limit: _pageSize);
+      final videos = await Api.i.videos(
+        search: search,
+        offset: offset,
+        limit: _pageSize,
+      );
       if (!mounted || request != _request) return;
       setState(() {
         _videos!.addAll(videos);
@@ -135,61 +147,78 @@ class _VideoBrowseTabState extends State<VideoBrowseTab> {
     final l10n = context.l10n;
     if (_err.isNotEmpty) return errorView(context, _err, _load);
     final videos = _videos;
-    return Column(children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-        child: TextField(
-          controller: _search,
-          onChanged: _searchChanged,
-          decoration: InputDecoration(
-            hintText: l10n.searchVideos,
-            prefixIcon: const Icon(Icons.search, size: 20),
-            suffixIcon: IconButton(
-              icon: const Icon(Icons.refresh, size: 20),
-              tooltip: l10n.refresh,
-              onPressed: _load,
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: TextField(
+            controller: _search,
+            onChanged: _searchChanged,
+            decoration: InputDecoration(
+              hintText: l10n.searchVideos,
+              prefixIcon: const Icon(Icons.search, size: 20),
+              suffixIcon: IconButton(
+                icon: const Icon(Icons.refresh, size: 20),
+                tooltip: l10n.refresh,
+                onPressed: _load,
+              ),
+              isDense: true,
+              border: const OutlineInputBorder(),
             ),
-            isDense: true,
-            border: const OutlineInputBorder(),
           ),
         ),
-      ),
-      Expanded(
-        child: videos == null
-            ? const Center(child: CircularProgressIndicator())
-            : videos.isEmpty
-                ? Center(
-                    child: Text(_search.text.trim().isEmpty
-                        ? l10n.noVideos
-                        : l10n.noVideosFound))
-                : GridView.builder(
-                    controller: _scroll,
-                    padding: const EdgeInsets.all(16),
-                    gridDelegate:
-                        const SliverGridDelegateWithMaxCrossAxisExtent(
-                            maxCrossAxisExtent: 360,
-                            mainAxisExtent: 266,
-                            crossAxisSpacing: 12,
-                            mainAxisSpacing: 12),
-                    itemCount: videos.length,
-                    itemBuilder: (context, i) {
-                      final video = videos[i];
-                      return VideoCard(
+        Expanded(
+          child: videos == null
+              ? const Center(child: CircularProgressIndicator())
+              : videos.isEmpty
+                  ? Center(
+                      child: Text(
+                        _search.text.trim().isEmpty
+                            ? l10n.noVideos
+                            : l10n.noVideosFound,
+                      ),
+                    )
+                  : GridView.builder(
+                      controller: _scroll,
+                      padding: const EdgeInsets.all(16),
+                      gridDelegate:
+                          const SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent: 360,
+                        mainAxisExtent: 266,
+                        crossAxisSpacing: 12,
+                        mainAxisSpacing: 12,
+                      ),
+                      itemCount: videos.length,
+                      itemBuilder: (context, i) {
+                        final video = videos[i];
+                        return VideoCard(
                           video: video,
-                          onWatch: () => showVideoWatchDialog(context, video,
-                              owner: Privacy.person(l10n, video.userId,
-                                  video.ownerUsername, video.ownerName)));
-                    },
-                  ),
-      ),
-    ]);
+                          onWatch: () => showVideoWatchDialog(
+                            context,
+                            video,
+                            owner: Privacy.person(
+                              l10n,
+                              video.userId,
+                              video.ownerUsername,
+                              video.ownerName,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+        ),
+      ],
+    );
   }
 }
 
 Widget Function(Video video)? videoThumbnailForTesting;
 
 Widget videoThumbnailError(
-        BuildContext context, Object error, StackTrace? stackTrace) =>
+  BuildContext context,
+  Object error,
+  StackTrace? stackTrace,
+) =>
     const VideoThumbnailFallback();
 
 Widget videoThumbnail(Video video) {
@@ -207,10 +236,15 @@ class VideoThumbnailFallback extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => const ColoredBox(
-      color: Colors.black,
-      child: Center(
-          child: Icon(Icons.smart_display_outlined,
-              color: Colors.white70, size: 42)));
+        color: Colors.black,
+        child: Center(
+          child: Icon(
+            Icons.smart_display_outlined,
+            color: Colors.white70,
+            size: 42,
+          ),
+        ),
+      );
 }
 
 class VideoCard extends StatelessWidget {
@@ -222,57 +256,85 @@ class VideoCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final owner = Privacy.person(
-        l10n, video.userId, video.ownerUsername, video.ownerName);
-    final when =
-        fmtAgo(l10n, video.finishedAt > 0 ? video.finishedAt : video.createdAt);
+      l10n,
+      video.userId,
+      video.ownerUsername,
+      video.ownerName,
+    );
+    final when = fmtAgo(
+      l10n,
+      video.finishedAt > 0 ? video.finishedAt : video.createdAt,
+    );
     return Card(
       clipBehavior: Clip.antiAlias,
       margin: EdgeInsets.zero,
       child: InkWell(
         onTap: onWatch,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          AspectRatio(
-            aspectRatio: 16 / 9,
-            child: ColoredBox(
-              color: Colors.black,
-              child: Stack(fit: StackFit.expand, children: [
-                videoThumbnail(video),
-                const Center(
-                    child: Icon(Icons.play_circle_fill,
-                        color: Colors.white70, size: 48)),
-              ]),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AspectRatio(
+              aspectRatio: 16 / 9,
+              child: ColoredBox(
+                color: Colors.black,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    videoThumbnail(video),
+                    const Center(
+                      child: Icon(
+                        Icons.play_circle_fill,
+                        color: Colors.white70,
+                        size: 48,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(10),
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(video.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleSmall),
-              const SizedBox(height: 4),
-              Text(owner,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall),
-              Text('${video.projectName}  ·  $when',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall),
-            ]),
-          ),
-        ]),
+            Padding(
+              padding: const EdgeInsets.all(10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    video.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    owner,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  Text(
+                    '${video.projectName}  ·  $when',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-Future<void> showVideoWatchDialog(BuildContext context, YouTubeUpload video,
-        {String owner = ''}) =>
+Future<void> showVideoWatchDialog(
+  BuildContext context,
+  YouTubeUpload video, {
+  String owner = '',
+}) =>
     showDialog(
-        context: context,
-        builder: (_) => VideoWatchDialog(video: video, owner: owner));
+      context: context,
+      builder: (_) => VideoWatchDialog(video: video, owner: owner),
+    );
 
 class VideoWatchDialog extends StatelessWidget {
   final YouTubeUpload video;
@@ -288,29 +350,39 @@ class VideoWatchDialog extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 900),
         child: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
-              child: Row(children: [
-                Expanded(
-                    child: Text(video.title,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        video.title,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleMedium)),
-                IconButton(
-                    icon: const Icon(Icons.close),
-                    tooltip: l10n.close,
-                    onPressed: () => Navigator.of(context).pop()),
-              ]),
-            ),
-            AspectRatio(
-              aspectRatio: 16 / 9,
-              child: inline ??
-                  ExternalVideoPlayerPrompt(
-                      videoId: video.videoId, title: video.title),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close),
+                      tooltip: l10n.close,
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ],
+                ),
+              ),
+              AspectRatio(
+                aspectRatio: 16 / 9,
+                child: inline ??
+                    ExternalVideoPlayerPrompt(
+                      videoId: video.videoId,
+                      title: video.title,
+                    ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (owner.isNotEmpty)
@@ -329,9 +401,11 @@ class VideoWatchDialog extends StatelessWidget {
                         label: Text(l10n.openInYouTube),
                       ),
                     ),
-                  ]),
-            ),
-          ]),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -340,8 +414,11 @@ class VideoWatchDialog extends StatelessWidget {
 
 class ExternalVideoPlayerPrompt extends StatelessWidget {
   final String videoId, title;
-  const ExternalVideoPlayerPrompt(
-      {super.key, required this.videoId, required this.title});
+  const ExternalVideoPlayerPrompt({
+    super.key,
+    required this.videoId,
+    required this.title,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -349,23 +426,32 @@ class ExternalVideoPlayerPrompt extends StatelessWidget {
     return ColoredBox(
       color: Colors.black,
       child: Center(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.smart_display_outlined,
-              color: Colors.white70, size: 44),
-          const SizedBox(height: 8),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Text(l10n.videoPlaybackExternal,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.smart_display_outlined,
+              color: Colors.white70,
+              size: 44,
+            ),
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Text(
+                l10n.videoPlaybackExternal,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white70)),
-          ),
-          const SizedBox(height: 8),
-          FilledButton.icon(
-            onPressed: () => unawaited(openYouTubeEmbedWindow(videoId, title)),
-            icon: const Icon(Icons.play_arrow),
-            label: Text(l10n.watchVideo),
-          ),
-        ]),
+                style: const TextStyle(color: Colors.white70),
+              ),
+            ),
+            const SizedBox(height: 8),
+            FilledButton.icon(
+              onPressed: () =>
+                  unawaited(openYouTubeEmbedWindow(videoId, title)),
+              icon: const Icon(Icons.play_arrow),
+              label: Text(l10n.watchVideo),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -432,8 +518,10 @@ class _VideoManageTabState extends State<VideoManageTab> {
     final request = _request;
     final offset = _uploads!.length;
     try {
-      final uploads =
-          await Api.i.youTubeUploads(offset: offset, limit: _pageSize);
+      final uploads = await Api.i.youTubeUploads(
+        offset: offset,
+        limit: _pageSize,
+      );
       if (!mounted || request != _request) return;
       setState(() {
         _uploads!.addAll(uploads);
@@ -448,27 +536,32 @@ class _VideoManageTabState extends State<VideoManageTab> {
 
   Future<void> _edit(YouTubeUpload upload) async {
     final updated = await showDialog<YouTubeUpload>(
-        context: context,
-        builder: (_) => YouTubeEditDialog(
-              upload: upload,
-              onSave: (title, description, privacy, showOnWfm, thumbnail) =>
-                  Api.i.updateYouTubeUpload(upload.id,
-                      title: title,
-                      description: description,
-                      privacy: privacy,
-                      showOnWfm: showOnWfm,
-                      thumbnail: thumbnail),
-            ));
+      context: context,
+      builder: (_) => YouTubeEditDialog(
+        upload: upload,
+        onSave: (title, description, privacy, showOnWfm, thumbnail) =>
+            Api.i.updateYouTubeUpload(
+          upload.id,
+          title: title,
+          description: description,
+          privacy: privacy,
+          showOnWfm: showOnWfm,
+          thumbnail: thumbnail,
+        ),
+      ),
+    );
     if (updated != null) _load();
   }
 
   Future<void> _setShown(YouTubeUpload upload, bool shown) async {
     try {
-      await Api.i.updateYouTubeUpload(upload.id,
-          title: upload.title,
-          description: upload.description,
-          privacy: upload.privacy,
-          showOnWfm: shown);
+      await Api.i.updateYouTubeUpload(
+        upload.id,
+        title: upload.title,
+        description: upload.description,
+        privacy: upload.privacy,
+        showOnWfm: shown,
+      );
       if (!mounted) return;
       snack(context, context.l10n.videoVisibilityUpdated, good: true);
       _load();
@@ -494,78 +587,99 @@ class _VideoManageTabState extends State<VideoManageTab> {
     }
     if (uploads.isEmpty) return Center(child: Text(l10n.noYourVideos));
     return ListView(
-        controller: _scroll,
-        padding: const EdgeInsets.all(16),
-        children: [
-          for (final upload in uploads)
-            Card(
-              clipBehavior: Clip.antiAlias,
-              child: Column(children: [
+      controller: _scroll,
+      padding: const EdgeInsets.all(16),
+      children: [
+        for (final upload in uploads)
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
                 ListTile(
                   leading: Icon(_icon(upload.status)),
-                  title: Text(upload.title,
-                      maxLines: 1, overflow: TextOverflow.ellipsis),
-                  subtitle: Text([
-                    youTubeUploadStatusLabel(l10n, upload.status),
-                    youTubePrivacyLabel(l10n, upload.privacy),
-                    fmtAgo(
+                  title: Text(
+                    upload.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    [
+                      youTubeUploadStatusLabel(l10n, upload.status),
+                      youTubePrivacyLabel(l10n, upload.privacy),
+                      fmtAgo(
                         l10n,
                         upload.finishedAt > 0
                             ? upload.finishedAt
-                            : upload.createdAt),
-                  ].join('  ·  ')),
-                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                    if (youTubeVideoLinkAvailable(upload))
-                      IconButton(
+                            : upload.createdAt,
+                      ),
+                    ].join('  ·  '),
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (youTubeVideoLinkAvailable(upload))
+                        IconButton(
                           icon: const Icon(Icons.play_circle_outline),
                           tooltip: l10n.watchVideo,
                           onPressed: () =>
-                              showVideoWatchDialog(context, upload)),
-                    IconButton(
+                              showVideoWatchDialog(context, upload),
+                        ),
+                      IconButton(
                         icon: const Icon(Icons.edit_outlined),
                         tooltip: l10n.youTubeEditVideo,
                         onPressed: youTubeVideoLinkAvailable(upload)
                             ? () => _edit(upload)
-                            : null),
-                    if (youTubeVideoLinkAvailable(upload))
-                      IconButton(
+                            : null,
+                      ),
+                      if (youTubeVideoLinkAvailable(upload))
+                        IconButton(
                           icon: const Icon(Icons.link),
                           tooltip: l10n.youTubeCopyLink,
                           onPressed: () =>
-                              copyYouTubeVideoLink(context, upload)),
-                  ]),
+                              copyYouTubeVideoLink(context, upload),
+                        ),
+                    ],
+                  ),
                 ),
                 if (upload.active)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: LinearProgressIndicator(
-                        value: upload.progress == 0 ? null : upload.progress),
+                      value: upload.progress == 0 ? null : upload.progress,
+                    ),
                   ),
                 if (upload.error.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
                     child: Align(
                       alignment: Alignment.centerLeft,
-                      child: Text(youTubeUploadErrorLabel(l10n, upload.error),
-                          style: TextStyle(
-                              color: Theme.of(context).colorScheme.error,
-                              fontSize: 12)),
+                      child: Text(
+                        youTubeUploadErrorLabel(l10n, upload.error),
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                          fontSize: 12,
+                        ),
+                      ),
                     ),
                   ),
                 SwitchListTile(
                   value: upload.showOnWfm,
                   title: Text(l10n.showOnWfm),
-                  subtitle: Text(upload.privacy == 'private'
-                      ? l10n.videoPrivateShareHint
-                      : upload.showOnWfm
-                          ? l10n.videoShownOnWfm
-                          : l10n.videoHiddenOnWfm),
+                  subtitle: Text(
+                    upload.privacy == 'private'
+                        ? l10n.videoPrivateShareHint
+                        : upload.showOnWfm
+                            ? l10n.videoShownOnWfm
+                            : l10n.videoHiddenOnWfm,
+                  ),
                   onChanged: upload.privacy == 'private'
                       ? null
                       : (v) => _setShown(upload, v),
                 ),
-              ]),
+              ],
             ),
-        ]);
+          ),
+      ],
+    );
   }
 }

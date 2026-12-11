@@ -231,11 +231,9 @@ class UploadsPanel extends StatelessWidget {
           l10n.uploadProgress(stats.done, stats.total),
           if (percent != null) percent,
         ].join('  ·  ');
-        final transferDetails = <String>[
-          if (stats.totalBytes > 0)
-            '${fmtBytes(stats.sentBytes)} / ${fmtBytes(stats.totalBytes)}',
-          if (stats.failed > 0) l10n.uploadsFailed(stats.failed),
-        ].join('  ·  ');
+        final byteLine = stats.totalBytes > 0
+            ? '${fmtBytes(stats.sentBytes)} / ${fmtBytes(stats.totalBytes)}'
+            : '';
         final title = running
             ? l10n.uploadingFiles
             : stats.failed > 0
@@ -272,10 +270,26 @@ class UploadsPanel extends StatelessWidget {
                             countDetails,
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
-                          if (transferDetails.isNotEmpty)
-                            Text(
-                              transferDetails,
-                              style: Theme.of(context).textTheme.bodySmall,
+                          if (byteLine.isNotEmpty || stats.failed > 0)
+                            Text.rich(
+                              TextSpan(
+                                style: Theme.of(context).textTheme.bodySmall,
+                                children: [
+                                  if (byteLine.isNotEmpty)
+                                    TextSpan(text: byteLine),
+                                  if (byteLine.isNotEmpty && stats.failed > 0)
+                                    const TextSpan(text: '  ·  '),
+                                  if (stats.failed > 0)
+                                    TextSpan(
+                                      text: l10n.uploadsFailed(stats.failed),
+                                      style: TextStyle(
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.error,
+                                      ),
+                                    ),
+                                ],
+                              ),
                             ),
                         ],
                       ),
@@ -306,7 +320,7 @@ class UploadsPanel extends StatelessWidget {
                   ),
                 ),
                 if (running) ...[
-                  const SizedBox(height: 8),
+                  const Divider(height: 16),
                   Align(
                     alignment: Alignment.centerLeft,
                     child: Text(

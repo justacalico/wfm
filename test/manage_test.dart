@@ -91,7 +91,7 @@ void main() {
       await pump(t, const AccountsTab());
       expect(find.textContaining('Ada Lovelace'), findsOneWidget);
       expect(find.textContaining('bob'), findsWidgets);
-      await t.tap(find.byIcon(Icons.play_circle_outline));
+      await t.tap(find.byIcon(Icons.lock_open_outlined));
       await settle(t);
       expect(disables, 1);
       await t.tap(find.byIcon(Icons.key).first);
@@ -145,7 +145,7 @@ void main() {
       expect(posts.last, contains('"cascade":false'));
       expect(teacherDisabled, isTrue);
 
-      await t.tap(find.byIcon(Icons.play_circle_outline));
+      await t.tap(find.byIcon(Icons.lock_open_outlined));
       await settle(t);
       expect(find.text('Enable teacher?'), findsOneWidget);
       expect(find.text('3 student accounts were disabled with this teacher.'),
@@ -162,7 +162,7 @@ void main() {
       expect(posts.last, contains('"cascade":true'));
       expect(teacherDisabled, isTrue);
 
-      await t.tap(find.byIcon(Icons.play_circle_outline));
+      await t.tap(find.byIcon(Icons.lock_open_outlined));
       await settle(t);
       await t.tap(find.text('Enable teacher and 3 student accounts'));
       await settle(t);
@@ -1068,6 +1068,23 @@ void main() {
       expect(find.textContaining('User '), findsOneWidget);
       expect(find.textContaining('Hidden text'), findsWidgets);
       Privacy.enabled = false;
+    });
+
+    testWidgets('long audit detail sits under the title', (t) async {
+      const detail = 'teacher moved the project into the other class';
+      installApi(extra: {
+        'GET /api/audit': (_) => [
+              {
+                'ts': 1700000000,
+                'actorName': 'Ada',
+                'action': 'login',
+                'target': '',
+                'detail': detail,
+              },
+            ],
+      });
+      await pump(t, const AuditTab());
+      expect(find.text(detail), findsOneWidget);
     });
 
     testWidgets('empty and error states', (t) async {

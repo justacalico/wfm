@@ -166,9 +166,27 @@ class _ReviewPageState extends State<ReviewPage> {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (item.late) tagChip(context, l10n.lateSubmission),
-          tagChip(context, status),
-          _actions(item, finalCut),
+          if (item.late) ...[
+            tagChip(context, l10n.lateSubmission, tone: ChipTone.bad),
+            const SizedBox(width: 6),
+          ],
+          tagChip(
+            context,
+            status,
+            tone: (finalCut
+                    ? item.finalState == 'approved'
+                    : item.status == 'reviewed')
+                ? ChipTone.good
+                : ChipTone.wait,
+          ),
+          const SizedBox(width: 4),
+          SizedBox(
+            width: 156,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: _actions(item, finalCut),
+            ),
+          ),
         ],
       ),
       onTap: () => _openProject(item),
@@ -248,6 +266,8 @@ class _ReviewPageState extends State<ReviewPage> {
                 child: Column(
                   children: [
                     TabBar(
+                      isScrollable: true,
+                      tabAlignment: TabAlignment.start,
                       tabs: [
                         Tab(text: l10n.turnedIn),
                         Tab(text: l10n.finalCuts),

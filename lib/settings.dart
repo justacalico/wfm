@@ -415,10 +415,27 @@ class _SettingsPageState extends State<SettingsPage> {
             AnimatedBuilder(
               animation: Listenable.merge([app.themeCtl, app.localeCtl]),
               builder: (context, _) {
+                const field = InputDecoration(
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 16,
+                  ),
+                );
+                Widget labeled(String label, Widget child) => Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(label,
+                            style: Theme.of(context).textTheme.labelMedium),
+                        const SizedBox(height: 6),
+                        child,
+                      ],
+                    );
                 final language = DropdownButtonFormField<Locale?>(
                   isExpanded: true,
                   initialValue: app.appLocale,
-                  decoration: dec(l10n.language),
+                  decoration: field,
                   items: [
                     for (final e in langNames.entries)
                       DropdownMenuItem(
@@ -439,7 +456,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     : DropdownButtonFormField<AppTheme>(
                         isExpanded: true,
                         initialValue: app.appTheme,
-                        decoration: dec(l10n.theme),
+                        decoration: field,
                         items: [
                           for (final (t, label) in [
                             (AppTheme.system, l10n.themeSystem),
@@ -458,7 +475,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   key: ValueKey(_chunkMenuKey),
                   isExpanded: true,
                   initialValue: cur,
-                  decoration: dec(l10n.chunkSize),
+                  decoration: field,
                   items: [
                     for (final m in sizes)
                       DropdownMenuItem(value: m, child: Text('$m MB')),
@@ -480,22 +497,22 @@ class _SettingsPageState extends State<SettingsPage> {
                 if (tight) {
                   return Column(
                     children: [
-                      language,
-                      const SizedBox(height: 12),
-                      theme,
-                      const SizedBox(height: 12),
-                      chunk,
+                      labeled(l10n.language, language),
+                      const SizedBox(height: 16),
+                      labeled(l10n.theme, theme),
+                      const SizedBox(height: 16),
+                      labeled(l10n.chunkSize, chunk),
                     ],
                   );
                 }
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(child: language),
-                    const SizedBox(width: 12),
-                    Expanded(child: theme),
-                    const SizedBox(width: 12),
-                    Expanded(child: chunk),
+                    Expanded(child: labeled(l10n.language, language)),
+                    const SizedBox(width: 16),
+                    Expanded(child: labeled(l10n.theme, theme)),
+                    const SizedBox(width: 16),
+                    Expanded(child: labeled(l10n.chunkSize, chunk)),
                   ],
                 );
               },

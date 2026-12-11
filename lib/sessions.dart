@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+
 import 'api.dart';
 import 'main.dart';
+import 'projects.dart';
 import 'util.dart';
 import 'privacy.dart';
 
@@ -36,7 +38,10 @@ class _SessionsPageState extends State<SessionsPage> {
 
   Future<void> _revoke(SessionInfo se) async {
     if (!await confirm(
-        context, context.l10n.revoke, context.l10n.revokeSessionBody)) {
+      context,
+      context.l10n.revoke,
+      context.l10n.revokeSessionBody,
+    )) {
       return;
     }
     try {
@@ -61,41 +66,75 @@ class _SessionsPageState extends State<SessionsPage> {
               ? const Center(child: CircularProgressIndicator())
               : sessions.isEmpty
                   ? Center(child: Text(l10n.noSessions))
-                  : ListView(padding: const EdgeInsets.all(24), children: [
-                      for (final se in sessions)
-                        ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          leading: Icon(Icons.devices_outlined,
-                              size: 18,
-                              color: se.current
-                                  ? Theme.of(context).colorScheme.primary
-                                  : null),
-                          title: Text(
-                              se.ua.isEmpty
-                                  ? '—'
-                                  : Privacy.device(l10n, se.id, se.ua),
-                              overflow: TextOverflow.ellipsis),
-                          subtitle: Text(
-                              [
-                                if (se.current) l10n.currentSession,
-                                if (se.ip.isNotEmpty) Privacy.text(l10n, se.ip),
-                                if (se.lastSeen > 0)
-                                  l10n.sessionLastSeen(
-                                      fmtAgo(l10n, se.lastSeen)),
-                              ].join('  ·  '),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis),
-                          trailing: se.current
-                              ? null
-                              : TextButton(
-                                  style: TextButton.styleFrom(
-                                      foregroundColor:
-                                          Theme.of(context).colorScheme.error),
-                                  onPressed: () => _revoke(se),
-                                  child: Text(l10n.revoke)),
-                        ),
-                    ]),
+                  : ListView(
+                      padding: const EdgeInsets.all(16),
+                      children: [
+                        for (final se in sessions)
+                          Card(
+                            margin: const EdgeInsets.only(bottom: 8),
+                            clipBehavior: Clip.antiAlias,
+                            child: ListTile(
+                              dense: true,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
+                              leading: Icon(
+                                Icons.devices_outlined,
+                                size: 18,
+                                color: se.current
+                                    ? Theme.of(context).colorScheme.primary
+                                    : null,
+                              ),
+                              title: Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      se.ua.isEmpty
+                                          ? '-'
+                                          : Privacy.device(l10n, se.id, se.ua),
+                                      overflow: TextOverflow.ellipsis,
+                                      style: se.current
+                                          ? const TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                            )
+                                          : null,
+                                    ),
+                                  ),
+                                  if (se.current) ...[
+                                    const SizedBox(width: 8),
+                                    tagChip(
+                                      context,
+                                      l10n.currentSession,
+                                      tone: ChipTone.good,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              subtitle: Text(
+                                [
+                                  if (se.ip.isNotEmpty)
+                                    Privacy.text(l10n, se.ip),
+                                  if (se.lastSeen > 0)
+                                    l10n.sessionLastSeen(
+                                        fmtAgo(l10n, se.lastSeen)),
+                                ].where((s) => s.isNotEmpty).join('  ·  '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              trailing: se.current
+                                  ? null
+                                  : TextButton(
+                                      style: TextButton.styleFrom(
+                                        foregroundColor:
+                                            Theme.of(context).colorScheme.error,
+                                      ),
+                                      onPressed: () => _revoke(se),
+                                      child: Text(l10n.revoke),
+                                    ),
+                            ),
+                          ),
+                      ],
+                    ),
     );
   }
 }

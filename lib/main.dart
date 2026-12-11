@@ -185,7 +185,22 @@ class WfmAppState extends State<WfmApp> {
 InputDecoration dec(String label, [String? hint]) => InputDecoration(
       labelText: label,
       hintText: hint,
+      floatingLabelBehavior: FloatingLabelBehavior.always,
       border: const OutlineInputBorder(),
+    );
+
+Widget authForm(List<Widget> children) => Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Card(
+          margin: const EdgeInsets.all(24),
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+            children: children,
+          ),
+        ),
+      ),
     );
 
 final _toasts = <OverlayEntry>[];
@@ -692,47 +707,38 @@ class _SetupPageState extends State<SetupPage> {
           Padding(padding: EdgeInsets.only(right: 8), child: AuthPickers()),
         ],
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 360),
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.all(24),
-            children: [
-              Row(
-                children: [
-                  Image.asset('assets/icon.png', width: 32, height: 32),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      l10n.welcomeTitle,
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
-                  ),
-                ],
+      body: authForm([
+        Row(
+          children: [
+            Image.asset('assets/icon.png', width: 32, height: 32),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                l10n.welcomeTitle,
+                style: Theme.of(context).textTheme.headlineSmall,
               ),
-              const SizedBox(height: 8),
-              Text(l10n.setupSubtitle),
-              const SizedBox(height: 20),
-              TextField(controller: _name, decoration: dec(l10n.yourName)),
-              const SizedBox(height: 12),
-              TextField(controller: _user, decoration: dec(l10n.username)),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _pass,
-                obscureText: true,
-                decoration: dec(l10n.password),
-                onSubmitted: (_) => _go(),
-              ),
-              const SizedBox(height: 20),
-              FilledButton(
-                onPressed: _busy ? null : _go,
-                child: Text(_busy ? l10n.creating : l10n.createOwner),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
-      ),
+        const SizedBox(height: 8),
+        Text(l10n.setupSubtitle),
+        const SizedBox(height: 20),
+        TextField(controller: _name, decoration: dec(l10n.yourName)),
+        const SizedBox(height: 12),
+        TextField(controller: _user, decoration: dec(l10n.username)),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _pass,
+          obscureText: true,
+          decoration: dec(l10n.password),
+          onSubmitted: (_) => _go(),
+        ),
+        const SizedBox(height: 20),
+        FilledButton(
+          onPressed: _busy ? null : _go,
+          child: Text(_busy ? l10n.creating : l10n.createOwner),
+        ),
+      ]),
     );
   }
 }
@@ -781,54 +787,45 @@ class _LoginPageState extends State<LoginPage> {
           Padding(padding: EdgeInsets.only(right: 8), child: AuthPickers()),
         ],
       ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 360),
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.all(24),
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Image.asset('assets/icon.png', width: 36, height: 36),
-                  const SizedBox(width: 10),
-                  Text(
-                    l10n.appTitle,
-                    style: Theme.of(context).textTheme.headlineMedium,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 24),
-              TextField(
-                controller: _user,
-                decoration: dec(l10n.username),
-                autofocus: true,
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _pass,
-                obscureText: true,
-                decoration: dec(l10n.password),
-                onSubmitted: (_) => _go(),
-              ),
-              const SizedBox(height: 20),
-              FilledButton(
-                onPressed: _busy ? null : _go,
-                child: Text(_busy ? l10n.signingIn : l10n.signIn),
-              ),
-              if (isNativeApp) ...[
-                const SizedBox(height: 12),
-                TextButton.icon(
-                  onPressed: () => changeServer(context),
-                  icon: const Icon(Icons.dns_outlined, size: 16),
-                  label: Text(Api.i.baseUrl, overflow: TextOverflow.ellipsis),
-                ),
-              ],
-            ],
-          ),
+      body: authForm([
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Image.asset('assets/icon.png', width: 36, height: 36),
+            const SizedBox(width: 10),
+            Text(
+              l10n.appTitle,
+              style: Theme.of(context).textTheme.headlineMedium,
+            ),
+          ],
         ),
-      ),
+        const SizedBox(height: 24),
+        TextField(
+          controller: _user,
+          decoration: dec(l10n.username),
+          autofocus: true,
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _pass,
+          obscureText: true,
+          decoration: dec(l10n.password),
+          onSubmitted: (_) => _go(),
+        ),
+        const SizedBox(height: 20),
+        FilledButton(
+          onPressed: _busy ? null : _go,
+          child: Text(_busy ? l10n.signingIn : l10n.signIn),
+        ),
+        if (isNativeApp) ...[
+          const SizedBox(height: 12),
+          TextButton.icon(
+            onPressed: () => changeServer(context),
+            icon: const Icon(Icons.dns_outlined, size: 16),
+            label: Text(Api.i.baseUrl, overflow: TextOverflow.ellipsis),
+          ),
+        ],
+      ]),
     );
   }
 }
@@ -1039,19 +1036,21 @@ class ShellState extends State<Shell> {
   }
 
   Widget _navItem(_NavEntry entry, {VoidCallback? onTap}) {
+    final scheme = Theme.of(context).colorScheme;
+    final light = scheme.brightness == Brightness.light;
     final selected = entry.page == _page;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 1),
       child: Material(
         color: selected
-            ? Theme.of(context).colorScheme.secondaryContainer
+            ? (light ? scheme.primary : scheme.secondaryContainer)
             : Colors.transparent,
         shape: const StadiumBorder(),
         clipBehavior: Clip.antiAlias,
         child: ListTile(
           dense: true,
           selected: selected,
-          selectedColor: Theme.of(context).colorScheme.onSecondaryContainer,
+          selectedColor: light ? scheme.onPrimary : scheme.onSecondaryContainer,
           leading: Icon(entry.icon, size: 20),
           title: Row(
             children: [
@@ -1113,8 +1112,9 @@ class ShellState extends State<Shell> {
             children: [for (final e in scroll) _navItem(e, onTap: onTap)],
           ),
         ),
+        const Divider(height: 1),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+          padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
           child: Column(
             children: [
               RenderQueueButton(onNavigate: onTap),
@@ -1135,6 +1135,9 @@ class ShellState extends State<Shell> {
                 .join()
                 .toUpperCase();
             return ListTile(
+              dense: true,
+              visualDensity: VisualDensity.compact,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12),
               leading: ValueListenableBuilder(
                 valueListenable:
                     context.findAncestorStateOfType<WfmAppState>()!.userCtl,
@@ -1159,11 +1162,25 @@ class ShellState extends State<Shell> {
                   );
                 },
               ),
-              title: Text(shownUser, overflow: TextOverflow.ellipsis),
+              title: Text(
+                shownUser,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
               subtitle: Text(u.role, style: const TextStyle(fontSize: 11)),
               trailing: IconButton(
                 icon: const Icon(Icons.logout, size: 18),
                 tooltip: l10n.logout,
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 32,
+                  height: 32,
+                ),
                 onPressed: () async {
                   Prefs.i.dropPending();
                   await Api.i.logout();
@@ -1216,11 +1233,14 @@ class ShellState extends State<Shell> {
             children: [
               if (!narrow) ...[
                 SizedBox(
-                  width: 240,
-                  child: SafeArea(
-                    child: ValueListenableBuilder<bool>(
-                      valueListenable: streamerModeCtl,
-                      builder: (context, _, __) => _navColumn(l10n),
+                  width: 252,
+                  child: ColoredBox(
+                    color: Theme.of(context).colorScheme.surfaceContainerLow,
+                    child: SafeArea(
+                      child: ValueListenableBuilder<bool>(
+                        valueListenable: streamerModeCtl,
+                        builder: (context, _, __) => _navColumn(l10n),
+                      ),
                     ),
                   ),
                 ),
@@ -1300,81 +1320,91 @@ class _HomePageState extends State<HomePage> {
         }
         return b.assignment.createdAt.compareTo(a.assignment.createdAt);
       });
-    return ListView(
-      padding: const EdgeInsets.all(24),
-      children: [
-        Text(
-          l10n.greeting(Privacy.userLabel(l10n, u)),
-          style: Theme.of(context).textTheme.headlineSmall,
-        ),
-        const SizedBox(height: 16),
-        if (mine.isNotEmpty) ...[
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 860),
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            Text(
+              l10n.greeting(Privacy.userLabel(l10n, u)),
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+            const SizedBox(height: 16),
+            if (mine.isNotEmpty) ...[
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l10n.assignedToYou,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 8),
+                  for (final a in mine) _assignmentTile(context, a, now),
+                  const SizedBox(height: 16),
+                ],
+              ),
+            ],
+            if ((_projects ?? []).isNotEmpty) ...[
               Text(
-                l10n.assignedToYou,
+                l10n.recentProjects,
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 8),
-              for (final a in mine) _assignmentTile(context, a, now),
+              for (final p in _projects!.take(4))
+                Card(
+                  clipBehavior: Clip.antiAlias,
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: ListTile(
+                    leading: const Icon(Icons.movie_outlined),
+                    title: Text(Privacy.projectLabel(l10n, p)),
+                    subtitle: Text(
+                      l10n.editedAgo(fmtAgo(l10n, p.lastActivity)),
+                    ),
+                    onTap: () {
+                      final shell =
+                          context.findAncestorStateOfType<ShellState>();
+                      if (shell != null) {
+                        shell.openProject(p);
+                      } else {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => ProjectPage(project: p),
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                ),
               const SizedBox(height: 16),
             ],
-          ),
-        ],
-        if ((_projects ?? []).isNotEmpty) ...[
-          Text(
-            l10n.recentProjects,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 8),
-          for (final p in _projects!.take(4))
-            Card(
-              clipBehavior: Clip.antiAlias,
-              margin: const EdgeInsets.only(bottom: 8),
-              child: ListTile(
-                leading: const Icon(Icons.movie_outlined),
-                title: Text(Privacy.projectLabel(l10n, p)),
-                subtitle: Text(l10n.editedAgo(fmtAgo(l10n, p.lastActivity))),
-                onTap: () {
-                  final shell = context.findAncestorStateOfType<ShellState>();
-                  if (shell != null) {
-                    shell.openProject(p);
-                  } else {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => ProjectPage(project: p),
-                      ),
-                    );
-                  }
-                },
+            if ((_notifs ?? []).isNotEmpty) ...[
+              Text(
+                l10n.latestActivity,
+                style: Theme.of(context).textTheme.titleMedium,
               ),
-            ),
-          const SizedBox(height: 16),
-        ],
-        if ((_notifs ?? []).isNotEmpty) ...[
-          Text(
-            l10n.latestActivity,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 8),
-          for (final n in _notifs!.take(5))
-            Card(
-              clipBehavior: Clip.antiAlias,
-              margin: const EdgeInsets.only(bottom: 8),
-              child: ListTile(
-                dense: true,
-                leading: const Icon(Icons.notifications_outlined),
-                title: Text(notifText(l10n, n)),
-                subtitle: Text(fmtAgo(l10n, n.createdAt)),
-                onTap: () => context.findAncestorStateOfType<ShellState>()?.go(
-                      ShellPage.notifications,
-                    ),
-              ),
-            ),
-          const SizedBox(height: 16),
-        ],
-      ],
+              const SizedBox(height: 8),
+              for (final n in _notifs!.take(5))
+                Card(
+                  clipBehavior: Clip.antiAlias,
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: ListTile(
+                    dense: true,
+                    leading: Icon(notifIcon(n.kind)),
+                    title: Text(notifText(l10n, n)),
+                    subtitle: Text(fmtAgo(l10n, n.createdAt)),
+                    onTap: () =>
+                        context.findAncestorStateOfType<ShellState>()?.go(
+                              ShellPage.notifications,
+                            ),
+                  ),
+                ),
+              const SizedBox(height: 16),
+            ],
+          ],
+        ),
+      ),
     );
   }
 
@@ -1390,24 +1420,46 @@ class _HomePageState extends State<HomePage> {
           a.assignment.locked ? Icons.lock_outline : Icons.assignment_outlined,
         ),
         title: Text(Privacy.project(l10n, a.copy.projectId, a.projectName)),
-        subtitle: Text(
-          [
-            if (a.teacherName.isNotEmpty)
-              Privacy.user(l10n, a.assignment.teacherId, a.teacherName),
-            if (due > 0)
-              overdue ? l10n.overdue : '${l10n.dueDate}: ${fmtIn(l10n, due)}',
-          ].join(' · '),
+        subtitle: Text.rich(
+          TextSpan(
+            children: [
+              if (a.teacherName.isNotEmpty)
+                TextSpan(
+                  text: Privacy.user(
+                    l10n,
+                    a.assignment.teacherId,
+                    a.teacherName,
+                  ),
+                ),
+              if (a.teacherName.isNotEmpty && due > 0)
+                const TextSpan(text: ' · '),
+              if (due > 0)
+                TextSpan(
+                  text: overdue
+                      ? l10n.overdue
+                      : '${l10n.dueDate}: ${fmtIn(l10n, due)}',
+                  style: overdue
+                      ? TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                          fontWeight: FontWeight.w600,
+                        )
+                      : null,
+                ),
+            ],
+          ),
         ),
         trailing: a.status == 'draft'
             ? tagChip(
                 context,
                 a.copy.submissions > 0 ? l10n.inProgress : l10n.notStarted,
+                tone: a.copy.submissions > 0 ? ChipTone.wait : ChipTone.neutral,
               )
             : tagChip(
                 context,
                 a.status == 'reviewed'
                     ? l10n.statusReviewed
                     : l10n.statusSubmitted,
+                tone: a.status == 'reviewed' ? ChipTone.good : ChipTone.wait,
               ),
         onTap: a.assignment.locked ? null : () => _openCopy(a),
       ),

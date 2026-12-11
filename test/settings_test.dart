@@ -1441,6 +1441,50 @@ void main() {
     await settle(t);
   });
 
+  testWidgets('auto-share cancel and failed remove', (t) async {
+    installApi(extra: {
+      'GET /api/auto-shares': (_) => [
+            {
+              'id': 'a1',
+              'inviteeId': 'u2',
+              'inviteeUsername': 'bob',
+              'inviteeName': '',
+              'level': 'view',
+              'status': 'pending',
+              'createdAt': 1
+            }
+          ],
+      'GET /api/share-targets': (_) => [],
+      'GET /api/classes': (_) => [],
+      'DELETE /api/auto-shares/a1': (_) =>
+          http.Response('{"error":"nope"}', 400),
+    });
+    await t.binding.setSurfaceSize(const Size(1000, 1400));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await goSettings(t);
+    await scrollTo(t, find.text('Add auto-share'));
+    await t.tap(find.text('Add auto-share'));
+    await settle(t);
+    await t.tap(find.descendant(
+        of: find.byType(AlertDialog), matching: find.text('Cancel')));
+    await settle(t);
+    expect(find.byType(AlertDialog), findsNothing);
+    final list = t.state<ScrollableState>(
+      find
+          .descendant(
+            of: find.byType(SettingsPage),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    list.position.jumpTo(0);
+    await t.pump();
+    await scrollTo(t, find.byIcon(Icons.close));
+    await t.tap(find.byIcon(Icons.close));
+    await settle(t);
+    expect(find.textContaining('nope'), findsOneWidget);
+  });
+
   testWidgets('auto-share hidden for students', (t) async {
     installApi(
       extra: {
