@@ -2,6 +2,14 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.98.0 - 2026-12-11
+#### Features
+- 设置页账户与多平台上传目标 - (b949a2d) - calico
+#### Bug Fixes
+- 上传写入落盘后再校验文件类型 - (3ec658f) - calico
+
+- - -
+
 ## v0.97.1 - 2026-12-11
 #### Bug Fixes
 - (**ui**) 提高界面对比度并修好被裁切的控件 - (7be49c7) - calico
