@@ -257,6 +257,7 @@ fn row_provider_account(r: sqlx::postgres::PgRow) -> ProviderAccount {
         scope: r.get("scope"),
         external_id: r.get("external_id"),
         external_title: r.get("external_title"),
+        avatar_url: r.get("avatar_url"),
         connected_at: r.get("connected_at"),
         updated_at: r.get("updated_at"),
     }
@@ -2456,10 +2457,10 @@ impl Db for PgDb {
 
     async fn provider_account_put(&self, account: &ProviderAccount) -> DbResult<()> {
         sqlx::query(
-            "INSERT INTO provider_accounts(id,user_id,provider,access_token_enc,refresh_token_enc,expires_at,scope,external_id,external_title,connected_at,updated_at)
-             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+            "INSERT INTO provider_accounts(id,user_id,provider,access_token_enc,refresh_token_enc,expires_at,scope,external_id,external_title,avatar_url,connected_at,updated_at)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
              ON CONFLICT(id) DO UPDATE SET access_token_enc=excluded.access_token_enc,refresh_token_enc=excluded.refresh_token_enc,
-               expires_at=excluded.expires_at,scope=excluded.scope,external_id=excluded.external_id,external_title=excluded.external_title,updated_at=excluded.updated_at",
+               expires_at=excluded.expires_at,scope=excluded.scope,external_id=excluded.external_id,external_title=excluded.external_title,avatar_url=excluded.avatar_url,updated_at=excluded.updated_at",
         )
         .bind(&account.id)
         .bind(&account.user_id)
@@ -2470,6 +2471,7 @@ impl Db for PgDb {
         .bind(&account.scope)
         .bind(&account.external_id)
         .bind(&account.external_title)
+        .bind(&account.avatar_url)
         .bind(account.connected_at)
         .bind(account.updated_at)
         .execute(&self.pool)
@@ -4358,6 +4360,7 @@ mod tests {
             scope: "scope".into(),
             external_id: String::new(),
             external_title: String::new(),
+            avatar_url: "https://example.test/a.jpg".into(),
             connected_at: 1,
             updated_at: 1,
         })
@@ -4369,6 +4372,13 @@ mod tests {
                 .unwrap()[0]
                 .refresh_token_enc,
             "enc-refresh"
+        );
+        assert_eq!(
+            db.provider_accounts_for(&user_id, crate::youtube::KIND)
+                .await
+                .unwrap()[0]
+                .avatar_url,
+            "https://example.test/a.jpg"
         );
         db.youtube_upload_create(&YouTubeUpload {
             id: upload_id.clone(),

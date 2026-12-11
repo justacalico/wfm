@@ -280,12 +280,13 @@ fn map_provider_account(r: &rusqlite::Row<'_>) -> rusqlite::Result<ProviderAccou
         scope: r.get(6)?,
         external_id: r.get(7)?,
         external_title: r.get(8)?,
-        connected_at: r.get(9)?,
-        updated_at: r.get(10)?,
+        avatar_url: r.get(9)?,
+        connected_at: r.get(10)?,
+        updated_at: r.get(11)?,
     })
 }
 
-const PROVIDER_ACCOUNT_COLS: &str = "id,user_id,provider,access_token_enc,refresh_token_enc,expires_at,scope,external_id,external_title,connected_at,updated_at";
+const PROVIDER_ACCOUNT_COLS: &str = "id,user_id,provider,access_token_enc,refresh_token_enc,expires_at,scope,external_id,external_title,avatar_url,connected_at,updated_at";
 
 fn map_youtube_upload(r: &rusqlite::Row<'_>) -> rusqlite::Result<YouTubeUpload> {
     Ok(YouTubeUpload {
@@ -2619,10 +2620,10 @@ impl Db for SqliteDb {
         let account = account.clone();
         self.q(move |c| {
             c.execute(
-                "INSERT INTO provider_accounts(id,user_id,provider,access_token_enc,refresh_token_enc,expires_at,scope,external_id,external_title,connected_at,updated_at)
-                 VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                "INSERT INTO provider_accounts(id,user_id,provider,access_token_enc,refresh_token_enc,expires_at,scope,external_id,external_title,avatar_url,connected_at,updated_at)
+                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
                  ON CONFLICT(id) DO UPDATE SET access_token_enc=excluded.access_token_enc,refresh_token_enc=excluded.refresh_token_enc,
-                   expires_at=excluded.expires_at,scope=excluded.scope,external_id=excluded.external_id,external_title=excluded.external_title,updated_at=excluded.updated_at",
+                   expires_at=excluded.expires_at,scope=excluded.scope,external_id=excluded.external_id,external_title=excluded.external_title,avatar_url=excluded.avatar_url,updated_at=excluded.updated_at",
                 params![
                     account.id,
                     account.user_id,
@@ -2633,6 +2634,7 @@ impl Db for SqliteDb {
                     account.scope,
                     account.external_id,
                     account.external_title,
+                    account.avatar_url,
                     account.connected_at,
                     account.updated_at
                 ],
@@ -5572,6 +5574,7 @@ mod tests {
             scope: "scope".into(),
             external_id: "cid".into(),
             external_title: "Channel".into(),
+            avatar_url: "https://example.test/a.jpg".into(),
             connected_at: 1,
             updated_at: 1,
         };
@@ -5584,6 +5587,7 @@ mod tests {
         assert_eq!(got.access_token_enc, "enc-access");
         assert_eq!(got.refresh_token_enc, "enc-refresh");
         assert_eq!(got.external_title, "Channel");
+        assert_eq!(got.avatar_url, "https://example.test/a.jpg");
         let mut replacement = got.clone();
         replacement.access_token_enc = "enc-access-2".into();
         replacement.updated_at = 2;

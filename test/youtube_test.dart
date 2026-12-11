@@ -9,6 +9,7 @@ import 'package:wfm/api.dart';
 import 'package:wfm/l10n/app_localizations_en.dart';
 import 'package:wfm/main.dart';
 import 'package:wfm/platform.dart';
+import 'package:wfm/privacy.dart';
 import 'package:wfm/youtube.dart';
 import 'package:wfm/youtube_embed.dart';
 
@@ -55,7 +56,10 @@ void main() {
     openExternalForTesting = null;
   });
 
-  tearDown(() => openExternalForTesting = null);
+  tearDown(() {
+    openExternalForTesting = null;
+    Privacy.enabled = false;
+  });
 
   Future<void> pumpTile(WidgetTester t) async {
     await t.pumpWidget(testApp(const Scaffold(body: YouTubeSettingsTile())));
@@ -213,7 +217,7 @@ void main() {
       'privacy': 'unlisted',
       'showOnWfm': false
     });
-    expect(find.text('YouTube upload queued'), findsOneWidget);
+    expect(find.text('Upload queued'), findsOneWidget);
   });
 
   testWidgets('settings tile lists and disconnects multiple accounts',
@@ -300,7 +304,8 @@ void main() {
     await t.pumpWidget(testApp(Scaffold(
         body: YouTubeEditDialog(
             upload: upload,
-            onSave: (title, description, privacy, showOnWfm, thumbnail) async {
+            onSave:
+                (id, title, description, privacy, showOnWfm, thumbnail) async {
               sent.add(showOnWfm);
               return upload;
             }))));
@@ -326,22 +331,50 @@ void main() {
         'provider': 'youtube',
         'externalId': 'c2',
         'externalTitle': 'Work',
+        'avatarUrl': 'https://invalid.invalid/work.jpg',
       }),
     ];
     await t.pumpWidget(testApp(Scaffold(
         body: YouTubeUploadDialog(
             initialTitle: 'final',
             accounts: accounts,
-            onUpload: (title, description, privacy, showOnWfm, accountId,
+            onUpload: (title, description, privacy, showOnWfm, accountIds,
                 thumbnail) async {
-              sent.add(accountId);
+              sent.addAll(accountIds);
               return YouTubeUpload.fromJson(uploadJson());
             }))));
     await settle(t);
-    expect(find.text('YouTube account'), findsOneWidget);
-    await t.tap(find.byType(DropdownButtonFormField<String>).first);
+    expect(find.text('YouTube'), findsWidgets);
+    await t.tap(find.widgetWithText(FilledButton, 'Upload'));
     await settle(t);
-    await t.tap(find.text('Work').last);
+    expect(find.text('Choose accounts.'), findsOneWidget);
+    expect(sent, isEmpty);
+    await t.tap(find.text('YouTube').first);
+    await settle(t);
+    expect(
+      t.widget<CheckboxListTile>(find.byType(CheckboxListTile).at(1)).value,
+      isTrue,
+    );
+    await t.tap(find.text('Work'));
+    await settle(t);
+    expect(
+      t.widget<CheckboxListTile>(find.byType(CheckboxListTile).at(0)).value,
+      isNull,
+    );
+    await t.tap(find.text('YouTube').first);
+    await settle(t);
+    expect(
+      t.widget<CheckboxListTile>(find.byType(CheckboxListTile).at(1)).value,
+      isTrue,
+    );
+    await t.tap(find.text('YouTube').first);
+    await settle(t);
+    expect(
+      t.widget<CheckboxListTile>(find.byType(CheckboxListTile).at(1)).value,
+      isFalse,
+    );
+
+    await t.tap(find.text('Work'));
     await settle(t);
     await t.tap(find.widgetWithText(FilledButton, 'Upload'));
     await settle(t);
@@ -453,8 +486,8 @@ void main() {
     await t.pumpWidget(testApp(Scaffold(
         body: YouTubeEditDialog(
             upload: upload,
-            onSave: (title, description, privacy, showOnWfm, thumbnail) => Api.i
-                .updateYouTubeUpload(upload.id,
+            onSave: (id, title, description, privacy, showOnWfm, thumbnail) =>
+                Api.i.updateYouTubeUpload(id,
                     title: title,
                     description: description,
                     privacy: privacy)))));
@@ -478,7 +511,7 @@ void main() {
       'description': 'New description',
       'privacy': 'public'
     });
-    expect(find.text('YouTube video updated'), findsOneWidget);
+    expect(find.text('Video updated'), findsOneWidget);
   });
 
   test('thumbnail helpers validate file names and image bytes', () {
@@ -669,8 +702,9 @@ void main() {
     await t.pumpWidget(testApp(Scaffold(
         body: YouTubeEditDialog(
             upload: upload,
-            onSave: (title, description, privacy, showOnWfm, thumbnail) async =>
-                upload))));
+            onSave:
+                (id, title, description, privacy, showOnWfm, thumbnail) async =>
+                    upload))));
     await settle(t);
     expect(find.text('Custom thumbnail set'), findsOneWidget);
     await t.tap(find.widgetWithText(FilledButton, 'Save'));
@@ -701,5 +735,469 @@ void main() {
         'https://www.youtube-nocookie.com/embed/videoabc?rel=0');
     expect(
         youTubeEmbedHeaders, {'Referer': 'https://gitlab.httpanimations.wfm'});
+  });
+
+  test('destination helpers group providers and dispatch uploads', () async {
+    final l10n = AppLocalizationsEn();
+    expect(providerLabel(l10n, 'youtube'), 'YouTube');
+    expect(providerLabel(l10n, 'youtube_shorts'), 'YouTube Shorts');
+    expect(providerLabel(l10n, 'tiktok'), 'TikTok');
+    expect(providerLabel(l10n, 'instagram'), 'Instagram');
+    expect(providerLabel(l10n, 'vimeo'), 'vimeo');
+    for (final provider in [
+      'youtube',
+      'youtube_shorts',
+      'tiktok',
+      'instagram',
+      'vimeo',
+    ]) {
+      providerIcon(provider);
+    }
+
+    final named = ProviderAccount.fromJson({
+      'id': 'a1',
+      'provider': 'youtube',
+      'externalTitle': 'Personal',
+    });
+    final blank = ProviderAccount.fromJson({
+      'id': 'a4',
+      'provider': '',
+      'externalTitle': '',
+    });
+    final shorts = ProviderAccount.fromJson({
+      'id': 'a2',
+      'provider': 'youtube_shorts',
+      'externalTitle': '',
+    });
+    final tok = ProviderAccount.fromJson({
+      'id': 'a3',
+      'provider': 'tiktok',
+      'externalTitle': 'Tok',
+      'avatarUrl': 'https://invalid.invalid/t.jpg',
+    });
+    final ig = ProviderAccount.fromJson({
+      'id': 'a5',
+      'provider': 'instagram',
+      'externalTitle': '',
+    });
+    expect(accountName(l10n, named, ''), 'Personal');
+    expect(accountName(l10n, null, 'channel-9'), 'channel-9');
+    expect(accountName(l10n, null, ''), 'YouTube account');
+    expect(accountName(l10n, shorts, ''), 'YouTube account');
+    expect(accountName(l10n, ig, ''), 'Account');
+    expect(accountFor([named], 'missing'), isNull);
+    expect(accountFor([named], 'a1'), named);
+    expect(providerFor(null), 'youtube');
+    expect(providerFor(blank), 'youtube');
+    expect(providerFor(tok), 'tiktok');
+
+    final workAccount = ProviderAccount.fromJson({
+      'id': 'a6',
+      'provider': 'youtube',
+      'externalTitle': 'Work',
+    });
+    final choices = accountChoices(l10n, [named, workAccount, shorts, tok, ig]);
+    expect(choices.first.group, isTrue);
+    expect(choices.first.id, 'provider:youtube');
+    expect(
+      choices.where((c) => c.provider == 'tiktok').single.label,
+      'TikTok · Tok',
+    );
+
+    final current = YouTubeUpload.fromJson({
+      ...uploadJson(id: 'y1'),
+      'accountId': 'a1',
+      'renderId': 'r9',
+    });
+    final other = YouTubeUpload.fromJson({
+      ...uploadJson(id: 'y2'),
+      'accountId': '',
+      'renderId': '',
+      'sourcePath': 'Exports/final.mp4',
+    });
+    final second = YouTubeUpload.fromJson({
+      ...uploadJson(id: 'y3'),
+      'accountId': 'a1',
+      'renderId': 'r9',
+    });
+    final elsewhere = YouTubeUpload.fromJson({
+      ...uploadJson(id: 'y4'),
+      'accountId': 'a3',
+      'renderId': 'other',
+      'sourcePath': 'Exports/other.mp4',
+      'projectId': 'p2',
+    });
+    expect(destinationsFor(current, const []).single.id, 'y1');
+    expect(
+      destinationsFor(current, [other, current]).map((u) => u.id).toList(),
+      ['y2', 'y1'],
+    );
+    expect(
+      destinationsFor(current, [second, current]).map((u) => u.id).toList(),
+      ['y1'],
+    );
+    expect(
+      destinationsFor(current, [current, second]).map((u) => u.id).toList(),
+      ['y1'],
+    );
+    expect(
+      destinationsFor(current, [current, elsewhere]).map((u) => u.id).toList(),
+      ['y1', 'y4'],
+    );
+    expect(sameUploadedClip(current, second), isTrue);
+    expect(sameUploadedClip(other, current), isTrue);
+    expect(sameUploadedClip(current, elsewhere), isFalse);
+    final nowhere = YouTubeUpload.fromJson({
+      ...uploadJson(id: 'y5'),
+      'renderId': '',
+      'sourcePath': '',
+    });
+    expect(sameUploadedClip(nowhere, other), isFalse);
+
+    final rows = uploadChoices(l10n, [current, elsewhere], [named, tok]);
+    expect(
+      rows.any((c) => c.id == 'y1' && c.label == 'YouTube · Personal'),
+      isTrue,
+    );
+    expect(rows.any((c) => c.id == 'y4' && c.avatarUrl.isNotEmpty), isTrue);
+    final orphan = YouTubeUpload.fromJson({
+      ...uploadJson(id: 'y6'),
+      'accountId': 'gone',
+    });
+    expect(
+      uploadChoices(l10n, [orphan], const []).single.label,
+      'YouTube · gone',
+    );
+
+    final selected = <String>{};
+    final group = choices.first;
+    expect(destinationGroupValue(group, choices, selected), isFalse);
+    toggleDestination(selected, group, choices);
+    expect(destinationGroupValue(group, choices, selected), isTrue);
+    toggleDestination(selected, choices[1], choices);
+    expect(destinationGroupValue(group, choices, selected), isNull);
+    toggleDestination(selected, choices[1], choices);
+    expect(destinationSummary(l10n, choices, selected), isNotEmpty);
+    selected.clear();
+    expect(destinationSummary(l10n, choices, selected), 'Choose accounts.');
+
+    final seen = <String>[];
+    final accounts = [named, shorts, tok, blank, ig];
+    final uploaded = await dispatchAccountUploads(
+      accounts: accounts,
+      accountIds: const ['a1', 'missing', ''],
+      uploadYouTube: (id) async {
+        seen.add(id);
+        return YouTubeUpload.fromJson(uploadJson(id: id.isEmpty ? 'auto' : id));
+      },
+    );
+    expect(seen, ['a1', 'missing', '']);
+    expect(uploaded.id, 'auto');
+    final last = await dispatchAccountUploads(
+      accounts: accounts,
+      accountIds: const ['a2', 'a4'],
+      uploadYouTube: (id) async => YouTubeUpload.fromJson(uploadJson(id: id)),
+    );
+    expect(last.id, 'a4');
+    await dispatchAccountUploads(
+      accounts: const [],
+      accountIds: const [],
+      uploadYouTube: (id) async {
+        expect(id, '');
+        return YouTubeUpload.fromJson(uploadJson());
+      },
+    );
+    expect(
+      () => dispatchAccountUploads(
+        accounts: accounts,
+        accountIds: const ['a3'],
+        uploadYouTube: (_) async => YouTubeUpload.fromJson(uploadJson()),
+      ),
+      throwsA(isA<ProviderUploadException>()),
+    );
+    expect(
+      () => dispatchAccountUploads(
+        accounts: accounts,
+        accountIds: const ['a5'],
+        uploadYouTube: (_) async => YouTubeUpload.fromJson(uploadJson()),
+      ),
+      throwsA(isA<ProviderUploadException>()),
+    );
+  });
+
+  testWidgets('destination marks show a photo or the provider icon', (t) async {
+    await t.pumpWidget(
+      testApp(
+        Scaffold(
+          body: Column(
+            children: [
+              destinationMark(
+                const DestinationChoice(
+                  id: '1',
+                  provider: 'youtube',
+                  label: 'A',
+                ),
+              ),
+              destinationMark(
+                const DestinationChoice(
+                  id: '2',
+                  provider: 'tiktok',
+                  label: 'B',
+                  avatarUrl: 'https://invalid.invalid/a.jpg',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await settle(t);
+    Privacy.enabled = true;
+    await t.pumpWidget(
+      testApp(
+        Scaffold(
+          body: destinationMark(
+            const DestinationChoice(
+              id: '3',
+              provider: 'instagram',
+              label: 'C',
+              avatarUrl: 'https://invalid.invalid/a.jpg',
+            ),
+          ),
+        ),
+      ),
+    );
+    await settle(t);
+  });
+
+  testWidgets('one linked account starts selected', (t) async {
+    final sent = <List<String>>[];
+    await t.pumpWidget(
+      testApp(
+        Scaffold(
+          body: YouTubeUploadDialog(
+            initialTitle: 'final',
+            accounts: [
+              ProviderAccount.fromJson({
+                'id': 'a1',
+                'provider': 'youtube',
+                'externalTitle': 'Film',
+              }),
+            ],
+            onUpload: (
+              title,
+              description,
+              privacy,
+              showOnWfm,
+              accountIds,
+              thumbnail,
+            ) async {
+              sent.add(accountIds);
+              return YouTubeUpload.fromJson(uploadJson());
+            },
+          ),
+        ),
+      ),
+    );
+    await settle(t);
+    expect(find.text('YouTube · Film'), findsOneWidget);
+    await t.tap(find.widgetWithText(FilledButton, 'Upload'));
+    await settle(t);
+    expect(sent, [
+      ['a1'],
+    ]);
+  });
+
+  testWidgets('upload dialog explains when a provider is not ready', (t) async {
+    final accounts = [
+      ProviderAccount.fromJson({
+        'id': 'tt',
+        'provider': 'tiktok',
+        'externalTitle': 'Tok',
+      }),
+    ];
+    await t.pumpWidget(
+      testApp(
+        Scaffold(
+          body: YouTubeUploadDialog(
+            initialTitle: 'final',
+            accounts: accounts,
+            onUpload: (
+              title,
+              description,
+              privacy,
+              showOnWfm,
+              accountIds,
+              thumbnail,
+            ) =>
+                dispatchAccountUploads(
+              accounts: accounts,
+              accountIds: accountIds,
+              uploadYouTube: (_) async => YouTubeUpload.fromJson(uploadJson()),
+            ),
+          ),
+        ),
+      ),
+    );
+    await settle(t);
+    await t.tap(find.widgetWithText(FilledButton, 'Upload'));
+    await settle(t);
+    expect(find.text('TikTok uploads are not available yet.'), findsOneWidget);
+    expect(find.byType(AlertDialog), findsOneWidget);
+  });
+
+  testWidgets('edit dialog saves every selected destination', (t) async {
+    final saved = <String>[];
+    final personal = YouTubeUpload.fromJson({
+      ...uploadJson(id: 'y1', status: 'published', videoId: 'videoabc'),
+      'accountId': 'a1',
+    });
+    final work = YouTubeUpload.fromJson({
+      ...uploadJson(id: 'y2', status: 'published', videoId: 'videodef'),
+      'accountId': 'a2',
+    });
+    await t.pumpWidget(
+      testApp(
+        Scaffold(
+          body: YouTubeEditDialog(
+            upload: personal,
+            targets: [personal, work],
+            accounts: [
+              ProviderAccount.fromJson({
+                'id': 'a1',
+                'provider': 'youtube',
+                'externalTitle': 'Personal',
+              }),
+              ProviderAccount.fromJson({
+                'id': 'a2',
+                'provider': 'youtube',
+                'externalTitle': 'Work',
+              }),
+            ],
+            onSave:
+                (id, title, description, privacy, showOnWfm, thumbnail) async {
+              saved.add(id);
+              return id == personal.id ? personal : work;
+            },
+          ),
+        ),
+      ),
+    );
+    await settle(t);
+    await t.tap(find.widgetWithText(FilledButton, 'Save'));
+    await settle(t);
+    expect(saved, ['y1', 'y2']);
+  });
+
+  testWidgets('edit dropdown can drop one destination', (t) async {
+    final saved = <String>[];
+    final personal = YouTubeUpload.fromJson({
+      ...uploadJson(id: 'y1', status: 'published', videoId: 'videoabc'),
+      'accountId': 'a1',
+    });
+    final work = YouTubeUpload.fromJson({
+      ...uploadJson(id: 'y2', status: 'published', videoId: 'videodef'),
+      'accountId': 'a2',
+    });
+    final shorts = YouTubeUpload.fromJson({
+      ...uploadJson(id: 'y3', status: 'published', videoId: 'shortsid'),
+      'accountId': 'a3',
+    });
+    await t.pumpWidget(
+      testApp(
+        Scaffold(
+          body: YouTubeEditDialog(
+            upload: personal,
+            targets: [personal, work, shorts],
+            accounts: [
+              ProviderAccount.fromJson({
+                'id': 'a1',
+                'provider': 'youtube',
+                'externalTitle': 'Personal',
+                'avatarUrl': 'https://invalid.invalid/p.jpg',
+              }),
+              ProviderAccount.fromJson({
+                'id': 'a2',
+                'provider': 'youtube',
+                'externalTitle': 'Work',
+              }),
+              ProviderAccount.fromJson({
+                'id': 'a3',
+                'provider': 'youtube_shorts',
+                'externalTitle': 'Shorts',
+              }),
+            ],
+            onSave:
+                (id, title, description, privacy, showOnWfm, thumbnail) async {
+              saved.add(id);
+              return personal;
+            },
+          ),
+        ),
+      ),
+    );
+    await settle(t);
+    expect(
+      find.text('Personal, Work, YouTube Shorts · Shorts'),
+      findsOneWidget,
+    );
+    await t.tap(find.byKey(const Key('destinations')));
+    await settle(t);
+    expect(find.byIcon(Icons.check_box), findsWidgets);
+    await t.tap(find.text('YouTube').last);
+    await settle(t);
+    expect(find.byIcon(Icons.check_box_outline_blank), findsWidgets);
+    await t.tap(find.text('YouTube Shorts · Shorts').last);
+    await settle(t);
+    expect(find.text('Choose accounts.'), findsOneWidget);
+    await t.tap(find.text('YouTube').last);
+    await settle(t);
+    expect(find.byIcon(Icons.check_box), findsWidgets);
+    await t.tap(find.text('Work').last);
+    await settle(t);
+    expect(find.byIcon(Icons.indeterminate_check_box), findsOneWidget);
+    await t.tap(find.text('YouTube Shorts · Shorts').last);
+    await settle(t);
+    await t.tap(find.byKey(const Key('destinations')));
+    await settle(t);
+    await t.tap(find.widgetWithText(FilledButton, 'Save'));
+    await settle(t);
+    expect(saved, ['y1', 'y3']);
+  });
+
+  testWidgets('settings shows account photos and hides them for streamers', (
+    t,
+  ) async {
+    installApi(
+      extra: {
+        'GET /api/providers/youtube': (_) => {
+              'configured': true,
+              'connected': true,
+              'channelTitle': 'Personal',
+              'accounts': [
+                {
+                  'id': 'a1',
+                  'provider': 'youtube',
+                  'externalTitle': 'Personal',
+                  'avatarUrl': 'https://invalid.invalid/a.jpg',
+                },
+                {
+                  'id': 'a2',
+                  'provider': 'youtube',
+                  'externalTitle': 'Plain',
+                  'avatarUrl': '',
+                },
+              ],
+            },
+      },
+    );
+    await pumpTile(t);
+    expect(find.text('Personal'), findsWidgets);
+    expect(find.text('Plain'), findsOneWidget);
+    Privacy.enabled = true;
+    await settle(t);
+    expect(find.text('Personal'), findsWidgets);
+    Privacy.enabled = false;
+    await settle(t);
   });
 }

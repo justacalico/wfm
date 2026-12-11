@@ -2121,7 +2121,8 @@ void main() {
       await pump(t, Scaffold(body: FilesTab(project: p1, path: 'Exports')));
       await t.tap(find.byType(PopupMenuButton<String>));
       await settle(t);
-      expect(find.text('Upload to YouTube'), findsOneWidget);
+      expect(
+          find.widgetWithText(PopupMenuItem<String>, 'Upload'), findsOneWidget);
       expect(find.text('Copy link'), findsNothing);
       await t.tapAt(const Offset(4, 4));
       await settle(t);
@@ -2133,7 +2134,8 @@ void main() {
       await settle(t);
       expect(find.text('Copy link'), findsOneWidget);
       expect(find.text('Edit video'), findsOneWidget);
-      expect(find.text('Upload to YouTube'), findsNothing);
+      expect(
+          find.widgetWithText(PopupMenuItem<String>, 'Upload'), findsOneWidget);
     });
 
     testWidgets(
@@ -2186,7 +2188,8 @@ void main() {
       await pump(t, Scaffold(body: FilesTab(project: p1, path: 'Exports')));
       await t.tap(find.byType(PopupMenuButton<String>));
       await settle(t);
-      expect(find.text('Upload to YouTube'), findsNothing);
+      expect(
+          find.widgetWithText(PopupMenuItem<String>, 'Upload'), findsOneWidget);
       expect(find.text('Copy link'), findsOneWidget);
       expect(find.text('Edit video'), findsOneWidget);
 
@@ -2218,7 +2221,7 @@ void main() {
         'privacy': 'unlisted',
         'showOnWfm': false
       });
-      expect(find.text('YouTube video updated'), findsOneWidget);
+      expect(find.text('Video updated'), findsOneWidget);
     });
 
     testWidgets('export video menu uploads to YouTube', (t) async {
@@ -2246,7 +2249,7 @@ void main() {
 
       await t.tap(find.byType(PopupMenuButton<String>));
       await settle(t);
-      await t.tap(find.text('Upload to YouTube'));
+      await t.tap(find.widgetWithText(PopupMenuItem<String>, 'Upload'));
       await settle(t);
       expect(find.byType(AlertDialog), findsOneWidget);
       expect(t.widget<TextField>(find.byType(TextField).first).controller!.text,
@@ -2263,7 +2266,7 @@ void main() {
         'privacy': 'private',
         'showOnWfm': false
       });
-      expect(find.text('YouTube upload queued'), findsOneWidget);
+      expect(find.text('Upload queued'), findsOneWidget);
     });
 
     testWidgets('export upload item is hidden when YouTube is not configured',
@@ -2285,7 +2288,8 @@ void main() {
       await t.tap(find.byType(PopupMenuButton<String>));
       await settle(t);
       expect(find.text('Download'), findsOneWidget);
-      expect(find.text('Upload to YouTube'), findsNothing);
+      expect(
+          find.widgetWithText(PopupMenuItem<String>, 'Upload'), findsNothing);
     });
 
     testWidgets('export upload item stays hidden when configuration fails',
@@ -2306,7 +2310,8 @@ void main() {
       await pump(t, Scaffold(body: FilesTab(project: p1, path: 'Exports')));
       await t.tap(find.byType(PopupMenuButton<String>));
       await settle(t);
-      expect(find.text('Upload to YouTube'), findsNothing);
+      expect(
+          find.widgetWithText(PopupMenuItem<String>, 'Upload'), findsNothing);
     });
 
     testWidgets('browse, crumbs, file menu actions', (t) async {

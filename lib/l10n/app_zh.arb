@@ -1079,6 +1079,20 @@
   "youTubeThumbnailEmpty": "此项目中没有 PNG 或 JPEG 图片",
   "youTubeErrorThumbnail": "缩略图上传失败。请选择不超过 2 MB 的 PNG 或 JPEG 图片。",
   "youTubeErrorApi": "YouTube 上传失败。请稍后重试。",
+  "uploadWhere": "上传到哪里",
+  "uploadedTo": "已上传到",
+  "chooseDestinations": "请选择账户。",
+  "providerNotReady": "暂时无法上传到{name}。",
+  "@providerNotReady": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "uploadStarted": "上传已排队",
+  "videoUpdated": "视频已更新",
+  "youTubeShorts": "YouTube Shorts",
+  "tikTok": "TikTok",
+  "instagram": "Instagram",
   "navForReview": "待审核",
   "@navForReview": {},
   "turnedIn": "已提交",

@@ -294,6 +294,8 @@ pub struct ProviderAccount {
     pub external_id: String,
     #[serde(rename = "externalTitle")]
     pub external_title: String,
+    #[serde(rename = "avatarUrl", default)]
+    pub avatar_url: String,
     #[serde(rename = "connectedAt")]
     pub connected_at: i64,
     #[serde(rename = "updatedAt")]

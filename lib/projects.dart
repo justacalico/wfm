@@ -2193,16 +2193,20 @@ class _FilesTabState extends State<FilesTab> {
         accounts: _youTubeAccounts,
         projectId: widget.project.id,
         onUpload:
-            (title, description, privacy, showOnWfm, accountId, thumbnail) =>
-                Api.i.createYouTubeFileUpload(
-          widget.project.id,
-          e.path,
-          title: title,
-          description: description,
-          privacy: privacy,
-          showOnWfm: showOnWfm,
-          accountId: accountId,
-          thumbnail: thumbnail,
+            (title, description, privacy, showOnWfm, accountIds, thumbnail) =>
+                dispatchAccountUploads(
+          accounts: _youTubeAccounts,
+          accountIds: accountIds,
+          uploadYouTube: (accountId) => Api.i.createYouTubeFileUpload(
+            widget.project.id,
+            e.path,
+            title: title,
+            description: description,
+            privacy: privacy,
+            showOnWfm: showOnWfm,
+            accountId: accountId,
+            thumbnail: thumbnail,
+          ),
         ),
       ),
     );
@@ -2217,13 +2221,19 @@ class _FilesTabState extends State<FilesTab> {
       );
 
   Future<void> _editYouTubeVideo(YouTubeUpload upload) async {
+    final related = [
+      for (final other in _youTubeUploads)
+        if (sameUploadedClip(upload, other)) other,
+    ];
     final updated = await showDialog<YouTubeUpload>(
       context: context,
       builder: (_) => YouTubeEditDialog(
         upload: upload,
-        onSave: (title, description, privacy, showOnWfm, thumbnail) =>
+        targets: related,
+        accounts: _youTubeAccounts,
+        onSave: (id, title, description, privacy, showOnWfm, thumbnail) =>
             Api.i.updateYouTubeUpload(
-          upload.id,
+          id,
           title: title,
           description: description,
           privacy: privacy,
@@ -2457,7 +2467,7 @@ class _FilesTabState extends State<FilesTab> {
               } catch (err) {
                 if (c.mounted) snack(c, err);
               }
-            case 'youtube':
+            case 'upload':
               _uploadToYouTube(e);
             case 'youtube-copy':
               final copyUpload = _publishedYouTubeUpload(e);
@@ -2483,20 +2493,20 @@ class _FilesTabState extends State<FilesTab> {
             else
               PopupMenuItem(value: 'download', child: Text(l10n.download)),
             if (uploadable)
-              youTubeUpload == null
-                  ? PopupMenuItem(
-                      value: 'youtube',
-                      child: Text(l10n.youTubeUpload),
-                    )
-                  : PopupMenuItem(
-                      value: 'youtube-edit',
-                      child: Text(l10n.youTubeEditVideo),
-                    ),
-            if (uploadable && youTubeUpload != null)
+              PopupMenuItem(
+                value: 'upload',
+                child: Text(l10n.upload),
+              ),
+            if (uploadable && youTubeUpload != null) ...[
+              PopupMenuItem(
+                value: 'youtube-edit',
+                child: Text(l10n.youTubeEditVideo),
+              ),
               PopupMenuItem(
                 value: 'youtube-copy',
                 child: Text(l10n.youTubeCopyLink),
               ),
+            ],
             if (widget.project.editable) ...[
               PopupMenuItem(value: 'rename', child: Text(l10n.rename)),
               PopupMenuItem(value: 'delete', child: Text(l10n.delete)),

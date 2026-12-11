@@ -535,13 +535,18 @@ class _VideoManageTabState extends State<VideoManageTab> {
   }
 
   Future<void> _edit(YouTubeUpload upload) async {
+    final related = [
+      for (final other in _uploads ?? const <YouTubeUpload>[])
+        if (sameUploadedClip(upload, other)) other,
+    ];
     final updated = await showDialog<YouTubeUpload>(
       context: context,
       builder: (_) => YouTubeEditDialog(
         upload: upload,
-        onSave: (title, description, privacy, showOnWfm, thumbnail) =>
+        targets: related,
+        onSave: (id, title, description, privacy, showOnWfm, thumbnail) =>
             Api.i.updateYouTubeUpload(
-          upload.id,
+          id,
           title: title,
           description: description,
           privacy: privacy,

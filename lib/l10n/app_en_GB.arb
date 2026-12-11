@@ -623,6 +623,20 @@
   "youTubeThumbnailEmpty": "No PNG or JPEG images in this project",
   "youTubeErrorThumbnail": "The thumbnail could not be uploaded. Choose a PNG or JPEG image up to 2 MB.",
   "youTubeErrorApi": "The YouTube upload failed. Try again later.",
+  "uploadWhere": "Where to upload",
+  "uploadedTo": "Uploaded to",
+  "chooseDestinations": "Choose accounts.",
+  "providerNotReady": "{name} uploads are not available yet.",
+  "@providerNotReady": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "uploadStarted": "Upload queued",
+  "videoUpdated": "Video updated",
+  "youTubeShorts": "YouTube Shorts",
+  "tikTok": "TikTok",
+  "instagram": "Instagram",
   "navForReview": "For review",
   "@navForReview": {},
   "turnedIn": "Turned in",

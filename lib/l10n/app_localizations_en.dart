@@ -2321,6 +2321,35 @@ class AppLocalizationsEn extends AppLocalizations {
   String get youTubeErrorApi => 'The YouTube upload failed. Try again later.';
 
   @override
+  String get uploadWhere => 'Where to upload';
+
+  @override
+  String get uploadedTo => 'Uploaded to';
+
+  @override
+  String get chooseDestinations => 'Choose accounts.';
+
+  @override
+  String providerNotReady(String name) {
+    return '$name uploads are not available yet.';
+  }
+
+  @override
+  String get uploadStarted => 'Upload queued';
+
+  @override
+  String get videoUpdated => 'Video updated';
+
+  @override
+  String get youTubeShorts => 'YouTube Shorts';
+
+  @override
+  String get tikTok => 'TikTok';
+
+  @override
+  String get instagram => 'Instagram';
+
+  @override
   String get navForReview => 'For review';
 
   @override
@@ -3814,6 +3843,35 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get youTubeErrorApi => 'The YouTube upload failed. Try again later.';
+
+  @override
+  String get uploadWhere => 'Where to upload';
+
+  @override
+  String get uploadedTo => 'Uploaded to';
+
+  @override
+  String get chooseDestinations => 'Choose accounts.';
+
+  @override
+  String providerNotReady(String name) {
+    return '$name uploads are not available yet.';
+  }
+
+  @override
+  String get uploadStarted => 'Upload queued';
+
+  @override
+  String get videoUpdated => 'Video updated';
+
+  @override
+  String get youTubeShorts => 'YouTube Shorts';
+
+  @override
+  String get tikTok => 'TikTok';
+
+  @override
+  String get instagram => 'Instagram';
 
   @override
   String get navForReview => 'For review';

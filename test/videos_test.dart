@@ -282,7 +282,7 @@ void main() {
     await settle(t);
     expect(patches.last['title'], 'Edited title');
     expect(patches.last['showOnWfm'], isTrue);
-    expect(find.text('YouTube video updated'), findsOneWidget);
+    expect(find.text('Video updated'), findsOneWidget);
 
     await t.tap(find.byTooltip('Copy link').first);
     await settle(t);

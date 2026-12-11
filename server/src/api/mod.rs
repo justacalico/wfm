@@ -213,6 +213,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/renders/{id}/progress", post(render_progress))
         .route("/renders/{id}/finish", post(render_finish))
         .route("/providers/{provider}", get(provider_status))
+        .route("/providers/{provider}/refresh", post(provider_refresh))
         .route("/providers/{provider}/connect", get(provider_connect))
         .route("/providers/{provider}/callback", get(provider_callback))
         .route(
@@ -7738,6 +7739,20 @@ mod tests {
         let student = user(Role::Student);
         s.db.create_user(&student, "h").await.unwrap();
 
+        let missing = provider_refresh(
+            State(s.clone()),
+            session(&student),
+            Path("tiktok".into()),
+        )
+        .await;
+        assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+        let refreshed = provider_refresh(
+            State(s.clone()),
+            session(&student),
+            Path(crate::youtube::KIND.into()),
+        )
+        .await;
+        assert_eq!(refreshed.status(), StatusCode::OK);
         let r = youtube_connection(State(s.clone()), session(&student)).await;
         assert_eq!(r.status(), StatusCode::OK);
         let v = body_json(r).await;
@@ -7754,6 +7769,7 @@ mod tests {
             scope: "scope".into(),
             external_id: "cid".into(),
             external_title: "Channel".into(),
+            avatar_url: String::new(),
             connected_at: 1,
             updated_at: 1,
         };
@@ -7762,6 +7778,7 @@ mod tests {
         let v = body_json(r).await;
         assert_eq!(v["connected"], true);
         assert_eq!(v["channelTitle"], "Channel");
+        assert_eq!(v["accounts"][0]["avatarUrl"], "");
         assert!(!v.to_string().contains("encrypted-access"));
         assert!(!v.to_string().contains("encrypted-refresh"));
 
@@ -8184,6 +8201,7 @@ mod tests {
             scope: crate::youtube::SCOPE.into(),
             external_id: String::new(),
             external_title: String::new(),
+            avatar_url: String::new(),
             connected_at: 1,
             updated_at: 1,
         };
@@ -8596,6 +8614,7 @@ mod tests {
                 scope: String::new(),
                 external_id: id.into(),
                 external_title: id.into(),
+                avatar_url: String::new(),
                 connected_at: 1,
                 updated_at: 1,
             })
@@ -8634,6 +8653,7 @@ mod tests {
             scope: String::new(),
             external_id: "account-two".into(),
             external_title: "account-two".into(),
+            avatar_url: String::new(),
             connected_at: 2,
             updated_at: 2,
         })
@@ -8676,6 +8696,41 @@ mod tests {
         .await;
         assert_eq!(selected.status(), StatusCode::OK);
         assert_eq!(body_json(selected).await["accountId"], "account-two");
+        let other_account = create_youtube_file_upload(
+            State(s.clone()),
+            session(&student),
+            Path(p.id.clone()),
+            Json(YouTubeFileUploadReq {
+                path: "Exports/other.mp4".into(),
+                title: "other account".into(),
+                description: String::new(),
+                privacy: "private".into(),
+                account_id: "account-one".into(),
+                show_on_wfm: None,
+                thumbnail_data: String::new(),
+                thumbnail_path: String::new(),
+            }),
+        )
+        .await;
+        assert_eq!(other_account.status(), StatusCode::OK);
+        assert_eq!(body_json(other_account).await["accountId"], "account-one");
+        let blocked = create_youtube_file_upload(
+            State(s.clone()),
+            session(&student),
+            Path(p.id.clone()),
+            Json(YouTubeFileUploadReq {
+                path: "Exports/other.mp4".into(),
+                title: "again".into(),
+                description: String::new(),
+                privacy: "private".into(),
+                account_id: "account-two".into(),
+                show_on_wfm: None,
+                thumbnail_data: String::new(),
+                thumbnail_path: String::new(),
+            }),
+        )
+        .await;
+        assert_eq!(blocked.status(), StatusCode::CONFLICT);
     }
 
     #[tokio::test]
@@ -13009,6 +13064,20 @@ async fn provider_status(
     provider_status_response(&s, &session.user.id, &kind).await
 }
 
+async fn provider_refresh(
+    State(s): State<Arc<AppState>>,
+    session: Session,
+    Path(kind): Path<String>,
+) -> Response {
+    if let Err(response) = provider_service(&kind) {
+        return response;
+    }
+    if kind == crate::youtube::KIND {
+        let _ = crate::youtube::refresh_profiles(&s, &session.user.id).await;
+    }
+    provider_status_response(&s, &session.user.id, &kind).await
+}
+
 async fn youtube_connection(State(s): State<Arc<AppState>>, session: Session) -> Response {
     provider_status_response(&s, &session.user.id, crate::youtube::KIND).await
 }
@@ -13588,9 +13657,14 @@ async fn insert_youtube_upload(
             )
         }
     };
+    let chosen = account.as_ref().map(|a| a.id.as_str()).unwrap_or("");
     if let Ok(existing) = s.db.youtube_uploads_by_user(&session.user.id, 0, 200).await {
         if existing.iter().any(|u| {
-            ((!render_id.is_empty() && u.render_id == render_id) || u.source_path == source_path)
+            let same_account =
+                chosen.is_empty() || u.account_id == chosen || u.account_id.is_empty();
+            same_account
+                && ((!render_id.is_empty() && u.render_id == render_id)
+                    || u.source_path == source_path)
                 && matches!(u.status.as_str(), "queued" | "uploading" | "processing")
         }) {
             return err(StatusCode::CONFLICT, "YouTube upload already queued");
