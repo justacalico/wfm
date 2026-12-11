@@ -101,7 +101,10 @@ void main() {
       await t.pumpWidget(testApp(ReviewPage(key: Key(role))));
       await settle(t);
       expect(find.text('Turned in'), findsNothing, reason: role);
-      expect(find.text('Final cuts'), findsOneWidget, reason: role);
+      expect(find.text('Final cuts'), findsNothing, reason: role);
+      expect(find.byType(TabBar), findsNothing, reason: role);
+      expect(find.text('Nothing waiting for review'), findsOneWidget,
+          reason: role);
     }
     expect(turnedInCalls, 0);
 
@@ -109,6 +112,8 @@ void main() {
     await t.pumpWidget(testApp(const ReviewPage(key: Key('teacher'))));
     await settle(t);
     expect(find.text('Turned in'), findsOneWidget);
+    expect(find.text('Final cuts'), findsOneWidget);
+    expect(find.byType(TabBar), findsOneWidget);
     expect(turnedInCalls, 1);
     await t.binding.setSurfaceSize(const Size(800, 600));
   });
