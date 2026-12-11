@@ -6068,6 +6068,9 @@ async fn upload_chunk(
             }
         }
     }
+    if tokio::io::AsyncWriteExt::flush(&mut f).await.is_err() {
+        failed = true;
+    }
     if first && !bad_type && head.len() < 512 && !files::sniff_ok(&u.key, &head) {
         bad_type = true;
     }
@@ -6246,6 +6249,11 @@ async fn spool_body(
                 failed = Some(err(StatusCode::BAD_REQUEST, &e.to_string()));
                 break;
             }
+        }
+    }
+    if let Err(e) = tokio::io::AsyncWriteExt::flush(&mut f).await {
+        if failed.is_none() {
+            failed = Some(fs_resp(e.into()));
         }
     }
     drop(f);
