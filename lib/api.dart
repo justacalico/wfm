@@ -696,6 +696,54 @@ bool _outdatedJsonBool(Map<String, dynamic> j, String key) =>
     j[key] == true ||
     (!j.containsKey(key) && j['allowOutdatedClients'] == true);
 
+class PageFlags {
+  final bool home;
+  final bool shared;
+  final bool announcements;
+  final bool manage;
+  final bool videos;
+  final bool review;
+  final bool logs;
+  final bool downloads;
+  const PageFlags({
+    this.home = true,
+    this.shared = true,
+    this.announcements = true,
+    this.manage = true,
+    this.videos = true,
+    this.review = true,
+    this.logs = true,
+    this.downloads = true,
+  });
+
+  factory PageFlags.fromJson(Object? raw) {
+    final j =
+        raw is Map ? Map<String, dynamic>.from(raw) : const <String, dynamic>{};
+    bool on(String key) => j[key] != false;
+    return PageFlags(
+      home: on('home'),
+      shared: on('shared'),
+      announcements: on('announcements'),
+      manage: on('manage'),
+      videos: on('videos'),
+      review: on('review'),
+      logs: on('logs'),
+      downloads: on('downloads'),
+    );
+  }
+
+  PageFlags set(String key, bool value) => PageFlags(
+        home: key == 'home' ? value : home,
+        shared: key == 'shared' ? value : shared,
+        announcements: key == 'announcements' ? value : announcements,
+        manage: key == 'manage' ? value : manage,
+        videos: key == 'videos' ? value : videos,
+        review: key == 'review' ? value : review,
+        logs: key == 'logs' ? value : logs,
+        downloads: key == 'downloads' ? value : downloads,
+      );
+}
+
 class ServerSettings {
   final String trustedProxies;
   final int backupCount;
@@ -711,6 +759,7 @@ class ServerSettings {
   final String proxyPolicy;
   bool serverLogs;
   bool videosEnabled;
+  PageFlags pages;
   ServerSettings.fromJson(Map<String, dynamic> j)
       : trustedProxies = j['trustedProxies'] ?? '',
         backupCount = j['backupCount'] as int? ?? 5,
@@ -732,7 +781,8 @@ class ServerSettings {
         proxyJobs = j['proxyJobs'] as int? ?? 2,
         proxyPolicy = j['proxyPolicy'] ?? 'user',
         serverLogs = j['serverLogs'] ?? true,
-        videosEnabled = j['videosEnabled'] != false;
+        videosEnabled = j['videosEnabled'] != false,
+        pages = PageFlags.fromJson(j['pages']);
 }
 
 class ProxyQueueItem {
@@ -769,9 +819,11 @@ class ServerVersionInfo {
   final bool allowOutdatedDesktopClients;
   final bool allowOutdatedMobileClients;
   final bool videosEnabled;
+  final PageFlags pages;
   ServerVersionInfo.fromJson(Map<String, dynamic> j)
       : version = '${j['version'] ?? ''}',
         videosEnabled = j['videosEnabled'] != false,
+        pages = PageFlags.fromJson(j['pages']),
         allowOutdatedWebClients =
             _outdatedJsonBool(j, 'allowOutdatedWebClients'),
         allowOutdatedDesktopClients = _outdatedJsonBool(
@@ -896,6 +948,7 @@ class Api {
   User? user;
   Caps caps = Caps.none;
   final videosEnabled = ValueNotifier<bool>(true);
+  final pages = ValueNotifier<PageFlags>(const PageFlags());
 
   /// Called once per request that gets a 401, after [user] is cleared.
   /// The app wires this to drop back to the gate/login screen.
@@ -1083,6 +1136,8 @@ class Api {
   Future<ServerVersionInfo> serverInfo() async {
     final info = ServerVersionInfo.fromJson(await get('/version'));
     videosEnabled.value = info.videosEnabled;
+    pages.value =
+        info.videosEnabled ? info.pages : info.pages.set('videos', false);
     return info;
   }
 
@@ -1112,6 +1167,17 @@ class Api {
       'videosEnabled': enabled,
     });
     videosEnabled.value = enabled;
+    pages.value = pages.value.set('videos', enabled);
+  }
+
+  Future<void> savePageEnabled(String page, bool enabled) async {
+    final s = await serverSettings();
+    await put('/settings', {
+      'trustedProxies': s.trustedProxies,
+      'pages': {page: enabled},
+    });
+    pages.value = pages.value.set(page, enabled);
+    if (page == 'videos') videosEnabled.value = enabled;
   }
 
   Future<void> saveEnforceHttps(bool enforce) async {

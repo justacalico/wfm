@@ -1130,6 +1130,102 @@ abstract class AppLocalizations {
   /// **'Let everyone browse shared videos and choose whether to show them on WFM.'**
   String get videosEnabledHint;
 
+  /// No description provided for @pagesSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Pages'**
+  String get pagesSection;
+
+  /// No description provided for @pagesSectionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose which pages people can open. Projects, notifications, queue, and settings stay available.'**
+  String get pagesSectionHint;
+
+  /// No description provided for @homeEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Home tab'**
+  String get homeEnabled;
+
+  /// No description provided for @homeEnabledHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the Home page.'**
+  String get homeEnabledHint;
+
+  /// No description provided for @sharedEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared tab'**
+  String get sharedEnabled;
+
+  /// No description provided for @sharedEnabledHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Show projects that were shared with people.'**
+  String get sharedEnabledHint;
+
+  /// No description provided for @announcementsEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Announcements tab'**
+  String get announcementsEnabled;
+
+  /// No description provided for @announcementsEnabledHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Show announcements.'**
+  String get announcementsEnabledHint;
+
+  /// No description provided for @manageEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage tab'**
+  String get manageEnabled;
+
+  /// No description provided for @manageEnabledHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Show account and server management.'**
+  String get manageEnabledHint;
+
+  /// No description provided for @reviewEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'For review tab'**
+  String get reviewEnabled;
+
+  /// No description provided for @reviewEnabledHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the review queue for staff.'**
+  String get reviewEnabledHint;
+
+  /// No description provided for @logsPageEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Server logs tab'**
+  String get logsPageEnabled;
+
+  /// No description provided for @logsPageEnabledHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the server logs page.'**
+  String get logsPageEnabledHint;
+
+  /// No description provided for @downloadsEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloads tab'**
+  String get downloadsEnabled;
+
+  /// No description provided for @downloadsEnabledHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Show desktop and mobile downloads.'**
+  String get downloadsEnabledHint;
+
   /// No description provided for @trustedProxiesHelp.
   ///
   /// In en, this message translates to:

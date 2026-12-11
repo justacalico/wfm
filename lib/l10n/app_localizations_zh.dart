@@ -569,6 +569,54 @@ class AppLocalizationsZh extends AppLocalizations {
   String get videosEnabledHint => '允许所有人浏览共享视频，并选择是否在 WFM 上显示。';
 
   @override
+  String get pagesSection => '页面';
+
+  @override
+  String get pagesSectionHint => '选择大家可以打开的页面。项目、通知、队列和设置始终保留。';
+
+  @override
+  String get homeEnabled => '首页标签页';
+
+  @override
+  String get homeEnabledHint => '显示首页。';
+
+  @override
+  String get sharedEnabled => '与我共享标签页';
+
+  @override
+  String get sharedEnabledHint => '显示分享给别人的项目。';
+
+  @override
+  String get announcementsEnabled => '公告标签页';
+
+  @override
+  String get announcementsEnabledHint => '显示公告。';
+
+  @override
+  String get manageEnabled => '管理标签页';
+
+  @override
+  String get manageEnabledHint => '显示账号和服务器管理。';
+
+  @override
+  String get reviewEnabled => '待审核标签页';
+
+  @override
+  String get reviewEnabledHint => '显示教职工的审核队列。';
+
+  @override
+  String get logsPageEnabled => '服务器日志标签页';
+
+  @override
+  String get logsPageEnabledHint => '显示服务器日志页面。';
+
+  @override
+  String get downloadsEnabled => '下载标签页';
+
+  @override
+  String get downloadsEnabledHint => '显示桌面和移动端下载。';
+
+  @override
   String get trustedProxiesHelp =>
       '仅信任来自这些地址的 X-Forwarded-For。除非服务器位于反向代理之后，否则请留空。';
 

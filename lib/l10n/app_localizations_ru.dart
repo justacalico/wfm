@@ -575,6 +575,58 @@ class AppLocalizationsRu extends AppLocalizations {
       'Позволяет всем просматривать общие видео и выбирать, показывать ли их в WFM.';
 
   @override
+  String get pagesSection => 'Страницы';
+
+  @override
+  String get pagesSectionHint =>
+      'Выберите, какие страницы доступны. Проекты, уведомления, очередь и настройки остаются.';
+
+  @override
+  String get homeEnabled => 'Вкладка «Главная»';
+
+  @override
+  String get homeEnabledHint => 'Показывать главную страницу.';
+
+  @override
+  String get sharedEnabled => 'Вкладка «Доступ»';
+
+  @override
+  String get sharedEnabledHint => 'Показывать проекты, которыми поделились.';
+
+  @override
+  String get announcementsEnabled => 'Вкладка «Объявления»';
+
+  @override
+  String get announcementsEnabledHint => 'Показывать объявления.';
+
+  @override
+  String get manageEnabled => 'Вкладка «Управление»';
+
+  @override
+  String get manageEnabledHint =>
+      'Показывать управление аккаунтами и сервером.';
+
+  @override
+  String get reviewEnabled => 'Вкладка «На проверку»';
+
+  @override
+  String get reviewEnabledHint =>
+      'Показывать очередь проверки для сотрудников.';
+
+  @override
+  String get logsPageEnabled => 'Вкладка «Журнал сервера»';
+
+  @override
+  String get logsPageEnabledHint => 'Показывать страницу журнала сервера.';
+
+  @override
+  String get downloadsEnabled => 'Вкладка «Загрузки»';
+
+  @override
+  String get downloadsEnabledHint =>
+      'Показывать загрузки для компьютера и телефона.';
+
+  @override
   String get trustedProxiesHelp =>
       'X-Forwarded-For принимается только с этих адресов. Оставьте пустым, если сервер не за обратным прокси.';
 

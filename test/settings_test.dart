@@ -1,9 +1,12 @@
 import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'dart:typed_data';
+
 import 'package:wfm/api.dart';
 import 'package:wfm/main.dart';
 import 'package:wfm/platform.dart';
@@ -13,6 +16,7 @@ import 'package:wfm/progress.dart';
 import 'package:wfm/sessions.dart';
 import 'package:wfm/settings.dart';
 import 'package:wfm/version_check.dart';
+
 import 'helpers.dart';
 
 void main() {
@@ -35,22 +39,27 @@ void main() {
     await settle(t);
   }
 
-  Future<void> scrollTo(WidgetTester t, Finder f) =>
-      t.scrollUntilVisible(f, 300,
-          scrollable: find
-              .descendant(
-                  of: find.byType(SettingsPage),
-                  matching: find.byType(Scrollable))
-              .first);
+  Future<void> scrollTo(WidgetTester t, Finder f) => t.scrollUntilVisible(
+        f,
+        300,
+        scrollable: find
+            .descendant(
+              of: find.byType(SettingsPage),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
 
   testWidgets('avatar upload picks a file and refreshes the user', (t) async {
     final withAvatar = {...userJson, 'avatar': 'avatars/u1/x.png'};
-    installApi(extra: {
-      'GET /api/me': (_) => {'csrf': 'tok', 'user': withAvatar},
-      'PUT /api/me/avatar': (_) => {'ok': true, 'avatar': 'avatars/u1/x.png'},
-    });
+    installApi(
+      extra: {
+        'GET /api/me': (_) => {'csrf': 'tok', 'user': withAvatar},
+        'PUT /api/me/avatar': (_) => {'ok': true, 'avatar': 'avatars/u1/x.png'},
+      },
+    );
     pickFilesForTesting = () async => [
-          PickedFile('me.png', Uint8List.fromList(const [137, 80, 78, 71]))
+          PickedFile('me.png', Uint8List.fromList(const [137, 80, 78, 71])),
         ];
     await goSettings(t);
     expect(find.byType(CircleAvatar), findsWidgets);
@@ -61,11 +70,14 @@ void main() {
     expect(Api.i.user!.avatar, 'avatars/u1/x.png');
   });
 
-  testWidgets('avatar upload errors snack and cancelled picks do nothing',
-      (t) async {
-    installApi(extra: {
-      'PUT /api/me/avatar': (_) => http.Response('{"error":"nope"}', 500),
-    });
+  testWidgets('avatar upload errors snack and cancelled picks do nothing', (
+    t,
+  ) async {
+    installApi(
+      extra: {
+        'PUT /api/me/avatar': (_) => http.Response('{"error":"nope"}', 500),
+      },
+    );
     pickFilesForTesting = () async => [PickedFile('me.png', Uint8List(4))];
     await goSettings(t);
     await t.tap(find.byTooltip('Photo options'));
@@ -83,14 +95,18 @@ void main() {
   testWidgets('avatar can be cleared and returns to initials', (t) async {
     final withAvatar = {...userJson, 'avatar': 'avatars/u1/x.png'};
     var cleared = false;
-    installApi(extra: {
-      'GET /api/me': (_) =>
-          {'csrf': 'tok', 'user': cleared ? userJson : withAvatar},
-      'DELETE /api/me/avatar': (_) {
-        cleared = true;
-        return {'ok': true};
+    installApi(
+      extra: {
+        'GET /api/me': (_) => {
+              'csrf': 'tok',
+              'user': cleared ? userJson : withAvatar,
+            },
+        'DELETE /api/me/avatar': (_) {
+          cleared = true;
+          return {'ok': true};
+        },
       },
-    });
+    );
     await goSettings(t);
     expect(Api.i.user!.hasAvatar, isTrue);
     await t.tap(find.byTooltip('Photo options'));
@@ -108,10 +124,12 @@ void main() {
 
   testWidgets('avatar clear errors snack', (t) async {
     final withAvatar = {...userJson, 'avatar': 'avatars/u1/x.png'};
-    installApi(extra: {
-      'GET /api/me': (_) => {'csrf': 'tok', 'user': withAvatar},
-      'DELETE /api/me/avatar': (_) => http.Response('{"error":"nope"}', 500),
-    });
+    installApi(
+      extra: {
+        'GET /api/me': (_) => {'csrf': 'tok', 'user': withAvatar},
+        'DELETE /api/me/avatar': (_) => http.Response('{"error":"nope"}', 500),
+      },
+    );
     await goSettings(t);
     await t.tap(find.byTooltip('Photo options'));
     await settle(t);
@@ -160,11 +178,17 @@ void main() {
     await t.tap(find.text('Custom…').last);
     await settle(t);
     final field = find.descendant(
-        of: find.byType(AlertDialog), matching: find.byType(TextField));
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextField),
+    );
     await t.enterText(field, '96');
     await settle(t);
-    await t.tap(find.descendant(
-        of: find.byType(AlertDialog), matching: find.text('Save')));
+    await t.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Save'),
+      ),
+    );
     await settle(t);
     expect(Api.i.chunkSize, 96 * 1048576);
     final p = await SharedPreferences.getInstance();
@@ -186,7 +210,9 @@ void main() {
     await t.tap(find.text('Custom…').last);
     await settle(t);
     final field = find.descendant(
-        of: find.byType(AlertDialog), matching: find.byType(TextField));
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextField),
+    );
     await t.enterText(field, '0');
     await t.testTextInput.receiveAction(TextInputAction.done);
     await settle(t);
@@ -199,24 +225,32 @@ void main() {
     await settle(t);
     await t.tap(find.text('Custom…').last);
     await settle(t);
-    await t.tap(find.descendant(
-        of: find.byType(AlertDialog), matching: find.text('Cancel')));
+    await t.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Cancel'),
+      ),
+    );
     await settle(t);
     expect(find.text('250 MB'), findsOneWidget);
   });
 
   testWidgets('owner configures proxy jobs and policy', (t) async {
     final bodies = <String>[];
-    installApi(extra: {
-      'GET *': (_) => [],
-      'PUT /api/settings': (req) {
-        bodies.add(req.body);
-        return {'ok': true};
+    installApi(
+      extra: {
+        'GET *': (_) => [],
+        'PUT /api/settings': (req) {
+          bodies.add(req.body);
+          return {'ok': true};
+        },
       },
-    });
+    );
     await goSettings(t);
-    final jobs =
-        find.widgetWithText(DropdownButtonFormField<int>, 'Proxy jobs at once');
+    final jobs = find.widgetWithText(
+      DropdownButtonFormField<int>,
+      'Proxy jobs at once',
+    );
     await scrollTo(t, jobs);
     await settle(t);
     await t.tap(jobs);
@@ -224,8 +258,10 @@ void main() {
     await t.tap(find.text('4').last);
     await settle(t);
     expect(bodies.single, contains('"proxyJobs":4'));
-    final policy =
-        find.widgetWithText(DropdownButtonFormField<String>, 'Playback media');
+    final policy = find.widgetWithText(
+      DropdownButtonFormField<String>,
+      'Playback media',
+    );
     await scrollTo(t, policy);
     await settle(t);
     await t.tap(policy);
@@ -236,13 +272,17 @@ void main() {
   });
 
   testWidgets('proxy settings errors snack', (t) async {
-    installApi(extra: {
-      'GET *': (_) => [],
-      'PUT /api/settings': (_) => http.Response('{"error":"x"}', 500),
-    });
+    installApi(
+      extra: {
+        'GET *': (_) => [],
+        'PUT /api/settings': (_) => http.Response('{"error":"x"}', 500),
+      },
+    );
     await goSettings(t);
-    final jobs =
-        find.widgetWithText(DropdownButtonFormField<int>, 'Proxy jobs at once');
+    final jobs = find.widgetWithText(
+      DropdownButtonFormField<int>,
+      'Proxy jobs at once',
+    );
     await scrollTo(t, jobs);
     await settle(t);
     await t.tap(jobs);
@@ -250,8 +290,10 @@ void main() {
     await t.tap(find.text('8').last);
     await settle(t);
     expect(find.byType(Notice), findsWidgets);
-    final policy =
-        find.widgetWithText(DropdownButtonFormField<String>, 'Playback media');
+    final policy = find.widgetWithText(
+      DropdownButtonFormField<String>,
+      'Playback media',
+    );
     await scrollTo(t, policy);
     await settle(t);
     await t.tap(policy);
@@ -262,13 +304,15 @@ void main() {
   });
 
   testWidgets('students get presets only, no custom chunk size', (t) async {
-    installApi(extra: {
-      'GET *': (_) => [],
-      'GET /api/me': (_) => {
-            'csrf': 'tok',
-            'user': {...userJson, 'role': 'student'}
-          },
-    });
+    installApi(
+      extra: {
+        'GET *': (_) => [],
+        'GET /api/me': (_) => {
+              'csrf': 'tok',
+              'user': {...userJson, 'role': 'student'},
+            },
+      },
+    );
     await goSettings(t);
     await t.ensureVisible(find.byType(DropdownButtonFormField<int>));
     await settle(t);
@@ -278,8 +322,9 @@ void main() {
     expect(find.text('100 MB'), findsWidgets);
   });
 
-  testWidgets('narrow settings uses popup theme and inline password',
-      (t) async {
+  testWidgets('narrow settings uses popup theme and inline password', (
+    t,
+  ) async {
     installApi(extra: {'GET *': (_) => []});
     t.view.physicalSize = const Size(400, 800);
     t.view.devicePixelRatio = 1.0;
@@ -300,17 +345,20 @@ void main() {
     expect(p.getInt('theme'), AppTheme.light.index);
   });
 
-  testWidgets('streamer mode switch persists and redacts the profile',
-      (t) async {
+  testWidgets('streamer mode switch persists and redacts the profile', (
+    t,
+  ) async {
     final bodies = <String>[];
-    installApi(extra: {
-      'GET /api/me/preferences': (_) => {'streamerMode': false},
-      'PUT /api/me/preferences': (req) {
-        bodies.add(req.body);
-        return {'ok': true};
+    installApi(
+      extra: {
+        'GET /api/me/preferences': (_) => {'streamerMode': false},
+        'PUT /api/me/preferences': (req) {
+          bodies.add(req.body);
+          return {'ok': true};
+        },
+        'GET *': (_) => [],
       },
-      'GET *': (_) => [],
-    });
+    );
     await t.binding.setSurfaceSize(const Size(1000, 1100));
     addTearDown(() => t.binding.setSurfaceSize(null));
     await goSettings(t);
@@ -321,8 +369,9 @@ void main() {
     await settle(t);
     expect(t.widget<SwitchListTile>(tile).value, isTrue);
     expect(
-        bodies.map((b) => jsonDecode(b)).any((b) => b['streamerMode'] == true),
-        isTrue);
+      bodies.map((b) => jsonDecode(b)).any((b) => b['streamerMode'] == true),
+      isTrue,
+    );
     expect(find.text('Ada Lovelace'), findsNothing);
     expect(find.textContaining('@ada'), findsNothing);
     expect(find.textContaining('S42'), findsNothing);
@@ -333,39 +382,46 @@ void main() {
     expect(Privacy.enabled, isFalse);
     expect(find.text('Ada Lovelace'), findsOneWidget);
     expect(
-        bodies.map((b) => jsonDecode(b)).any((b) => b['streamerMode'] == false),
-        isTrue);
+      bodies.map((b) => jsonDecode(b)).any((b) => b['streamerMode'] == false),
+      isTrue,
+    );
   });
 
   testWidgets('streamer mode is available to a student', (t) async {
     final student = {...userJson, 'role': 'student', 'createdBy': 't1'};
-    installApi(extra: {
-      'GET /api/me': (_) => {'csrf': 'tok', 'user': student},
-      'GET /api/roles': (_) => {'creatable': <String>[]},
-      'GET *': (_) => [],
-    });
+    installApi(
+      extra: {
+        'GET /api/me': (_) => {'csrf': 'tok', 'user': student},
+        'GET /api/roles': (_) => {'creatable': <String>[]},
+        'GET *': (_) => [],
+      },
+    );
     Api.i.user = User.fromJson(student);
     Api.i.caps = Caps.fromJson({'creatable': <String>[]});
     await goSettings(t);
     await scrollTo(t, find.widgetWithText(SwitchListTile, 'Streamer mode'));
     expect(
-        find.widgetWithText(SwitchListTile, 'Streamer mode'), findsOneWidget);
+      find.widgetWithText(SwitchListTile, 'Streamer mode'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('streamer mode hides session addresses and agents', (t) async {
-    installApi(extra: {
-      'GET /api/sessions': (_) => [
-            {
-              'id': 'a1',
-              'ip': '10.0.0.2',
-              'ua': 'Agent/1.0',
-              'createdAt': 100,
-              'expiresAt': 999,
-              'lastSeen': 0,
-              'current': true,
-            },
-          ],
-    });
+    installApi(
+      extra: {
+        'GET /api/sessions': (_) => [
+              {
+                'id': 'a1',
+                'ip': '10.0.0.2',
+                'ua': 'Agent/1.0',
+                'createdAt': 100,
+                'expiresAt': 999,
+                'lastSeen': 0,
+                'current': true,
+              },
+            ],
+      },
+    );
     Privacy.enabled = true;
     await t.pumpWidget(testApp(const SessionsPage()));
     await settle(t);
@@ -378,33 +434,35 @@ void main() {
 
   testWidgets('lists sessions and revokes them', (t) async {
     String? deleted;
-    installApi(extra: {
-      'GET /api/sessions': (_) => [
-            {
-              'id': 'a1',
-              'ip': '10.0.0.2',
-              'ua': 'Agent/1.0',
-              'createdAt': 100,
-              'expiresAt': 999,
-              'lastSeen': 0,
-              'current': true,
-            },
-            {
-              'id': 'b2',
-              'ip': '10.0.0.9',
-              'ua': 'Agent/2.0',
-              'createdAt': 100,
-              'expiresAt': 999,
-              'lastSeen': 200,
-              'current': false,
-            },
-          ],
-      'DELETE /api/sessions/b2': (_) {
-        deleted = 'b2';
-        return {};
+    installApi(
+      extra: {
+        'GET /api/sessions': (_) => [
+              {
+                'id': 'a1',
+                'ip': '10.0.0.2',
+                'ua': 'Agent/1.0',
+                'createdAt': 100,
+                'expiresAt': 999,
+                'lastSeen': 0,
+                'current': true,
+              },
+              {
+                'id': 'b2',
+                'ip': '10.0.0.9',
+                'ua': 'Agent/2.0',
+                'createdAt': 100,
+                'expiresAt': 999,
+                'lastSeen': 200,
+                'current': false,
+              },
+            ],
+        'DELETE /api/sessions/b2': (_) {
+          deleted = 'b2';
+          return {};
+        },
+        'GET *': (_) => [],
       },
-      'GET *': (_) => [],
-    });
+    );
     await goSettings(t);
     await t.tap(find.text('Sessions'));
     await settle(t);
@@ -424,21 +482,24 @@ void main() {
   });
 
   testWidgets('session revoke error keeps the row', (t) async {
-    installApi(extra: {
-      'GET /api/sessions': (_) => [
-            {
-              'id': 'b2',
-              'ip': '10.0.0.9',
-              'ua': 'Agent/2.0',
-              'createdAt': 100,
-              'expiresAt': 999,
-              'lastSeen': 200,
-              'current': false,
-            },
-          ],
-      'DELETE /api/sessions/b2': (_) => http.Response('{"error":"nope"}', 500),
-      'GET *': (_) => [],
-    });
+    installApi(
+      extra: {
+        'GET /api/sessions': (_) => [
+              {
+                'id': 'b2',
+                'ip': '10.0.0.9',
+                'ua': 'Agent/2.0',
+                'createdAt': 100,
+                'expiresAt': 999,
+                'lastSeen': 200,
+                'current': false,
+              },
+            ],
+        'DELETE /api/sessions/b2': (_) =>
+            http.Response('{"error":"nope"}', 500),
+        'GET *': (_) => [],
+      },
+    );
     await goSettings(t);
     await t.tap(find.text('Sessions'));
     await settle(t);
@@ -452,25 +513,27 @@ void main() {
 
   testWidgets('sessions page shows error and retries', (t) async {
     var calls = 0;
-    installApi(extra: {
-      'GET /api/sessions': (_) {
-        calls++;
-        return calls == 1
-            ? http.Response('{"error":"down"}', 500)
-            : [
-                {
-                  'id': 'a1',
-                  'ip': '10.0.0.2',
-                  'ua': 'Agent/1.0',
-                  'createdAt': 100,
-                  'expiresAt': 999,
-                  'lastSeen': 0,
-                  'current': true,
-                },
-              ];
+    installApi(
+      extra: {
+        'GET /api/sessions': (_) {
+          calls++;
+          return calls == 1
+              ? http.Response('{"error":"down"}', 500)
+              : [
+                  {
+                    'id': 'a1',
+                    'ip': '10.0.0.2',
+                    'ua': 'Agent/1.0',
+                    'createdAt': 100,
+                    'expiresAt': 999,
+                    'lastSeen': 0,
+                    'current': true,
+                  },
+                ];
+        },
+        'GET *': (_) => [],
       },
-      'GET *': (_) => [],
-    });
+    );
     await goSettings(t);
     await t.tap(find.text('Sessions'));
     await settle(t);
@@ -481,10 +544,7 @@ void main() {
   });
 
   testWidgets('sessions page empty state', (t) async {
-    installApi(extra: {
-      'GET /api/sessions': (_) => [],
-      'GET *': (_) => [],
-    });
+    installApi(extra: {'GET /api/sessions': (_) => [], 'GET *': (_) => []});
     await goSettings(t);
     await t.tap(find.text('Sessions'));
     await settle(t);
@@ -494,17 +554,19 @@ void main() {
   testWidgets('owner sees and saves trusted proxies', (t) async {
     String? saved;
     var backupSaveCount = 0;
-    installApi(extra: {
-      'PUT /api/settings': (req) {
-        saved = req.body;
-        if (jsonDecode(req.body)['backupCount'] != null &&
-            ++backupSaveCount == 2) {
-          return http.Response('{"error":"save failed"}', 500);
-        }
-        return {'ok': true};
+    installApi(
+      extra: {
+        'PUT /api/settings': (req) {
+          saved = req.body;
+          if (jsonDecode(req.body)['backupCount'] != null &&
+              ++backupSaveCount == 2) {
+            return http.Response('{"error":"save failed"}', 500);
+          }
+          return {'ok': true};
+        },
+        'GET *': (_) => [],
       },
-      'GET *': (_) => [],
-    });
+    );
     t.view.physicalSize = const Size(800, 1400);
     t.view.devicePixelRatio = 1.0;
     addTearDown(t.view.reset);
@@ -512,6 +574,7 @@ void main() {
     await scrollTo(t, find.text('Trusted proxies'));
     expect(find.text('Trusted proxies'), findsOneWidget);
     await t.enterText(find.byType(TextField).last, '192.168.1.1, 10.0.0.0/8');
+    await scrollTo(t, find.text('Save'));
     await t.tap(find.text('Save'));
     await settle(t);
     expect(saved, contains('192.168.1.1'));
@@ -541,15 +604,19 @@ void main() {
     await settle(t);
     await t.tap(find.text('Dark').last);
     await settle(t);
-    expect(t.widget<TextField>(find.byType(TextField).last).controller!.text,
-        '192.168.1.1, 10.0.0.0/8');
+    expect(
+      t.widget<TextField>(find.byType(TextField).last).controller!.text,
+      '192.168.1.1, 10.0.0.0/8',
+    );
   });
 
   testWidgets('save proxies error and submit via keyboard', (t) async {
-    installApi(extra: {
-      'PUT /api/settings': (_) => http.Response('{"error":"bad list"}', 400),
-      'GET *': (_) => [],
-    });
+    installApi(
+      extra: {
+        'PUT /api/settings': (_) => http.Response('{"error":"bad list"}', 400),
+        'GET *': (_) => [],
+      },
+    );
     t.view.physicalSize = const Size(800, 1400);
     t.view.devicePixelRatio = 1.0;
     addTearDown(t.view.reset);
@@ -559,6 +626,7 @@ void main() {
     await t.testTextInput.receiveAction(TextInputAction.done);
     await settle(t);
     expect(find.byType(Notice), findsOneWidget);
+    await scrollTo(t, find.text('Save'));
     await t.tap(find.text('Save'));
     await settle(t);
     expect(find.byType(Notice), findsWidgets);
@@ -571,14 +639,18 @@ void main() {
     t.view.devicePixelRatio = 1.0;
     addTearDown(t.view.reset);
     await goSettings(t);
-    final tile =
-        find.widgetWithText(SwitchListTile, 'Auto-clear local storage');
+    final tile = find.widgetWithText(
+      SwitchListTile,
+      'Auto-clear local storage',
+    );
     await t.ensureVisible(tile);
     await t.tap(tile);
     await settle(t);
     expect(Prefs.i.getBool('localAutoClear'), isTrue);
     final days = find.widgetWithText(
-        DropdownButtonFormField<int>, 'Remove copies unused for');
+      DropdownButtonFormField<int>,
+      'Remove copies unused for',
+    );
     await t.ensureVisible(days);
     await t.tap(days);
     await settle(t);
@@ -589,17 +661,19 @@ void main() {
 
   testWidgets('owner toggles server logs', (t) async {
     String? body;
-    installApi(extra: {
-      'PUT /api/settings': (req) {
-        if (body == null) {
-          body = '';
-          return http.Response('{"error":"logs err"}', 500);
-        }
-        body = req.body;
-        return {'ok': true};
+    installApi(
+      extra: {
+        'PUT /api/settings': (req) {
+          if (body == null) {
+            body = '';
+            return http.Response('{"error":"logs err"}', 500);
+          }
+          body = req.body;
+          return {'ok': true};
+        },
+        'GET *': (_) => [],
       },
-      'GET *': (_) => [],
-    });
+    );
     t.view.physicalSize = const Size(800, 1800);
     t.view.devicePixelRatio = 1.0;
     addTearDown(t.view.reset);
@@ -618,18 +692,20 @@ void main() {
   testWidgets('owner disables and re-enables the videos tab', (t) async {
     String? body;
     var fail = true;
-    installApi(extra: {
-      'PUT /api/settings': (req) {
-        if (fail) {
-          fail = false;
-          return http.Response('{"error":"nope"}', 500);
-        }
-        body = req.body;
-        return {'ok': true};
+    installApi(
+      extra: {
+        'PUT /api/settings': (req) {
+          if (fail) {
+            fail = false;
+            return http.Response('{"error":"nope"}', 500);
+          }
+          body = req.body;
+          return {'ok': true};
+        },
+        'GET *': (_) => [],
       },
-      'GET *': (_) => [],
-    });
-    t.view.physicalSize = const Size(800, 1800);
+    );
+    t.view.physicalSize = const Size(800, 2600);
     t.view.devicePixelRatio = 1.0;
     addTearDown(t.view.reset);
     await goSettings(t);
@@ -661,17 +737,83 @@ void main() {
     expect(find.byType(SettingsPage), findsOneWidget);
   });
 
+  testWidgets('owner disables every page except the fixed ones', (t) async {
+    String? body;
+    var fail = true;
+    installApi(
+      extra: {
+        'PUT /api/settings': (req) {
+          if (fail) {
+            fail = false;
+            return http.Response('{"error":"nope"}', 500);
+          }
+          body = req.body;
+          return {'ok': true};
+        },
+        'GET *': (_) => [],
+      },
+    );
+    t.view.physicalSize = const Size(900, 2600);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.reset);
+    await goSettings(t);
+
+    final home = find.widgetWithText(SwitchListTile, 'Home tab');
+    await t.ensureVisible(home);
+    await t.tap(home);
+    await settle(t);
+    expect(find.textContaining('nope'), findsOneWidget);
+    expect(t.widget<SwitchListTile>(home).value, isTrue);
+    expect(find.widgetWithText(ListTile, 'Home'), findsOneWidget);
+
+    await t.tap(home);
+    await settle(t);
+    expect(jsonDecode(body!)['pages']['home'], false);
+    expect(Api.i.pages.value.home, isFalse);
+    expect(t.widget<SwitchListTile>(home).value, isFalse);
+    expect(find.widgetWithText(ListTile, 'Home'), findsNothing);
+
+    Future<void> turnOff(String label, String key, String? nav) async {
+      final tile = find.widgetWithText(SwitchListTile, label);
+      await t.ensureVisible(tile);
+      expect(t.widget<SwitchListTile>(tile).value, isTrue);
+      await t.tap(tile);
+      await settle(t);
+      expect(jsonDecode(body!)['pages'][key], false);
+      expect(t.widget<SwitchListTile>(tile).value, isFalse);
+      if (nav != null) {
+        expect(find.widgetWithText(ListTile, nav), findsNothing);
+      }
+    }
+
+    await turnOff('Shared tab', 'shared', 'Shared with me');
+    await turnOff('Announcements tab', 'announcements', 'Announcements');
+    await turnOff('Manage tab', 'manage', 'Manage');
+    await turnOff('For review tab', 'review', 'For review');
+    await turnOff('Server logs tab', 'logs', null);
+    await turnOff('Downloads tab', 'downloads', null);
+    expect(Api.i.pages.value.logs, isFalse);
+    expect(Api.i.pages.value.downloads, isFalse);
+    expect(find.widgetWithText(ListTile, 'Projects'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Notifications'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Queue'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Settings'), findsOneWidget);
+    expect(find.byType(SettingsPage), findsOneWidget);
+  });
+
   testWidgets('owner toggles enforce https and errors revert it', (t) async {
     String? body;
     var fail = false;
-    installApi(extra: {
-      'PUT /api/settings': (req) {
-        if (fail) return http.Response('{"error":"nope"}', 500);
-        body = req.body;
-        return {'ok': true};
+    installApi(
+      extra: {
+        'PUT /api/settings': (req) {
+          if (fail) return http.Response('{"error":"nope"}', 500);
+          body = req.body;
+          return {'ok': true};
+        },
+        'GET *': (_) => [],
       },
-      'GET *': (_) => [],
-    });
+    );
     t.view.physicalSize = const Size(800, 1400);
     t.view.devicePixelRatio = 1.0;
     addTearDown(t.view.reset);
@@ -689,41 +831,50 @@ void main() {
     expect(t.widget<SwitchListTile>(tile).value, isTrue);
   });
 
-  testWidgets('owner toggles each outdated client class and errors revert',
-      (t) async {
+  testWidgets('owner toggles each outdated client class and errors revert', (
+    t,
+  ) async {
     String? body;
     var fail = false;
-    installApi(extra: {
-      'PUT /api/settings': (req) {
-        if (fail) return http.Response('{"error":"nope"}', 500);
-        body = req.body;
-        return {'ok': true};
+    installApi(
+      extra: {
+        'PUT /api/settings': (req) {
+          if (fail) return http.Response('{"error":"nope"}', 500);
+          body = req.body;
+          return {'ok': true};
+        },
+        'GET *': (_) => [],
       },
-      'GET *': (_) => [],
-    });
+    );
     t.view.physicalSize = const Size(800, 2200);
     t.view.devicePixelRatio = 1.0;
     addTearDown(t.view.reset);
     await goSettings(t);
 
-    final webTile =
-        find.widgetWithText(SwitchListTile, 'Allow outdated web clients');
+    final webTile = find.widgetWithText(
+      SwitchListTile,
+      'Allow outdated web clients',
+    );
     await t.ensureVisible(webTile);
     await t.tap(webTile);
     await settle(t);
     expect(jsonDecode(body!)['allowOutdatedWebClients'], true);
     expect(t.widget<SwitchListTile>(webTile).value, isTrue);
 
-    final desktopTile =
-        find.widgetWithText(SwitchListTile, 'Allow outdated desktop clients');
+    final desktopTile = find.widgetWithText(
+      SwitchListTile,
+      'Allow outdated desktop clients',
+    );
     await t.ensureVisible(desktopTile);
     await t.tap(desktopTile);
     await settle(t);
     expect(jsonDecode(body!)['allowOutdatedDesktopClients'], true);
     expect(t.widget<SwitchListTile>(desktopTile).value, isTrue);
 
-    final mobileTile =
-        find.widgetWithText(SwitchListTile, 'Allow outdated mobile clients');
+    final mobileTile = find.widgetWithText(
+      SwitchListTile,
+      'Allow outdated mobile clients',
+    );
     await t.ensureVisible(mobileTile);
     expect(t.widget<SwitchListTile>(mobileTile).value, isTrue);
     await t.tap(mobileTile);
@@ -741,24 +892,26 @@ void main() {
   testWidgets('storage gate mode and thresholds save', (t) async {
     String? body;
     var failOnce = true;
-    installApi(extra: {
-      'GET /api/settings': (_) => {
-            'trustedProxies': '',
-            'backupCount': 3,
-            'storageGateMode': 'gb',
-            'storageGateValue': 5,
-            'storageQuotaGb': 20,
-          },
-      'PUT /api/settings': (req) {
-        if (failOnce) {
-          failOnce = false;
-          return http.Response('{"error":"nope"}', 500);
-        }
-        body = req.body;
-        return {'ok': true};
+    installApi(
+      extra: {
+        'GET /api/settings': (_) => {
+              'trustedProxies': '',
+              'backupCount': 3,
+              'storageGateMode': 'gb',
+              'storageGateValue': 5,
+              'storageQuotaGb': 20,
+            },
+        'PUT /api/settings': (req) {
+          if (failOnce) {
+            failOnce = false;
+            return http.Response('{"error":"nope"}', 500);
+          }
+          body = req.body;
+          return {'ok': true};
+        },
+        'GET *': (_) => [],
       },
-      'GET *': (_) => [],
-    });
+    );
     t.view.physicalSize = const Size(800, 1600);
     t.view.devicePixelRatio = 1.0;
     addTearDown(t.view.reset);
@@ -784,9 +937,12 @@ void main() {
     await t.testTextInput.receiveAction(TextInputAction.done);
     await settle(t);
     expect(jsonDecode(body!)['storageQuotaGb'], 30);
-    await t.tap(find.descendant(
+    await t.tap(
+      find.descendant(
         of: find.byType(DropdownButtonFormField<String>).last,
-        matching: find.byType(DropdownButton<String>)));
+        matching: find.byType(DropdownButton<String>),
+      ),
+    );
     await settle(t);
     await t.tap(find.text('Off').last);
     await settle(t);
@@ -795,14 +951,16 @@ void main() {
   });
 
   testWidgets('enforce https locked by server config is greyed out', (t) async {
-    installApi(extra: {
-      'GET /api/settings': (_) => {
-            'trustedProxies': '',
-            'enforceHttps': true,
-            'enforceHttpsLocked': true,
-          },
-      'GET *': (_) => [],
-    });
+    installApi(
+      extra: {
+        'GET /api/settings': (_) => {
+              'trustedProxies': '',
+              'enforceHttps': true,
+              'enforceHttpsLocked': true,
+            },
+        'GET *': (_) => [],
+      },
+    );
     t.view.physicalSize = const Size(800, 1400);
     t.view.devicePixelRatio = 1.0;
     addTearDown(t.view.reset);
@@ -815,13 +973,15 @@ void main() {
   });
 
   testWidgets('non-owner hides server settings', (t) async {
-    installApi(extra: {
-      'GET /api/me': (_) => {
-            'csrf': 'c',
-            'user': {'id': 'u9', 'username': 'tea', 'role': 'teacher'}
-          },
-      'GET *': (_) => [],
-    });
+    installApi(
+      extra: {
+        'GET /api/me': (_) => {
+              'csrf': 'c',
+              'user': {'id': 'u9', 'username': 'tea', 'role': 'teacher'},
+            },
+        'GET *': (_) => [],
+      },
+    );
     await pumpApp(t);
     await t.tap(find.widgetWithText(ListTile, 'Settings').first);
     await settle(t);
@@ -831,51 +991,73 @@ void main() {
 
   testWidgets('change password dialog', (t) async {
     String? body;
-    installApi(extra: {
-      'POST /api/me/password': (req) {
-        body = req.body;
-        return {'ok': true};
+    installApi(
+      extra: {
+        'POST /api/me/password': (req) {
+          body = req.body;
+          return {'ok': true};
+        },
+        'GET *': (_) => [],
       },
-      'GET *': (_) => [],
-    });
+    );
     await goSettings(t);
     await t.tap(find.byIcon(Icons.key));
     await settle(t);
     expect(find.byType(AlertDialog), findsOneWidget);
     await t.enterText(
-        find
-            .descendant(
-                of: find.byType(AlertDialog), matching: find.byType(TextField))
-            .at(0),
-        'oldpass1');
+      find
+          .descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(TextField),
+          )
+          .at(0),
+      'oldpass1',
+    );
     await t.enterText(
-        find
-            .descendant(
-                of: find.byType(AlertDialog), matching: find.byType(TextField))
-            .at(1),
-        'newpass12');
+      find
+          .descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(TextField),
+          )
+          .at(1),
+      'newpass12',
+    );
     await t.pump();
-    expect(t.widget<FilledButton>(find.byType(FilledButton).last).onPressed,
-        isNull);
+    expect(
+      t.widget<FilledButton>(find.byType(FilledButton).last).onPressed,
+      isNull,
+    );
     await t.enterText(
-        find
-            .descendant(
-                of: find.byType(AlertDialog), matching: find.byType(TextField))
-            .at(2),
-        'newpass13');
+      find
+          .descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(TextField),
+          )
+          .at(2),
+      'newpass13',
+    );
     await t.pump();
     expect(find.text('Passwords do not match'), findsOneWidget);
-    expect(t.widget<FilledButton>(find.byType(FilledButton).last).onPressed,
-        isNull);
+    expect(
+      t.widget<FilledButton>(find.byType(FilledButton).last).onPressed,
+      isNull,
+    );
     await t.enterText(
-        find
-            .descendant(
-                of: find.byType(AlertDialog), matching: find.byType(TextField))
-            .at(2),
-        'newpass12');
+      find
+          .descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(TextField),
+          )
+          .at(2),
+      'newpass12',
+    );
     await t.pump();
-    await t.tap(find.descendant(
-        of: find.byType(AlertDialog), matching: find.text('Save')));
+    await t.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Save'),
+      ),
+    );
     await settle(t);
     expect(body, contains('"next":"newpass12"'));
     expect(find.byType(Notice), findsOneWidget);
@@ -887,18 +1069,23 @@ void main() {
   });
 
   testWidgets('change password error', (t) async {
-    installApi(extra: {
-      'POST /api/me/password': (_) => http.Response('{"error":"wrong"}', 400),
-      'GET *': (_) => [],
-    });
+    installApi(
+      extra: {
+        'POST /api/me/password': (_) => http.Response('{"error":"wrong"}', 400),
+        'GET *': (_) => [],
+      },
+    );
     await goSettings(t);
     await t.tap(find.byIcon(Icons.key));
     await settle(t);
     final save = find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.widgetWithText(FilledButton, 'Save'));
+      of: find.byType(AlertDialog),
+      matching: find.widgetWithText(FilledButton, 'Save'),
+    );
     final field = find.descendant(
-        of: find.byType(AlertDialog), matching: find.byType(TextField));
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextField),
+    );
     expect(t.widget<FilledButton>(save).onPressed, isNull);
     await t.enterText(field.at(0), 'oldpass1');
     await t.enterText(field.at(1), 'short');
@@ -913,19 +1100,25 @@ void main() {
   });
 
   testWidgets('update check up to date', (t) async {
-    installApi(extra: {
-      'GET /api/update-check': (_) => {'upToDate': true},
-      'GET *': (_) => []
-    });
+    installApi(
+      extra: {
+        'GET /api/update-check': (_) => {'upToDate': true},
+        'GET *': (_) => [],
+      },
+    );
     await t.binding.setSurfaceSize(const Size(1000, 900));
     addTearDown(() => t.binding.setSurfaceSize(null));
     await goSettings(t);
-    await t.scrollUntilVisible(find.text('Check for updates'), 200,
-        scrollable: find
-            .descendant(
-                of: find.byType(SettingsPage),
-                matching: find.byType(Scrollable))
-            .first);
+    await t.scrollUntilVisible(
+      find.text('Check for updates'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(SettingsPage),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await settle(t);
     await t.tap(find.text('Check for updates'));
     await settle(t);
@@ -958,20 +1151,29 @@ void main() {
   testWidgets('update available opens release', (t) async {
     var opened = '';
     openExternalForTesting = (u) => opened = u;
-    installApi(extra: {
-      'GET /api/update-check': (_) =>
-          {'latest': '9.9.9', 'tag': 'v9.9.9', 'url': 'https://page/v9.9.9'},
-      'GET *': (_) => []
-    });
+    installApi(
+      extra: {
+        'GET /api/update-check': (_) => {
+              'latest': '9.9.9',
+              'tag': 'v9.9.9',
+              'url': 'https://page/v9.9.9',
+            },
+        'GET *': (_) => [],
+      },
+    );
     await t.binding.setSurfaceSize(const Size(1000, 900));
     addTearDown(() => t.binding.setSurfaceSize(null));
     await goSettings(t);
-    await t.scrollUntilVisible(find.text('Check for updates'), 200,
-        scrollable: find
-            .descendant(
-                of: find.byType(SettingsPage),
-                matching: find.byType(Scrollable))
-            .first);
+    await t.scrollUntilVisible(
+      find.text('Check for updates'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(SettingsPage),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await settle(t);
     await t.tap(find.text('Check for updates'));
     await settle(t);
@@ -982,21 +1184,30 @@ void main() {
   });
 
   testWidgets('view release without browser shows snack', (t) async {
-    installApi(extra: {
-      'GET /api/update-check': (_) =>
-          {'latest': '9.9.9', 'tag': 'v9.9.9', 'url': 'https://page/v9.9.9'},
-      'GET *': (_) => []
-    });
+    installApi(
+      extra: {
+        'GET /api/update-check': (_) => {
+              'latest': '9.9.9',
+              'tag': 'v9.9.9',
+              'url': 'https://page/v9.9.9',
+            },
+        'GET *': (_) => [],
+      },
+    );
     await t.binding.setSurfaceSize(const Size(1000, 900));
     addTearDown(() => t.binding.setSurfaceSize(null));
     openExternalForTesting = (_) => throw 'no browser';
     await goSettings(t);
-    await t.scrollUntilVisible(find.text('Check for updates'), 200,
-        scrollable: find
-            .descendant(
-                of: find.byType(SettingsPage),
-                matching: find.byType(Scrollable))
-            .first);
+    await t.scrollUntilVisible(
+      find.text('Check for updates'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(SettingsPage),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await settle(t);
     await t.tap(find.text('Check for updates'));
     await settle(t);
@@ -1006,29 +1217,39 @@ void main() {
   });
 
   testWidgets('update check failure', (t) async {
-    installApi(extra: {
-      'GET /api/update-check': (_) => http.Response('x', 502),
-      'GET *': (_) => []
-    });
+    installApi(
+      extra: {
+        'GET /api/update-check': (_) => http.Response('x', 502),
+        'GET *': (_) => [],
+      },
+    );
     await t.binding.setSurfaceSize(const Size(1000, 900));
     addTearDown(() => t.binding.setSurfaceSize(null));
     await goSettings(t);
-    await t.scrollUntilVisible(find.text('Check for updates'), 200,
-        scrollable: find
-            .descendant(
-                of: find.byType(SettingsPage),
-                matching: find.byType(Scrollable))
-            .first);
+    await t.scrollUntilVisible(
+      find.text('Check for updates'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(SettingsPage),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await settle(t);
     await t.tap(find.text('Check for updates'));
     await settle(t);
     expect(find.text('Update check failed'), findsOneWidget);
-    await t.scrollUntilVisible(find.text('Check for updates'), 200,
-        scrollable: find
-            .descendant(
-                of: find.byType(SettingsPage),
-                matching: find.byType(Scrollable))
-            .first);
+    await t.scrollUntilVisible(
+      find.text('Check for updates'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(SettingsPage),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await settle(t);
     await t.tap(find.text('Check for updates'));
     await settle(t);
@@ -1037,8 +1258,10 @@ void main() {
 
   testWidgets('all languages render the page', (t) async {
     for (final code in ['zh', 'ru', 'ga']) {
-      SharedPreferences.setMockInitialValues(
-          {'server': 'http://test', 'locale': code});
+      SharedPreferences.setMockInitialValues({
+        'server': 'http://test',
+        'locale': code,
+      });
       installApi(extra: {'GET *': (_) => []});
       await pumpApp(t);
       await t.tap(find.byIcon(Icons.settings_outlined).first);
@@ -1052,64 +1275,71 @@ void main() {
     var added = false, removed = false, addFail = true;
     final sent = <String>[];
     final levels = <String>[];
-    installApi(extra: {
-      'GET /api/auto-shares': (_) => [
-            {
-              'id': 'a1',
-              'inviteeId': 'u2',
-              'inviteeUsername': 'bob',
-              'inviteeName': '',
-              'level': 'edit',
-              'status': 'accepted',
-              'createdAt': 1
-            },
-            {
-              'id': 'a2',
-              'inviteeId': 'u3',
-              'inviteeUsername': 'carol',
-              'inviteeName': '',
-              'level': 'view',
-              'status': 'declined',
-              'createdAt': 1
-            },
-            {
-              'id': 'a3',
-              'inviteeId': 'u4',
-              'inviteeUsername': 'dan',
-              'inviteeName': '',
-              'level': 'view',
-              'status': 'pending',
-              'createdAt': 1
-            }
-          ],
-      'GET /api/share-targets': (_) => [
-            {
-              'id': 'u5',
-              'username': 'bob',
-              'displayName': 'Robert',
-              'classId': 'c1'
-            },
-            {'id': 'u6', 'username': 'cat', 'classId': 'cu'}
-          ],
-      'GET /api/classes': (_) => [
-            {'id': 'c1', 'name': 'Period 1', 'members': 2, 'createdAt': 1},
-            {'id': 'cu', 'name': 'unmanaged', 'unmanaged': true, 'createdAt': 2}
-          ],
-      'POST /api/auto-shares': (req) {
-        final body = jsonDecode(req.body);
-        sent.add(body['username']);
-        levels.add(body['level']);
-        if (addFail) return http.Response('{"error":"nope"}', 400);
-        added = true;
-        return {'ok': true};
+    installApi(
+      extra: {
+        'GET /api/auto-shares': (_) => [
+              {
+                'id': 'a1',
+                'inviteeId': 'u2',
+                'inviteeUsername': 'bob',
+                'inviteeName': '',
+                'level': 'edit',
+                'status': 'accepted',
+                'createdAt': 1,
+              },
+              {
+                'id': 'a2',
+                'inviteeId': 'u3',
+                'inviteeUsername': 'carol',
+                'inviteeName': '',
+                'level': 'view',
+                'status': 'declined',
+                'createdAt': 1,
+              },
+              {
+                'id': 'a3',
+                'inviteeId': 'u4',
+                'inviteeUsername': 'dan',
+                'inviteeName': '',
+                'level': 'view',
+                'status': 'pending',
+                'createdAt': 1,
+              },
+            ],
+        'GET /api/share-targets': (_) => [
+              {
+                'id': 'u5',
+                'username': 'bob',
+                'displayName': 'Robert',
+                'classId': 'c1',
+              },
+              {'id': 'u6', 'username': 'cat', 'classId': 'cu'},
+            ],
+        'GET /api/classes': (_) => [
+              {'id': 'c1', 'name': 'Period 1', 'members': 2, 'createdAt': 1},
+              {
+                'id': 'cu',
+                'name': 'unmanaged',
+                'unmanaged': true,
+                'createdAt': 2
+              },
+            ],
+        'POST /api/auto-shares': (req) {
+          final body = jsonDecode(req.body);
+          sent.add(body['username']);
+          levels.add(body['level']);
+          if (addFail) return http.Response('{"error":"nope"}', 400);
+          added = true;
+          return {'ok': true};
+        },
+        'DELETE /api/auto-shares/a1': (_) {
+          removed = true;
+          return {'ok': true};
+        },
+        'DELETE /api/auto-shares/a2': (_) =>
+            http.Response('{"error":"nope"}', 400),
       },
-      'DELETE /api/auto-shares/a1': (_) {
-        removed = true;
-        return {'ok': true};
-      },
-      'DELETE /api/auto-shares/a2': (_) =>
-          http.Response('{"error":"nope"}', 400),
-    });
+    );
     await t.binding.setSurfaceSize(const Size(1000, 1400));
     addTearDown(() => t.binding.setSurfaceSize(null));
     await goSettings(t);
@@ -1125,7 +1355,9 @@ void main() {
     await t.tap(find.text('Add auto-share'));
     await settle(t);
     final username = find.descendant(
-        of: find.byType(AlertDialog), matching: find.byType(TextField));
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextField),
+    );
     await t.tap(find.byType(DropdownMenu<User>));
     await settle(t);
     expect(find.text('cat · Unmanaged'), findsOneWidget);
@@ -1141,9 +1373,12 @@ void main() {
     await t.testTextInput.receiveAction(TextInputAction.done);
     await settle(t);
     expect(t.widget<TextField>(username).controller!.text, 'bob');
-    await t.tap(find.descendant(
+    await t.tap(
+      find.descendant(
         of: find.byType(AlertDialog),
-        matching: find.byType(DropdownButtonFormField<String>)));
+        matching: find.byType(DropdownButtonFormField<String>),
+      ),
+    );
     await settle(t);
     await t.tap(find.text('Can edit').last);
     await settle(t);
@@ -1157,43 +1392,75 @@ void main() {
     await t.tap(find.text('Add auto-share'));
     await settle(t);
     await t.enterText(
-        find.descendant(
-            of: find.byType(AlertDialog), matching: find.byType(TextField)),
-        'dave');
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      'dave',
+    );
     await t.testTextInput.receiveAction(TextInputAction.done);
     await settle(t);
     expect(added, isTrue);
     expect(sent, ['bob', 'dave']);
     expect(levels, ['edit', 'view']);
+    final list = t.state<ScrollableState>(
+      find
+          .descendant(
+            of: find.byType(SettingsPage),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    list.position.jumpTo(0);
+    await t.pump();
+    await scrollTo(t, find.text('Auto-share'));
     final secondClose = find.widgetWithIcon(ListTile, Icons.close).at(1);
     await t.ensureVisible(secondClose);
     await settle(t);
     await t.tap(
-        find.descendant(of: secondClose, matching: find.byIcon(Icons.close)));
+      find.descendant(of: secondClose, matching: find.byIcon(Icons.close)),
+    );
     await settle(t);
     expect(find.byType(Notice), findsWidgets);
     await t.ensureVisible(find.widgetWithIcon(ListTile, Icons.close).first);
     await settle(t);
-    await t.tap(find.descendant(
+    await t.tap(
+      find.descendant(
         of: find.widgetWithIcon(ListTile, Icons.close).first,
-        matching: find.byIcon(Icons.close)));
+        matching: find.byIcon(Icons.close),
+      ),
+    );
     await settle(t);
     expect(removed, isTrue);
+    list.position.jumpTo(0);
+    await t.pump();
+    await scrollTo(t, find.text('Add auto-share'));
+    await t.tap(find.text('Add auto-share'));
+    await settle(t);
+    await t.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await settle(t);
   });
 
   testWidgets('auto-share hidden for students', (t) async {
-    installApi(extra: {
-      'GET /api/roles': (_) =>
-          {'creatable': <dynamic>[], 'canManage': false, 'canAudit': false},
-    });
+    installApi(
+      extra: {
+        'GET /api/roles': (_) => {
+              'creatable': <dynamic>[],
+              'canManage': false,
+              'canAudit': false,
+            },
+      },
+    );
     await goSettings(t);
     expect(find.text('Auto-share'), findsNothing);
   });
 
   testWidgets('progress template settings entry opens the editor', (t) async {
-    installApi(extra: {
-      'GET /api/me/progress-template': (_) => {'items': []},
-    });
+    installApi(
+      extra: {
+        'GET /api/me/progress-template': (_) => {'items': []},
+      },
+    );
     await t.binding.setSurfaceSize(const Size(1000, 900));
     addTearDown(() => t.binding.setSurfaceSize(null));
     await goSettings(t);
@@ -1208,12 +1475,16 @@ void main() {
     await t.binding.setSurfaceSize(const Size(1000, 900));
     addTearDown(() => t.binding.setSurfaceSize(null));
     await goSettings(t);
-    await t.scrollUntilVisible(find.text('Check for updates'), 200,
-        scrollable: find
-            .descendant(
-                of: find.byType(SettingsPage),
-                matching: find.byType(Scrollable))
-            .first);
+    await t.scrollUntilVisible(
+      find.text('Check for updates'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(SettingsPage),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await settle(t);
     await t.tap(find.text('Check for updates'));
     await settle(t, 60);
@@ -1225,18 +1496,26 @@ void main() {
     await t.binding.setSurfaceSize(const Size(1000, 900));
     addTearDown(() => t.binding.setSurfaceSize(null));
     await goSettings(t);
-    final tile =
-        find.widgetWithText(SwitchListTile, 'Open editors in the browser');
-    await t.scrollUntilVisible(tile, 500,
-        scrollable: find
-            .descendant(
-                of: find.byType(SettingsPage),
-                matching: find.byType(Scrollable))
-            .first);
+    final tile = find.widgetWithText(
+      SwitchListTile,
+      'Open editors in the browser',
+    );
+    await t.scrollUntilVisible(
+      tile,
+      500,
+      scrollable: find
+          .descendant(
+            of: find.byType(SettingsPage),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await t.pumpAndSettle();
     await t.tap(tile);
     await settle(t);
-    expect((await SharedPreferences.getInstance()).getBool('editorsExternal'),
-        isTrue);
+    expect(
+      (await SharedPreferences.getInstance()).getBool('editorsExternal'),
+      isTrue,
+    );
   });
 }
