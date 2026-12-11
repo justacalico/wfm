@@ -227,7 +227,18 @@ async fn exchange_code(
     .await
 }
 
-async fn channel_info(cfg: &crate::config::Config, access: &str) -> (String, String) {
+fn channel_avatar(snippet: &serde_json::Value) -> String {
+    for key in ["high", "medium", "default"] {
+        if let Some(url) = snippet["thumbnails"][key]["url"].as_str() {
+            if !url.is_empty() {
+                return url.to_string();
+            }
+        }
+    }
+    String::new()
+}
+
+async fn channel_info(cfg: &crate::config::Config, access: &str) -> (String, String, String) {
     let resp = reqwest::Client::new()
         .get(format!(
             "{}/channels?part=snippet&mine=true",
@@ -237,15 +248,16 @@ async fn channel_info(cfg: &crate::config::Config, access: &str) -> (String, Str
         .send()
         .await;
     let Ok(resp) = resp else {
-        return (String::new(), String::new());
+        return (String::new(), String::new(), String::new());
     };
     let Ok(value) = response_json(resp).await else {
-        return (String::new(), String::new());
+        return (String::new(), String::new(), String::new());
     };
     let item = &value["items"][0];
     (
         item["id"].as_str().unwrap_or("").to_string(),
         item["snippet"]["title"].as_str().unwrap_or("").to_string(),
+        channel_avatar(&item["snippet"]),
     )
 }
 
@@ -265,7 +277,8 @@ pub async fn complete_oauth(
 ) -> ProviderResult<ProviderAccount> {
     let token = exchange_code(&state.cfg, code, redirect).await?;
     let now = AppState::now();
-    let (channel_id, channel_title) = channel_info(&state.cfg, &token.access_token).await;
+    let (channel_id, channel_title, avatar_url) =
+        channel_info(&state.cfg, &token.access_token).await;
     let accounts = state
         .db
         .provider_accounts_for(user_id, KIND)
@@ -299,6 +312,7 @@ pub async fn complete_oauth(
         scope: token.scope.unwrap_or_else(|| SCOPE.into()),
         external_id: channel_id,
         external_title: channel_title,
+        avatar_url,
         connected_at: existing
             .as_ref()
             .map(|account| account.connected_at)
@@ -361,6 +375,33 @@ pub async fn access_token(
         .await
         .map_err(|_| ProviderError(YOUTUBE_API))?;
     decrypt_secret(&state.cfg, &conn.access_token_enc)
+}
+
+pub async fn refresh_profiles(state: &Arc<AppState>, user_id: &str) -> ProviderResult<()> {
+    let mut accounts = state
+        .db
+        .provider_accounts_for(user_id, KIND)
+        .await
+        .map_err(|_| ProviderError(YOUTUBE_API))?;
+    for account in &mut accounts {
+        let access = match access_token(state, account).await {
+            Ok(token) => token,
+            Err(_) => continue,
+        };
+        let (channel_id, channel_title, avatar) = channel_info(&state.cfg, &access).await;
+        if account.external_id.is_empty() && !channel_id.is_empty() {
+            account.external_id = channel_id;
+        }
+        if !channel_title.is_empty() {
+            account.external_title = channel_title;
+        }
+        if !avatar.is_empty() {
+            account.avatar_url = avatar;
+        }
+        account.updated_at = AppState::now();
+        let _ = state.db.provider_account_put(account).await;
+    }
+    Ok(())
 }
 
 async fn upload_account(
@@ -1052,6 +1093,23 @@ mod tests {
     }
 
     #[test]
+    fn channel_avatar_picks_the_best_thumbnail() {
+        assert_eq!(channel_avatar(&json!({})), "");
+        assert_eq!(
+            channel_avatar(&json!({"thumbnails": {"default": {"url": "d"}}})),
+            "d"
+        );
+        assert_eq!(
+            channel_avatar(&json!({"thumbnails": {"high": {"url": ""}, "medium": {"url": "m"}, "default": {"url": "d"}}})),
+            "m"
+        );
+        assert_eq!(
+            channel_avatar(&json!({"thumbnails": {"high": {"url": "h"}, "medium": {"url": "m"}}})),
+            "h"
+        );
+    }
+
+    #[test]
     fn metadata_and_file_validation() {
         assert!(validate_metadata("Title", "", "private"));
         assert!(validate_metadata(
@@ -1147,10 +1205,12 @@ mod tests {
             scope: SCOPE.into(),
             external_id: String::new(),
             external_title: String::new(),
+            avatar_url: String::new(),
             connected_at: 1,
             updated_at: 1,
         };
         let json = serde_json::to_value(&conn).unwrap();
+        assert_eq!(json["avatarUrl"], "");
         assert!(json.get("access_token_enc").is_none());
         assert!(json.get("refresh_token_enc").is_none());
         assert!(!json.to_string().contains("access"));
@@ -1226,7 +1286,13 @@ mod tests {
 
     async fn mock_channels() -> axum::Json<Value> {
         axum::Json(json!({
-            "items": [{"id": "channel-1", "snippet": {"title": "School Channel"}}]
+            "items": [{
+                "id": "channel-1",
+                "snippet": {
+                    "title": "School Channel",
+                    "thumbnails": {"high": {"url": "https://example.test/avatar.jpg"}}
+                }
+            }]
         }))
     }
 
@@ -1490,6 +1556,7 @@ mod tests {
             scope: SCOPE.into(),
             external_id: String::new(),
             external_title: String::new(),
+            avatar_url: String::new(),
             connected_at: 1,
             updated_at: 1,
         };
@@ -1536,6 +1603,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(conn.external_title, "School Channel");
+        assert_eq!(conn.avatar_url, "https://example.test/avatar.jpg");
         let requeued = state.db.youtube_upload_by_id(&upload.id).await.unwrap();
         assert_eq!(requeued.status, "queued");
         assert_eq!(requeued.attempts, 0);
@@ -1559,6 +1627,32 @@ mod tests {
             mock.forms.lock().unwrap()[0]["grant_type"],
             "authorization_code"
         );
+    }
+
+    #[tokio::test]
+    async fn refresh_profiles_stores_the_channel_avatar() {
+        let (base, _mock) = mock_google(false).await;
+        let (state, _) = fixture(&base, String::new(), "queued").await;
+        let mut account = state.db.provider_account_by_id("account-1").await.unwrap();
+        account.access_token_enc = "nope".into();
+        account.refresh_token_enc = "nope".into();
+        account.avatar_url.clear();
+        account.external_title.clear();
+        state.db.provider_account_put(&account).await.unwrap();
+        refresh_profiles(&state, "user-1").await.unwrap();
+        let skipped = state.db.provider_account_by_id("account-1").await.unwrap();
+        assert!(skipped.avatar_url.is_empty());
+        let mut ready = skipped;
+        ready.access_token_enc = encrypt_secret(&state.cfg, "access-1").unwrap();
+        ready.refresh_token_enc = encrypt_secret(&state.cfg, "refresh-1").unwrap();
+        ready.expires_at = crate::auth::AppState::now() + 3600;
+        state.db.provider_account_put(&ready).await.unwrap();
+        refresh_profiles(&state, "missing").await.unwrap();
+        refresh_profiles(&state, "user-1").await.unwrap();
+        let stored = state.db.provider_account_by_id("account-1").await.unwrap();
+        assert_eq!(stored.avatar_url, "https://example.test/avatar.jpg");
+        assert_eq!(stored.external_title, "School Channel");
+        assert_eq!(stored.external_id, "channel-1");
     }
 
     #[tokio::test]
@@ -1756,6 +1850,7 @@ mod tests {
             scope: SCOPE.into(),
             external_id: String::new(),
             external_title: String::new(),
+            avatar_url: String::new(),
             connected_at: 1,
             updated_at: 1,
         };

@@ -193,13 +193,16 @@ pub(crate) async fn security_headers(req: axum::extract::Request, next: Next) ->
         {
             "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; \
              worker-src 'self' blob:; media-src 'self' blob:; \
-             img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; \
-             font-src 'self' data:; connect-src 'self' blob:; frame-src 'self'"
+             img-src 'self' data: blob: https://yt3.ggpht.com https://yt3.googleusercontent.com https://i.ytimg.com; \
+             style-src 'self' 'unsafe-inline'; \
+             font-src 'self' data:; connect-src 'self' blob: https://yt3.ggpht.com https://yt3.googleusercontent.com https://i.ytimg.com; \
+             frame-src 'self'"
         } else {
             "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; \
              worker-src 'self' blob:; media-src 'self' blob:; \
-             img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; \
-             font-src 'self' data:; connect-src 'self'"
+             img-src 'self' data: blob: https://yt3.ggpht.com https://yt3.googleusercontent.com https://i.ytimg.com; \
+             style-src 'self' 'unsafe-inline'; \
+             font-src 'self' data:; connect-src 'self' https://yt3.ggpht.com https://yt3.googleusercontent.com https://i.ytimg.com"
         };
         h.insert(
             header::CONTENT_SECURITY_POLICY,
@@ -433,14 +436,25 @@ mod tests {
         use tower::ServiceExt;
         let app = Router::new()
             .route("/api/x", get(|| async { "ok" }))
+            .route("/app/x", get(|| async { "ok" }))
             .layer(axum::middleware::from_fn(security_headers));
         let r = app
+            .clone()
             .oneshot(Request::get("/api/x").body(Body::empty()).unwrap())
             .await
             .unwrap();
         assert_eq!(r.headers()[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
         assert_eq!(r.headers()[header::CACHE_CONTROL], "no-store");
         assert_eq!(r.headers()[header::REFERRER_POLICY], "same-origin");
+        let page = app
+            .oneshot(Request::get("/app/x").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let csp = page.headers()[header::CONTENT_SECURITY_POLICY]
+            .to_str()
+            .unwrap();
+        assert!(csp.contains("https://yt3.ggpht.com"));
+        assert!(csp.contains("https://i.ytimg.com"));
     }
 
     fn enforce_app(s: &Arc<AppState>) -> Router {

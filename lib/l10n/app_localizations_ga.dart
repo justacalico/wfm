@@ -2348,6 +2348,35 @@ class AppLocalizationsGa extends AppLocalizations {
       'Theip ar an uaslódáil YouTube. Bain triail eile as níos déanaí.';
 
   @override
+  String get uploadWhere => 'Cá háit le huaslódáil';
+
+  @override
+  String get uploadedTo => 'Uaslódáilte chuig';
+
+  @override
+  String get chooseDestinations => 'Roghnaigh cuntais.';
+
+  @override
+  String providerNotReady(String name) {
+    return 'Níl uaslódálacha $name ar fáil fós.';
+  }
+
+  @override
+  String get uploadStarted => 'Cuireadh an uaslódáil sa scuaine';
+
+  @override
+  String get videoUpdated => 'Nuashonraíodh an físeán';
+
+  @override
+  String get youTubeShorts => 'YouTube Shorts';
+
+  @override
+  String get tikTok => 'TikTok';
+
+  @override
+  String get instagram => 'Instagram';
+
+  @override
   String get navForReview => 'Le hathbhreithniú';
 
   @override

@@ -244,15 +244,19 @@ class _RenderQueueButtonState extends State<RenderQueueButton> {
         projectId: job.projectId,
         accounts: _state.value.youTubeAccounts,
         onUpload:
-            (title, description, privacy, showOnWfm, accountId, thumbnail) =>
-                Api.i.createYouTubeUpload(
-          job.id,
-          title: title,
-          description: description,
-          privacy: privacy,
-          showOnWfm: showOnWfm,
-          accountId: accountId,
-          thumbnail: thumbnail,
+            (title, description, privacy, showOnWfm, accountIds, thumbnail) =>
+                dispatchAccountUploads(
+          accounts: _state.value.youTubeAccounts,
+          accountIds: accountIds,
+          uploadYouTube: (accountId) => Api.i.createYouTubeUpload(
+            job.id,
+            title: title,
+            description: description,
+            privacy: privacy,
+            showOnWfm: showOnWfm,
+            accountId: accountId,
+            thumbnail: thumbnail,
+          ),
         ),
       ),
     );
@@ -261,13 +265,19 @@ class _RenderQueueButtonState extends State<RenderQueueButton> {
 
   Future<void> _editYouTubeUpload(YouTubeUpload upload) async {
     _close();
+    final related = [
+      for (final other in _state.value.uploads)
+        if (sameUploadedClip(upload, other)) other,
+    ];
     final updated = await showDialog<YouTubeUpload>(
       context: context,
       builder: (_) => YouTubeEditDialog(
         upload: upload,
-        onSave: (title, description, privacy, showOnWfm, thumbnail) =>
+        targets: related,
+        accounts: _state.value.youTubeAccounts,
+        onSave: (id, title, description, privacy, showOnWfm, thumbnail) =>
             Api.i.updateYouTubeUpload(
-          upload.id,
+          id,
           title: title,
           description: description,
           privacy: privacy,
@@ -807,23 +817,24 @@ class _RenderJobRow extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (job.status == 'done') ...[
-                    if (youTubeConfigured)
-                      published == null
-                          ? IconButton(
-                              visualDensity: VisualDensity.compact,
-                              icon: const Icon(
-                                Icons.cloud_upload_outlined,
-                                size: 20,
-                              ),
-                              tooltip: l10n.youTubeUpload,
-                              onPressed: () => onUpload(job),
-                            )
-                          : IconButton(
-                              visualDensity: VisualDensity.compact,
-                              icon: const Icon(Icons.edit_outlined, size: 20),
-                              tooltip: l10n.youTubeEditVideo,
-                              onPressed: () => onEditUpload(published),
-                            ),
+                    if (youTubeConfigured) ...[
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(
+                          Icons.cloud_upload_outlined,
+                          size: 20,
+                        ),
+                        tooltip: l10n.upload,
+                        onPressed: () => onUpload(job),
+                      ),
+                      if (published != null)
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.edit_outlined, size: 20),
+                          tooltip: l10n.youTubeEditVideo,
+                          onPressed: () => onEditUpload(published),
+                        ),
+                    ],
                     IconButton(
                       visualDensity: VisualDensity.compact,
                       icon: const Icon(Icons.download, size: 20),

@@ -2332,6 +2332,35 @@ class AppLocalizationsRu extends AppLocalizations {
       'Не удалось загрузить видео в YouTube. Попробуйте позже.';
 
   @override
+  String get uploadWhere => 'Куда загрузить';
+
+  @override
+  String get uploadedTo => 'Загружено в';
+
+  @override
+  String get chooseDestinations => 'Выберите аккаунты.';
+
+  @override
+  String providerNotReady(String name) {
+    return 'Загрузка в $name пока недоступна.';
+  }
+
+  @override
+  String get uploadStarted => 'Загрузка поставлена в очередь';
+
+  @override
+  String get videoUpdated => 'Видео обновлено';
+
+  @override
+  String get youTubeShorts => 'YouTube Shorts';
+
+  @override
+  String get tikTok => 'TikTok';
+
+  @override
+  String get instagram => 'Instagram';
+
+  @override
   String get navForReview => 'На проверку';
 
   @override

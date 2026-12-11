@@ -1079,6 +1079,20 @@
   "youTubeThumbnailEmpty": "Níl aon íomhá PNG nó JPEG sa tionscadal seo",
   "youTubeErrorThumbnail": "Níor éirigh leis an mionsamhail a uaslódáil. Roghnaigh íomhá PNG nó JPEG nach mó ná 2 MB.",
   "youTubeErrorApi": "Theip ar an uaslódáil YouTube. Bain triail eile as níos déanaí.",
+  "uploadWhere": "Cá háit le huaslódáil",
+  "uploadedTo": "Uaslódáilte chuig",
+  "chooseDestinations": "Roghnaigh cuntais.",
+  "providerNotReady": "Níl uaslódálacha {name} ar fáil fós.",
+  "@providerNotReady": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "uploadStarted": "Cuireadh an uaslódáil sa scuaine",
+  "videoUpdated": "Nuashonraíodh an físeán",
+  "youTubeShorts": "YouTube Shorts",
+  "tikTok": "TikTok",
+  "instagram": "Instagram",
   "navForReview": "Le hathbhreithniú",
   "@navForReview": {},
   "turnedIn": "Tugtha isteach",

@@ -433,7 +433,7 @@ void main() {
     await openQueue(t);
     await t.tap(find.byIcon(Icons.cloud_upload_outlined));
     await settle(t);
-    expect(find.text('Upload to YouTube'), findsOneWidget);
+    expect(find.text('Where to upload'), findsOneWidget);
     await t.tap(find.widgetWithText(FilledButton, 'Upload'));
     await settle(t);
     expect(bodies.single, contains('"title":"final"'));
@@ -491,7 +491,7 @@ void main() {
     await pumpQueue(t);
     await openQueue(t);
     expect(find.textContaining('Published on YouTube'), findsOneWidget);
-    expect(find.byIcon(Icons.cloud_upload_outlined), findsNothing);
+    expect(find.byIcon(Icons.cloud_upload_outlined), findsOneWidget);
     expect(find.byIcon(Icons.edit_outlined), findsOneWidget);
 
     await t.tap(find.byIcon(Icons.link));
@@ -517,7 +517,7 @@ void main() {
       'privacy': 'public',
       'showOnWfm': false
     });
-    expect(find.text('YouTube video updated'), findsOneWidget);
+    expect(find.text('Video updated'), findsOneWidget);
     await openQueue(t);
     expect(find.textContaining('Renamed final'), findsOneWidget);
     await t.pumpWidget(const SizedBox());

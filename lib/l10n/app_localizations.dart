@@ -4190,6 +4190,60 @@ abstract class AppLocalizations {
   /// **'The YouTube upload failed. Try again later.'**
   String get youTubeErrorApi;
 
+  /// No description provided for @uploadWhere.
+  ///
+  /// In en, this message translates to:
+  /// **'Where to upload'**
+  String get uploadWhere;
+
+  /// No description provided for @uploadedTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploaded to'**
+  String get uploadedTo;
+
+  /// No description provided for @chooseDestinations.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose accounts.'**
+  String get chooseDestinations;
+
+  /// No description provided for @providerNotReady.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} uploads are not available yet.'**
+  String providerNotReady(String name);
+
+  /// No description provided for @uploadStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload queued'**
+  String get uploadStarted;
+
+  /// No description provided for @videoUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Video updated'**
+  String get videoUpdated;
+
+  /// No description provided for @youTubeShorts.
+  ///
+  /// In en, this message translates to:
+  /// **'YouTube Shorts'**
+  String get youTubeShorts;
+
+  /// No description provided for @tikTok.
+  ///
+  /// In en, this message translates to:
+  /// **'TikTok'**
+  String get tikTok;
+
+  /// No description provided for @instagram.
+  ///
+  /// In en, this message translates to:
+  /// **'Instagram'**
+  String get instagram;
+
   /// No description provided for @navForReview.
   ///
   /// In en, this message translates to:

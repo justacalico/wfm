@@ -2272,6 +2272,35 @@ class AppLocalizationsZh extends AppLocalizations {
   String get youTubeErrorApi => 'YouTube 上传失败。请稍后重试。';
 
   @override
+  String get uploadWhere => '上传到哪里';
+
+  @override
+  String get uploadedTo => '已上传到';
+
+  @override
+  String get chooseDestinations => '请选择账户。';
+
+  @override
+  String providerNotReady(String name) {
+    return '暂时无法上传到$name。';
+  }
+
+  @override
+  String get uploadStarted => '上传已排队';
+
+  @override
+  String get videoUpdated => '视频已更新';
+
+  @override
+  String get youTubeShorts => 'YouTube Shorts';
+
+  @override
+  String get tikTok => 'TikTok';
+
+  @override
+  String get instagram => 'Instagram';
+
+  @override
   String get navForReview => '待审核';
 
   @override

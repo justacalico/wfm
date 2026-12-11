@@ -255,7 +255,16 @@ void main() {
                 'configured': true,
                 'connected': true,
                 'channelTitle': 'School',
+                'accounts': [
+                  {
+                    'id': 'a1',
+                    'provider': 'youtube',
+                    'externalTitle': 'School',
+                    'avatarUrl': 'https://example.test/a.jpg',
+                  },
+                ],
               },
+          'POST /api/providers/youtube/refresh': (_) => {'ok': true},
           'GET /api/youtube/uploads': (_) => [
                 {'id': 'y1', 'status': 'queued'},
               ],
@@ -284,7 +293,13 @@ void main() {
         api.youTubeConnectUrl(),
         'https://wfm.test/api/providers/youtube/connect',
       );
-      expect((await api.youTubeConnection()).channelTitle, 'School');
+      final connection = await api.youTubeConnection();
+      expect(connection.channelTitle, 'School');
+      expect(
+        connection.accounts.single.avatarUrl,
+        'https://example.test/a.jpg',
+      );
+      await api.refreshProviderAccounts('youtube');
       expect((await api.youTubeUploads()).single.id, 'y1');
       expect(
         (await api.videos(search: 'robot', limit: 40)).single.ownerName,

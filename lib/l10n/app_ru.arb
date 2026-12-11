@@ -1079,6 +1079,20 @@
   "youTubeThumbnailEmpty": "В этом проекте нет изображений PNG или JPEG",
   "youTubeErrorThumbnail": "Не удалось загрузить миниатюру. Выберите изображение PNG или JPEG размером не более 2 МБ.",
   "youTubeErrorApi": "Не удалось загрузить видео в YouTube. Попробуйте позже.",
+  "uploadWhere": "Куда загрузить",
+  "uploadedTo": "Загружено в",
+  "chooseDestinations": "Выберите аккаунты.",
+  "providerNotReady": "Загрузка в {name} пока недоступна.",
+  "@providerNotReady": {
+    "placeholders": {
+      "name": {"type": "String"}
+    }
+  },
+  "uploadStarted": "Загрузка поставлена в очередь",
+  "videoUpdated": "Видео обновлено",
+  "youTubeShorts": "YouTube Shorts",
+  "tikTok": "TikTok",
+  "instagram": "Instagram",
   "navForReview": "На проверку",
   "@navForReview": {},
   "turnedIn": "Сданные",

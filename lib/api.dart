@@ -276,13 +276,14 @@ class RenderJob {
 }
 
 class ProviderAccount {
-  final String id, provider, externalId, externalTitle;
+  final String id, provider, externalId, externalTitle, avatarUrl;
   final int connectedAt;
   ProviderAccount.fromJson(Map<String, dynamic> j)
       : id = j['id'] ?? '',
         provider = j['provider'] ?? '',
         externalId = j['externalId'] ?? '',
         externalTitle = j['externalTitle'] ?? '',
+        avatarUrl = j['avatarUrl'] ?? '',
         connectedAt = j['connectedAt'] ?? 0;
   String get title => externalTitle.isEmpty ? externalId : externalTitle;
 }
@@ -1885,6 +1886,9 @@ class Api {
 
   Future<YouTubeConnection> youTubeConnection() async =>
       YouTubeConnection.fromJson(await providerStatus('youtube'));
+
+  Future<void> refreshProviderAccounts(String provider) =>
+      post('/providers/$provider/refresh', {});
 
   Future<Map<String, dynamic>> providerStatus(String provider) async =>
       Map<String, dynamic>.from(await get('/providers/$provider'));

@@ -401,6 +401,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 context,
               ).push(MaterialPageRoute(builder: (_) => const SessionsPage())),
             ),
+            section(l10n.accounts),
             const YouTubeSettingsTile(),
             section(l10n.preferencesSection),
             SwitchListTile(
