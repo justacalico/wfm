@@ -2242,6 +2242,40 @@ class AppLocalizationsRu extends AppLocalizations {
       'Этот тип экспорта нельзя загрузить в YouTube.';
 
   @override
+  String get youTubeThumbnail => 'Миниатюра';
+
+  @override
+  String get youTubeThumbnailNone => 'Пользовательская миниатюра не выбрана';
+
+  @override
+  String get youTubeThumbnailCurrent =>
+      'Пользовательская миниатюра установлена';
+
+  @override
+  String get youTubeThumbnailLocal => 'Локальный файл';
+
+  @override
+  String get youTubeThumbnailProject => 'Файл проекта';
+
+  @override
+  String get youTubeThumbnailInvalid =>
+      'Выберите изображение PNG или JPEG размером не более 2 МБ.';
+
+  @override
+  String get youTubeThumbnailPickerTitle => 'Выберите изображение проекта';
+
+  @override
+  String get youTubeThumbnailSearch => 'Поиск изображений';
+
+  @override
+  String get youTubeThumbnailEmpty =>
+      'В этом проекте нет изображений PNG или JPEG';
+
+  @override
+  String get youTubeErrorThumbnail =>
+      'Не удалось загрузить миниатюру. Выберите изображение PNG или JPEG размером не более 2 МБ.';
+
+  @override
   String get youTubeErrorApi =>
       'Не удалось загрузить видео в YouTube. Попробуйте позже.';
 

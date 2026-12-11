@@ -2255,6 +2255,41 @@ class AppLocalizationsGa extends AppLocalizations {
       'Ní féidir an cineál easpórtála seo a uaslódáil chuig YouTube.';
 
   @override
+  String get youTubeThumbnail => 'Mionsamhail';
+
+  @override
+  String get youTubeThumbnailNone =>
+      'Níl aon mhionsamhail shaincheaptha roghnaithe';
+
+  @override
+  String get youTubeThumbnailCurrent =>
+      'Tá mionsamhail shaincheaptha socraithe';
+
+  @override
+  String get youTubeThumbnailLocal => 'Comhad áitiúil';
+
+  @override
+  String get youTubeThumbnailProject => 'Comhad tionscadail';
+
+  @override
+  String get youTubeThumbnailInvalid =>
+      'Roghnaigh íomhá PNG nó JPEG nach mó ná 2 MB.';
+
+  @override
+  String get youTubeThumbnailPickerTitle => 'Roghnaigh íomhá tionscadail';
+
+  @override
+  String get youTubeThumbnailSearch => 'Cuardaigh íomhánna';
+
+  @override
+  String get youTubeThumbnailEmpty =>
+      'Níl aon íomhá PNG nó JPEG sa tionscadal seo';
+
+  @override
+  String get youTubeErrorThumbnail =>
+      'Níor éirigh leis an mionsamhail a uaslódáil. Roghnaigh íomhá PNG nó JPEG nach mó ná 2 MB.';
+
+  @override
   String get youTubeErrorApi =>
       'Theip ar an uaslódáil YouTube. Bain triail eile as níos déanaí.';
 

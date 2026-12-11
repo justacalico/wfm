@@ -142,8 +142,141 @@ class _YouTubeSettingsTileState extends State<YouTubeSettingsTile> {
   }
 }
 
+const youTubeThumbnailExtensions = ['png', 'jpg', 'jpeg'];
+const youTubeThumbnailMaxBytes = 2 * 1024 * 1024;
+
+bool youTubeThumbnailFile(String path) {
+  final ext = path.contains('.') ? path.split('.').last.toLowerCase() : '';
+  return youTubeThumbnailExtensions.contains(ext);
+}
+
+bool validYouTubeThumbnailBytes(Uint8List bytes) {
+  if (bytes.length < 4 || bytes.length > youTubeThumbnailMaxBytes) return false;
+  final png = bytes.length >= 8 &&
+      bytes[0] == 0x89 &&
+      bytes[1] == 0x50 &&
+      bytes[2] == 0x4e &&
+      bytes[3] == 0x47 &&
+      bytes[4] == 0x0d &&
+      bytes[5] == 0x0a &&
+      bytes[6] == 0x1a &&
+      bytes[7] == 0x0a;
+  final jpeg = bytes[0] == 0xff && bytes[1] == 0xd8 && bytes[2] == 0xff;
+  return png || jpeg;
+}
+
+class YouTubeProjectThumbnailPicker extends StatefulWidget {
+  final String projectId;
+  const YouTubeProjectThumbnailPicker({super.key, required this.projectId});
+
+  @override
+  State<YouTubeProjectThumbnailPicker> createState() =>
+      _YouTubeProjectThumbnailPickerState();
+}
+
+class _YouTubeProjectThumbnailPickerState
+    extends State<YouTubeProjectThumbnailPicker> {
+  List<FileEntry>? _files;
+  String _err = '';
+  String _search = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _files = null;
+      _err = '';
+    });
+    try {
+      final files = await Api.i.manifest(widget.projectId);
+      if (mounted) {
+        setState(
+          () => _files = [
+            for (final e in files)
+              if (!e.isDir &&
+                  youTubeThumbnailFile(e.path) &&
+                  e.size >= 4 &&
+                  e.size <= youTubeThumbnailMaxBytes)
+                e,
+          ],
+        );
+      }
+    } catch (e) {
+      if (mounted) setState(() => _err = '$e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final files = _files;
+    final needle = _search.trim().toLowerCase();
+    final shown = [
+      for (final e in files ?? const <FileEntry>[])
+        if (needle.isEmpty || e.path.toLowerCase().contains(needle)) e,
+    ];
+    return AlertDialog(
+      title: Text(l10n.youTubeThumbnailPickerTitle),
+      content: SizedBox(
+        width: 420,
+        height: 420,
+        child: Column(
+          children: [
+            TextField(
+              decoration: dec(l10n.youTubeThumbnailSearch),
+              onChanged: (v) => setState(() => _search = v),
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: _err.isNotEmpty
+                  ? errorView(context, _err, _load)
+                  : files == null
+                      ? const Center(child: CircularProgressIndicator())
+                      : shown.isEmpty
+                          ? Center(child: Text(l10n.youTubeThumbnailEmpty))
+                          : ListView.builder(
+                              itemCount: shown.length,
+                              itemBuilder: (c, i) {
+                                final e = shown[i];
+                                final dir = e.path.contains('/')
+                                    ? e.path
+                                        .substring(0, e.path.lastIndexOf('/'))
+                                    : '';
+                                return ListTile(
+                                  dense: true,
+                                  leading: const Icon(Icons.image_outlined,
+                                      size: 20),
+                                  title: Text(e.name,
+                                      overflow: TextOverflow.ellipsis),
+                                  subtitle: dir.isEmpty
+                                      ? null
+                                      : Text(dir,
+                                          overflow: TextOverflow.ellipsis),
+                                  onTap: () => Navigator.of(c).pop(e.path),
+                                );
+                              },
+                            ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.cancel),
+        ),
+      ],
+    );
+  }
+}
+
 class YouTubeUploadDialog extends StatelessWidget {
   final String initialTitle;
+  final String projectId;
   final List<ProviderAccount> accounts;
   final Future<YouTubeUpload> Function(
     String title,
@@ -151,10 +284,12 @@ class YouTubeUploadDialog extends StatelessWidget {
     String privacy,
     bool showOnWfm,
     String accountId,
+    YouTubeThumbnailInput? thumbnail,
   ) onUpload;
   const YouTubeUploadDialog({
     super.key,
     required this.initialTitle,
+    this.projectId = '',
     this.accounts = const [],
     required this.onUpload,
   });
@@ -167,6 +302,7 @@ class YouTubeUploadDialog extends StatelessWidget {
       action: l10n.upload,
       success: l10n.youTubeUploadStarted,
       initialTitle: initialTitle,
+      projectId: projectId,
       accounts: accounts,
       onSubmit: onUpload,
     );
@@ -180,6 +316,7 @@ class YouTubeEditDialog extends StatelessWidget {
     String description,
     String privacy,
     bool showOnWfm,
+    YouTubeThumbnailInput? thumbnail,
   ) onSave;
   const YouTubeEditDialog({
     super.key,
@@ -198,8 +335,17 @@ class YouTubeEditDialog extends StatelessWidget {
       initialDescription: upload.description,
       initialPrivacy: upload.privacy,
       initialShowOnWfm: upload.showOnWfm,
-      onSubmit: (title, description, privacy, showOnWfm, accountId) =>
-          onSave(title, description, privacy, showOnWfm),
+      initialHasThumbnail: upload.hasThumbnail,
+      projectId: upload.projectId,
+      onSubmit: (
+        title,
+        description,
+        privacy,
+        showOnWfm,
+        accountId,
+        thumbnail,
+      ) =>
+          onSave(title, description, privacy, showOnWfm, thumbnail),
     );
   }
 }
@@ -210,8 +356,9 @@ class YouTubeMetadataDialog extends StatefulWidget {
       success,
       initialTitle,
       initialDescription,
-      initialPrivacy;
-  final bool initialShowOnWfm;
+      initialPrivacy,
+      projectId;
+  final bool initialShowOnWfm, initialHasThumbnail;
   final List<ProviderAccount> accounts;
   final Future<YouTubeUpload> Function(
     String title,
@@ -219,6 +366,7 @@ class YouTubeMetadataDialog extends StatefulWidget {
     String privacy,
     bool showOnWfm,
     String accountId,
+    YouTubeThumbnailInput? thumbnail,
   ) onSubmit;
   const YouTubeMetadataDialog({
     super.key,
@@ -229,6 +377,8 @@ class YouTubeMetadataDialog extends StatefulWidget {
     this.initialDescription = '',
     this.initialPrivacy = 'private',
     this.initialShowOnWfm = false,
+    this.initialHasThumbnail = false,
+    this.projectId = '',
     this.accounts = const [],
     required this.onSubmit,
   });
@@ -243,6 +393,7 @@ class _YouTubeMetadataDialogState extends State<YouTubeMetadataDialog> {
   late String _privacy;
   late bool _showOnWfm;
   late String _accountId;
+  YouTubeThumbnailInput? _thumbnail;
   bool _busy = false;
 
   @override
@@ -262,6 +413,50 @@ class _YouTubeMetadataDialogState extends State<YouTubeMetadataDialog> {
     super.dispose();
   }
 
+  Future<void> _pickLocalThumbnail() async {
+    final l10n = context.l10n;
+    try {
+      final files = await pickFiles(exts: youTubeThumbnailExtensions);
+      if (files.isEmpty || !mounted) return;
+      final picked = files.first;
+      final bytes = await pickedFileBytes(picked);
+      if (!mounted) return;
+      if (!validYouTubeThumbnailBytes(bytes)) {
+        snack(context, l10n.youTubeThumbnailInvalid);
+        return;
+      }
+      setState(
+        () => _thumbnail = YouTubeThumbnailInput.local(picked.name, bytes),
+      );
+    } catch (e) {
+      if (mounted) snack(context, e);
+    }
+  }
+
+  Future<void> _pickProjectThumbnail() async {
+    if (widget.projectId.isEmpty) return;
+    final path = await showDialog<String>(
+      context: context,
+      builder: (_) =>
+          YouTubeProjectThumbnailPicker(projectId: widget.projectId),
+    );
+    if (path != null && mounted) {
+      setState(() => _thumbnail = YouTubeThumbnailInput.project(path));
+    }
+  }
+
+  String _thumbnailLabel(AppLocalizations l10n) {
+    final selected = _thumbnail;
+    if (selected != null) {
+      return selected.projectPath.isNotEmpty
+          ? selected.projectPath
+          : selected.name;
+    }
+    return widget.initialHasThumbnail
+        ? l10n.youTubeThumbnailCurrent
+        : l10n.youTubeThumbnailNone;
+  }
+
   Future<void> _submit() async {
     final l10n = context.l10n;
     if (_titleCtl.text.trim().isEmpty) {
@@ -276,6 +471,7 @@ class _YouTubeMetadataDialogState extends State<YouTubeMetadataDialog> {
         _privacy,
         _showOnWfm,
         _accountId,
+        _thumbnail,
       );
       if (mounted) {
         Navigator.of(context).pop(upload);
@@ -367,6 +563,44 @@ class _YouTubeMetadataDialogState extends State<YouTubeMetadataDialog> {
                       }
                     },
             ),
+            const SizedBox(height: 8),
+            InputDecorator(
+              decoration: dec(l10n.youTubeThumbnail),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.image_outlined, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _thumbnailLabel(l10n),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      TextButton.icon(
+                        onPressed: _busy ? null : _pickLocalThumbnail,
+                        icon: const Icon(Icons.upload_file, size: 17),
+                        label: Text(l10n.youTubeThumbnailLocal),
+                      ),
+                      if (widget.projectId.isNotEmpty)
+                        TextButton.icon(
+                          onPressed: _busy ? null : _pickProjectThumbnail,
+                          icon: const Icon(Icons.folder_outlined, size: 17),
+                          label: Text(l10n.youTubeThumbnailProject),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
             if (Api.i.videosEnabled.value)
               CheckboxListTile(
                 value: _showOnWfm,
@@ -426,6 +660,7 @@ String youTubeUploadErrorLabel(AppLocalizations l10n, String error) =>
       'network_error' => l10n.youTubeErrorNetwork,
       'export_missing' => l10n.youTubeErrorExport,
       'unsupported_file_type' => l10n.youTubeErrorUnsupported,
+      'invalid_thumbnail' => l10n.youTubeErrorThumbnail,
       'youtube_api' => l10n.youTubeErrorApi,
       _ => error,
     };

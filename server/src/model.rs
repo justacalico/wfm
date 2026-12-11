@@ -325,6 +325,12 @@ pub struct YouTubeUpload {
     pub upload_url_enc: String,
     #[serde(rename = "videoId")]
     pub video_id: String,
+    #[serde(rename = "thumbnailMime")]
+    pub thumbnail_mime: String,
+    #[serde(rename = "thumbnailSize")]
+    pub thumbnail_size: i64,
+    #[serde(skip)]
+    pub thumbnail_hash: String,
     pub attempts: i64,
     #[serde(rename = "createdAt")]
     pub created_at: i64,

@@ -2191,6 +2191,36 @@ class AppLocalizationsZh extends AppLocalizations {
   String get youTubeErrorUnsupported => '此导出类型无法上传到 YouTube。';
 
   @override
+  String get youTubeThumbnail => '缩略图';
+
+  @override
+  String get youTubeThumbnailNone => '未选择自定义缩略图';
+
+  @override
+  String get youTubeThumbnailCurrent => '已设置自定义缩略图';
+
+  @override
+  String get youTubeThumbnailLocal => '本地文件';
+
+  @override
+  String get youTubeThumbnailProject => '项目文件';
+
+  @override
+  String get youTubeThumbnailInvalid => '请选择不超过 2 MB 的 PNG 或 JPEG 图片。';
+
+  @override
+  String get youTubeThumbnailPickerTitle => '选择项目图片';
+
+  @override
+  String get youTubeThumbnailSearch => '搜索图片';
+
+  @override
+  String get youTubeThumbnailEmpty => '此项目中没有 PNG 或 JPEG 图片';
+
+  @override
+  String get youTubeErrorThumbnail => '缩略图上传失败。请选择不超过 2 MB 的 PNG 或 JPEG 图片。';
+
+  @override
   String get youTubeErrorApi => 'YouTube 上传失败。请稍后重试。';
 
   @override

@@ -837,6 +837,12 @@ Future<List<PickedFile>> pickFiles(
   // coverage:ignore-end
 }
 
+Future<Uint8List> pickedFileBytes(PickedFile f) async {
+  final disk = f.path;
+  if (disk == null) return f.bytes;
+  return File(disk).readAsBytes();
+}
+
 /// Upload a picked file. Disk files are read in short pieces so a chunk is
 /// never copied onto the UI isolate in one buffer.
 Future<void> uploadPicked(Api api, String pid, String path, PickedFile f,

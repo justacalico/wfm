@@ -304,6 +304,9 @@ fn map_youtube_upload(r: &rusqlite::Row<'_>) -> rusqlite::Result<YouTubeUpload> 
         error: r.get(11)?,
         upload_url_enc: r.get(12)?,
         video_id: r.get(13)?,
+        thumbnail_mime: r.get(19)?,
+        thumbnail_size: r.get(20)?,
+        thumbnail_hash: r.get(21)?,
         attempts: r.get(14)?,
         created_at: r.get(15)?,
         updated_at: r.get(16)?,
@@ -311,16 +314,16 @@ fn map_youtube_upload(r: &rusqlite::Row<'_>) -> rusqlite::Result<YouTubeUpload> 
     })
 }
 
-const YOUTUBE_UPLOAD_COLS: &str = "id,user_id,project_id,render_id,account_id,source_path,title,description,privacy,status,progress,error,upload_url_enc,video_id,attempts,created_at,updated_at,finished_at,show_on_wfm";
-const YOUTUBE_UPLOAD_COLS_PREFIXED: &str = "y.id,y.user_id,y.project_id,y.render_id,y.account_id,y.source_path,y.title,y.description,y.privacy,y.status,y.progress,y.error,y.upload_url_enc,y.video_id,y.attempts,y.created_at,y.updated_at,y.finished_at,y.show_on_wfm";
+const YOUTUBE_UPLOAD_COLS: &str = "id,user_id,project_id,render_id,account_id,source_path,title,description,privacy,status,progress,error,upload_url_enc,video_id,attempts,created_at,updated_at,finished_at,show_on_wfm,thumbnail_mime,thumbnail_size,thumbnail_hash";
+const YOUTUBE_UPLOAD_COLS_PREFIXED: &str = "y.id,y.user_id,y.project_id,y.render_id,y.account_id,y.source_path,y.title,y.description,y.privacy,y.status,y.progress,y.error,y.upload_url_enc,y.video_id,y.attempts,y.created_at,y.updated_at,y.finished_at,y.show_on_wfm,y.thumbnail_mime,y.thumbnail_size,y.thumbnail_hash";
 
 fn map_video_view(r: &rusqlite::Row<'_>) -> rusqlite::Result<VideoView> {
     Ok(VideoView {
         upload: map_youtube_upload(r)?,
-        owner_username: r.get(19)?,
-        owner_name: r.get(20)?,
-        owner_avatar: r.get(21)?,
-        project_name: r.get(22)?,
+        owner_username: r.get(22)?,
+        owner_name: r.get(23)?,
+        owner_avatar: r.get(24)?,
+        project_name: r.get(25)?,
     })
 }
 
@@ -2652,8 +2655,8 @@ impl Db for SqliteDb {
         let u = upload.clone();
         self.q(move |c| {
             c.execute(
-                "INSERT INTO youtube_uploads(id,user_id,project_id,render_id,account_id,source_path,title,description,privacy,status,progress,error,upload_url_enc,video_id,attempts,created_at,updated_at,finished_at,show_on_wfm)
-                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO youtube_uploads(id,user_id,project_id,render_id,account_id,source_path,title,description,privacy,status,progress,error,upload_url_enc,video_id,attempts,created_at,updated_at,finished_at,show_on_wfm,thumbnail_mime,thumbnail_size,thumbnail_hash)
+                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 params![
                     u.id,
                     u.user_id,
@@ -2673,7 +2676,10 @@ impl Db for SqliteDb {
                     u.created_at,
                     u.updated_at,
                     u.finished_at,
-                    u.show_on_wfm as i64
+                    u.show_on_wfm as i64,
+                    u.thumbnail_mime,
+                    u.thumbnail_size,
+                    u.thumbnail_hash
                 ],
             )
             .map(|_| ())
@@ -2766,7 +2772,7 @@ impl Db for SqliteDb {
         let u = upload.clone();
         self.q(move |c| {
             c.execute(
-                "UPDATE youtube_uploads SET account_id=?,title=?,description=?,privacy=?,status=?,progress=?,error=?,upload_url_enc=?,video_id=?,attempts=?,updated_at=?,finished_at=?,show_on_wfm=? WHERE id=?",
+                "UPDATE youtube_uploads SET account_id=?,title=?,description=?,privacy=?,status=?,progress=?,error=?,upload_url_enc=?,video_id=?,attempts=?,updated_at=?,finished_at=?,show_on_wfm=?,thumbnail_mime=?,thumbnail_size=?,thumbnail_hash=? WHERE id=?",
                 params![
                     u.account_id,
                     u.title,
@@ -2781,6 +2787,9 @@ impl Db for SqliteDb {
                     u.updated_at,
                     u.finished_at,
                     u.show_on_wfm as i64,
+                    u.thumbnail_mime,
+                    u.thumbnail_size,
+                    u.thumbnail_hash,
                     u.id
                 ],
             )
@@ -5535,6 +5544,9 @@ mod tests {
             error: String::new(),
             upload_url_enc: "encrypted-session".into(),
             video_id: String::new(),
+            thumbnail_mime: String::new(),
+            thumbnail_size: 0,
+            thumbnail_hash: String::new(),
             attempts: 0,
             created_at: 1,
             updated_at: 1,
@@ -5585,9 +5597,15 @@ mod tests {
         );
 
         let mut upload = youtube_upload("y1", "u", "queued");
+        upload.thumbnail_mime = "image/png".into();
+        upload.thumbnail_size = 8;
+        upload.thumbnail_hash = "hash-a".into();
         db.youtube_upload_create(&upload).await.unwrap();
         let got = db.youtube_upload_by_id("y1").await.unwrap();
         assert_eq!(got.upload_url_enc, "encrypted-session");
+        assert_eq!(got.thumbnail_mime, "image/png");
+        assert_eq!(got.thumbnail_size, 8);
+        assert_eq!(got.thumbnail_hash, "hash-a");
         assert_eq!(db.youtube_uploads_active().await.unwrap().len(), 1);
         db.youtube_upload_progress("y1", 0.4, 2).await.unwrap();
         assert_eq!(
@@ -5605,6 +5623,9 @@ mod tests {
         upload.description = "new description".into();
         upload.privacy = "unlisted".into();
         upload.video_id = "video".into();
+        upload.thumbnail_mime = "image/jpeg".into();
+        upload.thumbnail_size = 12;
+        upload.thumbnail_hash = "hash-b".into();
         upload.finished_at = 3;
         db.youtube_upload_save(&upload).await.unwrap();
         assert!(db.youtube_uploads_active().await.unwrap().is_empty());
@@ -5613,6 +5634,9 @@ mod tests {
         assert_eq!(listed[0].title, "renamed");
         assert_eq!(listed[0].description, "new description");
         assert_eq!(listed[0].privacy, "unlisted");
+        assert_eq!(listed[0].thumbnail_mime, "image/jpeg");
+        assert_eq!(listed[0].thumbnail_size, 12);
+        assert_eq!(listed[0].thumbnail_hash, "hash-b");
         db.provider_account_delete("account-1").await.unwrap();
         assert!(db
             .provider_accounts_for("u", crate::youtube::KIND)

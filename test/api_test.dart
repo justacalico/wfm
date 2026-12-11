@@ -164,6 +164,7 @@ void main() {
       expect(empty.privacy, 'private');
       expect(empty.active, isFalse);
       expect(empty.needsReconnect, isFalse);
+      expect(empty.hasThumbnail, isFalse);
       final upload = YouTubeUpload.fromJson({
         'id': 'y1',
         'userId': 'u1',
@@ -176,6 +177,8 @@ void main() {
         'status': 'uploading',
         'error': 'network_error',
         'videoId': 'v1',
+        'thumbnailMime': 'image/png',
+        'thumbnailSize': 20,
         'progress': 0.4,
         'attempts': 2,
         'createdAt': 1,
@@ -187,6 +190,9 @@ void main() {
       expect(upload.attempts, 2);
       expect(upload.finishedAt, 3);
       expect(upload.showOnWfm, isFalse);
+      expect(upload.thumbnailMime, 'image/png');
+      expect(upload.thumbnailSize, 20);
+      expect(upload.hasThumbnail, isTrue);
       final video = Video.fromJson({
         'id': 'v1',
         'showOnWfm': true,
@@ -240,6 +246,10 @@ void main() {
           bodies.add(req.body);
           return {'id': 'y2', 'status': 'queued'};
         },
+        'PATCH /api/youtube/uploads/y1': (req) {
+          bodies.add(req.body);
+          return {'id': 'y1', 'status': 'published'};
+        },
         'POST /api/providers/youtube/accounts/a1/disconnect': (_) =>
             {'ok': true},
       }));
@@ -250,30 +260,50 @@ void main() {
       expect((await api.youTubeUploads()).single.id, 'y1');
       expect((await api.videos(search: 'robot', limit: 40)).single.ownerName,
           'Ada');
+      final localThumb = YouTubeThumbnailInput.local(
+          'cover.jpg', Uint8List.fromList(const [0xff, 0xd8, 0xff, 1]));
       final upload = await api.createYouTubeUpload('r1',
           title: 'Title',
           description: 'Desc',
           privacy: 'public',
           showOnWfm: true,
-          accountId: 'a1');
+          accountId: 'a1',
+          thumbnail: localThumb);
       expect(upload.id, 'y1');
       expect(jsonDecode(bodies.first), {
         'title': 'Title',
         'description': 'Desc',
         'privacy': 'public',
         'showOnWfm': true,
-        'accountId': 'a1'
+        'accountId': 'a1',
+        'thumbnailData': base64Encode(localThumb.bytes)
       });
+      final projectThumb = YouTubeThumbnailInput.project('Art/cover.png');
       final fileUpload = await api.createYouTubeFileUpload(
           'p1', 'Exports/final.mp4',
-          title: 'File title', description: 'File desc', privacy: 'unlisted');
+          title: 'File title',
+          description: 'File desc',
+          privacy: 'unlisted',
+          thumbnail: projectThumb);
       expect(fileUpload.id, 'y2');
       expect(jsonDecode(bodies.last), {
         'path': 'Exports/final.mp4',
         'title': 'File title',
         'description': 'File desc',
         'privacy': 'unlisted',
-        'showOnWfm': false
+        'showOnWfm': false,
+        'thumbnailPath': 'Art/cover.png'
+      });
+      await api.updateYouTubeUpload('y1',
+          title: 'Title',
+          description: 'Desc',
+          privacy: 'public',
+          thumbnail: localThumb);
+      expect(jsonDecode(bodies.last), {
+        'title': 'Title',
+        'description': 'Desc',
+        'privacy': 'public',
+        'thumbnailData': base64Encode(localThumb.bytes)
       });
       await api.disconnectProviderAccount('youtube', 'a1');
     });

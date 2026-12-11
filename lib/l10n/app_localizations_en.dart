@@ -2237,6 +2237,38 @@ class AppLocalizationsEn extends AppLocalizations {
       'This export type cannot be uploaded to YouTube.';
 
   @override
+  String get youTubeThumbnail => 'Thumbnail';
+
+  @override
+  String get youTubeThumbnailNone => 'No custom thumbnail';
+
+  @override
+  String get youTubeThumbnailCurrent => 'Custom thumbnail set';
+
+  @override
+  String get youTubeThumbnailLocal => 'Local file';
+
+  @override
+  String get youTubeThumbnailProject => 'Project file';
+
+  @override
+  String get youTubeThumbnailInvalid =>
+      'Choose a PNG or JPEG image up to 2 MB.';
+
+  @override
+  String get youTubeThumbnailPickerTitle => 'Choose a project image';
+
+  @override
+  String get youTubeThumbnailSearch => 'Search images';
+
+  @override
+  String get youTubeThumbnailEmpty => 'No PNG or JPEG images in this project';
+
+  @override
+  String get youTubeErrorThumbnail =>
+      'The thumbnail could not be uploaded. Choose a PNG or JPEG image up to 2 MB.';
+
+  @override
   String get youTubeErrorApi => 'The YouTube upload failed. Try again later.';
 
   @override
@@ -3649,6 +3681,38 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
   @override
   String get youTubeErrorUnsupported =>
       'This export type cannot be uploaded to YouTube.';
+
+  @override
+  String get youTubeThumbnail => 'Thumbnail';
+
+  @override
+  String get youTubeThumbnailNone => 'No custom thumbnail';
+
+  @override
+  String get youTubeThumbnailCurrent => 'Custom thumbnail set';
+
+  @override
+  String get youTubeThumbnailLocal => 'Local file';
+
+  @override
+  String get youTubeThumbnailProject => 'Project file';
+
+  @override
+  String get youTubeThumbnailInvalid =>
+      'Choose a PNG or JPEG image up to 2 MB.';
+
+  @override
+  String get youTubeThumbnailPickerTitle => 'Choose a project image';
+
+  @override
+  String get youTubeThumbnailSearch => 'Search images';
+
+  @override
+  String get youTubeThumbnailEmpty => 'No PNG or JPEG images in this project';
+
+  @override
+  String get youTubeErrorThumbnail =>
+      'The thumbnail could not be uploaded. Choose a PNG or JPEG image up to 2 MB.';
 
   @override
   String get youTubeErrorApi => 'The YouTube upload failed. Try again later.';
