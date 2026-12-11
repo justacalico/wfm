@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.97.1 - 2026-12-11
+#### Bug Fixes
+- (**ui**) 提高界面对比度并修好被裁切的控件 - (7be49c7) - calico
+
+- - -
+
 ## v0.97.0 - 2026-12-11
 #### Features
 - 所有者可以关闭除项目、通知、队列和设置以外的页面 - (0d346c8) - calico
