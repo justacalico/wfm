@@ -4028,6 +4028,66 @@ abstract class AppLocalizations {
   /// **'This export type cannot be uploaded to YouTube.'**
   String get youTubeErrorUnsupported;
 
+  /// No description provided for @youTubeThumbnail.
+  ///
+  /// In en, this message translates to:
+  /// **'Thumbnail'**
+  String get youTubeThumbnail;
+
+  /// No description provided for @youTubeThumbnailNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No custom thumbnail'**
+  String get youTubeThumbnailNone;
+
+  /// No description provided for @youTubeThumbnailCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom thumbnail set'**
+  String get youTubeThumbnailCurrent;
+
+  /// No description provided for @youTubeThumbnailLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Local file'**
+  String get youTubeThumbnailLocal;
+
+  /// No description provided for @youTubeThumbnailProject.
+  ///
+  /// In en, this message translates to:
+  /// **'Project file'**
+  String get youTubeThumbnailProject;
+
+  /// No description provided for @youTubeThumbnailInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a PNG or JPEG image up to 2 MB.'**
+  String get youTubeThumbnailInvalid;
+
+  /// No description provided for @youTubeThumbnailPickerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a project image'**
+  String get youTubeThumbnailPickerTitle;
+
+  /// No description provided for @youTubeThumbnailSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search images'**
+  String get youTubeThumbnailSearch;
+
+  /// No description provided for @youTubeThumbnailEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No PNG or JPEG images in this project'**
+  String get youTubeThumbnailEmpty;
+
+  /// No description provided for @youTubeErrorThumbnail.
+  ///
+  /// In en, this message translates to:
+  /// **'The thumbnail could not be uploaded. Choose a PNG or JPEG image up to 2 MB.'**
+  String get youTubeErrorThumbnail;
+
   /// No description provided for @youTubeErrorApi.
   ///
   /// In en, this message translates to:

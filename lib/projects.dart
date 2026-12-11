@@ -2132,8 +2132,10 @@ class _FilesTabState extends State<FilesTab> {
       builder: (_) => YouTubeUploadDialog(
         initialTitle: e.name.replaceFirst(RegExp(r'\.[^.]+$'), ''),
         accounts: _youTubeAccounts,
-        onUpload: (title, description, privacy, showOnWfm, accountId) =>
-            Api.i.createYouTubeFileUpload(
+        projectId: widget.project.id,
+        onUpload:
+            (title, description, privacy, showOnWfm, accountId, thumbnail) =>
+                Api.i.createYouTubeFileUpload(
           widget.project.id,
           e.path,
           title: title,
@@ -2141,6 +2143,7 @@ class _FilesTabState extends State<FilesTab> {
           privacy: privacy,
           showOnWfm: showOnWfm,
           accountId: accountId,
+          thumbnail: thumbnail,
         ),
       ),
     );
@@ -2159,13 +2162,14 @@ class _FilesTabState extends State<FilesTab> {
       context: context,
       builder: (_) => YouTubeEditDialog(
         upload: upload,
-        onSave: (title, description, privacy, showOnWfm) =>
+        onSave: (title, description, privacy, showOnWfm, thumbnail) =>
             Api.i.updateYouTubeUpload(
           upload.id,
           title: title,
           description: description,
           privacy: privacy,
           showOnWfm: showOnWfm,
+          thumbnail: thumbnail,
         ),
       ),
     );

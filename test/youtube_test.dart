@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,6 +24,8 @@ Map<String, dynamic> uploadJson({
   String description = 'Description',
   String privacy = 'private',
   bool showOnWfm = false,
+  String thumbnailMime = '',
+  int thumbnailSize = 0,
 }) =>
     {
       'id': id,
@@ -38,6 +41,8 @@ Map<String, dynamic> uploadJson({
       'progress': progress,
       'error': error,
       'videoId': videoId,
+      'thumbnailMime': thumbnailMime,
+      'thumbnailSize': thumbnailSize,
       'attempts': 0,
       'createdAt': 1,
       'updatedAt': 1,
@@ -177,7 +182,8 @@ void main() {
     await t.pumpWidget(testApp(Scaffold(
         body: YouTubeUploadDialog(
             initialTitle: 'final',
-            onUpload: (title, description, privacy, showOnWfm, accountId) =>
+            onUpload: (title, description, privacy, showOnWfm, accountId,
+                    thumbnail) =>
                 Api.i.createYouTubeUpload(job.id,
                     title: title,
                     description: description,
@@ -256,12 +262,13 @@ void main() {
     await t.pumpWidget(testApp(Scaffold(
         body: YouTubeUploadDialog(
             initialTitle: 'final',
-            onUpload:
-                (title, description, privacy, showOnWfm, accountId) async {
+            onUpload: (title, description, privacy, showOnWfm, accountId,
+                thumbnail) async {
               sent.add(showOnWfm);
               return YouTubeUpload.fromJson(uploadJson());
             }))));
     await settle(t);
+    await t.ensureVisible(find.byType(CheckboxListTile));
     await t.tap(find.byType(CheckboxListTile));
     await settle(t);
     expect(find.text('Unlisted'), findsOneWidget);
@@ -271,6 +278,7 @@ void main() {
     await settle(t);
     final tile = t.widget<CheckboxListTile>(find.byType(CheckboxListTile));
     expect(tile.value, isFalse);
+    await t.ensureVisible(find.byType(CheckboxListTile));
     await t.tap(find.byType(CheckboxListTile));
     await settle(t);
     await t.tap(find.widgetWithText(FilledButton, 'Upload'));
@@ -292,7 +300,7 @@ void main() {
     await t.pumpWidget(testApp(Scaffold(
         body: YouTubeEditDialog(
             upload: upload,
-            onSave: (title, description, privacy, showOnWfm) async {
+            onSave: (title, description, privacy, showOnWfm, thumbnail) async {
               sent.add(showOnWfm);
               return upload;
             }))));
@@ -324,8 +332,8 @@ void main() {
         body: YouTubeUploadDialog(
             initialTitle: 'final',
             accounts: accounts,
-            onUpload:
-                (title, description, privacy, showOnWfm, accountId) async {
+            onUpload: (title, description, privacy, showOnWfm, accountId,
+                thumbnail) async {
               sent.add(accountId);
               return YouTubeUpload.fromJson(uploadJson());
             }))));
@@ -352,7 +360,8 @@ void main() {
     await t.pumpWidget(testApp(Scaffold(
         body: YouTubeUploadDialog(
             initialTitle: 'final',
-            onUpload: (title, description, privacy, showOnWfm, accountId) =>
+            onUpload: (title, description, privacy, showOnWfm, accountId,
+                    thumbnail) =>
                 Api.i.createYouTubeUpload(job.id,
                     title: title,
                     description: description,
@@ -444,7 +453,7 @@ void main() {
     await t.pumpWidget(testApp(Scaffold(
         body: YouTubeEditDialog(
             upload: upload,
-            onSave: (title, description, privacy, showOnWfm) => Api.i
+            onSave: (title, description, privacy, showOnWfm, thumbnail) => Api.i
                 .updateYouTubeUpload(upload.id,
                     title: title,
                     description: description,
@@ -472,6 +481,202 @@ void main() {
     expect(find.text('YouTube video updated'), findsOneWidget);
   });
 
+  test('thumbnail helpers validate file names and image bytes', () {
+    expect(youTubeThumbnailFile('poster.png'), isTrue);
+    expect(youTubeThumbnailFile('Poster.JPEG'), isTrue);
+    expect(youTubeThumbnailFile('poster.gif'), isFalse);
+    expect(youTubeThumbnailFile('poster'), isFalse);
+    final png = Uint8List.fromList(
+        const [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    final jpeg = Uint8List.fromList(const [0xff, 0xd8, 0xff, 0xe0]);
+    expect(validYouTubeThumbnailBytes(png), isTrue);
+    expect(validYouTubeThumbnailBytes(jpeg), isTrue);
+    expect(validYouTubeThumbnailBytes(Uint8List.fromList(const [1, 2, 3])),
+        isFalse);
+    expect(validYouTubeThumbnailBytes(Uint8List.fromList(const [1, 2, 3, 4])),
+        isFalse);
+    expect(validYouTubeThumbnailBytes(Uint8List(youTubeThumbnailMaxBytes + 1)),
+        isFalse);
+  });
+
+  testWidgets('upload dialog picks a valid local thumbnail', (t) async {
+    YouTubeThumbnailInput? sent;
+    final jpeg = Uint8List.fromList(const [0xff, 0xd8, 0xff, 0xe0, 1, 2]);
+    pickFilesForTesting = () async => [PickedFile('cover.jpg', jpeg)];
+    addTearDown(() => pickFilesForTesting = null);
+    await t.pumpWidget(testApp(Scaffold(
+        body: YouTubeUploadDialog(
+            initialTitle: 'final',
+            onUpload: (title, description, privacy, showOnWfm, accountId,
+                thumbnail) async {
+              sent = thumbnail;
+              return YouTubeUpload.fromJson(uploadJson());
+            }))));
+    await settle(t);
+    expect(find.text('No custom thumbnail'), findsOneWidget);
+    await t.tap(find.text('Local file'));
+    await settle(t);
+    expect(find.text('cover.jpg'), findsOneWidget);
+    await t.tap(find.widgetWithText(FilledButton, 'Upload'));
+    await settle(t);
+    expect(sent!.name, 'cover.jpg');
+    expect(sent!.bytes, jpeg);
+    expect(sent!.toJson(), {'thumbnailData': base64Encode(jpeg)});
+  });
+
+  testWidgets('upload dialog rejects invalid or missing local thumbnails',
+      (t) async {
+    var picks = 0;
+    pickFilesForTesting = () async {
+      picks++;
+      return [
+        PickedFile('cover.jpg', Uint8List.fromList(const [1, 2, 3, 4]))
+      ];
+    };
+    addTearDown(() => pickFilesForTesting = null);
+    await t.pumpWidget(testApp(Scaffold(
+        body: YouTubeUploadDialog(
+            initialTitle: 'final',
+            onUpload: (title, description, privacy, showOnWfm, accountId,
+                    thumbnail) async =>
+                YouTubeUpload.fromJson(uploadJson())))));
+    await settle(t);
+    await t.tap(find.text('Local file'));
+    await settle(t);
+    expect(find.text('Choose a PNG or JPEG image up to 2 MB.'), findsOneWidget);
+    expect(find.text('cover.jpg'), findsNothing);
+    expect(picks, 1);
+
+    pickFilesForTesting = () async => [];
+    await t.tap(find.text('Local file'));
+    await settle(t);
+    expect(find.text('No custom thumbnail'), findsOneWidget);
+
+    pickFilesForTesting = () => throw Exception('picker failed');
+    await t.tap(find.text('Local file'));
+    await settle(t);
+    expect(find.textContaining('picker failed'), findsOneWidget);
+  });
+
+  testWidgets('upload dialog searches and picks a project thumbnail',
+      (t) async {
+    YouTubeThumbnailInput? sent;
+    installApi(extra: {
+      'GET /api/projects/p1/manifest': (_) => [
+            {
+              'name': 'poster.png',
+              'path': 'poster.png',
+              'type': 'file',
+              'size': 99
+            },
+            {
+              'name': 'frame.JPG',
+              'path': 'Art/frame.JPG',
+              'type': 'file',
+              'size': 99
+            },
+            {'name': 'tiny.png', 'path': 'tiny.png', 'type': 'file', 'size': 3},
+            {
+              'name': 'big.png',
+              'path': 'big.png',
+              'type': 'file',
+              'size': youTubeThumbnailMaxBytes + 1
+            },
+            {
+              'name': 'notes.txt',
+              'path': 'notes.txt',
+              'type': 'file',
+              'size': 99
+            },
+            {'name': 'Art', 'path': 'Art', 'type': 'dir', 'size': 0},
+          ],
+    });
+    await t.pumpWidget(testApp(Scaffold(
+        body: YouTubeUploadDialog(
+            initialTitle: 'final',
+            projectId: 'p1',
+            onUpload: (title, description, privacy, showOnWfm, accountId,
+                thumbnail) async {
+              sent = thumbnail;
+              return YouTubeUpload.fromJson(uploadJson());
+            }))));
+    await settle(t);
+    await t.tap(find.text('Project file'));
+    await settle(t);
+    expect(find.text('Choose a project image'), findsOneWidget);
+    await t.tap(find.descendant(
+        of: find.byType(YouTubeProjectThumbnailPicker),
+        matching: find.text('Cancel')));
+    await settle(t);
+    expect(find.text('Choose a project image'), findsNothing);
+    await t.tap(find.text('Project file'));
+    await settle(t);
+    expect(find.text('poster.png'), findsOneWidget);
+    expect(find.text('frame.JPG'), findsOneWidget);
+    expect(find.text('Art'), findsOneWidget);
+    expect(find.text('tiny.png'), findsNothing);
+    expect(find.text('big.png'), findsNothing);
+    expect(find.text('notes.txt'), findsNothing);
+
+    await t.enterText(
+        find.widgetWithText(TextField, 'Search images'), 'missing');
+    await settle(t);
+    expect(find.text('No PNG or JPEG images in this project'), findsOneWidget);
+    await t.enterText(find.widgetWithText(TextField, 'Search images'), 'frame');
+    await settle(t);
+    expect(find.text('poster.png'), findsNothing);
+    expect(find.text('frame.JPG'), findsOneWidget);
+    await t.tap(find.text('frame.JPG'));
+    await settle(t);
+    expect(find.text('Art/frame.JPG'), findsOneWidget);
+    await t.tap(find.widgetWithText(FilledButton, 'Upload'));
+    await settle(t);
+    expect(sent!.projectPath, 'Art/frame.JPG');
+    expect(sent!.toJson(), {'thumbnailPath': 'Art/frame.JPG'});
+  });
+
+  testWidgets('project thumbnail picker cancels, retries errors, and closes',
+      (t) async {
+    var fail = true;
+    installApi(extra: {
+      'GET /api/projects/p1/manifest': (_) => fail
+          ? http.Response('{"error":"offline"}', 500)
+          : [
+              {
+                'name': 'poster.png',
+                'path': 'poster.png',
+                'type': 'file',
+                'size': 99
+              },
+            ],
+    });
+    await t.pumpWidget(testApp(
+        const Scaffold(body: YouTubeProjectThumbnailPicker(projectId: 'p1'))));
+    await settle(t);
+    expect(find.textContaining('offline'), findsOneWidget);
+    fail = false;
+    await t.tap(find.text('Retry'));
+    await settle(t);
+    expect(find.text('poster.png'), findsOneWidget);
+  });
+
+  testWidgets('edit dialog shows an existing custom thumbnail', (t) async {
+    final upload = YouTubeUpload.fromJson(uploadJson(
+        status: 'published',
+        videoId: 'videoabc',
+        thumbnailMime: 'image/png',
+        thumbnailSize: 20));
+    await t.pumpWidget(testApp(Scaffold(
+        body: YouTubeEditDialog(
+            upload: upload,
+            onSave: (title, description, privacy, showOnWfm, thumbnail) async =>
+                upload))));
+    await settle(t);
+    expect(find.text('Custom thumbnail set'), findsOneWidget);
+    await t.tap(find.widgetWithText(FilledButton, 'Save'));
+    await settle(t);
+  });
+
   test('label helpers fall back to raw values', () {
     final l10n = AppLocalizationsEn();
     expect(youTubeUploadStatusLabel(l10n, 'odd'), 'odd');
@@ -480,6 +685,8 @@ void main() {
         'The exported file is no longer in the project.');
     expect(youTubeUploadErrorLabel(l10n, 'unsupported_file_type'),
         'This export type cannot be uploaded to YouTube.');
+    expect(youTubeUploadErrorLabel(l10n, 'invalid_thumbnail'),
+        'The thumbnail could not be uploaded. Choose a PNG or JPEG image up to 2 MB.');
     expect(youTubeUploadErrorLabel(l10n, 'youtube_api'),
         'The YouTube upload failed. Try again later.');
     final published = YouTubeUpload.fromJson(

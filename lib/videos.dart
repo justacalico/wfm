@@ -451,12 +451,13 @@ class _VideoManageTabState extends State<VideoManageTab> {
         context: context,
         builder: (_) => YouTubeEditDialog(
               upload: upload,
-              onSave: (title, description, privacy, showOnWfm) => Api.i
-                  .updateYouTubeUpload(upload.id,
+              onSave: (title, description, privacy, showOnWfm, thumbnail) =>
+                  Api.i.updateYouTubeUpload(upload.id,
                       title: title,
                       description: description,
                       privacy: privacy,
-                      showOnWfm: showOnWfm),
+                      showOnWfm: showOnWfm,
+                      thumbnail: thumbnail),
             ));
     if (updated != null) _load();
   }

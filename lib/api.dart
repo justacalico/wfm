@@ -304,6 +304,18 @@ class YouTubeConnection {
         ];
 }
 
+class YouTubeThumbnailInput {
+  final String name, projectPath;
+  final Uint8List bytes;
+  const YouTubeThumbnailInput.local(this.name, this.bytes) : projectPath = '';
+  YouTubeThumbnailInput.project(this.projectPath)
+      : name = '',
+        bytes = Uint8List(0);
+  Map<String, String> toJson() => projectPath.isNotEmpty
+      ? {'thumbnailPath': projectPath}
+      : {'thumbnailData': base64Encode(bytes)};
+}
+
 class YouTubeUpload {
   final String id,
       userId,
@@ -316,10 +328,11 @@ class YouTubeUpload {
       privacy,
       status,
       error,
-      videoId;
+      videoId,
+      thumbnailMime;
   final bool showOnWfm;
   final double progress;
-  final int attempts, createdAt, updatedAt, finishedAt;
+  final int attempts, createdAt, updatedAt, finishedAt, thumbnailSize;
   YouTubeUpload.fromJson(Map<String, dynamic> j)
       : id = j['id'] ?? '',
         userId = j['userId'] ?? '',
@@ -333,6 +346,8 @@ class YouTubeUpload {
         status = j['status'] ?? '',
         error = j['error'] ?? '',
         videoId = j['videoId'] ?? '',
+        thumbnailMime = j['thumbnailMime'] ?? '',
+        thumbnailSize = j['thumbnailSize'] ?? 0,
         showOnWfm = j['showOnWfm'] == true,
         progress = (j['progress'] ?? 0).toDouble(),
         attempts = j['attempts'] ?? 0,
@@ -342,6 +357,7 @@ class YouTubeUpload {
   bool get active =>
       status == 'queued' || status == 'uploading' || status == 'processing';
   bool get needsReconnect => status == 'auth_required';
+  bool get hasThumbnail => thumbnailMime.isNotEmpty;
 }
 
 class Video extends YouTubeUpload {
@@ -1840,6 +1856,7 @@ class Api {
     required String privacy,
     bool showOnWfm = false,
     String accountId = '',
+    YouTubeThumbnailInput? thumbnail,
   }) async =>
       YouTubeUpload.fromJson(
         await post('/renders/$renderId/youtube', {
@@ -1848,6 +1865,7 @@ class Api {
           'privacy': privacy,
           'showOnWfm': showOnWfm,
           if (accountId.isNotEmpty) 'accountId': accountId,
+          if (thumbnail != null) ...thumbnail.toJson(),
         }),
       );
 
@@ -1859,6 +1877,7 @@ class Api {
     required String privacy,
     bool showOnWfm = false,
     String accountId = '',
+    YouTubeThumbnailInput? thumbnail,
   }) async =>
       YouTubeUpload.fromJson(
         await post('/projects/$projectId/youtube', {
@@ -1868,6 +1887,7 @@ class Api {
           'privacy': privacy,
           'showOnWfm': showOnWfm,
           if (accountId.isNotEmpty) 'accountId': accountId,
+          if (thumbnail != null) ...thumbnail.toJson(),
         }),
       );
 
@@ -1877,6 +1897,7 @@ class Api {
     required String description,
     required String privacy,
     bool? showOnWfm,
+    YouTubeThumbnailInput? thumbnail,
   }) async =>
       YouTubeUpload.fromJson(
         await patch('/youtube/uploads/$id', {
@@ -1884,6 +1905,7 @@ class Api {
           'description': description,
           'privacy': privacy,
           if (showOnWfm != null) 'showOnWfm': showOnWfm,
+          if (thumbnail != null) ...thumbnail.toJson(),
         }),
       );
 

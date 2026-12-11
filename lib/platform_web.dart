@@ -115,6 +115,13 @@ Future<List<PickedFile>> pickFiles(
   return done.future;
 }
 
+Future<Uint8List> pickedFileBytes(PickedFile f) async {
+  final file = f.file;
+  if (file == null) return f.bytes;
+  final data = await file.arrayBuffer().toDart;
+  return data.toDart.asUint8List();
+}
+
 /// Upload a picked file with byte-level progress. File-backed picks go over
 /// XMLHttpRequest (fetch cannot report upload progress); byte-backed picks go
 /// through the Api client and report coarse start/done marks.

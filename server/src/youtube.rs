@@ -20,6 +20,7 @@ use crate::provider::{ProviderResult, ProviderService};
 pub use crate::provider::AUTH_REQUIRED;
 pub const QUOTA_EXCEEDED: &str = "quota_exceeded";
 pub const INVALID_METADATA: &str = "invalid_metadata";
+pub const INVALID_THUMBNAIL: &str = "invalid_thumbnail";
 pub const UNSUPPORTED_FILE_TYPE: &str = "unsupported_file_type";
 pub const NETWORK_ERROR: &str = "network_error";
 pub const EXPORT_MISSING: &str = "export_missing";
@@ -487,6 +488,84 @@ pub fn supported_export(path: &str) -> bool {
     supported_video(path)
 }
 
+pub const MAX_THUMBNAIL_SIZE: usize = 2 * 1024 * 1024;
+
+pub fn thumbnail_mime(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.len() < 4 || bytes.len() > MAX_THUMBNAIL_SIZE {
+        return None;
+    }
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return Some("image/png");
+    }
+    if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+        return Some("image/jpeg");
+    }
+    None
+}
+
+pub fn thumbnail_key(upload_id: &str) -> String {
+    format!("youtube-thumbnails/{upload_id}")
+}
+
+pub async fn store_thumbnail(
+    state: &AppState,
+    upload_id: &str,
+    bytes: &[u8],
+) -> Result<&'static str, String> {
+    let mime = thumbnail_mime(bytes).ok_or_else(|| INVALID_THUMBNAIL.to_string())?;
+    let mut data = bytes;
+    state
+        .blobs
+        .put(&thumbnail_key(upload_id), bytes.len() as u64, &mut data)
+        .await?;
+    Ok(mime)
+}
+
+async fn stored_thumbnail(state: &Arc<AppState>, upload_id: &str) -> ProviderResult<Vec<u8>> {
+    let (_, mut stream) = state
+        .blobs
+        .get(&thumbnail_key(upload_id))
+        .await
+        .map_err(|_| ProviderError(INVALID_THUMBNAIL))?;
+    let mut bytes = Vec::new();
+    while let Some(chunk) = stream.next().await {
+        bytes.extend_from_slice(&chunk.map_err(|_| ProviderError(NETWORK_ERROR))?);
+    }
+    if bytes.is_empty() {
+        return err(INVALID_THUMBNAIL);
+    }
+    Ok(bytes)
+}
+
+pub async fn set_video_thumbnail(
+    state: &Arc<AppState>,
+    job: &YouTubeUpload,
+    bytes: Vec<u8>,
+    mime: &str,
+) -> ProviderResult<()> {
+    let mut conn = upload_account(state, job).await?;
+    let access = access_token(state, &mut conn).await?;
+    let resp = reqwest::Client::new()
+        .post(format!(
+            "{}/thumbnails/set?videoId={}",
+            state.cfg.youtube_upload_base.trim_end_matches('/'),
+            enc(&job.video_id)
+        ))
+        .bearer_auth(access)
+        .header(header::CONTENT_TYPE, mime)
+        .body(bytes)
+        .send()
+        .await
+        .map_err(|_| ProviderError(NETWORK_ERROR))?;
+    response_json(resp).await?;
+    Ok(())
+}
+
+async fn upload_stored_thumbnail(state: &Arc<AppState>, job: &YouTubeUpload) -> ProviderResult<()> {
+    let bytes = stored_thumbnail(state, &job.id).await?;
+    set_video_thumbnail(state, job, bytes, &job.thumbnail_mime).await
+}
+
 enum Probe {
     At(u64),
     Complete(Value),
@@ -813,6 +892,19 @@ async fn poll_processing(state: &Arc<AppState>, mut job: YouTubeUpload) {
             job.updated_at = AppState::now();
             match status {
                 "processed" => {
+                    if !job.thumbnail_mime.is_empty() {
+                        match upload_stored_thumbnail(state, &job).await {
+                            Ok(()) => {}
+                            Err(e) if e.0 == NETWORK_ERROR => {
+                                retry_later(state, job, e.0).await;
+                                return;
+                            }
+                            Err(e) => {
+                                finish_error(state, job, e.0).await;
+                                return;
+                            }
+                        }
+                    }
                     job.status = "published".into();
                     job.progress = 1.0;
                     job.error.clear();
@@ -972,6 +1064,15 @@ mod tests {
     }
 
     #[test]
+    fn thumbnail_validation() {
+        assert_eq!(thumbnail_mime(b"\x89PNG\r\n\x1a\nrest"), Some("image/png"));
+        assert_eq!(thumbnail_mime(b"\xff\xd8\xff\xe0"), Some("image/jpeg"));
+        assert_eq!(thumbnail_mime(b"gif89"), None);
+        assert_eq!(thumbnail_mime(b"abc"), None);
+        assert_eq!(thumbnail_mime(&vec![0xff; MAX_THUMBNAIL_SIZE + 1]), None);
+    }
+
+    #[test]
     fn auth_url_and_redirect() {
         let mut c = cfg();
         c.youtube_redirect_uri = "https://wfm.example/api/youtube/callback".into();
@@ -1058,6 +1159,8 @@ mod tests {
             error: String::new(),
             upload_url_enc: "session".into(),
             video_id: String::new(),
+            thumbnail_mime: String::new(),
+            thumbnail_size: 0,
             attempts: 0,
             created_at: 1,
             updated_at: 1,
@@ -1074,6 +1177,7 @@ mod tests {
         revoked: std::sync::Mutex<Vec<String>>,
         metadata: std::sync::Mutex<Vec<Value>>,
         updates: std::sync::Mutex<Vec<Value>>,
+        thumbnails: std::sync::Mutex<Vec<(String, String, Vec<u8>)>>,
         uploads: std::sync::Mutex<Vec<(String, usize)>>,
         active_uploads: std::sync::atomic::AtomicUsize,
         max_uploads: std::sync::atomic::AtomicUsize,
@@ -1162,6 +1266,25 @@ mod tests {
         axum::Json(value)
     }
 
+    async fn mock_thumbnail_set(
+        axum::extract::State(mock): axum::extract::State<Arc<MockGoogle>>,
+        axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>,
+        headers: HeaderMap,
+        body: Bytes,
+    ) -> axum::Json<Value> {
+        let mime = headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+        mock.thumbnails.lock().unwrap().push((
+            q.get("videoId").cloned().unwrap_or_default(),
+            mime,
+            body.to_vec(),
+        ));
+        axum::Json(json!({"items": []}))
+    }
+
     async fn mock_upload(
         axum::extract::State(mock): axum::extract::State<Arc<MockGoogle>>,
         headers: HeaderMap,
@@ -1226,6 +1349,7 @@ mod tests {
                     .post(mock_videos_post)
                     .put(mock_videos_put),
             )
+            .route("/thumbnails/set", axum::routing::post(mock_thumbnail_set))
             .route("/upload/session", axum::routing::put(mock_upload))
             .route("/revoke", axum::routing::post(mock_revoke))
             .with_state(mock.clone());
@@ -1372,6 +1496,8 @@ mod tests {
             error: String::new(),
             upload_url_enc: upload_url,
             video_id: String::new(),
+            thumbnail_mime: String::new(),
+            thumbnail_size: 0,
             attempts: 0,
             created_at: 1,
             updated_at: 1,
@@ -1424,6 +1550,12 @@ mod tests {
     async fn upload_refreshes_streams_resumably_and_reaches_published() {
         let (base, mock) = mock_google(false).await;
         let (state, upload) = fixture(&base, String::new(), "queued").await;
+        let thumb = b"\x89PNG\r\n\x1a\nthumbnail";
+        let mime = store_thumbnail(&state, &upload.id, thumb).await.unwrap();
+        let mut with_thumbnail = upload.clone();
+        with_thumbnail.thumbnail_mime = mime.into();
+        with_thumbnail.thumbnail_size = thumb.len() as i64;
+        state.db.youtube_upload_save(&with_thumbnail).await.unwrap();
         drain_uploads(&state).await;
         let got = state.db.youtube_upload_by_id(&upload.id).await.unwrap();
         assert_eq!(got.status, "published");
@@ -1443,6 +1575,12 @@ mod tests {
         assert_eq!(mock.uploads.lock().unwrap().len(), 1);
         assert_eq!(mock.uploads.lock().unwrap()[0].0, "bytes 0-4/5");
         assert_eq!(mock.uploads.lock().unwrap()[0].1, 5);
+        let thumbnails = mock.thumbnails.lock().unwrap();
+        assert_eq!(thumbnails.len(), 1);
+        assert_eq!(thumbnails[0].0, "video-1");
+        assert_eq!(thumbnails[0].1, "image/png");
+        assert_eq!(thumbnails[0].2, thumb);
+        drop(thumbnails);
         let audit = state
             .db
             .audit_list(

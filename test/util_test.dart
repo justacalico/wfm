@@ -104,6 +104,15 @@ void main() {
     final files = await pickFiles();
     expect(files.single.name, 'a.txt');
     expect(files.single.bytes, [1]);
+    expect(await pickedFileBytes(files.single), [1]);
+    final disk = File(
+        '${Directory.systemTemp.path}/picked-${DateTime.now().microsecondsSinceEpoch}.bin');
+    disk.writeAsBytesSync([2, 3]);
+    addTearDown(() => disk.deleteSync());
+    expect(
+        await pickedFileBytes(
+            PickedFile('disk.bin', Uint8List(0), path: disk.path)),
+        [2, 3]);
     openExternalForTesting = null;
     pickFilesForTesting = null;
   });

@@ -1,11 +1,12 @@
 use std::sync::Arc;
 
 use axum::body::{Body, Bytes};
-use axum::extract::{Path, Query, State};
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{delete, get, patch, post, put};
 use axum::{Json, Router};
+use base64::Engine;
 use futures::StreamExt;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -224,9 +225,18 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/youtube/disconnect", post(youtube_disconnect))
         .route("/videos", get(list_videos))
         .route("/youtube/uploads", get(list_youtube_uploads))
-        .route("/youtube/uploads/{id}", patch(update_youtube_upload))
-        .route("/projects/{id}/youtube", post(create_youtube_file_upload))
-        .route("/renders/{id}/youtube", post(create_youtube_upload))
+        .route(
+            "/youtube/uploads/{id}",
+            patch(update_youtube_upload).layer(DefaultBodyLimit::max(4 * 1024 * 1024)),
+        )
+        .route(
+            "/projects/{id}/youtube",
+            post(create_youtube_file_upload).layer(DefaultBodyLimit::max(4 * 1024 * 1024)),
+        )
+        .route(
+            "/renders/{id}/youtube",
+            post(create_youtube_upload).layer(DefaultBodyLimit::max(4 * 1024 * 1024)),
+        )
         .route("/settings", get(get_settings).put(put_settings))
         .route("/proxy-queue", get(proxy_queue))
         .route("/shortcuts", get(get_shortcuts).put(put_shortcuts))
@@ -7788,6 +7798,8 @@ mod tests {
                 privacy: "private".into(),
                 account_id: String::new(),
                 show_on_wfm: None,
+                thumbnail_data: String::new(),
+                thumbnail_path: String::new(),
             }),
         )
         .await;
@@ -7802,6 +7814,8 @@ mod tests {
                 privacy: "school".into(),
                 account_id: String::new(),
                 show_on_wfm: None,
+                thumbnail_data: String::new(),
+                thumbnail_path: String::new(),
             }),
         )
         .await;
@@ -7817,6 +7831,8 @@ mod tests {
                 privacy: "private".into(),
                 account_id: String::new(),
                 show_on_wfm: None,
+                thumbnail_data: String::new(),
+                thumbnail_path: String::new(),
             }),
         )
         .await;
@@ -7832,6 +7848,8 @@ mod tests {
                 privacy: "unlisted".into(),
                 account_id: String::new(),
                 show_on_wfm: None,
+                thumbnail_data: String::new(),
+                thumbnail_path: String::new(),
             }),
         )
         .await;
@@ -7859,6 +7877,8 @@ mod tests {
                 privacy: "private".into(),
                 account_id: String::new(),
                 show_on_wfm: None,
+                thumbnail_data: String::new(),
+                thumbnail_path: String::new(),
             }),
         )
         .await;
@@ -7906,6 +7926,8 @@ mod tests {
                 privacy: "private".into(),
                 account_id: String::new(),
                 show_on_wfm: None,
+                thumbnail_data: String::new(),
+                thumbnail_path: String::new(),
             }),
         )
         .await;
@@ -7925,6 +7947,8 @@ mod tests {
                 privacy: "private".into(),
                 account_id: String::new(),
                 show_on_wfm: None,
+                thumbnail_data: String::new(),
+                thumbnail_path: String::new(),
             }),
         )
         .await;
@@ -7945,6 +7969,8 @@ mod tests {
                 privacy: "private".into(),
                 account_id: String::new(),
                 show_on_wfm: None,
+                thumbnail_data: String::new(),
+                thumbnail_path: String::new(),
             }),
         )
         .await;
@@ -7961,28 +7987,54 @@ mod tests {
         }))
     }
 
+    #[derive(Default)]
+    struct YouTubeUpdateMock {
+        updates: Mutex<Vec<Value>>,
+        thumbnails: Mutex<Vec<(String, String, Vec<u8>)>>,
+    }
+
     async fn mock_youtube_video_put(
-        State(updates): State<Arc<Mutex<Vec<Value>>>>,
+        State(mock): State<Arc<YouTubeUpdateMock>>,
         Json(value): Json<Value>,
     ) -> Json<Value> {
-        updates.lock().unwrap().push(value.clone());
+        mock.updates.lock().unwrap().push(value.clone());
         Json(value)
     }
 
-    async fn youtube_update_mock() -> (String, Arc<Mutex<Vec<Value>>>) {
+    async fn mock_youtube_thumbnail_set(
+        State(mock): State<Arc<YouTubeUpdateMock>>,
+        Query(q): Query<HashMap<String, String>>,
+        headers: HeaderMap,
+        body: Bytes,
+    ) -> Json<Value> {
+        let mime = headers
+            .get(header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or("")
+            .to_string();
+        mock.thumbnails.lock().unwrap().push((
+            q.get("videoId").cloned().unwrap_or_default(),
+            mime,
+            body.to_vec(),
+        ));
+        Json(json!({"items": []}))
+    }
+
+    async fn youtube_update_mock() -> (String, Arc<YouTubeUpdateMock>) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
-        let updates = Arc::new(Mutex::new(Vec::new()));
+        let mock = Arc::new(YouTubeUpdateMock::default());
         let app = Router::new()
             .route(
                 "/videos",
                 get(mock_youtube_video_get).put(mock_youtube_video_put),
             )
-            .with_state(updates.clone());
+            .route("/thumbnails/set", post(mock_youtube_thumbnail_set))
+            .with_state(mock.clone());
         tokio::spawn(async move {
             axum::serve(listener, app).await.unwrap();
         });
-        (format!("http://{addr}"), updates)
+        (format!("http://{addr}"), mock)
     }
 
     fn published_youtube_upload(user: &User, project: &Project) -> model::YouTubeUpload {
@@ -8002,6 +8054,8 @@ mod tests {
             error: String::new(),
             upload_url_enc: String::new(),
             video_id: "video-1".into(),
+            thumbnail_mime: String::new(),
+            thumbnail_size: 0,
             attempts: 1,
             created_at: 1,
             updated_at: 1,
@@ -8013,10 +8067,11 @@ mod tests {
     async fn youtube_video_update_edits_metadata_and_enforces_ownership() {
         let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let (base, updates) = youtube_update_mock().await;
+        let (base, youtube_mock) = youtube_update_mock().await;
         let mut s = state(&dir);
         configure_youtube(&mut s);
-        Arc::get_mut(&mut s).unwrap().cfg.youtube_api_base = base;
+        Arc::get_mut(&mut s).unwrap().cfg.youtube_api_base = base.clone();
+        Arc::get_mut(&mut s).unwrap().cfg.youtube_upload_base = base;
         let student = user(Role::Student);
         let other = user(Role::Student);
         s.db.create_user(&student, "h").await.unwrap();
@@ -8050,6 +8105,8 @@ mod tests {
                 privacy: "private".into(),
                 account_id: String::new(),
                 show_on_wfm: None,
+                thumbnail_data: String::new(),
+                thumbnail_path: String::new(),
             }),
         )
         .await;
@@ -8064,6 +8121,8 @@ mod tests {
                 privacy: "private".into(),
                 account_id: String::new(),
                 show_on_wfm: None,
+                thumbnail_data: String::new(),
+                thumbnail_path: String::new(),
             }),
         )
         .await;
@@ -8083,10 +8142,29 @@ mod tests {
                 privacy: "private".into(),
                 account_id: String::new(),
                 show_on_wfm: None,
+                thumbnail_data: String::new(),
+                thumbnail_path: String::new(),
             }),
         )
         .await;
         assert_eq!(conflict.status(), StatusCode::CONFLICT);
+        let pending_thumbnail = update_youtube_upload(
+            State(s.clone()),
+            session(&student),
+            Path(pending.id.clone()),
+            Json(YouTubeUploadReq {
+                title: "Final".into(),
+                description: "Description".into(),
+                privacy: "private".into(),
+                account_id: String::new(),
+                show_on_wfm: None,
+                thumbnail_data: base64::engine::general_purpose::STANDARD
+                    .encode([0xff, 0xd8, 0xff, 0xe0]),
+                thumbnail_path: String::new(),
+            }),
+        )
+        .await;
+        assert_eq!(pending_thumbnail.status(), StatusCode::CONFLICT);
 
         let updated = update_youtube_upload(
             State(s.clone()),
@@ -8098,6 +8176,8 @@ mod tests {
                 privacy: "unlisted".into(),
                 account_id: String::new(),
                 show_on_wfm: None,
+                thumbnail_data: String::new(),
+                thumbnail_path: String::new(),
             }),
         )
         .await;
@@ -8110,7 +8190,7 @@ mod tests {
         assert_eq!(stored.title, "New title");
         assert_eq!(stored.description, "New description");
         assert_eq!(stored.privacy, "unlisted");
-        let sent = updates.lock().unwrap()[0].clone();
+        let sent = youtube_mock.updates.lock().unwrap()[0].clone();
         assert_eq!(sent["id"], "video-1");
         assert_eq!(sent["snippet"]["title"], "New title");
         assert_eq!(sent["snippet"]["categoryId"], "22");
@@ -8118,7 +8198,7 @@ mod tests {
         assert_eq!(sent["status"]["privacyStatus"], "unlisted");
         assert_eq!(sent["status"]["embeddable"], true);
 
-        let sent_before = updates.lock().unwrap().len();
+        let sent_before = youtube_mock.updates.lock().unwrap().len();
         let private_share = update_youtube_upload(
             State(s.clone()),
             session(&student),
@@ -8129,6 +8209,8 @@ mod tests {
                 privacy: "private".into(),
                 account_id: String::new(),
                 show_on_wfm: Some(true),
+                thumbnail_data: String::new(),
+                thumbnail_path: String::new(),
             }),
         )
         .await;
@@ -8144,6 +8226,8 @@ mod tests {
                 privacy: "unlisted".into(),
                 account_id: String::new(),
                 show_on_wfm: Some(true),
+                thumbnail_data: String::new(),
+                thumbnail_path: String::new(),
             }),
         )
         .await;
@@ -8154,7 +8238,37 @@ mod tests {
                 .unwrap()
                 .show_on_wfm
         );
-        assert_eq!(updates.lock().unwrap().len(), sent_before);
+        assert_eq!(youtube_mock.updates.lock().unwrap().len(), sent_before);
+
+        let thumb = [0xff, 0xd8, 0xff, 0xe0, 1, 2];
+        let thumbnailed = update_youtube_upload(
+            State(s.clone()),
+            session(&student),
+            Path(upload.id.clone()),
+            Json(YouTubeUploadReq {
+                title: "New title".into(),
+                description: "New description".into(),
+                privacy: "unlisted".into(),
+                account_id: String::new(),
+                show_on_wfm: None,
+                thumbnail_data: base64::engine::general_purpose::STANDARD.encode(thumb),
+                thumbnail_path: String::new(),
+            }),
+        )
+        .await;
+        assert_eq!(thumbnailed.status(), StatusCode::OK);
+        let body = body_json(thumbnailed).await;
+        assert_eq!(body["thumbnailMime"], "image/jpeg");
+        assert_eq!(body["thumbnailSize"], thumb.len() as i64);
+        let stored = s.db.youtube_upload_by_id(&upload.id).await.unwrap();
+        assert_eq!(stored.thumbnail_mime, "image/jpeg");
+        assert_eq!(stored.thumbnail_size, thumb.len() as i64);
+        let sent_thumbnails = youtube_mock.thumbnails.lock().unwrap();
+        assert_eq!(sent_thumbnails.len(), 1);
+        assert_eq!(sent_thumbnails[0].0, "video-1");
+        assert_eq!(sent_thumbnails[0].1, "image/jpeg");
+        assert_eq!(sent_thumbnails[0].2, thumb);
+        drop(sent_thumbnails);
 
         let videos = list_videos(
             State(s.clone()),
@@ -8195,6 +8309,8 @@ mod tests {
                 privacy: "unlisted".into(),
                 account_id: String::new(),
                 show_on_wfm: Some(false),
+                thumbnail_data: String::new(),
+                thumbnail_path: String::new(),
             }),
         )
         .await;
@@ -8218,7 +8334,111 @@ mod tests {
             )
             .await
             .unwrap();
-        assert_eq!(audit.len(), 3);
+        assert_eq!(audit.len(), 4);
+    }
+
+    #[tokio::test]
+    async fn youtube_thumbnail_inputs_are_validated_and_stored() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut s = state(&dir);
+        configure_youtube(&mut s);
+        let student = user(Role::Student);
+        s.db.create_user(&student, "h").await.unwrap();
+        let p = project(&student);
+        s.db.create_project(&p).await.unwrap();
+        put_export(&s, &p, "Exports/final.mp4", b"video").await;
+        put_export(&s, &p, "Exports/other.mp4", b"video").await;
+        let png = b"\x89PNG\r\n\x1a\nthumbnail";
+        put_export(&s, &p, "Images/poster.png", png).await;
+        put_export(
+            &s,
+            &p,
+            "Images/big.png",
+            &vec![0xff; crate::youtube::MAX_THUMBNAIL_SIZE + 1],
+        )
+        .await;
+        let png64 = base64::engine::general_purpose::STANDARD.encode(png);
+
+        for (data, path) in [
+            (png64.clone(), "Images/poster.png".into()),
+            ("not base64".into(), String::new()),
+            (
+                base64::engine::general_purpose::STANDARD.encode(b"text"),
+                String::new(),
+            ),
+            (String::new(), "Images/missing.png".into()),
+            (String::new(), "../Images/poster.png".into()),
+            (String::new(), "Images/big.png".into()),
+        ] {
+            let rejected = create_youtube_file_upload(
+                State(s.clone()),
+                session(&student),
+                Path(p.id.clone()),
+                Json(YouTubeFileUploadReq {
+                    path: "Exports/final.mp4".into(),
+                    title: "final".into(),
+                    description: String::new(),
+                    privacy: "private".into(),
+                    account_id: String::new(),
+                    show_on_wfm: None,
+                    thumbnail_data: data,
+                    thumbnail_path: path,
+                }),
+            )
+            .await;
+            assert_eq!(rejected.status(), StatusCode::BAD_REQUEST);
+        }
+
+        let local = create_youtube_file_upload(
+            State(s.clone()),
+            session(&student),
+            Path(p.id.clone()),
+            Json(YouTubeFileUploadReq {
+                path: "Exports/final.mp4".into(),
+                title: "final".into(),
+                description: String::new(),
+                privacy: "private".into(),
+                account_id: String::new(),
+                show_on_wfm: None,
+                thumbnail_data: png64,
+                thumbnail_path: String::new(),
+            }),
+        )
+        .await;
+        assert_eq!(local.status(), StatusCode::OK);
+        let body = body_json(local).await;
+        assert_eq!(body["thumbnailMime"], "image/png");
+        assert_eq!(body["thumbnailSize"], png.len() as i64);
+        let id = body["id"].as_str().unwrap();
+        assert_eq!(
+            s.blobs
+                .head(&crate::youtube::thumbnail_key(id))
+                .await
+                .unwrap(),
+            png.len() as u64
+        );
+
+        let project_image = create_youtube_file_upload(
+            State(s.clone()),
+            session(&student),
+            Path(p.id.clone()),
+            Json(YouTubeFileUploadReq {
+                path: "Exports/other.mp4".into(),
+                title: "other".into(),
+                description: String::new(),
+                privacy: "private".into(),
+                account_id: String::new(),
+                show_on_wfm: None,
+                thumbnail_data: String::new(),
+                thumbnail_path: "Images/poster.png".into(),
+            }),
+        )
+        .await;
+        assert_eq!(project_image.status(), StatusCode::OK);
+        let body = body_json(project_image).await;
+        assert_eq!(body["thumbnailMime"], "image/png");
+        assert_eq!(body["thumbnailSize"], png.len() as i64);
     }
 
     #[tokio::test]
@@ -8263,6 +8483,8 @@ mod tests {
                 privacy: "unlisted".into(),
                 account_id: String::new(),
                 show_on_wfm: Some(true),
+                thumbnail_data: String::new(),
+                thumbnail_path: String::new(),
             }),
         )
         .await;
@@ -8299,6 +8521,8 @@ mod tests {
                     privacy: "private".into(),
                     account_id: account_id.into(),
                     show_on_wfm: None,
+                    thumbnail_data: String::new(),
+                    thumbnail_path: String::new(),
                 }),
             )
             .await;
@@ -8315,6 +8539,8 @@ mod tests {
                 privacy: "private".into(),
                 account_id: "account-two".into(),
                 show_on_wfm: None,
+                thumbnail_data: String::new(),
+                thumbnail_path: String::new(),
             }),
         )
         .await;
@@ -8352,6 +8578,8 @@ mod tests {
                     privacy: "private".into(),
                     account_id: String::new(),
                     show_on_wfm: None,
+                    thumbnail_data: String::new(),
+                    thumbnail_path: String::new(),
                 }),
             )
             .await;
@@ -8369,6 +8597,8 @@ mod tests {
                 privacy: "private".into(),
                 account_id: String::new(),
                 show_on_wfm: None,
+                thumbnail_data: String::new(),
+                thumbnail_path: String::new(),
             }),
         )
         .await;
@@ -8385,6 +8615,8 @@ mod tests {
                 privacy: "private".into(),
                 account_id: String::new(),
                 show_on_wfm: Some(true),
+                thumbnail_data: String::new(),
+                thumbnail_path: String::new(),
             }),
         )
         .await;
@@ -8401,6 +8633,8 @@ mod tests {
                 privacy: "unlisted".into(),
                 account_id: String::new(),
                 show_on_wfm: Some(true),
+                thumbnail_data: String::new(),
+                thumbnail_path: String::new(),
             }),
         )
         .await;
@@ -8423,6 +8657,8 @@ mod tests {
                 privacy: "private".into(),
                 account_id: String::new(),
                 show_on_wfm: None,
+                thumbnail_data: String::new(),
+                thumbnail_path: String::new(),
             }),
         )
         .await;
@@ -12639,6 +12875,124 @@ async fn list_videos(
     }
 }
 
+async fn youtube_thumbnail_bytes(
+    s: &AppState,
+    project: Option<&Project>,
+    data: &str,
+    path: &str,
+) -> Result<Option<Vec<u8>>, Response> {
+    let data = data.trim();
+    let path = path.trim();
+    if data.is_empty() && path.is_empty() {
+        return Ok(None);
+    }
+    if !data.is_empty() && !path.is_empty() {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            crate::youtube::INVALID_THUMBNAIL,
+        ));
+    }
+    let bytes = if !path.is_empty() {
+        let key = match files::clean_rel_key(path) {
+            Ok(k) => k,
+            Err(_) => {
+                return Err(err(
+                    StatusCode::BAD_REQUEST,
+                    crate::youtube::INVALID_THUMBNAIL,
+                ))
+            }
+        };
+        let Some(project) = project else {
+            return Err(err(
+                StatusCode::BAD_REQUEST,
+                crate::youtube::INVALID_THUMBNAIL,
+            ));
+        };
+        let object = match crate::cas::read_key(s, project, &key).await {
+            Ok(k) => k,
+            Err(_) => {
+                return Err(err(
+                    StatusCode::BAD_REQUEST,
+                    crate::youtube::INVALID_THUMBNAIL,
+                ))
+            }
+        };
+        let size = s.blobs.head(&object).await.unwrap_or(0);
+        if size == 0 || size > crate::youtube::MAX_THUMBNAIL_SIZE as u64 {
+            return Err(err(
+                StatusCode::BAD_REQUEST,
+                crate::youtube::INVALID_THUMBNAIL,
+            ));
+        }
+        let (_, mut stream) = match s.blobs.get(&object).await {
+            Ok(v) => v,
+            Err(_) => {
+                return Err(err(
+                    StatusCode::BAD_REQUEST,
+                    crate::youtube::INVALID_THUMBNAIL,
+                ))
+            }
+        };
+        let mut bytes = Vec::with_capacity(size as usize);
+        while let Some(chunk) = stream.next().await {
+            let Ok(chunk) = chunk else {
+                return Err(err(
+                    StatusCode::BAD_REQUEST,
+                    crate::youtube::INVALID_THUMBNAIL,
+                ));
+            };
+            bytes.extend_from_slice(&chunk);
+        }
+        bytes
+    } else {
+        match base64::engine::general_purpose::STANDARD.decode(data) {
+            Ok(v) => v,
+            Err(_) => {
+                return Err(err(
+                    StatusCode::BAD_REQUEST,
+                    crate::youtube::INVALID_THUMBNAIL,
+                ))
+            }
+        }
+    };
+    if crate::youtube::thumbnail_mime(&bytes).is_none() {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            crate::youtube::INVALID_THUMBNAIL,
+        ));
+    }
+    Ok(Some(bytes))
+}
+
+async fn store_youtube_thumbnail(
+    s: &AppState,
+    upload_id: &str,
+    bytes: &[u8],
+) -> Result<(&'static str, i64), Response> {
+    crate::youtube::store_thumbnail(s, upload_id, bytes)
+        .await
+        .map(|mime| (mime, bytes.len() as i64))
+        .map_err(|e| {
+            if e == crate::youtube::INVALID_THUMBNAIL {
+                err(StatusCode::BAD_REQUEST, crate::youtube::INVALID_THUMBNAIL)
+            } else {
+                err(StatusCode::INTERNAL_SERVER_ERROR, &e)
+            }
+        })
+}
+
+fn youtube_api_error_response(e: crate::provider::ProviderError) -> Response {
+    let status = match e.0 {
+        crate::youtube::AUTH_REQUIRED => StatusCode::FORBIDDEN,
+        crate::youtube::INVALID_METADATA | crate::youtube::INVALID_THUMBNAIL => {
+            StatusCode::BAD_REQUEST
+        }
+        crate::youtube::QUOTA_EXCEEDED => StatusCode::TOO_MANY_REQUESTS,
+        _ => StatusCode::BAD_GATEWAY,
+    };
+    err(status, e.0)
+}
+
 async fn update_youtube_upload(
     State(s): State<Arc<AppState>>,
     session: Session,
@@ -12683,27 +13037,64 @@ async fn update_youtube_upload(
     let description = req.description.trim();
     let metadata_changed =
         upload.title != title || upload.description != description || upload.privacy != privacy;
+    let thumbnail_changed =
+        !req.thumbnail_data.trim().is_empty() || !req.thumbnail_path.trim().is_empty();
     let published = upload.status == "published" && !upload.video_id.is_empty();
-    if metadata_changed && !published {
+    if (metadata_changed || thumbnail_changed) && !published {
         return err(StatusCode::CONFLICT, "YouTube video is not published");
     }
     if metadata_changed {
         if let Err(e) =
             crate::youtube::update_video_metadata(&s, &upload, title, description, privacy).await
         {
-            let status = match e.0 {
-                crate::youtube::AUTH_REQUIRED => StatusCode::FORBIDDEN,
-                crate::youtube::INVALID_METADATA => StatusCode::BAD_REQUEST,
-                crate::youtube::QUOTA_EXCEEDED => StatusCode::TOO_MANY_REQUESTS,
-                _ => StatusCode::BAD_GATEWAY,
-            };
-            return err(status, e.0);
+            return youtube_api_error_response(e);
         }
+    }
+    let mut next_thumbnail = None;
+    if thumbnail_changed {
+        let project = if req.thumbnail_path.trim().is_empty() {
+            None
+        } else {
+            match read_project(&s, &session, &upload.project_id).await {
+                Ok(p) => Some(p),
+                Err(r) => return r,
+            }
+        };
+        let bytes = match youtube_thumbnail_bytes(
+            &s,
+            project.as_ref(),
+            &req.thumbnail_data,
+            &req.thumbnail_path,
+        )
+        .await
+        {
+            Ok(Some(bytes)) => bytes,
+            Ok(None) => Vec::new(),
+            Err(r) => return r,
+        };
+        if bytes.is_empty() {
+            return err(StatusCode::BAD_REQUEST, crate::youtube::INVALID_THUMBNAIL);
+        }
+        let stored = match store_youtube_thumbnail(&s, &upload.id, &bytes).await {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
+        if published {
+            if let Err(e) = crate::youtube::set_video_thumbnail(&s, &upload, bytes, stored.0).await
+            {
+                return youtube_api_error_response(e);
+            }
+        }
+        next_thumbnail = Some(stored);
     }
     upload.title = title.into();
     upload.description = description.into();
     upload.privacy = privacy.into();
     upload.show_on_wfm = show_on_wfm;
+    if let Some((mime, size)) = next_thumbnail {
+        upload.thumbnail_mime = mime.into();
+        upload.thumbnail_size = size;
+    }
     upload.updated_at = AppState::now();
     if let Err(e) = s.db.youtube_upload_save(&upload).await {
         return db_resp(e);
@@ -12737,6 +13128,10 @@ struct YouTubeUploadReq {
     account_id: String,
     #[serde(rename = "showOnWfm", default)]
     show_on_wfm: Option<bool>,
+    #[serde(rename = "thumbnailData", default)]
+    thumbnail_data: String,
+    #[serde(rename = "thumbnailPath", default)]
+    thumbnail_path: String,
 }
 
 async fn insert_youtube_upload(
@@ -12798,9 +13193,28 @@ async fn insert_youtube_upload(
             return err(StatusCode::CONFLICT, "YouTube upload already queued");
         }
     }
+    let thumbnail_bytes =
+        match youtube_thumbnail_bytes(s, Some(project), &req.thumbnail_data, &req.thumbnail_path)
+            .await
+        {
+            Ok(v) => v,
+            Err(r) => return r,
+        };
+    let upload_id = model::new_id();
+    let mut thumbnail_mime = String::new();
+    let mut thumbnail_size = 0;
+    if let Some(bytes) = thumbnail_bytes {
+        match store_youtube_thumbnail(s, &upload_id, &bytes).await {
+            Ok((mime, size)) => {
+                thumbnail_mime = mime.into();
+                thumbnail_size = size;
+            }
+            Err(r) => return r,
+        }
+    }
     let now = AppState::now();
     let upload = model::YouTubeUpload {
-        id: model::new_id(),
+        id: upload_id.clone(),
         user_id: session.user.id.clone(),
         project_id: project.id.clone(),
         render_id: render_id.into(),
@@ -12815,12 +13229,20 @@ async fn insert_youtube_upload(
         error: String::new(),
         upload_url_enc: String::new(),
         video_id: String::new(),
+        thumbnail_mime,
+        thumbnail_size,
         attempts: 0,
         created_at: now,
         updated_at: now,
         finished_at: 0,
     };
     if let Err(e) = s.db.youtube_upload_create(&upload).await {
+        if !upload.thumbnail_mime.is_empty() {
+            let _ = s
+                .blobs
+                .delete(&crate::youtube::thumbnail_key(&upload_id))
+                .await;
+        }
         return db_resp(e);
     }
     s.audit(
@@ -12909,6 +13331,10 @@ struct YouTubeFileUploadReq {
     account_id: String,
     #[serde(rename = "showOnWfm", default)]
     show_on_wfm: Option<bool>,
+    #[serde(rename = "thumbnailData", default)]
+    thumbnail_data: String,
+    #[serde(rename = "thumbnailPath", default)]
+    thumbnail_path: String,
 }
 
 async fn create_youtube_file_upload(
@@ -12961,6 +13387,8 @@ async fn create_youtube_file_upload(
             privacy: req.privacy,
             account_id: req.account_id,
             show_on_wfm: req.show_on_wfm,
+            thumbnail_data: req.thumbnail_data,
+            thumbnail_path: req.thumbnail_path,
         },
     )
     .await

@@ -228,14 +228,17 @@ class _RenderQueueButtonState extends State<RenderQueueButton> {
         builder: (_) => YouTubeUploadDialog(
               initialTitle:
                   job.outputName.replaceFirst(RegExp(r'\.[^.]+$'), ''),
+              projectId: job.projectId,
               accounts: _state.value.youTubeAccounts,
-              onUpload: (title, description, privacy, showOnWfm, accountId) =>
+              onUpload: (title, description, privacy, showOnWfm, accountId,
+                      thumbnail) =>
                   Api.i.createYouTubeUpload(job.id,
                       title: title,
                       description: description,
                       privacy: privacy,
                       showOnWfm: showOnWfm,
-                      accountId: accountId),
+                      accountId: accountId,
+                      thumbnail: thumbnail),
             ));
     if (upload != null) await _load();
   }
@@ -246,12 +249,13 @@ class _RenderQueueButtonState extends State<RenderQueueButton> {
         context: context,
         builder: (_) => YouTubeEditDialog(
               upload: upload,
-              onSave: (title, description, privacy, showOnWfm) => Api.i
-                  .updateYouTubeUpload(upload.id,
+              onSave: (title, description, privacy, showOnWfm, thumbnail) =>
+                  Api.i.updateYouTubeUpload(upload.id,
                       title: title,
                       description: description,
                       privacy: privacy,
-                      showOnWfm: showOnWfm),
+                      showOnWfm: showOnWfm,
+                      thumbnail: thumbnail),
             ));
     if (updated != null) await _load();
   }
