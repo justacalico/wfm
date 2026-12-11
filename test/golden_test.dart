@@ -561,6 +561,7 @@ void main() {
       'createdAt': 1700000000,
     });
     await t.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
       supportedLocales: appLocales,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       theme: uploadTheme(theme),

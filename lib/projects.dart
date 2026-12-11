@@ -597,6 +597,8 @@ class _ProjectsPageState extends State<ProjectsPage> {
                     p.status == 'reviewed'
                         ? l10n.statusReviewed
                         : l10n.statusSubmitted,
+                    tone:
+                        p.status == 'reviewed' ? ChipTone.good : ChipTone.wait,
                   ),
                 ),
               if (p.finalState.isNotEmpty)
@@ -607,6 +609,9 @@ class _ProjectsPageState extends State<ProjectsPage> {
                     p.finalState == 'approved'
                         ? l10n.finalCutApproved
                         : l10n.finalCut,
+                    tone: p.finalState == 'approved'
+                        ? ChipTone.good
+                        : ChipTone.wait,
                   ),
                 ),
               const SizedBox(height: 4),
@@ -656,6 +661,9 @@ class _ProjectsPageState extends State<ProjectsPage> {
                           p.status == 'reviewed'
                               ? l10n.statusReviewed
                               : l10n.statusSubmitted,
+                          tone: p.status == 'reviewed'
+                              ? ChipTone.good
+                              : ChipTone.wait,
                         ),
                       ),
                     if (p.finalState.isNotEmpty)
@@ -666,6 +674,9 @@ class _ProjectsPageState extends State<ProjectsPage> {
                           p.finalState == 'approved'
                               ? l10n.finalCutApproved
                               : l10n.finalCut,
+                          tone: p.finalState == 'approved'
+                              ? ChipTone.good
+                              : ChipTone.wait,
                         ),
                       ),
                   ],
@@ -700,21 +711,23 @@ class _ProjectsPageState extends State<ProjectsPage> {
             children: [
               Row(
                 children: [
-                  const Icon(Icons.folder_outlined, size: 28),
-                  const Spacer(),
+                  const Icon(Icons.folder_outlined, size: 22),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      f.name,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
                   _folderMenu(f),
                 ],
               ),
-              const SizedBox(height: 8),
-              Text(
-                f.name,
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
+              const Spacer(),
             ],
           ),
         ),
@@ -893,6 +906,14 @@ class _ProjectsPageState extends State<ProjectsPage> {
           FloatingActionButton.extended(
             heroTag: 'new-folder',
             onPressed: _newFolder,
+            elevation: 0,
+            backgroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
+            foregroundColor: Theme.of(context).colorScheme.onSurface,
+            shape: StadiumBorder(
+              side: BorderSide(
+                color: Theme.of(context).colorScheme.outline,
+              ),
+            ),
             icon: const Icon(Icons.create_new_folder_outlined),
             label: Text(l10n.newFolder),
           ),
@@ -1029,17 +1050,36 @@ class _ProjectsPageState extends State<ProjectsPage> {
   }
 }
 
-Widget tagChip(BuildContext context, String t) {
+enum ChipTone { neutral, wait, good, bad }
+
+Widget tagChip(
+  BuildContext context,
+  String t, {
+  ChipTone tone = ChipTone.neutral,
+}) {
   final c = Theme.of(context).colorScheme;
+  final dark = c.brightness == Brightness.dark;
+  final (bg, fg) = switch (tone) {
+    ChipTone.bad => dark
+        ? (c.errorContainer, c.onErrorContainer)
+        : (const Color(0xFFBA1A1A), Colors.white),
+    ChipTone.good => dark
+        ? (const Color(0xFF1E4D36), const Color(0xFFB6E8C8))
+        : (const Color(0xFF146C43), Colors.white),
+    ChipTone.wait => dark
+        ? (c.secondaryContainer, c.onSecondaryContainer)
+        : (const Color(0xFF5B3CC4), Colors.white),
+    ChipTone.neutral => (c.surfaceContainerHigh, c.onSurface),
+  };
   return Container(
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
     decoration: BoxDecoration(
-      color: c.secondaryContainer,
+      color: bg,
       borderRadius: BorderRadius.circular(12),
     ),
     child: Text(
       t,
-      style: TextStyle(fontSize: 11, color: c.onSecondaryContainer),
+      style: TextStyle(fontSize: 11, color: fg, fontWeight: FontWeight.w600),
     ),
   );
 }
@@ -1373,285 +1413,303 @@ class _ProjectPageState extends State<ProjectPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return LayoutBuilder(builder: (context, box) {
-      final tight = box.maxWidth < 720;
-      return Scaffold(
-        appBar: AppBar(
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back),
-            onPressed: _close,
-          ),
-          title: Row(
-            children: [
-              Flexible(
-                child: Text(
-                  Privacy.projectLabel(l10n, _p),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              if (_p.template) ...[
-                const SizedBox(width: 8),
-                tagChip(context, l10n.template),
-              ],
-              if (!tight && _p.status != 'draft') ...[
-                const SizedBox(width: 8),
-                tagChip(
-                  context,
-                  _p.status == 'reviewed'
-                      ? l10n.statusReviewed
-                      : l10n.statusSubmitted,
-                ),
-              ],
-              if (!tight && _p.finalState.isNotEmpty) ...[
-                const SizedBox(width: 8),
-                tagChip(
-                  context,
-                  _p.finalState == 'approved'
-                      ? l10n.finalCutApproved
-                      : l10n.finalCut,
-                ),
-              ],
-              if (_info?.copy != null) ...[
-                const SizedBox(width: 8),
-                tagChip(context, l10n.assignment),
-              ],
-              if ((_info?.assignment.dueAt ?? 0) > 0 &&
-                  _info!.assignment.dueAt <
-                      DateTime.now().millisecondsSinceEpoch ~/ 1000) ...[
-                const SizedBox(width: 8),
-                tagChip(context, l10n.overdue),
-              ],
-            ],
-          ),
-          actions: [
-            if (!_p.editable)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Center(
+    return LayoutBuilder(
+      builder: (context, box) {
+        final tight = box.maxWidth < 720;
+        return Scaffold(
+          appBar: AppBar(
+            leading: IconButton(
+              icon: const Icon(Icons.arrow_back),
+              onPressed: _close,
+            ),
+            title: Row(
+              children: [
+                Flexible(
                   child: Text(
-                    l10n.readOnly,
-                    style: Theme.of(context).textTheme.labelSmall,
+                    Privacy.projectLabel(l10n, _p),
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
-              ),
-            if (_p.editable && !isMobile) ...[
-              if (tight)
-                IconButton(
-                  icon: const Icon(Icons.movie_edit, size: 20),
-                  tooltip: l10n.editInFilmcraft,
-                  onPressed: () =>
-                      _open(Api.i.projectUrl(_p.id, theme: _theme(context))),
-                )
-              else ...[
-                FilledButton.tonalIcon(
-                  onPressed: () =>
-                      _open(Api.i.projectUrl(_p.id, theme: _theme(context))),
-                  icon: const Icon(Icons.movie_edit, size: 18),
-                  label: Text(l10n.editInFilmcraft),
-                ),
-                const SizedBox(width: 8),
+                if (_p.template) ...[
+                  const SizedBox(width: 8),
+                  tagChip(context, l10n.template),
+                ],
+                if (!tight && _p.status != 'draft') ...[
+                  const SizedBox(width: 8),
+                  tagChip(
+                    context,
+                    _p.status == 'reviewed'
+                        ? l10n.statusReviewed
+                        : l10n.statusSubmitted,
+                    tone:
+                        _p.status == 'reviewed' ? ChipTone.good : ChipTone.wait,
+                  ),
+                ],
+                if (!tight && _p.finalState.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  tagChip(
+                    context,
+                    _p.finalState == 'approved'
+                        ? l10n.finalCutApproved
+                        : l10n.finalCut,
+                    tone: _p.finalState == 'approved'
+                        ? ChipTone.good
+                        : ChipTone.wait,
+                  ),
+                ],
+                if (_info?.copy != null) ...[
+                  const SizedBox(width: 8),
+                  tagChip(context, l10n.assignment),
+                ],
+                if ((_info?.assignment.dueAt ?? 0) > 0 &&
+                    _info!.assignment.dueAt <
+                        DateTime.now().millisecondsSinceEpoch ~/ 1000) ...[
+                  const SizedBox(width: 8),
+                  tagChip(context, l10n.overdue, tone: ChipTone.bad),
+                ],
               ],
-              if (!tight) ...[
-                IconButton(
-                  icon: const Icon(Icons.edit_note, size: 20),
-                  tooltip: l10n.openScript,
-                  onPressed: () =>
-                      _open(Api.i.scriptUrl(_p.id, theme: _theme(context))),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.view_carousel_outlined, size: 20),
-                  tooltip: l10n.openBoards,
-                  onPressed: () =>
-                      _open(Api.i.deckUrl(_p.id, theme: _theme(context))),
-                ),
-              ],
-            ],
-            if (_p.mine && !tight) ...[
-              if (_p.finalState != 'approved')
-                IconButton(
-                  icon: Icon(
-                    _p.finalState == 'final'
-                        ? Icons.undo_outlined
-                        : Icons.done_all_outlined,
-                    size: 20,
-                  ),
-                  tooltip: _p.finalState == 'final'
-                      ? l10n.removeFinalCut
-                      : l10n.markFinalCut,
-                  onPressed: _finalCut,
-                ),
-              if (_p.status != 'reviewed')
-                IconButton(
-                  icon: Icon(
-                    _p.status == 'submitted'
-                        ? Icons.undo_outlined
-                        : Icons.send_outlined,
-                    size: 20,
-                  ),
-                  tooltip: _p.status == 'submitted'
-                      ? l10n.withdrawSubmission
-                      : l10n.submitForReview,
-                  onPressed: _submitBlocked ? null : _submit,
-                ),
-            ],
-            if (!_p.mine &&
-                (Api.i.user?.isStaff ?? false) &&
-                _info?.assignment == null)
-              IconButton(
-                icon: Icon(
-                  _p.submitAllowed
-                      ? Icons.lock_open_outlined
-                      : Icons.lock_outlined,
-                  size: 20,
-                ),
-                tooltip: _p.submitAllowed
-                    ? l10n.closeSubmissions
-                    : l10n.openSubmissions,
-                onPressed: _toggleSubmitAllowed,
-              ),
-            if (!_p.mine &&
-                _p.status == 'submitted' &&
-                (Api.i.user?.isStaff ?? false)) ...[
-              IconButton(
-                icon: const Icon(Icons.check_circle_outline, size: 20),
-                tooltip: l10n.markReviewed,
-                onPressed: () => _review('reviewed'),
-              ),
-              IconButton(
-                icon: const Icon(Icons.undo_outlined, size: 20),
-                tooltip: l10n.returnToDraft,
-                onPressed: () => _review('draft'),
-              ),
-            ],
-            if (_p.mine)
-              IconButton(
-                icon: const Icon(Icons.share_outlined, size: 20),
-                tooltip: l10n.share,
-                onPressed: _share,
-              )
-            else ...[
-              if (_p.template)
+            ),
+            actions: [
+              if (!_p.editable)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: FilledButton.tonalIcon(
-                    onPressed: _duplicate,
-                    icon: const Icon(Icons.copy_outlined, size: 16),
-                    label: Text(l10n.useTemplate),
+                  child: Center(
+                    child: Text(
+                      l10n.readOnly,
+                      style: Theme.of(context).textTheme.labelSmall,
+                    ),
                   ),
-                )
-              else
+                ),
+              if (_p.editable && !isMobile) ...[
+                if (tight)
+                  IconButton(
+                    icon: const Icon(Icons.movie_edit, size: 20),
+                    tooltip: l10n.editInFilmcraft,
+                    onPressed: () =>
+                        _open(Api.i.projectUrl(_p.id, theme: _theme(context))),
+                  )
+                else ...[
+                  FilledButton.tonalIcon(
+                    onPressed: () =>
+                        _open(Api.i.projectUrl(_p.id, theme: _theme(context))),
+                    icon: const Icon(Icons.movie_edit, size: 18),
+                    label: Text(l10n.editInFilmcraft),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                if (!tight) ...[
+                  IconButton(
+                    icon: const Icon(Icons.edit_note, size: 20),
+                    tooltip: l10n.openScript,
+                    onPressed: () =>
+                        _open(Api.i.scriptUrl(_p.id, theme: _theme(context))),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.view_carousel_outlined, size: 20),
+                    tooltip: l10n.openBoards,
+                    onPressed: () =>
+                        _open(Api.i.deckUrl(_p.id, theme: _theme(context))),
+                  ),
+                ],
+              ],
+              if (_p.mine && !tight) ...[
+                if (_p.finalState != 'approved')
+                  IconButton(
+                    icon: Icon(
+                      _p.finalState == 'final'
+                          ? Icons.undo_outlined
+                          : Icons.done_all_outlined,
+                      size: 20,
+                    ),
+                    tooltip: _p.finalState == 'final'
+                        ? l10n.removeFinalCut
+                        : l10n.markFinalCut,
+                    onPressed: _finalCut,
+                  ),
+                if (_p.status != 'reviewed')
+                  IconButton(
+                    icon: Icon(
+                      _p.status == 'submitted'
+                          ? Icons.undo_outlined
+                          : Icons.send_outlined,
+                      size: 20,
+                    ),
+                    tooltip: _p.status == 'submitted'
+                        ? l10n.withdrawSubmission
+                        : l10n.submitForReview,
+                    onPressed: _submitBlocked ? null : _submit,
+                  ),
+              ],
+              if (!_p.mine &&
+                  (Api.i.user?.isStaff ?? false) &&
+                  _info?.assignment == null)
                 IconButton(
-                  icon: const Icon(Icons.copy_outlined, size: 20),
-                  tooltip: l10n.saveCopy,
-                  onPressed: _duplicate,
+                  icon: Icon(
+                    _p.submitAllowed
+                        ? Icons.lock_open_outlined
+                        : Icons.lock_outlined,
+                    size: 20,
+                  ),
+                  tooltip: _p.submitAllowed
+                      ? l10n.closeSubmissions
+                      : l10n.openSubmissions,
+                  onPressed: _toggleSubmitAllowed,
+                ),
+              if (!_p.mine &&
+                  _p.status == 'submitted' &&
+                  (Api.i.user?.isStaff ?? false)) ...[
+                IconButton(
+                  icon: const Icon(Icons.check_circle_outline, size: 20),
+                  tooltip: l10n.markReviewed,
+                  onPressed: () => _review('reviewed'),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.undo_outlined, size: 20),
+                  tooltip: l10n.returnToDraft,
+                  onPressed: () => _review('draft'),
+                ),
+              ],
+              if (_p.mine)
+                IconButton(
+                  icon: const Icon(Icons.share_outlined, size: 20),
+                  tooltip: l10n.share,
+                  onPressed: _share,
+                )
+              else ...[
+                if (_p.template)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: FilledButton.tonalIcon(
+                      onPressed: _duplicate,
+                      icon: const Icon(Icons.copy_outlined, size: 16),
+                      label: Text(l10n.useTemplate),
+                    ),
+                  )
+                else
+                  IconButton(
+                    icon: const Icon(Icons.copy_outlined, size: 20),
+                    tooltip: l10n.saveCopy,
+                    onPressed: _duplicate,
+                  ),
+              ],
+              if (_p.mine || _p.editable)
+                PopupMenuButton<String>(
+                  onSelected: (v) => switch (v) {
+                    'final' => _finalCut(),
+                    'submit' => _submit(),
+                    'rename' => _rename(),
+                    'dup' => _duplicate(),
+                    'tpl' => _toggleTemplate(),
+                    'assign' => showDialog(
+                        context: context,
+                        builder: (_) => _AssignDialog(project: _p),
+                      ),
+                    'backup' => _backup(),
+                    _ => _delete(),
+                  },
+                  itemBuilder: (_) => [
+                    if (_p.mine) ...[
+                      if (tight && _p.finalState != 'approved')
+                        PopupMenuItem(
+                          value: 'final',
+                          child: Text(
+                            _p.finalState == 'final'
+                                ? l10n.removeFinalCut
+                                : l10n.markFinalCut,
+                          ),
+                        ),
+                      if (tight && _p.status != 'reviewed')
+                        PopupMenuItem(
+                          value: 'submit',
+                          enabled: !_submitBlocked,
+                          child: Text(
+                            _p.status == 'submitted'
+                                ? l10n.withdrawSubmission
+                                : l10n.submitForReview,
+                          ),
+                        ),
+                      if (!Privacy.enabled)
+                        PopupMenuItem(
+                          value: 'rename',
+                          child: Text(l10n.rename),
+                        ),
+                      PopupMenuItem(value: 'dup', child: Text(l10n.duplicate)),
+                      PopupMenuItem(
+                        value: 'tpl',
+                        child: Text(
+                          _p.template ? l10n.unmarkTemplate : l10n.markTemplate,
+                        ),
+                      ),
+                      if (Api.i.user?.isStaff ?? false)
+                        PopupMenuItem(
+                          value: 'assign',
+                          child: Text(l10n.assign),
+                        ),
+                    ],
+                    if (_p.editable)
+                      PopupMenuItem(
+                        value: 'backup',
+                        child: Text(l10n.createBackup),
+                      ),
+                    if (_p.mine)
+                      PopupMenuItem(value: 'delete', child: Text(l10n.delete)),
+                  ],
                 ),
             ],
-            if (_p.mine || _p.editable)
-              PopupMenuButton<String>(
-                onSelected: (v) => switch (v) {
-                  'final' => _finalCut(),
-                  'submit' => _submit(),
-                  'rename' => _rename(),
-                  'dup' => _duplicate(),
-                  'tpl' => _toggleTemplate(),
-                  'assign' => showDialog(
-                      context: context,
-                      builder: (_) => _AssignDialog(project: _p),
+            bottom: PreferredSize(
+              preferredSize: const Size.fromHeight(40),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: SegmentedButton<int>(
+                      showSelectedIcon: false,
+                      segments: [
+                        ButtonSegment(
+                          value: 0,
+                          icon: const Icon(Icons.folder_outlined),
+                          label: Text(l10n.files),
+                        ),
+                        ButtonSegment(
+                          value: 3,
+                          icon: const Icon(Icons.checklist_outlined),
+                          label: Text(l10n.progress),
+                        ),
+                        ButtonSegment(
+                          value: 1,
+                          icon: const Icon(Icons.rocket_launch_outlined),
+                          label: Text(l10n.renders),
+                        ),
+                        ButtonSegment(
+                          value: 2,
+                          icon: const Icon(Icons.comment_outlined),
+                          label: Text(l10n.comments),
+                        ),
+                      ],
+                      selected: {_tab},
+                      onSelectionChanged: (s) => setState(() => _tab = s.first),
                     ),
-                  'backup' => _backup(),
-                  _ => _delete(),
-                },
-                itemBuilder: (_) => [
-                  if (_p.mine) ...[
-                    if (tight && _p.finalState != 'approved')
-                      PopupMenuItem(
-                        value: 'final',
-                        child: Text(_p.finalState == 'final'
-                            ? l10n.removeFinalCut
-                            : l10n.markFinalCut),
-                      ),
-                    if (tight && _p.status != 'reviewed')
-                      PopupMenuItem(
-                        value: 'submit',
-                        enabled: !_submitBlocked,
-                        child: Text(_p.status == 'submitted'
-                            ? l10n.withdrawSubmission
-                            : l10n.submitForReview),
-                      ),
-                    if (!Privacy.enabled)
-                      PopupMenuItem(value: 'rename', child: Text(l10n.rename)),
-                    PopupMenuItem(value: 'dup', child: Text(l10n.duplicate)),
-                    PopupMenuItem(
-                      value: 'tpl',
-                      child: Text(
-                        _p.template ? l10n.unmarkTemplate : l10n.markTemplate,
-                      ),
-                    ),
-                    if (Api.i.user?.isStaff ?? false)
-                      PopupMenuItem(value: 'assign', child: Text(l10n.assign)),
-                  ],
-                  if (_p.editable)
-                    PopupMenuItem(
-                      value: 'backup',
-                      child: Text(l10n.createBackup),
-                    ),
-                  if (_p.mine)
-                    PopupMenuItem(value: 'delete', child: Text(l10n.delete)),
-                ],
-              ),
-          ],
-          bottom: PreferredSize(
-            preferredSize: const Size.fromHeight(40),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: SegmentedButton<int>(
-                    segments: [
-                      ButtonSegment(
-                        value: 0,
-                        icon: const Icon(Icons.folder_outlined),
-                        label: Text(l10n.files),
-                      ),
-                      ButtonSegment(
-                        value: 3,
-                        icon: const Icon(Icons.checklist_outlined),
-                        label: Text(l10n.progress),
-                      ),
-                      ButtonSegment(
-                        value: 1,
-                        icon: const Icon(Icons.rocket_launch_outlined),
-                        label: Text(l10n.renders),
-                      ),
-                      ButtonSegment(
-                        value: 2,
-                        icon: const Icon(Icons.comment_outlined),
-                        label: Text(l10n.comments),
-                      ),
-                    ],
-                    selected: {_tab},
-                    onSelectionChanged: (s) => setState(() => _tab = s.first),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-        body: _tab == 0
-            ? FilesTab(
-                project: _p,
-                path: _filesPath,
-                onPath: (p) => _filesPath = p,
-              )
-            : _tab == 3
-                ? ProjectProgressTab(project: _p)
-                : _tab == 1
-                    ? RendersTab(project: _p)
-                    : CommentsTab(project: _p),
-      );
-    });
+          body: _tab == 0
+              ? FilesTab(
+                  project: _p,
+                  path: _filesPath,
+                  onPath: (p) => _filesPath = p,
+                )
+              : _tab == 3
+                  ? ProjectProgressTab(project: _p)
+                  : _tab == 1
+                      ? RendersTab(project: _p)
+                      : CommentsTab(project: _p),
+        );
+      },
+    );
   }
 }
 
@@ -2033,18 +2091,13 @@ class _FilesTabState extends State<FilesTab> {
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
                   child: Row(
                     children: [
-                      if (running)
-                        const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      else
-                        Icon(
-                          Icons.error_outline,
-                          size: 18,
-                          color: Theme.of(c).colorScheme.error,
-                        ),
+                      Icon(
+                        running
+                            ? Icons.cloud_upload_outlined
+                            : Icons.error_outline,
+                        size: 18,
+                        color: running ? cs.primary : cs.error,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                           child: Text(label, overflow: TextOverflow.ellipsis)),
@@ -2360,10 +2413,12 @@ class _FilesTabState extends State<FilesTab> {
                                 for (final e in _items!) _cell(context, l10n, e)
                               ],
                             )
-                          : ListView.builder(
+                          : ListView.separated(
                               key: PageStorageKey(
                                   'files-list-${widget.project.id}-$_path'),
                               itemCount: _items!.length,
+                              separatorBuilder: (_, __) =>
+                                  const Divider(height: 1),
                               itemBuilder: (c, i) => _tile(c, l10n, _items![i]),
                             ),
         ),
@@ -2729,13 +2784,22 @@ class _RendersTabState extends State<RendersTab> {
                       );
                     }
                     final j = jobs[i];
+                    final failed = j.status == 'failed';
                     return ListTile(
-                      leading: Icon(switch (j.status) {
-                        'done' => Icons.check_circle_outline,
-                        'failed' => Icons.error_outline,
-                        'canceled' => Icons.cancel_outlined,
-                        _ => Icons.timelapse,
-                      }),
+                      leading: Icon(
+                        switch (j.status) {
+                          'done' => Icons.check_circle_outline,
+                          'failed' => Icons.error_outline,
+                          'canceled' => Icons.cancel_outlined,
+                          'queued' => Icons.schedule,
+                          _ => Icons.timelapse,
+                        },
+                        color: failed
+                            ? Theme.of(c).colorScheme.error
+                            : j.status == 'done'
+                                ? Theme.of(c).colorScheme.primary
+                                : null,
+                      ),
                       title: Text(j.outputName),
                       subtitle: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2751,13 +2815,16 @@ class _RendersTabState extends State<RendersTab> {
                                   (_eta[j.id] ?? 0) > 0)
                                 l10n.etaLeft(fmtDur(_eta[j.id]!)),
                             ].join('  ·  '),
+                            style: failed
+                                ? TextStyle(
+                                    color: Theme.of(c).colorScheme.error)
+                                : null,
                           ),
-                          if (j.active)
+                          if (j.status == 'running' || j.status == 'queued')
                             Padding(
-                              padding: const EdgeInsets.only(top: 4),
+                              padding: const EdgeInsets.only(top: 6),
                               child: LinearProgressIndicator(
-                                value:
-                                    j.status == 'running' ? j.progress : null,
+                                value: j.status == 'running' ? j.progress : 0,
                               ),
                             ),
                           if (j.error.isNotEmpty)
@@ -4080,7 +4147,11 @@ class _AssignDialogState extends State<_AssignDialog> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             if (s.late) ...[
-                              tagChip(context, l10n.lateSubmission),
+                              tagChip(
+                                context,
+                                l10n.lateSubmission,
+                                tone: ChipTone.bad,
+                              ),
                               const SizedBox(width: 4),
                             ],
                             if (s.status != 'draft')
@@ -4089,6 +4160,9 @@ class _AssignDialogState extends State<_AssignDialog> {
                                 s.status == 'reviewed'
                                     ? l10n.statusReviewed
                                     : l10n.statusSubmitted,
+                                tone: s.status == 'reviewed'
+                                    ? ChipTone.good
+                                    : ChipTone.wait,
                               ),
                           ],
                         ),

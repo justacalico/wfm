@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import 'api.dart';
 import 'l10n/app_localizations.dart';
 import 'main.dart';
@@ -25,7 +26,10 @@ class ManagePage extends StatelessWidget {
     ];
     if (tabs.isEmpty) return Center(child: Text(l10n.nothingToManage));
     final tabBar = TabBar(
-        isScrollable: tight, tabs: [for (final t in tabs) Tab(text: t.$1)]);
+      isScrollable: true,
+      tabAlignment: TabAlignment.start,
+      tabs: [for (final t in tabs) Tab(text: t.$1)],
+    );
     final PreferredSizeWidget appBar =
         tight ? tabBar : AppBar(title: Text(l10n.manage), bottom: tabBar);
     return DefaultTabController(
@@ -48,7 +52,10 @@ class AccountsTab extends StatefulWidget {
 /// at depth 0, their children nested under them while `expanded` holds the
 /// parent's id. Accounts whose creator left the tree surface at the top level.
 List<(User, int)> accountTree(
-    List<User> users, String meId, Set<String> expanded) {
+  List<User> users,
+  String meId,
+  Set<String> expanded,
+) {
   final byParent = <String, List<User>>{};
   final ids = <String>{};
   for (final u in users) {
@@ -101,15 +108,22 @@ class _AccountsTabState extends State<AccountsTab> {
 
   Future<void> _create() async {
     final fields = await showDialog<Map<String, dynamic>>(
-        context: context, builder: (_) => const _AccountDialog());
+      context: context,
+      builder: (_) => const _AccountDialog(),
+    );
     if (fields == null || !mounted) return;
     try {
       if (fields['invite'] == '1') {
-        final code = await Api.i.inviteCreate(fields['role']!,
-            username: fields['username'] ?? '', name: fields['name'] ?? '');
+        final code = await Api.i.inviteCreate(
+          fields['role']!,
+          username: fields['username'] ?? '',
+          name: fields['name'] ?? '',
+        );
         if (mounted) {
           await showDialog(
-              context: context, builder: (_) => _InviteDoneDialog(code));
+            context: context,
+            builder: (_) => _InviteDoneDialog(code),
+          );
         }
       } else {
         await Api.i.createAccount(fields);
@@ -131,7 +145,9 @@ class _AccountsTabState extends State<AccountsTab> {
 
   Future<void> _edit(User u) async {
     final fields = await showDialog<Map<String, dynamic>>(
-        context: context, builder: (_) => _AccountDialog(existing: u));
+      context: context,
+      builder: (_) => _AccountDialog(existing: u),
+    );
     if (fields == null || !mounted) return;
     final q = int.tryParse('${fields.remove('quotaMb')}'.trim());
     if (q != null) fields['quotaBytes'] = q * 1048576;
@@ -145,12 +161,14 @@ class _AccountsTabState extends State<AccountsTab> {
 
   Future<void> _reset(User u) async {
     final pw = await promptText(
-        context,
-        context.l10n
-            .resetPasswordTitle(Privacy.user(context.l10n, u.id, u.username)),
-        context.l10n.newPassword,
-        '',
-        validPassword);
+      context,
+      context.l10n.resetPasswordTitle(
+        Privacy.user(context.l10n, u.id, u.username),
+      ),
+      context.l10n.newPassword,
+      '',
+      validPassword,
+    );
     if (pw == null || pw.isEmpty || !mounted) return;
     try {
       await Api.i.resetPassword(u.id, pw);
@@ -176,26 +194,36 @@ class _AccountsTabState extends State<AccountsTab> {
       final choice = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text(disabled
-              ? l10n.teacherCascadeDisableTitle
-              : l10n.teacherCascadeEnableTitle),
-          content: Text(disabled
-              ? l10n.teacherCascadeDisableBody(count)
-              : l10n.teacherCascadeEnableBody(count)),
+          title: Text(
+            disabled
+                ? l10n.teacherCascadeDisableTitle
+                : l10n.teacherCascadeEnableTitle,
+          ),
+          content: Text(
+            disabled
+                ? l10n.teacherCascadeDisableBody(count)
+                : l10n.teacherCascadeEnableBody(count),
+          ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx), child: Text(l10n.cancel)),
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(l10n.cancel),
+            ),
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: Text(disabled
-                  ? l10n.teacherCascadeDisableOnly
-                  : l10n.teacherCascadeEnableOnly),
+              child: Text(
+                disabled
+                    ? l10n.teacherCascadeDisableOnly
+                    : l10n.teacherCascadeEnableOnly,
+              ),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: Text(disabled
-                  ? l10n.teacherCascadeDisableAll(count)
-                  : l10n.teacherCascadeEnableAll(count)),
+              child: Text(
+                disabled
+                    ? l10n.teacherCascadeDisableAll(count)
+                    : l10n.teacherCascadeEnableAll(count),
+              ),
             ),
           ],
         ),
@@ -213,9 +241,9 @@ class _AccountsTabState extends State<AccountsTab> {
 
   Future<void> _delete(User u) async {
     final password = await showDialog<String>(
-        context: context,
-        builder: (_) =>
-            _DeleteAccountDialog(Privacy.userLabel(context.l10n, u)));
+      context: context,
+      builder: (_) => _DeleteAccountDialog(Privacy.userLabel(context.l10n, u)),
+    );
     if (password == null || !mounted) return;
     try {
       await Api.i.deleteAccount(u.id, password);
@@ -237,147 +265,199 @@ class _AccountsTabState extends State<AccountsTab> {
           : FloatingActionButton.extended(
               onPressed: _create,
               icon: const Icon(Icons.person_add),
-              label: Text(l10n.newAccount)),
+              label: Text(l10n.newAccount),
+            ),
       body: users == null
           ? const Center(child: CircularProgressIndicator())
           : users.isEmpty
               ? Center(child: Text(l10n.noAccounts))
-              : Builder(builder: (c) {
-                  final rows =
-                      accountTree(users, Api.i.user?.id ?? '', _expanded);
-                  final kids = <String, int>{};
-                  for (final u in users) {
-                    kids[u.createdBy] = (kids[u.createdBy] ?? 0) + 1;
-                  }
-                  return ListView.builder(
-                    itemCount: rows.length +
-                        (_invites.isEmpty ? 0 : _invites.length + 1),
-                    itemBuilder: (c, i) {
-                      if (i >= rows.length) {
-                        final j = i - rows.length;
-                        if (j == 0) {
-                          return Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-                            child: Text(l10n.invites,
-                                style: Theme.of(context).textTheme.titleSmall),
+              : Builder(
+                  builder: (c) {
+                    final rows = accountTree(
+                      users,
+                      Api.i.user?.id ?? '',
+                      _expanded,
+                    );
+                    final kids = <String, int>{};
+                    for (final u in users) {
+                      kids[u.createdBy] = (kids[u.createdBy] ?? 0) + 1;
+                    }
+                    return ListView.builder(
+                      itemCount: rows.length +
+                          (_invites.isEmpty ? 0 : _invites.length + 1),
+                      itemBuilder: (c, i) {
+                        if (i >= rows.length) {
+                          final j = i - rows.length;
+                          if (j == 0) {
+                            return Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+                              child: Text(
+                                l10n.invites,
+                                style: Theme.of(context).textTheme.titleSmall,
+                              ),
+                            );
+                          }
+                          final inv = _invites[j - 1];
+                          final now =
+                              DateTime.now().millisecondsSinceEpoch ~/ 1000;
+                          final status = inv.usedBy.isNotEmpty
+                              ? l10n.inviteUsedBy(
+                                  Privacy.user(
+                                    l10n,
+                                    inv.usedBy,
+                                    inv.usedByName.isNotEmpty
+                                        ? inv.usedByName
+                                        : inv.usedBy,
+                                  ),
+                                )
+                              : inv.expired(now)
+                                  ? l10n.expired
+                                  : l10n.pending;
+                          return ListTile(
+                            leading: const Icon(Icons.link),
+                            title: Text(
+                              '${inv.role}${inv.presetUsername.isNotEmpty ? "  ·  ${Privacy.user(l10n, 'invite-${inv.id}', inv.presetUsername)}" : ""}',
+                            ),
+                            subtitle: Text(
+                              '$status  ·  ${fmtTime(l10n, inv.expiresAt)}',
+                            ),
+                            trailing: inv.pending(now)
+                                ? IconButton(
+                                    icon: const Icon(Icons.delete_outline),
+                                    tooltip: l10n.revoke,
+                                    onPressed: () => _revoke(inv),
+                                  )
+                                : null,
                           );
                         }
-                        final inv = _invites[j - 1];
-                        final now =
-                            DateTime.now().millisecondsSinceEpoch ~/ 1000;
-                        final status = inv.usedBy.isNotEmpty
-                            ? l10n.inviteUsedBy(Privacy.user(
-                                l10n,
-                                inv.usedBy,
-                                inv.usedByName.isNotEmpty
-                                    ? inv.usedByName
-                                    : inv.usedBy))
-                            : inv.expired(now)
-                                ? l10n.expired
-                                : l10n.pending;
-                        return ListTile(
-                          leading: const Icon(Icons.link),
-                          title: Text(
-                              '${inv.role}${inv.presetUsername.isNotEmpty ? "  ·  ${Privacy.user(l10n, 'invite-${inv.id}', inv.presetUsername)}" : ""}'),
-                          subtitle: Text(
-                              '$status  ·  ${fmtTime(l10n, inv.expiresAt)}'),
-                          trailing: inv.pending(now)
-                              ? IconButton(
-                                  icon: const Icon(Icons.delete_outline),
-                                  tooltip: l10n.revoke,
-                                  onPressed: () => _revoke(inv))
-                              : null,
+                        final (u, depth) = rows[i];
+                        final nk = kids[u.id] ?? 0;
+                        final shown = Privacy.userLabel(l10n, u);
+                        final meta = [
+                          Privacy.user(l10n, u.id, u.username),
+                          if (u.studentId.isNotEmpty)
+                            Privacy.text(l10n, u.studentId),
+                          if (u.note.isNotEmpty) Privacy.text(l10n, u.note),
+                        ].join(' · ');
+                        final actions = Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              icon: const Icon(Icons.edit_outlined),
+                              tooltip: l10n.editAccount,
+                              onPressed: () => _edit(u),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.key),
+                              tooltip: l10n.resetPassword,
+                              onPressed: () => _reset(u),
+                            ),
+                            IconButton(
+                              icon: Icon(
+                                u.disabled
+                                    ? Icons.lock_open_outlined
+                                    : Icons.block,
+                              ),
+                              tooltip: u.disabled ? l10n.enable : l10n.disable,
+                              onPressed: () => _setDisabled(u),
+                            ),
+                            IconButton(
+                              icon: Icon(
+                                Icons.delete_outline,
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                              tooltip: l10n.delete,
+                              onPressed: () => _delete(u),
+                            ),
+                          ],
                         );
-                      }
-                      final (u, depth) = rows[i];
-                      final nk = kids[u.id] ?? 0;
-                      final shown = Privacy.userLabel(l10n, u);
-                      final meta = [
-                        Privacy.user(l10n, u.id, u.username),
-                        if (u.studentId.isNotEmpty)
-                          Privacy.text(l10n, u.studentId),
-                        if (u.note.isNotEmpty) Privacy.text(l10n, u.note),
-                      ].join(' · ');
-                      final actions =
-                          Row(mainAxisSize: MainAxisSize.min, children: [
-                        IconButton(
-                            icon: const Icon(Icons.edit_outlined),
-                            tooltip: l10n.editAccount,
-                            onPressed: () => _edit(u)),
-                        IconButton(
-                            icon: const Icon(Icons.key),
-                            tooltip: l10n.resetPassword,
-                            onPressed: () => _reset(u)),
-                        IconButton(
-                          icon: Icon(u.disabled
-                              ? Icons.play_circle_outline
-                              : Icons.block),
-                          tooltip: u.disabled ? l10n.enable : l10n.disable,
-                          onPressed: () => _setDisabled(u),
-                        ),
-                        IconButton(
-                            icon: const Icon(Icons.delete_outline),
-                            tooltip: l10n.delete,
-                            onPressed: () => _delete(u)),
-                      ]);
-                      return ListTile(
-                        contentPadding:
-                            EdgeInsets.only(left: 16.0 + depth * 28, right: 8),
-                        leading: Row(mainAxisSize: MainAxisSize.min, children: [
-                          SizedBox(
-                            width: 28,
-                            child: nk == 0
-                                ? null
-                                : IconButton(
-                                    iconSize: 20,
-                                    padding: EdgeInsets.zero,
-                                    icon: Icon(_expanded.contains(u.id)
-                                        ? Icons.expand_more
-                                        : Icons.chevron_right),
-                                    onPressed: () => setState(() =>
-                                        _expanded.contains(u.id)
-                                            ? _expanded.remove(u.id)
-                                            : _expanded.add(u.id))),
+                        return ListTile(
+                          contentPadding: EdgeInsets.only(
+                            left: 16.0 + depth * 28,
+                            right: 8,
                           ),
-                          Opacity(
-                            opacity: u.disabled ? 0.5 : 1,
-                            child: CircleAvatar(
+                          leading: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                width: 28,
+                                child: nk == 0
+                                    ? null
+                                    : IconButton(
+                                        iconSize: 20,
+                                        padding: EdgeInsets.zero,
+                                        icon: Icon(
+                                          _expanded.contains(u.id)
+                                              ? Icons.expand_more
+                                              : Icons.chevron_right,
+                                        ),
+                                        onPressed: () => setState(
+                                          () => _expanded.contains(u.id)
+                                              ? _expanded.remove(u.id)
+                                              : _expanded.add(u.id),
+                                        ),
+                                      ),
+                              ),
+                              CircleAvatar(
                                 child:
-                                    Text(shown.substring(0, 1).toUpperCase())),
+                                    Text(shown.substring(0, 1).toUpperCase()),
+                              ),
+                            ],
                           ),
-                        ]),
-                        title: Opacity(
-                          opacity: u.disabled ? 0.5 : 1,
-                          child: Text(
-                              '$shown  ·  ${u.role}${u.disabled ? l10n.disabledSuffix : ""}'),
-                        ),
-                        subtitle: Opacity(
-                          opacity: u.disabled ? 0.5 : 1,
-                          child: tight
+                          title: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  '$shown  ·  ${u.role}',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              if (u.disabled) ...[
+                                const SizedBox(width: 8),
+                                tagChip(
+                                  context,
+                                  l10n.disabledSuffix.trim(),
+                                  tone: ChipTone.bad,
+                                ),
+                              ],
+                            ],
+                          ),
+                          subtitle: tight
                               ? Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                      Text(l10n.userLine(
-                                          meta, fmtAgo(l10n, u.lastLogin))),
-                                      actions,
-                                    ])
-                              : Text(l10n.userLine(
-                                  meta, fmtAgo(l10n, u.lastLogin))),
-                        ),
-                        trailing: tight ? null : actions,
-                        onTap: () {
-                          final shell = c.findAncestorStateOfType<ShellState>();
-                          if (shell != null) {
-                            shell.openUser(u);
-                          } else {
-                            Navigator.of(c).push(MaterialPageRoute(
-                                builder: (_) => UserProjectsPage(user: u)));
-                          }
-                        },
-                      );
-                    },
-                  );
-                }),
+                                    Text(
+                                      l10n.userLine(
+                                        meta,
+                                        fmtAgo(l10n, u.lastLogin),
+                                      ),
+                                    ),
+                                    actions,
+                                  ],
+                                )
+                              : Text(
+                                  l10n.userLine(
+                                      meta, fmtAgo(l10n, u.lastLogin)),
+                                ),
+                          trailing: tight ? null : actions,
+                          onTap: () {
+                            final shell =
+                                c.findAncestorStateOfType<ShellState>();
+                            if (shell != null) {
+                              shell.openUser(u);
+                            } else {
+                              Navigator.of(c).push(
+                                MaterialPageRoute(
+                                  builder: (_) => UserProjectsPage(user: u),
+                                ),
+                              );
+                            }
+                          },
+                        );
+                      },
+                    );
+                  },
+                ),
     );
   }
 }
@@ -414,20 +494,24 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
           Text(l10n.deleteAccountBody(widget.name)),
           const SizedBox(height: 12),
           TextField(
-              controller: _password,
-              obscureText: true,
-              autofocus: true,
-              decoration: dec(l10n.password),
-              onChanged: (_) => setState(() {}),
-              onSubmitted: (_) => _submit()),
+            controller: _password,
+            obscureText: true,
+            autofocus: true,
+            decoration: dec(l10n.password),
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => _submit(),
+          ),
         ],
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context), child: Text(l10n.cancel)),
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.cancel),
+        ),
         FilledButton(
-            onPressed: _password.text.isEmpty ? null : _submit,
-            child: Text(l10n.delete)),
+          onPressed: _password.text.isEmpty ? null : _submit,
+          child: Text(l10n.delete),
+        ),
       ],
     );
   }
@@ -476,7 +560,12 @@ class _ClassesTabState extends State<ClassesTab> {
   Future<void> _create() async {
     final l10n = context.l10n;
     final name = await promptText(
-        context, l10n.newClass, l10n.className, '', (v) => v.trim().isNotEmpty);
+      context,
+      l10n.newClass,
+      l10n.className,
+      '',
+      (v) => v.trim().isNotEmpty,
+    );
     if (name == null || name.trim().isEmpty || !mounted) return;
     try {
       await Api.i.classCreate(name.trim());
@@ -488,8 +577,13 @@ class _ClassesTabState extends State<ClassesTab> {
 
   Future<void> _rename(SchoolClass c) async {
     final l10n = context.l10n;
-    final name = await promptText(context, l10n.renameClass, l10n.className,
-        c.name, (v) => v.trim().isNotEmpty);
+    final name = await promptText(
+      context,
+      l10n.renameClass,
+      l10n.className,
+      c.name,
+      (v) => v.trim().isNotEmpty,
+    );
     if (name == null ||
         name.trim().isEmpty ||
         name.trim() == c.name ||
@@ -536,70 +630,87 @@ class _ClassesTabState extends State<ClassesTab> {
           ? FloatingActionButton.extended(
               onPressed: _create,
               icon: const Icon(Icons.group_add),
-              label: Text(l10n.newClass))
+              label: Text(l10n.newClass),
+            )
           : null,
       body: classes == null
           ? const Center(child: CircularProgressIndicator())
           : classes.isEmpty
               ? Center(child: Text(l10n.noClasses))
-              : ListView(children: [
-                  for (final c in classes)
-                    ExpansionTile(
-                      leading: Icon(c.unmanaged
-                          ? Icons.group_outlined
-                          : Icons.class_outlined),
-                      title: Text(_name(c)),
-                      subtitle: Text(c.teachers > 0
-                          ? '${l10n.memberCount(c.members)} · ${l10n.coTeacherCount(c.teachers)}'
-                          : l10n.memberCount(c.members)),
-                      children: [
-                        if (_canManage(c) && !c.unmanaged)
-                          OverflowBar(children: [
-                            if (!Privacy.enabled)
-                              TextButton.icon(
-                                  onPressed: () => _rename(c),
-                                  icon:
-                                      const Icon(Icons.edit_outlined, size: 18),
-                                  label: Text(l10n.rename)),
-                            TextButton.icon(
-                                onPressed: () => _delete(c),
-                                icon:
-                                    const Icon(Icons.delete_outline, size: 18),
-                                label: Text(l10n.delete)),
-                          ]),
-                        for (final u in _users)
-                          if (u.classId == c.id)
-                            ListTile(
-                              dense: true,
-                              title: Text(Privacy.userLabel(l10n, u)),
-                              subtitle: Text(
-                                  '${Privacy.user(l10n, u.id, u.username)} · ${u.role}'),
-                              trailing: _canManage(c)
-                                  ? PopupMenuButton<String>(
-                                      icon: const Icon(
-                                          Icons.drive_file_move_outline,
-                                          size: 20),
-                                      tooltip: l10n.moveToClass,
-                                      onSelected: (v) => _move(u,
-                                          classes.firstWhere((x) => x.id == v)),
-                                      itemBuilder: (_) => [
-                                        for (final oc in classes)
-                                          if (oc.id != c.id)
-                                            PopupMenuItem(
-                                                value: oc.id,
-                                                child: Text(_name(oc))),
-                                      ],
-                                    )
-                                  : null,
+              : ListView(
+                  children: [
+                    for (final c in classes)
+                      ExpansionTile(
+                        leading: Icon(
+                          c.unmanaged
+                              ? Icons.group_outlined
+                              : Icons.class_outlined,
+                        ),
+                        title: Text(_name(c)),
+                        subtitle: Text(
+                          c.teachers > 0
+                              ? '${l10n.memberCount(c.members)} · ${l10n.coTeacherCount(c.teachers)}'
+                              : l10n.memberCount(c.members),
+                        ),
+                        children: [
+                          if (_canManage(c) && !c.unmanaged)
+                            OverflowBar(
+                              children: [
+                                if (!Privacy.enabled)
+                                  TextButton.icon(
+                                    onPressed: () => _rename(c),
+                                    icon: const Icon(Icons.edit_outlined,
+                                        size: 18),
+                                    label: Text(l10n.rename),
+                                  ),
+                                TextButton.icon(
+                                  onPressed: () => _delete(c),
+                                  icon: const Icon(Icons.delete_outline,
+                                      size: 18),
+                                  label: Text(l10n.delete),
+                                ),
+                              ],
                             ),
-                        if (!c.unmanaged)
-                          _CoTeachers(
+                          for (final u in _users)
+                            if (u.classId == c.id)
+                              ListTile(
+                                dense: true,
+                                title: Text(Privacy.userLabel(l10n, u)),
+                                subtitle: Text(
+                                  '${Privacy.user(l10n, u.id, u.username)} · ${u.role}',
+                                ),
+                                trailing: _canManage(c)
+                                    ? PopupMenuButton<String>(
+                                        icon: const Icon(
+                                          Icons.drive_file_move_outline,
+                                          size: 20,
+                                        ),
+                                        tooltip: l10n.moveToClass,
+                                        onSelected: (v) => _move(
+                                          u,
+                                          classes.firstWhere((x) => x.id == v),
+                                        ),
+                                        itemBuilder: (_) => [
+                                          for (final oc in classes)
+                                            if (oc.id != c.id)
+                                              PopupMenuItem(
+                                                value: oc.id,
+                                                child: Text(_name(oc)),
+                                              ),
+                                        ],
+                                      )
+                                    : null,
+                              ),
+                          if (!c.unmanaged)
+                            _CoTeachers(
                               klass: c,
                               canManage: _canManage(c),
-                              onChanged: _load),
-                      ],
-                    ),
-                ]),
+                              onChanged: _load,
+                            ),
+                        ],
+                      ),
+                  ],
+                ),
     );
   }
 }
@@ -610,8 +721,11 @@ class _CoTeachers extends StatefulWidget {
   final SchoolClass klass;
   final bool canManage;
   final VoidCallback onChanged;
-  const _CoTeachers(
-      {required this.klass, required this.canManage, required this.onChanged});
+  const _CoTeachers({
+    required this.klass,
+    required this.canManage,
+    required this.onChanged,
+  });
   @override
   State<_CoTeachers> createState() => _CoTeachersState();
 }
@@ -636,8 +750,9 @@ class _CoTeachersState extends State<_CoTeachers> {
 
   Future<void> _add() async {
     final added = await showDialog<bool>(
-        context: context,
-        builder: (_) => _CoTeacherDialog(classId: widget.klass.id));
+      context: context,
+      builder: (_) => _CoTeacherDialog(classId: widget.klass.id),
+    );
     if (added == true) {
       _load();
       widget.onChanged();
@@ -646,8 +761,11 @@ class _CoTeachersState extends State<_CoTeachers> {
 
   Future<void> _remove(User t) async {
     final l10n = context.l10n;
-    if (!await confirm(context, l10n.remove,
-        l10n.removeCoTeacherBody(Privacy.userLabel(l10n, t)))) {
+    if (!await confirm(
+      context,
+      l10n.remove,
+      l10n.removeCoTeacherBody(Privacy.userLabel(l10n, t)),
+    )) {
       return;
     }
     try {
@@ -663,28 +781,33 @@ class _CoTeachersState extends State<_CoTeachers> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final teachers = _teachers;
-    return Column(children: [
-      for (final t in teachers ?? const <User>[])
-        ListTile(
-          dense: true,
-          leading: const Icon(Icons.co_present_outlined, size: 20),
-          title: Text(Privacy.userLabel(l10n, t)),
-          subtitle: Text(Privacy.user(l10n, t.id, t.username)),
-          trailing: widget.canManage
-              ? IconButton(
-                  icon: const Icon(Icons.person_remove_outlined, size: 20),
-                  tooltip: l10n.remove,
-                  onPressed: () => _remove(t))
-              : null,
-        ),
-      if (widget.canManage)
-        Align(
+    return Column(
+      children: [
+        for (final t in teachers ?? const <User>[])
+          ListTile(
+            dense: true,
+            leading: const Icon(Icons.co_present_outlined, size: 20),
+            title: Text(Privacy.userLabel(l10n, t)),
+            subtitle: Text(Privacy.user(l10n, t.id, t.username)),
+            trailing: widget.canManage
+                ? IconButton(
+                    icon: const Icon(Icons.person_remove_outlined, size: 20),
+                    tooltip: l10n.remove,
+                    onPressed: () => _remove(t),
+                  )
+                : null,
+          ),
+        if (widget.canManage)
+          Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
-                onPressed: _add,
-                icon: const Icon(Icons.person_add_alt_1, size: 18),
-                label: Text(l10n.addCoTeacher))),
-    ]);
+              onPressed: _add,
+              icon: const Icon(Icons.person_add_alt_1, size: 18),
+              label: Text(l10n.addCoTeacher),
+            ),
+          ),
+      ],
+    );
   }
 }
 
@@ -749,41 +872,53 @@ class _CoTeacherDialogState extends State<_CoTeacherDialog> {
             (_name.text.trim().isNotEmpty && _password.text.length >= 8));
     return AlertDialog(
       title: Text(l10n.addCoTeacher),
-      content: Column(mainAxisSize: MainAxisSize.min, children: [
-        TextField(
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
             controller: _username,
             decoration: dec(l10n.username),
-            onChanged: (_) => setState(() {})),
-        CheckboxListTile(
+            onChanged: (_) => setState(() {}),
+          ),
+          CheckboxListTile(
             value: _newAccount,
             title: Text(l10n.coTeacherNew),
             contentPadding: EdgeInsets.zero,
             controlAffinity: ListTileControlAffinity.leading,
-            onChanged: (v) => setState(() => _newAccount = v ?? false)),
-        if (_newAccount) ...[
-          TextField(
+            onChanged: (v) => setState(() => _newAccount = v ?? false),
+          ),
+          if (_newAccount) ...[
+            TextField(
               controller: _name,
               decoration: dec(l10n.name),
-              onChanged: (_) => setState(() {})),
-          TextField(
+              onChanged: (_) => setState(() {}),
+            ),
+            TextField(
               controller: _password,
               obscureText: true,
               decoration: dec(l10n.password),
-              onChanged: (_) => setState(() {})),
-        ],
-        if (_err.isNotEmpty)
-          Padding(
+              onChanged: (_) => setState(() {}),
+            ),
+          ],
+          if (_err.isNotEmpty)
+            Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Text(_err,
-                  style:
-                      TextStyle(color: Theme.of(context).colorScheme.error))),
-      ]),
+              child: Text(
+                _err,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+        ],
+      ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context), child: Text(l10n.cancel)),
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.cancel),
+        ),
         FilledButton(
-            onPressed: valid && !_busy ? _submit : null,
-            child: Text(_newAccount ? l10n.create : l10n.add)),
+          onPressed: valid && !_busy ? _submit : null,
+          child: Text(_newAccount ? l10n.create : l10n.add),
+        ),
       ],
     );
   }
@@ -822,8 +957,11 @@ class _UserProjectsPageState extends State<UserProjectsPage> {
   }
 
   Future<void> _takeOver(Project p) async {
-    if (!await confirm(context, context.l10n.takeOver,
-        context.l10n.takeOverBody(Privacy.projectLabel(context.l10n, p)))) {
+    if (!await confirm(
+      context,
+      context.l10n.takeOver,
+      context.l10n.takeOverBody(Privacy.projectLabel(context.l10n, p)),
+    )) {
       return;
     }
     try {
@@ -845,53 +983,70 @@ class _UserProjectsPageState extends State<UserProjectsPage> {
             ? const Center(child: CircularProgressIndicator())
             : items.isEmpty
                 ? Center(child: Text(l10n.userProjectsEmpty))
-                : ListView(padding: const EdgeInsets.all(16), children: [
-                    for (final p in items)
-                      Card(
-                        clipBehavior: Clip.antiAlias,
-                        child: ListTile(
-                          title: Text(Privacy.projectLabel(l10n, p)),
-                          subtitle: Text([
-                            l10n.editedAgo(fmtAgo(l10n, p.lastActivity)),
-                            if (p.status == 'submitted')
-                              l10n.statusSubmitted
-                            else if (p.status == 'reviewed')
-                              l10n.statusReviewed,
-                          ].join('  ·  ')),
-                          trailing: p.canTakeOver
-                              ? PopupMenuButton<String>(
-                                  iconSize: 18,
-                                  onSelected: (_) => _takeOver(p),
-                                  itemBuilder: (_) => [
-                                    PopupMenuItem(
+                : ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      for (final p in items)
+                        Card(
+                          clipBehavior: Clip.antiAlias,
+                          child: ListTile(
+                            title: Text(Privacy.projectLabel(l10n, p)),
+                            subtitle: Text(
+                              [
+                                l10n.editedAgo(fmtAgo(l10n, p.lastActivity)),
+                                if (p.status == 'submitted')
+                                  l10n.statusSubmitted
+                                else if (p.status == 'reviewed')
+                                  l10n.statusReviewed,
+                              ].join('  ·  '),
+                            ),
+                            trailing: p.canTakeOver
+                                ? PopupMenuButton<String>(
+                                    iconSize: 18,
+                                    onSelected: (_) => _takeOver(p),
+                                    itemBuilder: (_) => [
+                                      PopupMenuItem(
                                         value: 'take',
-                                        child: Text(l10n.takeOver)),
-                                  ],
-                                )
-                              : null,
-                          onTap: () => Navigator.of(context).push(
+                                        child: Text(l10n.takeOver),
+                                      ),
+                                    ],
+                                  )
+                                : null,
+                            onTap: () => Navigator.of(context).push(
                               MaterialPageRoute(
-                                  builder: (_) => ProjectPage(project: p))),
+                                builder: (_) => ProjectPage(project: p),
+                              ),
+                            ),
+                          ),
                         ),
-                      ),
-                  ]);
+                    ],
+                  );
     if (widget.onBack != null) {
-      return Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(8, 8, 16, 0),
-          child: Row(children: [
-            IconButton(
-                icon: const Icon(Icons.arrow_back), onPressed: widget.onBack),
-            Text(l10n.userProjects(Privacy.userLabel(l10n, u)),
-                style: Theme.of(context).textTheme.titleLarge),
-          ]),
-        ),
-        Expanded(child: body),
-      ]);
+      return Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 8, 16, 0),
+            child: Row(
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: widget.onBack,
+                ),
+                Text(
+                  l10n.userProjects(Privacy.userLabel(l10n, u)),
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ],
+            ),
+          ),
+          Expanded(child: body),
+        ],
+      );
     }
     return Scaffold(
-      appBar:
-          AppBar(title: Text(l10n.userProjects(Privacy.userLabel(l10n, u)))),
+      appBar: AppBar(
+        title: Text(l10n.userProjects(Privacy.userLabel(l10n, u))),
+      ),
       body: body,
     );
   }
@@ -906,15 +1061,18 @@ class _AccountDialog extends StatefulWidget {
 
 class _AccountDialogState extends State<_AccountDialog> {
   late final _name = TextEditingController(text: widget.existing?.name ?? '');
-  late final _user =
-      TextEditingController(text: widget.existing?.username ?? '');
-  late final _sid =
-      TextEditingController(text: widget.existing?.studentId ?? '');
+  late final _user = TextEditingController(
+    text: widget.existing?.username ?? '',
+  );
+  late final _sid = TextEditingController(
+    text: widget.existing?.studentId ?? '',
+  );
   late final _note = TextEditingController(text: widget.existing?.note ?? '');
   late final _quota = TextEditingController(
-      text: widget.existing == null || widget.existing!.quotaBytes <= 0
-          ? ''
-          : '${widget.existing!.quotaBytes ~/ 1048576}');
+    text: widget.existing == null || widget.existing!.quotaBytes <= 0
+        ? ''
+        : '${widget.existing!.quotaBytes ~/ 1048576}',
+  );
   int _usage = -1;
   final _pass = TextEditingController();
   bool _invite = false;
@@ -968,129 +1126,154 @@ class _AccountDialogState extends State<_AccountDialog> {
                 (editing || validPassword(_pass.text));
     return AlertDialog(
       scrollable: true,
-      title: Text(editing
-          ? l10n.editAccount
-          : _invite
-              ? l10n.newInvite
-              : l10n.newAccount),
+      title: Text(
+        editing
+            ? l10n.editAccount
+            : _invite
+                ? l10n.newInvite
+                : l10n.newAccount,
+      ),
       content: SizedBox(
         width: 340,
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          if (!editing) ...[
-            SegmentedButton<bool>(
-              segments: [
-                ButtonSegment(value: false, label: Text(l10n.account)),
-                ButtonSegment(value: true, label: Text(l10n.invite)),
-              ],
-              selected: {_invite},
-              onSelectionChanged: (v) => setState(() => _invite = v.first),
-            ),
-            const SizedBox(height: 8),
-          ],
-          if (!hideIdentity) ...[
-            TextField(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!editing) ...[
+              SegmentedButton<bool>(
+                segments: [
+                  ButtonSegment(value: false, label: Text(l10n.account)),
+                  ButtonSegment(value: true, label: Text(l10n.invite)),
+                ],
+                selected: {_invite},
+                onSelectionChanged: (v) => setState(() => _invite = v.first),
+              ),
+              const SizedBox(height: 8),
+            ],
+            if (!hideIdentity) ...[
+              TextField(
                 controller: _name,
                 decoration: dec(_invite ? l10n.nameOptional : l10n.name),
-                onChanged: (_) => setState(() {})),
-            const SizedBox(height: 8),
-            TextField(
+                onChanged: (_) => setState(() {}),
+              ),
+              const SizedBox(height: 8),
+              TextField(
                 controller: _user,
-                decoration:
-                    dec(_invite ? l10n.usernameOptional : l10n.username),
-                onChanged: (_) => setState(() {})),
-          ],
-          if (!editing && !_invite) ...[
-            const SizedBox(height: 8),
-            TextField(
+                decoration: dec(
+                  _invite ? l10n.usernameOptional : l10n.username,
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+            ],
+            if (!editing && !_invite) ...[
+              const SizedBox(height: 8),
+              TextField(
                 controller: _pass,
                 obscureText: true,
                 decoration: dec(l10n.password),
-                onChanged: (_) => setState(() {})),
-          ],
-          if (!editing || _roles.length > 1) ...[
-            const SizedBox(height: 8),
-            DropdownButtonFormField<String>(
-              initialValue: _role,
-              decoration: dec(l10n.role),
-              items: [
-                for (final r in _roles)
-                  DropdownMenuItem(value: r, child: Text(r))
-              ],
-              onChanged: (v) => setState(() => _role = v!),
-            ),
-          ],
-          if (_role == 'student' && _classes.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            DropdownButtonFormField<String>(
-              initialValue: _classId.isNotEmpty
-                  ? _classId
-                  : _classes
-                      .firstWhere((c) => c.unmanaged,
-                          orElse: () => _classes.first)
-                      .id,
-              decoration: dec(l10n.schoolClass),
-              items: [
-                for (final c in _classes)
-                  DropdownMenuItem(
+                onChanged: (_) => setState(() {}),
+              ),
+            ],
+            if (!editing || _roles.length > 1) ...[
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                initialValue: _role,
+                decoration: dec(l10n.role),
+                items: [
+                  for (final r in _roles)
+                    DropdownMenuItem(value: r, child: Text(r)),
+                ],
+                onChanged: (v) => setState(() => _role = v!),
+              ),
+            ],
+            if (_role == 'student' && _classes.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                initialValue: _classId.isNotEmpty
+                    ? _classId
+                    : _classes
+                        .firstWhere(
+                          (c) => c.unmanaged,
+                          orElse: () => _classes.first,
+                        )
+                        .id,
+                decoration: dec(l10n.schoolClass),
+                items: [
+                  for (final c in _classes)
+                    DropdownMenuItem(
                       value: c.id,
-                      child: Text(c.unmanaged
-                          ? l10n.unmanagedClass
-                          : Privacy.classLabel(l10n, c))),
-                if (_classId.isNotEmpty &&
-                    !_classes.any((c) => c.id == _classId))
-                  DropdownMenuItem(value: _classId, child: Text(_classId)),
-              ],
-              onChanged: (v) => setState(() => _classId = v!),
-            ),
-          ],
-          if (!_invite && !hideIdentity) ...[
-            const SizedBox(height: 8),
-            TextField(
-                controller: _sid, decoration: dec(l10n.studentIdOptional)),
-            const SizedBox(height: 8),
-            TextField(
+                      child: Text(
+                        c.unmanaged
+                            ? l10n.unmanagedClass
+                            : Privacy.classLabel(l10n, c),
+                      ),
+                    ),
+                  if (_classId.isNotEmpty &&
+                      !_classes.any((c) => c.id == _classId))
+                    DropdownMenuItem(value: _classId, child: Text(_classId)),
+                ],
+                onChanged: (v) => setState(() => _classId = v!),
+              ),
+            ],
+            if (!_invite && !hideIdentity) ...[
+              const SizedBox(height: 8),
+              TextField(
+                controller: _sid,
+                decoration: dec(l10n.studentIdOptional),
+              ),
+              const SizedBox(height: 8),
+              TextField(
                 controller: _note,
                 maxLength: 20,
-                decoration: dec(l10n.noteOptional).copyWith(counterText: '')),
-          ],
-          if (editing) ...[
-            const SizedBox(height: 8),
-            TextField(
+                decoration: dec(l10n.noteOptional).copyWith(counterText: ''),
+              ),
+            ],
+            if (editing) ...[
+              const SizedBox(height: 8),
+              TextField(
                 controller: _quota,
                 keyboardType: TextInputType.number,
-                decoration: dec(l10n.quotaMb, l10n.quotaMbHint)),
-            if (_usage >= 0)
-              Align(
+                decoration: dec(l10n.quotaMb, l10n.quotaMbHint),
+              ),
+              if (_usage >= 0)
+                Align(
                   alignment: Alignment.centerLeft,
-                  child: Text(l10n.storageUsed(
+                  child: Text(
+                    l10n.storageUsed(
                       fmtBytes(_usage),
                       _quota.text.trim().isEmpty
                           ? '∞'
-                          : '${_quota.text.trim()} MB'))),
+                          : '${_quota.text.trim()} MB',
+                    ),
+                  ),
+                ),
+            ],
           ],
-        ]),
+        ),
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context), child: Text(l10n.cancel)),
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.cancel),
+        ),
         FilledButton(
-            onPressed: valid
-                ? () => Navigator.pop(context, <String, dynamic>{
-                      if (_invite) 'invite': '1',
-                      if (!hideIdentity) ...{
-                        'username': _user.text.trim(),
-                        'name': _name.text.trim(),
-                        'studentId': _sid.text.trim(),
-                        'note': _note.text.trim(),
-                      },
-                      'role': _role,
-                      'quotaMb': _quota.text.trim(),
-                      if (_role == 'student' && _classId.isNotEmpty)
-                        'classId': _classId,
-                      if (!editing) 'password': _pass.text,
-                    })
-                : null,
-            child: Text(editing ? l10n.save : l10n.create)),
+          onPressed: valid
+              ? () => Navigator.pop(context, <String, dynamic>{
+                    if (_invite) 'invite': '1',
+                    if (!hideIdentity) ...{
+                      'username': _user.text.trim(),
+                      'name': _name.text.trim(),
+                      'studentId': _sid.text.trim(),
+                      'note': _note.text.trim(),
+                    },
+                    'role': _role,
+                    'quotaMb': _quota.text.trim(),
+                    if (_role == 'student' && _classId.isNotEmpty)
+                      'classId': _classId,
+                    if (!editing) 'password': _pass.text,
+                  })
+              : null,
+          child: Text(editing ? l10n.save : l10n.create),
+        ),
       ],
     );
   }
@@ -1127,12 +1310,13 @@ class _AuditTabState extends State<AuditTab> {
   Future<void> _load([int offset = 0]) async {
     try {
       final v = await Api.i.audit(
-          scope: _scope,
-          offset: offset,
-          action: _action.text,
-          actor: _actor.text,
-          from: _from,
-          to: _to);
+        scope: _scope,
+        offset: offset,
+        action: _action.text,
+        actor: _actor.text,
+        from: _from,
+        to: _to,
+      );
       setState(() {
         _items = offset == 0 ? v : [...?_items, ...v];
         _hasMore = v.length == 200;
@@ -1169,10 +1353,11 @@ class _AuditTabState extends State<AuditTab> {
   Future<void> _pick(bool isFrom) async {
     final now = DateTime.now();
     final d = await showDatePicker(
-        context: context,
-        initialDate: now,
-        firstDate: DateTime(2020),
-        lastDate: now.add(const Duration(days: 366)));
+      context: context,
+      initialDate: now,
+      firstDate: DateTime(2020),
+      lastDate: now.add(const Duration(days: 366)),
+    );
     if (d == null || !mounted) return;
     var t = d.millisecondsSinceEpoch ~/ 1000;
     if (!isFrom) t += 86399;
@@ -1183,114 +1368,157 @@ class _AuditTabState extends State<AuditTab> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final items = _items;
-    return Column(children: [
-      Padding(
-        padding: const EdgeInsets.all(12),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(children: [
-            SegmentedButton<String>(
-              segments: [
-                ButtonSegment(value: 'account', label: Text(l10n.accounts)),
-                if (Api.i.user?.isOwner ?? false)
-                  ButtonSegment(value: 'project', label: Text(l10n.projects)),
-              ],
-              selected: {_scope},
-              onSelectionChanged: (s) {
-                _scope = s.first;
-                _items = null;
-                _load();
-              },
-            ),
-            const SizedBox(width: 12),
-            SizedBox(
-                width: 130,
-                child: TextField(
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                SegmentedButton<String>(
+                  showSelectedIcon: false,
+                  segments: [
+                    ButtonSegment(value: 'account', label: Text(l10n.accounts)),
+                    if (Api.i.user?.isOwner ?? false)
+                      ButtonSegment(
+                        value: 'project',
+                        label: Text(l10n.projects),
+                      ),
+                  ],
+                  selected: {_scope},
+                  onSelectionChanged: (s) {
+                    _scope = s.first;
+                    _items = null;
+                    _load();
+                  },
+                ),
+                const SizedBox(width: 12),
+                SizedBox(
+                  width: 130,
+                  child: TextField(
                     controller: _action,
                     decoration: InputDecoration(
-                        labelText: l10n.action,
-                        isDense: true,
-                        border: const OutlineInputBorder()),
-                    onSubmitted: (_) => _apply())),
-            const SizedBox(width: 8),
-            SizedBox(
-                width: 130,
-                child: TextField(
+                      labelText: l10n.action,
+                      isDense: true,
+                      border: const OutlineInputBorder(),
+                    ),
+                    onSubmitted: (_) => _apply(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 130,
+                  child: TextField(
                     controller: _actor,
                     decoration: InputDecoration(
-                        labelText: l10n.actor,
-                        isDense: true,
-                        border: const OutlineInputBorder()),
-                    onSubmitted: (_) => _apply())),
-            const SizedBox(width: 8),
-            ActionChip(
-                avatar: const Icon(Icons.date_range, size: 18),
-                label: Text(_from == 0
-                    ? l10n.from
-                    : '${l10n.from} ${fmtTime(l10n, _from)}'),
-                onPressed: () => _pick(true)),
-            const SizedBox(width: 8),
-            ActionChip(
-                avatar: const Icon(Icons.date_range, size: 18),
-                label: Text(
-                    _to == 0 ? l10n.to : '${l10n.to} ${fmtTime(l10n, _to)}'),
-                onPressed: () => _pick(false)),
-            IconButton(
-                icon: const Icon(Icons.search),
-                tooltip: l10n.applyFilters,
-                onPressed: _apply),
-            IconButton(
-                icon: const Icon(Icons.filter_alt_off),
-                tooltip: l10n.clearFilters,
-                onPressed: _clearFilters),
-            if (Api.i.user?.isOwner ?? false)
-              IconButton(
-                  icon: const Icon(Icons.delete_sweep_outlined),
-                  tooltip: l10n.wipeAudit,
-                  onPressed: _wipe),
-            IconButton(
-                icon: const Icon(Icons.refresh),
-                tooltip: l10n.refresh,
-                onPressed: _load),
-          ]),
+                      labelText: l10n.actor,
+                      isDense: true,
+                      border: const OutlineInputBorder(),
+                    ),
+                    onSubmitted: (_) => _apply(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ActionChip(
+                  avatar: const Icon(Icons.date_range, size: 18),
+                  label: Text(
+                    _from == 0
+                        ? l10n.from
+                        : '${l10n.from} ${fmtTime(l10n, _from)}',
+                  ),
+                  onPressed: () => _pick(true),
+                ),
+                const SizedBox(width: 8),
+                ActionChip(
+                  avatar: const Icon(Icons.date_range, size: 18),
+                  label: Text(
+                    _to == 0 ? l10n.to : '${l10n.to} ${fmtTime(l10n, _to)}',
+                  ),
+                  onPressed: () => _pick(false),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.search),
+                  tooltip: l10n.applyFilters,
+                  onPressed: _apply,
+                ),
+                IconButton(
+                  icon: const Icon(Icons.filter_alt_off),
+                  tooltip: l10n.clearFilters,
+                  onPressed: _clearFilters,
+                ),
+                if (Api.i.user?.isOwner ?? false)
+                  IconButton(
+                    icon: const Icon(Icons.delete_sweep_outlined),
+                    tooltip: l10n.wipeAudit,
+                    onPressed: _wipe,
+                  ),
+                IconButton(
+                  icon: const Icon(Icons.refresh),
+                  tooltip: l10n.refresh,
+                  onPressed: _load,
+                ),
+              ],
+            ),
+          ),
         ),
-      ),
-      const Divider(height: 1),
-      Expanded(
-        child: _err.isNotEmpty
-            ? errorView(context, _err, () => _load())
-            : items == null
-                ? const Center(child: CircularProgressIndicator())
-                : items.isEmpty
-                    ? Center(child: Text(l10n.nothingRecorded))
-                    : ListView.builder(
-                        itemCount: items.length + (_hasMore ? 1 : 0),
-                        itemBuilder: (c, i) {
-                          if (i == items.length) {
-                            return Center(
+        const Divider(height: 1),
+        Expanded(
+          child: _err.isNotEmpty
+              ? errorView(context, _err, () => _load())
+              : items == null
+                  ? const Center(child: CircularProgressIndicator())
+                  : items.isEmpty
+                      ? Center(child: Text(l10n.nothingRecorded))
+                      : ListView.builder(
+                          itemCount: items.length + (_hasMore ? 1 : 0),
+                          itemBuilder: (c, i) {
+                            if (i == items.length) {
+                              return Center(
                                 child: Padding(
-                                    padding: const EdgeInsets.all(8),
-                                    child: TextButton(
-                                        onPressed: () => _load(items.length),
-                                        child: Text(l10n.loadMore))));
-                          }
-                          final e = items[i];
-                          return ListTile(
-                            dense: true,
-                            title: Text(
-                                '${Privacy.user(l10n, e.actor, e.actor)}  ·  ${e.action}${e.target.isNotEmpty ? '  ·  ${Privacy.text(l10n, e.target)}' : ''}'),
-                            subtitle: e.detail.isEmpty
-                                ? null
-                                : Text(Privacy.text(l10n, e.detail),
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis),
-                            trailing: Text(fmtTime(l10n, e.ts),
-                                style: Theme.of(c).textTheme.bodySmall),
-                          );
-                        },
-                      ),
-      ),
-    ]);
+                                  padding: const EdgeInsets.all(8),
+                                  child: TextButton(
+                                    onPressed: () => _load(items.length),
+                                    child: Text(l10n.loadMore),
+                                  ),
+                                ),
+                              );
+                            }
+                            final e = items[i];
+                            final detail = e.detail.isEmpty
+                                ? ''
+                                : Privacy.text(l10n, e.detail);
+                            final shortDetail = detail.isNotEmpty &&
+                                detail.length <= 24 &&
+                                !detail.contains('\n');
+                            return ListTile(
+                              dense: true,
+                              title: Text(
+                                [
+                                  Privacy.user(l10n, e.actor, e.actor),
+                                  e.action,
+                                  if (e.target.isNotEmpty)
+                                    Privacy.text(l10n, e.target),
+                                  if (shortDetail) detail,
+                                ].join('  ·  '),
+                              ),
+                              subtitle: shortDetail || detail.isEmpty
+                                  ? null
+                                  : Text(
+                                      detail,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                              trailing: Text(
+                                fmtTime(l10n, e.ts),
+                                style: Theme.of(c).textTheme.bodySmall,
+                              ),
+                            );
+                          },
+                        ),
+        ),
+      ],
+    );
   }
 }
 
@@ -1323,8 +1551,11 @@ class _NodesTabState extends State<NodesTab> {
   }
 
   Future<void> _create() async {
-    final name =
-        await promptText(context, context.l10n.newNode, context.l10n.nodeName);
+    final name = await promptText(
+      context,
+      context.l10n.newNode,
+      context.l10n.nodeName,
+    );
     if (name == null || name.isEmpty || !mounted) return;
     final l10n = context.l10n;
     try {
@@ -1336,25 +1567,29 @@ class _NodesTabState extends State<NodesTab> {
         builder: (ctx) => AlertDialog(
           title: Text(l10n.nodeCreatedTitle(n['name'])),
           content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(l10n.nodeTokenNote),
-                const SizedBox(height: 8),
-                SelectableText(
-                    'WFM_WORKER_TOKEN=${n['token']} wfm --worker <server-url> ${n['name']}',
-                    style:
-                        const TextStyle(fontFamily: 'monospace', fontSize: 12)),
-                const SizedBox(height: 8),
-                Text(l10n.nodeSetupHint),
-              ]),
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(l10n.nodeTokenNote),
+              const SizedBox(height: 8),
+              SelectableText(
+                'WFM_WORKER_TOKEN=${n['token']} wfm --worker <server-url> ${n['name']}',
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+              ),
+              const SizedBox(height: 8),
+              Text(l10n.nodeSetupHint),
+            ],
+          ),
           actions: [
             TextButton.icon(
-                onPressed: () => openExternal(nodeGuideUrl),
-                icon: const Icon(Icons.open_in_new, size: 18),
-                label: Text(l10n.nodeGuide)),
+              onPressed: () => openExternal(nodeGuideUrl),
+              icon: const Icon(Icons.open_in_new, size: 18),
+              label: Text(l10n.nodeGuide),
+            ),
             FilledButton(
-                onPressed: () => Navigator.pop(ctx), child: Text(l10n.done))
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(l10n.done),
+            ),
           ],
         ),
       );
@@ -1370,27 +1605,34 @@ class _NodesTabState extends State<NodesTab> {
     final nodes = _nodes;
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
-          onPressed: _create,
-          icon: const Icon(Icons.add),
-          label: Text(l10n.newNode)),
+        onPressed: _create,
+        icon: const Icon(Icons.add),
+        label: Text(l10n.newNode),
+      ),
       body: nodes == null
           ? const Center(child: CircularProgressIndicator())
           : nodes.isEmpty
               ? Center(
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Text(l10n.noNodes),
-                    const SizedBox(height: 8),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 32),
-                      child:
-                          Text(l10n.nodeSetupHint, textAlign: TextAlign.center),
-                    ),
-                    const SizedBox(height: 8),
-                    TextButton.icon(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(l10n.noNodes),
+                      const SizedBox(height: 8),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 32),
+                        child: Text(
+                          l10n.nodeSetupHint,
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextButton.icon(
                         onPressed: () => openExternal(nodeGuideUrl),
                         icon: const Icon(Icons.open_in_new, size: 18),
-                        label: Text(l10n.nodeGuide)),
-                  ]),
+                        label: Text(l10n.nodeGuide),
+                      ),
+                    ],
+                  ),
                 )
               : ListView.builder(
                   itemCount: nodes.length,
@@ -1404,69 +1646,100 @@ class _NodesTabState extends State<NodesTab> {
                             120;
                     final dark = Theme.of(c).brightness == Brightness.dark;
                     return ListTile(
-                      leading: Icon(Icons.dns_outlined,
-                          color: n.disabled
-                              ? Theme.of(c).colorScheme.outline
-                              : stale
-                                  ? (dark
-                                      ? Colors.orange.shade300
-                                      : Colors.orange.shade800)
-                                  : (dark
-                                      ? Colors.green.shade300
-                                      : Colors.green.shade700)),
-                      title: Opacity(
-                        opacity: n.disabled ? 0.5 : 1,
-                        child: Text(
-                            '$displayName${n.disabled ? l10n.disabledSuffix : ""}'),
+                      leading: Icon(
+                        Icons.dns_outlined,
+                        color: n.disabled
+                            ? Theme.of(c).colorScheme.outline
+                            : stale
+                                ? (dark
+                                    ? Colors.orange.shade300
+                                    : Colors.orange.shade800)
+                                : (dark
+                                    ? Colors.green.shade300
+                                    : Colors.green.shade700),
                       ),
-                      subtitle: Opacity(
-                        opacity: n.disabled ? 0.5 : 1,
-                        child: Text(n.internal
+                      title: Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              displayName,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (n.disabled) ...[
+                            const SizedBox(width: 8),
+                            tagChip(
+                              context,
+                              l10n.disabledSuffix.trim(),
+                              tone: ChipTone.bad,
+                            ),
+                          ],
+                        ],
+                      ),
+                      subtitle: Text(
+                        n.internal
                             ? l10n.internalNodeSubtitle
                             : [
                                 l10n.lastSeen(fmtAgo(l10n, n.lastSeen)),
                                 if (n.disabled && n.disabledAt > 0)
-                                  l10n.nodeDeletesIn(fmtDur((n.disabledAt +
-                                          30 * 86400 -
-                                          DateTime.now()
-                                                  .millisecondsSinceEpoch ~/
-                                              1000)
-                                      .clamp(0, 30 * 86400))),
-                              ].join(' · ')),
+                                  l10n.nodeDeletesIn(
+                                    fmtDur(
+                                      (n.disabledAt +
+                                              30 * 86400 -
+                                              DateTime.now()
+                                                      .millisecondsSinceEpoch ~/
+                                                  1000)
+                                          .clamp(0, 30 * 86400),
+                                    ),
+                                  ),
+                              ].join(' · '),
                       ),
-                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                        IconButton(
-                          icon: Icon(n.disabled
-                              ? Icons.play_circle_outline
-                              : Icons.pause_circle_outline),
-                          tooltip: n.disabled ? l10n.enable : l10n.disable,
-                          onPressed: () async {
-                            try {
-                              await Api.i.setNodeDisabled(n.id, !n.disabled);
-                              _load();
-                            } catch (e) {
-                              if (context.mounted) snack(context, e);
-                            }
-                          },
-                        ),
-                        if (!n.internal)
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
                           IconButton(
-                            icon: const Icon(Icons.delete_outline),
-                            tooltip: l10n.delete,
+                            icon: Icon(
+                              n.disabled
+                                  ? Icons.play_circle_outline
+                                  : Icons.pause_circle_outline,
+                            ),
+                            tooltip: n.disabled ? l10n.enable : l10n.disable,
                             onPressed: () async {
-                              if (!await confirm(context, l10n.deleteNode,
-                                  l10n.deleteNodeBody(displayName))) {
-                                return;
-                              }
                               try {
-                                await Api.i.deleteNode(n.id);
+                                await Api.i.setNodeDisabled(n.id, !n.disabled);
                                 _load();
                               } catch (e) {
                                 if (context.mounted) snack(context, e);
                               }
                             },
                           ),
-                      ]),
+                          if (n.internal)
+                            const SizedBox(width: 48)
+                          else
+                            IconButton(
+                              icon: Icon(
+                                Icons.delete_outline,
+                                color: Theme.of(c).colorScheme.error,
+                              ),
+                              tooltip: l10n.delete,
+                              onPressed: () async {
+                                if (!await confirm(
+                                  context,
+                                  l10n.deleteNode,
+                                  l10n.deleteNodeBody(displayName),
+                                )) {
+                                  return;
+                                }
+                                try {
+                                  await Api.i.deleteNode(n.id);
+                                  _load();
+                                } catch (e) {
+                                  if (context.mounted) snack(context, e);
+                                }
+                              },
+                            ),
+                        ],
+                      ),
                     );
                   },
                 ),
@@ -1494,8 +1767,9 @@ class _StorageTabState extends State<StorageTab> {
   Future<void> _load() async {
     try {
       final v = await Api.i.storageStats();
-      final queue =
-          await Api.i.proxyQueue().catchError((_) => <ProxyQueueItem>[]);
+      final queue = await Api.i.proxyQueue().catchError(
+            (_) => <ProxyQueueItem>[],
+          );
       setState(() {
         _stats = v;
         _proxyQueue = queue;
@@ -1508,13 +1782,21 @@ class _StorageTabState extends State<StorageTab> {
 
   Future<void> _resync() async {
     try {
-      final r = await Api.i.ops.run('storage-resync', context.l10n.opResync, 0,
-          (_) => Api.i.storageResync());
+      final r = await Api.i.ops.run(
+        'storage-resync',
+        context.l10n.opResync,
+        0,
+        (_) => Api.i.storageResync(),
+      );
       if (!mounted) return;
       final l10n = context.l10n;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
           content: Text(
-              l10n.storageResyncDone(r['checked'] ?? 0, r['copied'] ?? 0))));
+            l10n.storageResyncDone(r['checked'] ?? 0, r['copied'] ?? 0),
+          ),
+        ),
+      );
       _load();
     } catch (e) {
       setState(() => _err = '$e');
@@ -1537,20 +1819,26 @@ class _StorageTabState extends State<StorageTab> {
           width: 360,
           child: users.isEmpty
               ? Text(l10n.storageNoUsers)
-              : ListView(shrinkWrap: true, children: [
-                  for (final u in users)
-                    ListTile(
-                      dense: true,
-                      leading: const Icon(Icons.person_outline),
-                      title:
-                          Text(Privacy.person(l10n, u.id, u.username, u.name)),
-                      trailing: Text(fmtBytes(u.bytes)),
-                    ),
-                ]),
+              : ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final u in users)
+                      ListTile(
+                        dense: true,
+                        leading: const Icon(Icons.person_outline),
+                        title: Text(
+                          Privacy.person(l10n, u.id, u.username, u.name),
+                        ),
+                        trailing: Text(fmtBytes(u.bytes)),
+                      ),
+                  ],
+                ),
         ),
         actions: [
           FilledButton(
-              onPressed: () => Navigator.pop(ctx), child: Text(l10n.done))
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(l10n.done),
+          ),
         ],
       ),
     );
@@ -1564,84 +1852,105 @@ class _StorageTabState extends State<StorageTab> {
     return Scaffold(
       body: stats == null
           ? const Center(child: CircularProgressIndicator())
-          : ListView(padding: const EdgeInsets.all(16), children: [
-              if (stats.pools.where((p) => p.id != 'database').length > 1)
-                Align(
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                if (stats.pools.where((p) => p.id != 'database').length > 1)
+                  Align(
                     alignment: Alignment.centerRight,
                     child: TextButton.icon(
-                        onPressed: _resync,
-                        icon: const Icon(Icons.sync),
-                        label: Text(l10n.storageResync))),
-              if (_proxyQueue.isNotEmpty)
-                Card(
-                  clipBehavior: Clip.antiAlias,
-                  child: ExpansionTile(
-                    leading: const Icon(Icons.movie_outlined),
-                    title: Text(l10n.proxyQueue),
-                    subtitle: Text(l10n.proxyQueueCount(_proxyQueue.length)),
-                    children: [
-                      for (final job in _proxyQueue)
-                        ListTile(
+                      onPressed: _resync,
+                      icon: const Icon(Icons.sync),
+                      label: Text(l10n.storageResync),
+                    ),
+                  ),
+                if (_proxyQueue.isNotEmpty)
+                  Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: ExpansionTile(
+                      leading: const Icon(Icons.movie_outlined),
+                      title: Text(l10n.proxyQueue),
+                      subtitle: Text(l10n.proxyQueueCount(_proxyQueue.length)),
+                      children: [
+                        for (final job in _proxyQueue)
+                          ListTile(
                             dense: true,
-                            title: Text(job.file,
-                                maxLines: 1, overflow: TextOverflow.ellipsis),
+                            title: Text(
+                              job.file,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                             subtitle: job.project.isEmpty
                                 ? null
-                                : Text(job.project,
+                                : Text(
+                                    job.project,
                                     maxLines: 1,
-                                    overflow: TextOverflow.ellipsis)),
-                    ],
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-              if (stats.gate.mode != 'off')
-                Card(
-                  color: stats.gate.tripped
-                      ? Theme.of(context).colorScheme.errorContainer
-                      : null,
-                  clipBehavior: Clip.antiAlias,
-                  child: ListTile(
-                    leading: Icon(stats.gate.tripped
-                        ? Icons.warning_amber_outlined
-                        : Icons.shield_outlined),
-                    title: Text(l10n.storageGate),
-                    subtitle: Text([
-                      stats.gate.mode == 'percent'
-                          ? l10n.storageGateThresholdPct(stats.gate.value)
-                          : l10n.storageGateThresholdGb(stats.gate.value),
-                      if (stats.gate.quotaGb > 0)
-                        l10n.storageGateQuotaLine(stats.gate.quotaGb),
-                      if (stats.gate.tripped) l10n.storageGateTripped,
-                    ].join(' ')),
-                  ),
-                ),
-              for (final p in stats.pools)
-                Card(
-                  clipBehavior: Clip.antiAlias,
-                  child: ListTile(
-                    leading: Icon(p.id == 'database'
-                        ? Icons.storage_outlined
-                        : Icons.cloud_outlined),
-                    title: Text(_poolName(l10n, p)),
-                    subtitle: p.total > 0
-                        ? Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const SizedBox(height: 6),
-                              LinearProgressIndicator(
-                                  value: (p.used / p.total).clamp(0, 1)),
-                              const SizedBox(height: 4),
-                              Text(
-                                  l10n.storageFree(fmtBytes(p.total - p.used))),
-                            ],
-                          )
+                if (stats.gate.mode != 'off')
+                  Card(
+                    color: stats.gate.tripped
+                        ? Theme.of(context).colorScheme.errorContainer
                         : null,
-                    trailing: Text(p.total > 0
-                        ? '${fmtBytes(p.used)}/${fmtBytes(p.total)}'
-                        : fmtBytes(p.used)),
-                    onTap: () => _poolBreakdown(p),
+                    clipBehavior: Clip.antiAlias,
+                    child: ListTile(
+                      leading: Icon(
+                        stats.gate.tripped
+                            ? Icons.warning_amber_outlined
+                            : Icons.shield_outlined,
+                      ),
+                      title: Text(l10n.storageGate),
+                      subtitle: Text(
+                        [
+                          stats.gate.mode == 'percent'
+                              ? l10n.storageGateThresholdPct(stats.gate.value)
+                              : l10n.storageGateThresholdGb(stats.gate.value),
+                          if (stats.gate.quotaGb > 0)
+                            l10n.storageGateQuotaLine(stats.gate.quotaGb),
+                          if (stats.gate.tripped) l10n.storageGateTripped,
+                        ].join(' '),
+                      ),
+                    ),
                   ),
-                ),
-            ]),
+                for (final p in stats.pools)
+                  Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: ListTile(
+                      leading: Icon(
+                        p.id == 'database'
+                            ? Icons.storage_outlined
+                            : Icons.cloud_outlined,
+                      ),
+                      title: Text(_poolName(l10n, p)),
+                      subtitle: p.total > 0
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const SizedBox(height: 6),
+                                LinearProgressIndicator(
+                                  value: (p.used / p.total).clamp(0, 1),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  l10n.storageFree(fmtBytes(p.total - p.used)),
+                                ),
+                              ],
+                            )
+                          : null,
+                      trailing: Text(
+                        p.total > 0
+                            ? '${fmtBytes(p.used)}/${fmtBytes(p.total)}'
+                            : fmtBytes(p.used),
+                      ),
+                      onTap: () => _poolBreakdown(p),
+                    ),
+                  ),
+              ],
+            ),
     );
   }
 }
@@ -1669,7 +1978,7 @@ class _LocalStorageTabState extends State<LocalStorageTab> {
       final rows = await localUsage(Api.i);
       setState(() {
         _names = {
-          for (final p in projects) p.id: Privacy.projectLabel(context.l10n, p)
+          for (final p in projects) p.id: Privacy.projectLabel(context.l10n, p),
         };
         _rows = rows;
         _err = '';
@@ -1682,7 +1991,10 @@ class _LocalStorageTabState extends State<LocalStorageTab> {
   Future<void> _delete(LocalUsage row) async {
     final name = _names[row.projectId] ?? context.l10n.localStorageUnknown;
     if (!await confirm(
-        context, context.l10n.delete, context.l10n.deleteLocalBody(name))) {
+      context,
+      context.l10n.delete,
+      context.l10n.deleteLocalBody(name),
+    )) {
       return;
     }
     try {
@@ -1695,7 +2007,10 @@ class _LocalStorageTabState extends State<LocalStorageTab> {
 
   Future<void> _clear() async {
     if (!await confirm(
-        context, context.l10n.clearLocalStorage, context.l10n.clearLocalBody)) {
+      context,
+      context.l10n.clearLocalStorage,
+      context.l10n.clearLocalBody,
+    )) {
       return;
     }
     try {
@@ -1713,33 +2028,43 @@ class _LocalStorageTabState extends State<LocalStorageTab> {
     final rows = _rows;
     if (rows == null) return const Center(child: CircularProgressIndicator());
     final total = rows.fold<int>(0, (n, r) => n + r.bytes);
-    return ListView(padding: const EdgeInsets.all(16), children: [
-      Row(children: [
-        Expanded(child: Text(l10n.localStorageUsing(fmtBytes(total)))),
-        if (rows.isNotEmpty)
-          TextButton(onPressed: _clear, child: Text(l10n.clearLocalStorage)),
-      ]),
-      const SizedBox(height: 8),
-      if (rows.isEmpty)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 40),
-          child: Center(child: Text(l10n.localStorageEmpty)),
-        )
-      else
-        for (final r in rows)
-          ListTile(
-            leading: const Icon(Icons.folder_outlined),
-            title: Text(_names[r.projectId] ?? l10n.localStorageUnknown),
-            subtitle: Text(_names.containsKey(r.projectId)
-                ? fmtBytes(r.bytes)
-                : '${r.projectId}  ·  ${fmtBytes(r.bytes)}'),
-            trailing: IconButton(
-              icon: const Icon(Icons.delete_outline),
-              tooltip: l10n.delete,
-              onPressed: () => _delete(r),
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text(l10n.localStorageUsing(fmtBytes(total)))),
+            if (rows.isNotEmpty)
+              TextButton(
+                onPressed: _clear,
+                child: Text(l10n.clearLocalStorage),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (rows.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 40),
+            child: Center(child: Text(l10n.localStorageEmpty)),
+          )
+        else
+          for (final r in rows)
+            ListTile(
+              leading: const Icon(Icons.folder_outlined),
+              title: Text(_names[r.projectId] ?? l10n.localStorageUnknown),
+              subtitle: Text(
+                _names.containsKey(r.projectId)
+                    ? fmtBytes(r.bytes)
+                    : '${r.projectId}  ·  ${fmtBytes(r.bytes)}',
+              ),
+              trailing: IconButton(
+                icon: const Icon(Icons.delete_outline),
+                tooltip: l10n.delete,
+                onPressed: () => _delete(r),
+              ),
             ),
-          ),
-    ]);
+      ],
+    );
   }
 }
 
@@ -1753,36 +2078,45 @@ class _InviteDoneDialog extends StatelessWidget {
     final url =
         '${Uri.base.scheme.startsWith('http') ? '${Uri.base.origin}/' : ''}app/invite/$code';
     Widget row(String label, String value) => Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(label, style: Theme.of(context).textTheme.labelMedium),
-              Row(children: [
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label, style: Theme.of(context).textTheme.labelMedium),
+            Row(
+              children: [
                 Expanded(child: SelectableText(value)),
                 IconButton(
-                    icon: const Icon(Icons.copy),
-                    tooltip: l10n.copy,
-                    onPressed: () {
-                      Clipboard.setData(ClipboardData(text: value));
-                      snack(context, l10n.copied, good: true);
-                    }),
-              ]),
-            ]);
+                  icon: const Icon(Icons.copy),
+                  tooltip: l10n.copy,
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: value));
+                    snack(context, l10n.copied, good: true);
+                  },
+                ),
+              ],
+            ),
+          ],
+        );
     return AlertDialog(
       title: Text(l10n.inviteReady),
       content: SizedBox(
         width: 420,
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          row(l10n.inviteUrl, url),
-          const SizedBox(height: 8),
-          row(l10n.inviteCode, code),
-          const SizedBox(height: 8),
-          row(l10n.inviteEmail, l10n.inviteEmailBody(url)),
-        ]),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            row(l10n.inviteUrl, url),
+            const SizedBox(height: 8),
+            row(l10n.inviteCode, code),
+            const SizedBox(height: 8),
+            row(l10n.inviteEmail, l10n.inviteEmailBody(url)),
+          ],
+        ),
       ),
       actions: [
         FilledButton(
-            onPressed: () => Navigator.pop(context), child: Text(l10n.ok)),
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.ok),
+        ),
       ],
     );
   }

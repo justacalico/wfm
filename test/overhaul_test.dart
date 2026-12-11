@@ -283,7 +283,7 @@ void main() {
     await settle(t);
     await t.enterText(
         find.widgetWithText(TextField, 'Write a reply'), 'back at you');
-    await t.tap(find.byIcon(Icons.send));
+    await t.tap(find.byIcon(Icons.arrow_upward));
     await settle(t);
     expect(posted, contains('"parentId":"c1"'));
   });

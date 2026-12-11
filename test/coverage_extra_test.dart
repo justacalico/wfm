@@ -20,41 +20,46 @@ void main() {
   test('oled theme uses black neutral surfaces', () {
     final theme = wfmThemeData(Brightness.dark, oled: true);
     final scheme = theme.colorScheme;
+    const card = Color(0xFF161616);
     for (final color in [
       scheme.surface,
       scheme.surfaceDim,
-      scheme.surfaceBright,
       scheme.surfaceContainerLowest,
-      scheme.surfaceContainerLow,
-      scheme.surfaceContainer,
-      scheme.surfaceContainerHigh,
       scheme.surfaceContainerHighest,
     ]) {
       expect(color, Colors.black);
     }
+    expect(scheme.surfaceBright, const Color(0xFF1A1A1A));
+    expect(scheme.surfaceContainerLow, const Color(0xFF0C0C0C));
+    expect(scheme.surfaceContainer, card);
+    expect(scheme.surfaceContainerHigh, const Color(0xFF222222));
     expect(theme.scaffoldBackgroundColor, Colors.black);
     expect(theme.appBarTheme.backgroundColor, Colors.black);
-    expect(theme.cardTheme.color, Colors.black);
-    expect(theme.dialogTheme.backgroundColor, Colors.black);
+    expect(theme.cardTheme.color, card);
+    expect(theme.dialogTheme.backgroundColor, card);
     expect(theme.drawerTheme.backgroundColor, Colors.black);
-    expect(theme.bottomSheetTheme.backgroundColor, Colors.black);
-    expect(theme.popupMenuTheme.color, Colors.black);
-    expect(
-      theme.menuTheme.style?.backgroundColor?.resolve({}),
-      Colors.black,
-    );
-    expect(theme.snackBarTheme.backgroundColor, Colors.black);
-    expect(
-      (theme.tooltipTheme.decoration! as BoxDecoration).color,
-      Colors.black,
-    );
-    expect(theme.datePickerTheme.backgroundColor, Colors.black);
-    expect(theme.datePickerTheme.rangePickerBackgroundColor, Colors.black);
-    expect(theme.timePickerTheme.backgroundColor, Colors.black);
+    expect(theme.bottomSheetTheme.backgroundColor, card);
+    expect(theme.popupMenuTheme.color, card);
+    expect(theme.menuTheme.style?.backgroundColor?.resolve({}), card);
+    expect(theme.snackBarTheme.backgroundColor, card);
+    expect((theme.tooltipTheme.decoration! as BoxDecoration).color, card);
+    expect(theme.datePickerTheme.backgroundColor, card);
+    expect(theme.datePickerTheme.rangePickerBackgroundColor, card);
+    expect(theme.timePickerTheme.backgroundColor, card);
     expect(
       wfmThemeData(Brightness.dark).colorScheme.surfaceContainerHighest,
       isNot(Colors.black),
     );
+  });
+
+  testWidgets('oled detection follows the black surface token', (t) async {
+    await t.pumpWidget(MaterialApp(
+      theme: wfmThemeData(Brightness.dark, oled: true),
+      home: Builder(builder: (context) {
+        expect(isOledTheme(context), isTrue);
+        return const SizedBox();
+      }),
+    ));
   });
 
   testWidgets('setup submits via password field done action', (t) async {

@@ -1172,12 +1172,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String notifRenderDone(Object name, Object project) {
-    return '渲染完成:$name($project)';
+    return '渲染完成: $name ($project)';
   }
 
   @override
   String notifRenderFailed(Object name, Object project) {
-    return '渲染失败:$name($project)';
+    return '渲染失败: $name ($project)';
   }
 
   @override

@@ -136,24 +136,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
 
   String _text(AppLocalizations l10n, AppNotification n) => notifText(l10n, n);
 
-  IconData _icon(AppNotification n) => switch (n.kind) {
-        'announcement' || 'announcement_comment' => Icons.campaign_outlined,
-        'share_invite' || 'share_auto' => Icons.folder_shared_outlined,
-        'share_accepted' || 'auto_share_accepted' => Icons.check_circle_outline,
-        'share_declined' || 'auto_share_declined' => Icons.cancel_outlined,
-        'auto_share_invite' => Icons.autorenew,
-        'share_left' => Icons.logout,
-        'render_done' => Icons.movie_creation_outlined,
-        'render_failed' => Icons.error_outline,
-        'node_offline' => Icons.dns_outlined,
-        'co_teacher' => Icons.co_present_outlined,
-        'comment' => Icons.comment_outlined,
-        'reply' => Icons.reply_outlined,
-        'submit' => Icons.send_outlined,
-        'review' || 'final_review' => Icons.fact_check_outlined,
-        'final_cut' => Icons.done_all_outlined,
-        _ => Icons.notifications_outlined,
-      };
+  IconData _icon(AppNotification n) => notifIcon(n.kind);
 
   Future<void> _tap(AppNotification n) async {
     if (n.readAt == 0) {
@@ -275,12 +258,29 @@ class _NotificationsPageState extends State<NotificationsPage> {
                           ),
                         ),
                         child: Card(
+                          shape: n.readAt == 0
+                              ? RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  side: BorderSide(
+                                    color:
+                                        Theme.of(context).colorScheme.primary,
+                                  ),
+                                )
+                              : null,
                           child: ListTile(
-                            leading: Icon(_icon(n)),
+                            leading: Icon(
+                              _icon(n),
+                              color: n.readAt == 0
+                                  ? Theme.of(context).colorScheme.primary
+                                  : null,
+                            ),
                             title: Text(
                               _text(l10n, n),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
+                              style: n.readAt == 0
+                                  ? const TextStyle(fontWeight: FontWeight.w600)
+                                  : null,
                             ),
                             subtitle: Text(fmtAgo(l10n, n.createdAt)),
                             trailing: Row(
@@ -293,7 +293,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
                                       Icons.circle,
                                       size: 10,
                                       color:
-                                          Theme.of(context).colorScheme.error,
+                                          Theme.of(context).colorScheme.primary,
                                     ),
                                   ),
                                 IconButton(
@@ -335,6 +335,25 @@ class _NotificationsPageState extends State<NotificationsPage> {
     );
   }
 }
+
+IconData notifIcon(String kind) => switch (kind) {
+      'announcement' || 'announcement_comment' => Icons.campaign_outlined,
+      'share_invite' || 'share_auto' => Icons.folder_shared_outlined,
+      'share_accepted' || 'auto_share_accepted' => Icons.check_circle_outline,
+      'share_declined' || 'auto_share_declined' => Icons.cancel_outlined,
+      'auto_share_invite' => Icons.autorenew,
+      'share_left' => Icons.logout,
+      'render_done' => Icons.movie_creation_outlined,
+      'render_failed' => Icons.error_outline,
+      'node_offline' => Icons.dns_outlined,
+      'co_teacher' => Icons.co_present_outlined,
+      'comment' => Icons.comment_outlined,
+      'reply' => Icons.reply_outlined,
+      'submit' => Icons.send_outlined,
+      'review' || 'final_review' => Icons.fact_check_outlined,
+      'final_cut' => Icons.done_all_outlined,
+      _ => Icons.notifications_outlined,
+    };
 
 String notifText(AppLocalizations l10n, AppNotification n) {
   final p = n.payload;

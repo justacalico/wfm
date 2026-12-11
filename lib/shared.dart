@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'api.dart';
 import 'main.dart';
 import 'projects.dart';
@@ -63,7 +64,10 @@ class _SharedPageState extends State<SharedPage> {
   Future<void> _leaveAuto(AutoShare a) async {
     final l10n = context.l10n;
     if (!await confirm(
-        context, l10n.leaveAutoShare, l10n.leaveAutoShareConfirm)) {
+      context,
+      l10n.leaveAutoShare,
+      l10n.leaveAutoShareConfirm,
+    )) {
       return;
     }
     try {
@@ -130,135 +134,200 @@ class _SharedPageState extends State<SharedPage> {
           ? const Center(child: CircularProgressIndicator())
           : empty
               ? Center(child: Text(l10n.noShares))
-              : ListView(padding: const EdgeInsets.all(16), children: [
-                  if (incoming.any((a) => a.status == 'pending')) ...[
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(l10n.autoShareInvites,
-                          style: Theme.of(context).textTheme.titleSmall),
-                    ),
-                    for (final a
-                        in incoming.where((a) => a.status == 'pending'))
-                      Card(
-                        child: ListTile(
-                          leading: const Icon(Icons.autorenew),
-                          title: Text(Privacy.person(l10n, a.ownerUsername,
-                              a.ownerUsername, a.ownerName)),
-                          subtitle: Text(l10n.autoShareInviteFrom(
-                              a.level == 'edit' ? l10n.canEdit : l10n.canView,
-                              Privacy.user(
-                                  l10n, a.ownerUsername, a.ownerUsername))),
-                          trailing:
-                              Row(mainAxisSize: MainAxisSize.min, children: [
-                            FilledButton.tonal(
-                                onPressed: () => _respondAuto(a, true),
-                                child: Text(l10n.accept)),
-                            const SizedBox(width: 4),
-                            TextButton(
-                                onPressed: () => _respondAuto(a, false),
-                                child: Text(l10n.decline)),
-                          ]),
+              : ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    if (incoming.any((a) => a.status == 'pending')) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          l10n.autoShareInvites,
+                          style: Theme.of(context).textTheme.titleSmall,
                         ),
                       ),
-                  ],
-                  if (shares.any((s) => s.status == 'pending')) ...[
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8, bottom: 8),
-                      child: Text(l10n.pendingInvites,
-                          style: Theme.of(context).textTheme.titleSmall),
-                    ),
-                    for (final sh in shares.where((s) => s.status == 'pending'))
-                      Card(
-                        child: ListTile(
-                          leading: const Icon(Icons.mail_outline),
-                          title: Text(Privacy.project(
-                              l10n,
-                              sh.projectId,
-                              sh.projectName.isEmpty
-                                  ? sh.projectId
-                                  : sh.projectName)),
-                          subtitle: Text(l10n.shareInviteFrom(
-                              sh.level == 'edit' ? l10n.canEdit : l10n.canView,
-                              Privacy.user(l10n, sh.inviterUsername,
-                                  sh.inviterUsername))),
-                          trailing:
-                              Row(mainAxisSize: MainAxisSize.min, children: [
-                            FilledButton.tonal(
-                                onPressed: () => _respond(sh, true),
-                                child: Text(l10n.accept)),
-                            const SizedBox(width: 4),
-                            TextButton(
-                                onPressed: () => _respond(sh, false),
-                                child: Text(l10n.decline)),
-                          ]),
+                      for (final a
+                          in incoming.where((a) => a.status == 'pending'))
+                        Card(
+                          child: ListTile(
+                            leading: const Icon(Icons.autorenew),
+                            title: Text(
+                              Privacy.person(
+                                l10n,
+                                a.ownerUsername,
+                                a.ownerUsername,
+                                a.ownerName,
+                              ),
+                            ),
+                            subtitle: Text(
+                              l10n.autoShareInviteFrom(
+                                a.level == 'edit' ? l10n.canEdit : l10n.canView,
+                                Privacy.user(
+                                  l10n,
+                                  a.ownerUsername,
+                                  a.ownerUsername,
+                                ),
+                              ),
+                            ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                FilledButton(
+                                  onPressed: () => _respondAuto(a, true),
+                                  child: Text(l10n.accept),
+                                ),
+                                const SizedBox(width: 4),
+                                TextButton(
+                                  onPressed: () => _respondAuto(a, false),
+                                  child: Text(l10n.decline),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                    if (shares.any((s) => s.status == 'pending')) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8, bottom: 8),
+                        child: Text(
+                          l10n.pendingInvites,
+                          style: Theme.of(context).textTheme.titleSmall,
                         ),
                       ),
-                  ],
-                  if (shares.any((s) => s.status == 'accepted')) ...[
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8, bottom: 8),
-                      child: Text(l10n.sharedProjects,
-                          style: Theme.of(context).textTheme.titleSmall),
-                    ),
-                    for (final sh
-                        in shares.where((s) => s.status == 'accepted'))
-                      Card(
-                        child: ListTile(
-                          leading: const Icon(Icons.folder_shared),
-                          title: Text(Privacy.project(
-                              l10n,
-                              sh.projectId,
-                              sh.projectName.isEmpty
-                                  ? sh.projectId
-                                  : sh.projectName)),
-                          subtitle: Text(
-                              '${sh.level == 'edit' && !sh.template ? l10n.canEdit : l10n.canView}${sh.template ? '  ·  ${l10n.template}' : ''}  ·  ${Privacy.user(l10n, sh.inviterUsername, sh.inviterUsername)}  ·  ${fmtAgo(l10n, sh.createdAt)}'),
-                          trailing:
-                              Row(mainAxisSize: MainAxisSize.min, children: [
-                            if (sh.template)
-                              TextButton(
-                                  onPressed: () => _copy(sh),
-                                  child: Text(l10n.useTemplate))
-                            else
-                              IconButton(
-                                  icon:
-                                      const Icon(Icons.copy_outlined, size: 20),
-                                  tooltip: l10n.saveCopy,
-                                  onPressed: () => _copy(sh)),
-                            IconButton(
-                                icon: const Icon(Icons.logout, size: 20),
-                                tooltip: l10n.leaveShare,
-                                onPressed: () => _leaveShare(sh)),
-                            const Icon(Icons.chevron_right),
-                          ]),
-                          onTap: () => _open(sh),
+                      for (final sh
+                          in shares.where((s) => s.status == 'pending'))
+                        Card(
+                          child: ListTile(
+                            leading: const Icon(Icons.mail_outline),
+                            title: Text(
+                              Privacy.project(
+                                l10n,
+                                sh.projectId,
+                                sh.projectName.isEmpty
+                                    ? sh.projectId
+                                    : sh.projectName,
+                              ),
+                            ),
+                            subtitle: Text(
+                              l10n.shareInviteFrom(
+                                sh.level == 'edit'
+                                    ? l10n.canEdit
+                                    : l10n.canView,
+                                Privacy.user(
+                                  l10n,
+                                  sh.inviterUsername,
+                                  sh.inviterUsername,
+                                ),
+                              ),
+                            ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                FilledButton(
+                                  onPressed: () => _respond(sh, true),
+                                  child: Text(l10n.accept),
+                                ),
+                                const SizedBox(width: 4),
+                                TextButton(
+                                  onPressed: () => _respond(sh, false),
+                                  child: Text(l10n.decline),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                    if (shares.any((s) => s.status == 'accepted')) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8, bottom: 8),
+                        child: Text(
+                          l10n.sharedProjects,
+                          style: Theme.of(context).textTheme.titleSmall,
                         ),
                       ),
-                  ],
-                  if (incoming.any((a) => a.status == 'accepted')) ...[
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8, bottom: 8),
-                      child: Text(l10n.activeAutoShares,
-                          style: Theme.of(context).textTheme.titleSmall),
-                    ),
-                    for (final a
-                        in incoming.where((a) => a.status == 'accepted'))
-                      Card(
-                        child: ListTile(
-                          leading: const Icon(Icons.autorenew),
-                          title: Text(Privacy.person(l10n, a.ownerUsername,
-                              a.ownerUsername, a.ownerName)),
-                          subtitle: Text(l10n.autoShareActiveHint(
-                              a.level == 'edit' ? l10n.canEdit : l10n.canView,
-                              Privacy.user(
-                                  l10n, a.ownerUsername, a.ownerUsername))),
-                          trailing: TextButton(
+                      for (final sh
+                          in shares.where((s) => s.status == 'accepted'))
+                        Card(
+                          child: ListTile(
+                            leading: const Icon(Icons.folder_shared),
+                            title: Text(
+                              Privacy.project(
+                                l10n,
+                                sh.projectId,
+                                sh.projectName.isEmpty
+                                    ? sh.projectId
+                                    : sh.projectName,
+                              ),
+                            ),
+                            subtitle: Text(
+                              '${sh.level == 'edit' && !sh.template ? l10n.canEdit : l10n.canView}${sh.template ? '  ·  ${l10n.template}' : ''}  ·  ${Privacy.user(l10n, sh.inviterUsername, sh.inviterUsername)}  ·  ${fmtAgo(l10n, sh.createdAt)}',
+                            ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (sh.template)
+                                  TextButton(
+                                    onPressed: () => _copy(sh),
+                                    child: Text(l10n.useTemplate),
+                                  )
+                                else
+                                  IconButton(
+                                    icon: const Icon(Icons.copy_outlined,
+                                        size: 20),
+                                    tooltip: l10n.saveCopy,
+                                    onPressed: () => _copy(sh),
+                                  ),
+                                IconButton(
+                                  icon: const Icon(Icons.logout, size: 20),
+                                  tooltip: l10n.leaveShare,
+                                  onPressed: () => _leaveShare(sh),
+                                ),
+                                const Icon(Icons.chevron_right),
+                              ],
+                            ),
+                            onTap: () => _open(sh),
+                          ),
+                        ),
+                    ],
+                    if (incoming.any((a) => a.status == 'accepted')) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8, bottom: 8),
+                        child: Text(
+                          l10n.activeAutoShares,
+                          style: Theme.of(context).textTheme.titleSmall,
+                        ),
+                      ),
+                      for (final a
+                          in incoming.where((a) => a.status == 'accepted'))
+                        Card(
+                          child: ListTile(
+                            leading: const Icon(Icons.autorenew),
+                            title: Text(
+                              Privacy.person(
+                                l10n,
+                                a.ownerUsername,
+                                a.ownerUsername,
+                                a.ownerName,
+                              ),
+                            ),
+                            subtitle: Text(
+                              l10n.autoShareActiveHint(
+                                a.level == 'edit' ? l10n.canEdit : l10n.canView,
+                                Privacy.user(
+                                  l10n,
+                                  a.ownerUsername,
+                                  a.ownerUsername,
+                                ),
+                              ),
+                            ),
+                            trailing: TextButton(
                               onPressed: () => _leaveAuto(a),
-                              child: Text(l10n.leaveAutoShare)),
+                              child: Text(l10n.leaveAutoShare),
+                            ),
+                          ),
                         ),
-                      ),
+                    ],
                   ],
-                ]),
+                ),
     );
   }
 }
