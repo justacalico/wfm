@@ -3,7 +3,6 @@ import 'package:http/http.dart' as http;
 
 import '../common.dart';
 import '../releases.dart';
-import '../routes.dart';
 import '../shell.dart';
 
 class DownloadsPage extends StatefulWidget {
@@ -31,7 +30,6 @@ class _DownloadsPageState extends State<DownloadsPage> {
     final l10n = context.l10n;
     final cs = Theme.of(context).colorScheme;
     return LandingPageScaffold(
-      currentRoute: LandingRoutes.downloads,
       children: [
         SectionHeader(title: l10n.downloadsTitle, body: l10n.downloadsBody),
         const SizedBox(height: 24),

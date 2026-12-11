@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'shell.dart';
+
 class ImageViewProvider {
   const ImageViewProvider._();
 
@@ -8,59 +10,77 @@ class ImageViewProvider {
     required Widget image,
     required String closeLabel,
   }) {
-    showDialog<void>(
-      context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.88),
+    final chrome = LandingChrome.of(context);
+    late OverlayEntry entry;
+    void close() {
+      chrome.unregister(close);
+      if (entry.mounted) entry.remove();
+    }
+
+    entry = OverlayEntry(
       builder: (context) {
-        return Dialog(
-          backgroundColor: Colors.transparent,
-          surfaceTintColor: Colors.transparent,
-          insetPadding: const EdgeInsets.all(24),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final width =
-                  constraints.maxWidth.clamp(280.0, 1200.0).toDouble();
-              final height =
-                  constraints.maxHeight.clamp(220.0, 780.0).toDouble();
-              return SizedBox(
-                width: width,
-                height: height,
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(16),
-                        child: ColoredBox(
-                          color: Colors.black,
-                          child: InteractiveViewer(
-                            minScale: 0.6,
-                            maxScale: 4,
-                            child: SizedBox(
-                              width: width,
-                              height: height,
-                              child: image,
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: ModalBarrier(
+                color: Colors.black.withValues(alpha: 0.88),
+                dismissible: true,
+                onDismiss: close,
+              ),
+            ),
+            Dialog(
+              backgroundColor: Colors.transparent,
+              surfaceTintColor: Colors.transparent,
+              insetPadding: const EdgeInsets.all(24),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final width =
+                      constraints.maxWidth.clamp(280.0, 1200.0).toDouble();
+                  final height =
+                      constraints.maxHeight.clamp(220.0, 780.0).toDouble();
+                  return SizedBox(
+                    width: width,
+                    height: height,
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(16),
+                            child: ColoredBox(
+                              color: Colors.black,
+                              child: InteractiveViewer(
+                                minScale: 0.6,
+                                maxScale: 4,
+                                child: SizedBox(
+                                  width: width,
+                                  height: height,
+                                  child: image,
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
+                        Positioned(
+                          top: 10,
+                          right: 10,
+                          child: IconButton.filled(
+                            tooltip: closeLabel,
+                            onPressed: close,
+                            icon: const Icon(Icons.close),
+                          ),
+                        ),
+                      ],
                     ),
-                    Positioned(
-                      top: 10,
-                      right: 10,
-                      child: IconButton.filled(
-                        tooltip: closeLabel,
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(Icons.close),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
+                  );
+                },
+              ),
+            ),
+          ],
         );
       },
     );
+    chrome.register(close);
+    chrome.overlay.insert(entry);
   }
 }
 

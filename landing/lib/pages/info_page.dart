@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../common.dart';
-import '../routes.dart';
 import '../shell.dart';
 
 class InfoPage extends StatelessWidget {
@@ -11,7 +10,6 @@ class InfoPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return LandingPageScaffold(
-      currentRoute: LandingRoutes.info,
       children: [
         SectionHeader(title: l10n.infoTitle, body: l10n.infoIntro),
         const SizedBox(height: 34),

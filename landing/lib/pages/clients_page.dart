@@ -11,7 +11,6 @@ class ClientsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return LandingPageScaffold(
-      currentRoute: LandingRoutes.clients,
       children: [
         SectionHeader(title: l10n.clientsTitle, body: l10n.clientsIntro),
         const SizedBox(height: 30),

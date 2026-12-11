@@ -302,12 +302,6 @@ abstract class AppLocalizations {
   /// **'Downloads'**
   String get navDownloads;
 
-  /// No description provided for @heroEyebrow.
-  ///
-  /// In en, this message translates to:
-  /// **'Self-hosted film production for schools'**
-  String get heroEyebrow;
-
   /// No description provided for @heroPrimaryAction.
   ///
   /// In en, this message translates to:

@@ -58,11 +58,20 @@ void main() {
     }
   }
 
+  Future<void> warmIcon(WidgetTester t) async {
+    final context = t.element(find.byType(MaterialApp));
+    await t.runAsync(
+      () => precacheImage(const AssetImage('assets/icon.png'), context),
+    );
+    await t.pump();
+  }
+
   Future<void> tour(WidgetTester t, String dir) async {
     await t.binding.setSurfaceSize(const Size(1280, 800));
     await t.pumpWidget(DefaultAssetBundle(
         bundle: _NoScreenshots(), child: const LandingApp()));
     await settle(t);
+    await warmIcon(t);
     await snap(t, '$dir/landing_top');
 
     final scroll =
@@ -91,6 +100,7 @@ void main() {
     await t.pumpWidget(DefaultAssetBundle(
         bundle: _NoScreenshots(), child: const LandingApp()));
     await settle(t);
+    await warmIcon(t);
     await snap(t, 'dark/landing_zh');
     await t.pumpWidget(const SizedBox());
   });
