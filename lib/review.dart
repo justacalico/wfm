@@ -239,29 +239,32 @@ class _ReviewPageState extends State<ReviewPage> {
                 onChanged: (v) => setState(() => _teacher = v ?? ''),
               ),
             ),
-          Expanded(
-            child: DefaultTabController(
-              length: showTurnedIn ? 2 : 1,
-              child: Column(
-                children: [
-                  TabBar(
-                    tabs: [
-                      if (showTurnedIn) Tab(text: l10n.turnedIn),
-                      Tab(text: l10n.finalCuts),
-                    ],
-                  ),
-                  Expanded(
-                    child: TabBarView(
-                      children: [
-                        if (showTurnedIn) _list(_turnedIn, false),
-                        _list(_finalCuts, true),
+          if (!showTurnedIn)
+            Expanded(child: _list(_finalCuts, true))
+          else
+            Expanded(
+              child: DefaultTabController(
+                length: 2,
+                child: Column(
+                  children: [
+                    TabBar(
+                      tabs: [
+                        Tab(text: l10n.turnedIn),
+                        Tab(text: l10n.finalCuts),
                       ],
                     ),
-                  ),
-                ],
+                    Expanded(
+                      child: TabBarView(
+                        children: [
+                          _list(_turnedIn, false),
+                          _list(_finalCuts, true),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
         ],
       ),
     );
