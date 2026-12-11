@@ -13,6 +13,7 @@ import 'media_preview.dart';
 import 'platform.dart';
 import 'privacy.dart';
 import 'progress.dart';
+import 'theme.dart';
 import 'prefs.dart';
 import 'uploads.dart';
 import 'youtube.dart';
@@ -2014,11 +2015,16 @@ class _FilesTabState extends State<FilesTab> {
           final label = running
               ? l10n.uploadProgress(stats.done, stats.total)
               : l10n.uploadsFailed(stats.failed);
+          final cs = Theme.of(c).colorScheme;
           return Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Material(
-              color: Theme.of(c).colorScheme.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(12),
+              color: cs.surfaceContainerHigh,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: surfaceBorderSide(c),
+              ),
+              clipBehavior: Clip.antiAlias,
               child: InkWell(
                 borderRadius: BorderRadius.circular(12),
                 onTap: _showUploads,

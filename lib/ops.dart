@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'theme.dart';
+
 class Op {
   final String id;
   final String label;
@@ -89,6 +91,9 @@ Widget opsBar(BuildContext context, OpsQueue queue) => AnimatedBuilder(
         if (queue.ops.isEmpty) return const SizedBox.shrink();
         return Material(
           color: Theme.of(c).colorScheme.surfaceContainerHigh,
+          shape: Border(
+            top: surfaceBorderSide(c),
+          ),
           child: SafeArea(
             top: false,
             child: Padding(

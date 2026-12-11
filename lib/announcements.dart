@@ -5,6 +5,7 @@ import 'api.dart';
 import 'l10n/app_localizations.dart';
 import 'main.dart';
 import 'privacy.dart';
+import 'theme.dart';
 import 'util.dart';
 
 const _emojis = ['👍', '❤️', '😂', '🎉', '😮', '😢'];
@@ -115,6 +116,9 @@ class _AnnouncementsPageState extends State<AnnouncementsPage> {
               color: r.mine
                   ? scheme.secondaryContainer
                   : scheme.surfaceContainerHighest,
+              border: r.mine
+                  ? null
+                  : Border.fromBorderSide(surfaceBorderSide(context)),
               borderRadius: BorderRadius.circular(16),
             ),
             child: Text('${r.emoji} ${r.count}'),

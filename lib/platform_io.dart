@@ -21,6 +21,7 @@ import 'craft/runner.dart';
 import 'craft/sync.dart';
 import 'hash.dart';
 import 'main.dart';
+import 'theme.dart';
 import 'native_media_player.dart';
 import 'youtube_embed.dart';
 import 'youtube_embed_native.dart';
@@ -132,6 +133,9 @@ class _NativeTitleBarState extends State<NativeTitleBar> with WindowListener {
     final l10n = context.l10n;
     return Material(
       color: c.surfaceContainerHighest,
+      shape: Border(
+        bottom: surfaceBorderSide(context),
+      ),
       child: SizedBox(
         height: 40,
         child: Row(children: [
@@ -721,6 +725,8 @@ Future<void> _openFilmcraft(BuildContext context, Api api, String pid,
                                         .colorScheme
                                         .surfaceContainerHighest
                                         .withValues(alpha: 0.5),
+                                    border: Border.fromBorderSide(
+                                        surfaceBorderSide(ctx)),
                                     borderRadius: BorderRadius.circular(8)),
                                 child: ListView(reverse: true, children: [
                                   for (final l in log.lines.reversed)

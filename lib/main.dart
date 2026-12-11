@@ -23,6 +23,7 @@ import 'link.dart';
 import 'logs.dart';
 import 'manage.dart';
 import 'settings.dart';
+import 'theme.dart';
 import 'util.dart';
 import 'videos.dart';
 
@@ -44,15 +45,6 @@ const appLocales = [
   Locale('ru'),
   Locale('ga'),
 ];
-
-ThemeData _makeTheme(Brightness b, {bool oled = false}) => ThemeData(
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: const Color(0xFF8B5CF6),
-        brightness: b,
-      ).copyWith(surface: oled ? Colors.black : null),
-      fontFamily: 'Noto Sans',
-      scaffoldBackgroundColor: oled ? Colors.black : null,
-    );
 
 class WfmApp extends StatefulWidget {
   final Uri? uri;
@@ -134,12 +126,12 @@ class WfmAppState extends State<WfmApp> {
   @override
   Widget build(BuildContext context) {
     final dark = appTheme == AppTheme.oled
-        ? _makeTheme(Brightness.dark, oled: true)
-        : _makeTheme(Brightness.dark);
+        ? wfmThemeData(Brightness.dark, oled: true)
+        : wfmThemeData(Brightness.dark);
     return MaterialApp(
       navigatorKey: navKey,
       title: 'WFM',
-      theme: _makeTheme(Brightness.light),
+      theme: wfmThemeData(Brightness.light),
       darkTheme: dark,
       themeMode: switch (appTheme) {
         AppTheme.system => ThemeMode.system,
