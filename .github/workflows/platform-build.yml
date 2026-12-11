@@ -140,6 +140,11 @@ jobs:
           path: /opt/flutter
           key: flutter-${{ env.FLUTTER_VERSION }}-linux-arm64
 
+      - name: Install unzip
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: choco install unzip -y --no-progress
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         if: matrix.name != 'linux-aarch64'
