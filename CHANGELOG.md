@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.98.1 - 2026-12-12
+#### Bug Fixes
+- (**ui**) 移除底部渲染状态栏 - (031ab49) - calico
+
+- - -
+
 ## v0.98.0 - 2026-12-11
 #### Features
 - 设置页账户与多平台上传目标 - (b949a2d) - calico
