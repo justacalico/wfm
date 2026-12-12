@@ -10,7 +10,6 @@ import 'connect.dart';
 import 'downloads.dart';
 import 'l10n/app_localizations.dart';
 import 'notifications.dart';
-import 'ops.dart';
 import 'platform.dart';
 import 'prefs.dart';
 import 'privacy.dart';
@@ -1026,12 +1025,7 @@ class ShellState extends State<Shell> {
 
     return ValueListenableBuilder<bool>(
       valueListenable: streamerModeCtl,
-      builder: (context, _, __) => Column(
-        children: [
-          Expanded(child: page()),
-          opsBar(context, Api.i.ops),
-        ],
-      ),
+      builder: (context, _, __) => page(),
     );
   }
 
