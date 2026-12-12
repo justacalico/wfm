@@ -73,8 +73,7 @@ void main() {
   group('ProjectsPage', () {
     Future<void> finishPreload(WidgetTester t) async {
       for (var i = 0; i < 50; i++) {
-        final op = Api.i.ops.ops.where((o) => o.id == 'preload-p1').firstOrNull;
-        if (op == null || op.state != 0) break;
+        if (!Api.i.ops.busy('preload-p1')) break;
         await t
             .runAsync(() => Future.delayed(const Duration(milliseconds: 10)));
         await t.pump();

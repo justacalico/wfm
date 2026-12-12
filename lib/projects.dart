@@ -208,12 +208,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
     );
     if (name == null || name.isEmpty || !mounted) return;
     try {
-      await Api.i.ops.run(
-        'renfolder-${f.id}',
-        context.l10n.opRenamingFolder,
-        0,
-        (_) => Api.i.renameFolder(f.id, name),
-      );
+      await Api.i.renameFolder(f.id, name);
       _load();
     } catch (e) {
       if (mounted) snack(context, e);
@@ -229,12 +224,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
       return;
     }
     try {
-      await Api.i.ops.run(
-        'delfolder-${f.id}',
-        context.l10n.opDeletingFolder,
-        0,
-        (_) => Api.i.deleteFolder(f.id),
-      );
+      await Api.i.deleteFolder(f.id);
       _load();
     } catch (e) {
       if (mounted) snack(context, e);
@@ -348,12 +338,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
       return;
     }
     try {
-      await Api.i.ops.run(
-        'take-${p.id}',
-        context.l10n.opTakingOver,
-        0,
-        (_) => Api.i.takeOverProject(p.id),
-      );
+      await Api.i.takeOverProject(p.id);
       _load();
     } catch (e) {
       if (mounted) snack(context, e);
@@ -364,12 +349,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
     final id = 'dup-${p.id}';
     if (Api.i.ops.busy(id)) return;
     try {
-      await Api.i.ops.run(
-        id,
-        context.l10n.opDuplicating,
-        0,
-        (_) => Api.i.duplicateProject(p.id),
-      );
+      await Api.i.ops.run(id, () => Api.i.duplicateProject(p.id));
       if (mounted) snack(context, context.l10n.projectDuplicated);
       _load();
     } catch (e) {
@@ -381,12 +361,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
     final id = 'preload-${p.id}';
     if (Api.i.ops.busy(id)) return;
     try {
-      await Api.i.ops.run(
-        id,
-        context.l10n.opPreloading,
-        0,
-        (op) => preloadProject(Api.i, p.id, onProgress: op.setProgress),
-      );
+      await Api.i.ops.run(id, () => preloadProject(Api.i, p.id));
       if (mounted) snack(context, context.l10n.projectPreloaded);
     } catch (e) {
       if (mounted) {
@@ -1219,12 +1194,7 @@ class _ProjectPageState extends State<ProjectPage> {
     final id = 'dup-${_p.id}';
     if (Api.i.ops.busy(id)) return;
     try {
-      await Api.i.ops.run(
-        id,
-        context.l10n.opDuplicating,
-        0,
-        (_) => Api.i.duplicateProject(_p.id),
-      );
+      await Api.i.ops.run(id, () => Api.i.duplicateProject(_p.id));
       if (mounted) snack(context, context.l10n.projectDuplicated);
     } catch (e) {
       if (mounted) snack(context, e);
@@ -1352,38 +1322,36 @@ class _ProjectPageState extends State<ProjectPage> {
   Future<void> _backup() async {
     final l10n = context.l10n;
     try {
-      await Api.i.ops.run('backup-${_p.id}', l10n.opBackup, 0, (_) async {
-        final docs = <(String, String)>[];
-        for (final e in await Api.i.manifest(_p.id)) {
-          final app = backupApp(e.path);
-          if (app != null) docs.add((app, e.path));
-        }
-        if (docs.isEmpty) {
-          if (mounted) snack(context, l10n.backupNothingToSave);
-          return;
-        }
-        var replace = false;
-        for (final (app, path) in docs) {
-          try {
-            await Api.i.createBackup(_p.id, app, path, replaceOldest: replace);
-          } on ApiException catch (e) {
-            if (e.status != 409) rethrow;
-            if (!mounted) return;
-            final limit = (await Api.i.backups(_p.id)).limit;
-            if (!mounted) return;
-            if (!await confirm(
-              context,
-              l10n.createBackup,
-              l10n.backupLimitReached(limit),
-            )) {
-              return;
-            }
-            replace = true;
-            await Api.i.createBackup(_p.id, app, path, replaceOldest: true);
+      final docs = <(String, String)>[];
+      for (final e in await Api.i.manifest(_p.id)) {
+        final app = backupApp(e.path);
+        if (app != null) docs.add((app, e.path));
+      }
+      if (docs.isEmpty) {
+        if (mounted) snack(context, l10n.backupNothingToSave);
+        return;
+      }
+      var replace = false;
+      for (final (app, path) in docs) {
+        try {
+          await Api.i.createBackup(_p.id, app, path, replaceOldest: replace);
+        } on ApiException catch (e) {
+          if (e.status != 409) rethrow;
+          if (!mounted) return;
+          final limit = (await Api.i.backups(_p.id)).limit;
+          if (!mounted) return;
+          if (!await confirm(
+            context,
+            l10n.createBackup,
+            l10n.backupLimitReached(limit),
+          )) {
+            return;
           }
+          replace = true;
+          await Api.i.createBackup(_p.id, app, path, replaceOldest: true);
         }
-        if (mounted) snack(context, l10n.backupCreated, good: true);
-      });
+      }
+      if (mounted) snack(context, l10n.backupCreated, good: true);
     } catch (e) {
       if (mounted) snack(context, e);
     }
@@ -1398,12 +1366,7 @@ class _ProjectPageState extends State<ProjectPage> {
       return;
     }
     try {
-      await Api.i.ops.run(
-        'del-${_p.id}',
-        context.l10n.opDeletingProject,
-        0,
-        (_) => Api.i.deleteProject(_p.id),
-      );
+      await Api.i.deleteProject(_p.id);
       if (mounted) _close();
     } catch (e) {
       if (mounted) snack(context, e);
@@ -1907,17 +1870,9 @@ class _FilesTabState extends State<FilesTab> {
     }
     final paths = _selPaths.toList();
     try {
-      await Api.i.ops.run(
-        'bulkdel-${widget.project.id}',
-        l10n.opDeletingFiles,
-        paths.length,
-        (op) async {
-          for (final p in paths) {
-            await Api.i.deleteFile(widget.project.id, p);
-            op.bump();
-          }
-        },
-      );
+      for (final p in paths) {
+        await Api.i.deleteFile(widget.project.id, p);
+      }
     } catch (e) {
       if (mounted) snack(context, e);
     }
@@ -1937,18 +1892,10 @@ class _FilesTabState extends State<FilesTab> {
     if (dest == null || dest.isEmpty || !mounted) return;
     final paths = _selPaths.toList();
     try {
-      await Api.i.ops.run(
-        'bulkmove-${widget.project.id}',
-        context.l10n.opMovingFiles,
-        paths.length,
-        (op) async {
-          for (final p in paths) {
-            final name = p.contains('/') ? p.split('/').last : p;
-            await Api.i.move(widget.project.id, p, '$dest/$name');
-            op.bump();
-          }
-        },
-      );
+      for (final p in paths) {
+        final name = p.contains('/') ? p.split('/').last : p;
+        await Api.i.move(widget.project.id, p, '$dest/$name');
+      }
     } catch (e) {
       if (mounted) snack(context, e);
     }
@@ -2166,12 +2113,7 @@ class _FilesTabState extends State<FilesTab> {
       }
     }
     try {
-      await Api.i.ops.run(
-        'ren-${widget.project.id}-${e.path}',
-        context.l10n.opRenamingFile,
-        0,
-        (_) => Api.i.move(widget.project.id, e.path, dst),
-      );
+      await Api.i.move(widget.project.id, e.path, dst);
       _load();
     } catch (err) {
       if (mounted) {
@@ -2252,12 +2194,7 @@ class _FilesTabState extends State<FilesTab> {
       context.l10n.deleteFileBody(e.path),
     )) return;
     try {
-      await Api.i.ops.run(
-        'delf-${widget.project.id}-${e.path}',
-        context.l10n.opDeletingFile,
-        0,
-        (_) => Api.i.deleteFile(widget.project.id, e.path),
-      );
+      await Api.i.deleteFile(widget.project.id, e.path);
       _load();
     } catch (err) {
       if (mounted) snack(context, err);
@@ -2677,12 +2614,7 @@ class _RendersTabState extends State<RendersTab> {
 
   Future<void> _cancel(RenderJob j) async {
     try {
-      await Api.i.ops.run(
-        'cancelrender-${j.id}',
-        context.l10n.opCancelingRender,
-        0,
-        (_) => Api.i.cancelRender(j.id),
-      );
+      await Api.i.cancelRender(j.id);
       _load();
     } catch (e) {
       if (mounted) snack(context, e);
@@ -2692,12 +2624,7 @@ class _RendersTabState extends State<RendersTab> {
   Future<void> _retry(RenderJob j) async {
     final theme = _theme(context);
     try {
-      final next = await Api.i.ops.run(
-        'retryrender-${j.id}',
-        context.l10n.opRetryingRender,
-        0,
-        (_) => Api.i.retryRender(j.id),
-      );
+      final next = await Api.i.retryRender(j.id);
       if (next.mode == 'device' && mounted) {
         await _openCraft(
           context,
@@ -2719,12 +2646,7 @@ class _RendersTabState extends State<RendersTab> {
       return;
     }
     try {
-      await Api.i.ops.run(
-        'delrender-${j.id}',
-        context.l10n.opDeletingRender,
-        0,
-        (_) => Api.i.deleteRender(j.id),
-      );
+      await Api.i.deleteRender(j.id);
       _load();
     } catch (e) {
       if (mounted) snack(context, e);
@@ -3103,14 +3025,7 @@ class _RenderDialogState extends State<RenderDialog> {
       }
       if (_mode == 'client') {
         unawaited(
-          Api.i.ops
-              .run(
-                'render-${job.id}',
-                context.l10n.opClientRender,
-                0,
-                (_) => launchClientRender(Api.i, widget.project.id, job),
-              )
-              .catchError((_) {}),
+          launchClientRender(Api.i, widget.project.id, job).catchError((_) {}),
         );
       }
       if (mounted) Navigator.of(context).pop(true);

@@ -3410,96 +3410,6 @@ abstract class AppLocalizations {
   /// **'No render node connected. Check one in under Render nodes to enable server renders.'**
   String get renderNoNode;
 
-  /// No description provided for @opDeletingFiles.
-  ///
-  /// In en, this message translates to:
-  /// **'Deleting files'**
-  String get opDeletingFiles;
-
-  /// No description provided for @opMovingFiles.
-  ///
-  /// In en, this message translates to:
-  /// **'Moving files'**
-  String get opMovingFiles;
-
-  /// No description provided for @opDuplicating.
-  ///
-  /// In en, this message translates to:
-  /// **'Duplicating project'**
-  String get opDuplicating;
-
-  /// No description provided for @opPreloading.
-  ///
-  /// In en, this message translates to:
-  /// **'Preloading project'**
-  String get opPreloading;
-
-  /// No description provided for @opTakingOver.
-  ///
-  /// In en, this message translates to:
-  /// **'Taking over project'**
-  String get opTakingOver;
-
-  /// No description provided for @opDeletingProject.
-  ///
-  /// In en, this message translates to:
-  /// **'Deleting project'**
-  String get opDeletingProject;
-
-  /// No description provided for @opRenamingFile.
-  ///
-  /// In en, this message translates to:
-  /// **'Renaming file'**
-  String get opRenamingFile;
-
-  /// No description provided for @opDeletingFile.
-  ///
-  /// In en, this message translates to:
-  /// **'Deleting file'**
-  String get opDeletingFile;
-
-  /// No description provided for @opRenamingFolder.
-  ///
-  /// In en, this message translates to:
-  /// **'Renaming folder'**
-  String get opRenamingFolder;
-
-  /// No description provided for @opDeletingFolder.
-  ///
-  /// In en, this message translates to:
-  /// **'Deleting folder'**
-  String get opDeletingFolder;
-
-  /// No description provided for @opBackup.
-  ///
-  /// In en, this message translates to:
-  /// **'Creating backup'**
-  String get opBackup;
-
-  /// No description provided for @opDeletingRender.
-  ///
-  /// In en, this message translates to:
-  /// **'Deleting render'**
-  String get opDeletingRender;
-
-  /// No description provided for @opRetryingRender.
-  ///
-  /// In en, this message translates to:
-  /// **'Retrying render'**
-  String get opRetryingRender;
-
-  /// No description provided for @opCancelingRender.
-  ///
-  /// In en, this message translates to:
-  /// **'Canceling render'**
-  String get opCancelingRender;
-
-  /// No description provided for @opResync.
-  ///
-  /// In en, this message translates to:
-  /// **'Resyncing storage'**
-  String get opResync;
-
   /// No description provided for @renderClient.
   ///
   /// In en, this message translates to:
@@ -3511,12 +3421,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Client render is only available in the desktop app.'**
   String get renderClientNote;
-
-  /// No description provided for @opClientRender.
-  ///
-  /// In en, this message translates to:
-  /// **'Rendering on this device'**
-  String get opClientRender;
 
   /// No description provided for @navLogs.
   ///

@@ -1900,59 +1900,11 @@ class AppLocalizationsGa extends AppLocalizations {
       'Níl aon nód rindrithe nasctha. Cláraigh nód faoi Nóid rindrithe chun rindriú freastalaí a chumasú.';
 
   @override
-  String get opDeletingFiles => 'Comhaid á scriosadh';
-
-  @override
-  String get opMovingFiles => 'Comhaid á mbogadh';
-
-  @override
-  String get opDuplicating => 'Tionscadal á dhúbailt';
-
-  @override
-  String get opPreloading => 'Tionscadal á réamhlódáil';
-
-  @override
-  String get opTakingOver => 'Tionscadal á ghlacadh thar';
-
-  @override
-  String get opDeletingProject => 'Tionscadal á scriosadh';
-
-  @override
-  String get opRenamingFile => 'Comhad á athainmniú';
-
-  @override
-  String get opDeletingFile => 'Comhad á scriosadh';
-
-  @override
-  String get opRenamingFolder => 'Fillteán á athainmniú';
-
-  @override
-  String get opDeletingFolder => 'Fillteán á scriosadh';
-
-  @override
-  String get opBackup => 'Cúltaca á chruthú';
-
-  @override
-  String get opDeletingRender => 'Rindreáil á scriosadh';
-
-  @override
-  String get opRetryingRender => 'Rindreáil á atriail';
-
-  @override
-  String get opCancelingRender => 'Rindreáil á cealú';
-
-  @override
-  String get opResync => 'Stóras á athshioncronú';
-
-  @override
   String get renderClient => 'Cliant';
 
   @override
   String get renderClientNote =>
       'Níl rindriú cliant ar fáil ach san aip dheisce.';
-
-  @override
-  String get opClientRender => 'Rindreáil ar an gléas seo';
 
   @override
   String get navLogs => 'Logaí freastalaí';
