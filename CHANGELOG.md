@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.99.0 - 2026-12-13
+#### Features
+- 新增内容管理页 - (10831ad) - calico
+
+- - -
+
 ## v0.98.1 - 2026-12-12
 #### Bug Fixes
 - (**ui**) 移除底部渲染状态栏 - (031ab49) - calico
