@@ -359,6 +359,11 @@ pub trait Db: Send + Sync {
     async fn provider_account_delete(&self, id: &str) -> DbResult<()>;
     async fn youtube_upload_create(&self, upload: &YouTubeUpload) -> DbResult<()>;
     async fn youtube_upload_by_id(&self, id: &str) -> DbResult<YouTubeUpload>;
+    async fn youtube_upload_by_video(
+        &self,
+        account_id: &str,
+        video_id: &str,
+    ) -> DbResult<YouTubeUpload>;
     async fn youtube_uploads_by_user(
         &self,
         user_id: &str,

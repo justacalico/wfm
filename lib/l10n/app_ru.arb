@@ -1134,8 +1134,6 @@
   "navVideos": "Видео",
   "showOnWfm": "Показывать в WFM",
   "showOnWfmHint": "Люди на этом сервере смогут найти и посмотреть его. Нужна конфиденциальность YouTube «по ссылке» или «открытое».",
-  "videosBrowse": "Обзор",
-  "videosManage": "Управление",
   "searchVideos": "Поиск видео",
   "noVideos": "Пока нет видео",
   "noVideosFound": "По вашему запросу ничего не найдено",
@@ -1146,5 +1144,16 @@
   "videoShownOnWfm": "Показывается в WFM",
   "videoHiddenOnWfm": "Скрыто в WFM",
   "videoVisibilityUpdated": "Видимость видео обновлена",
-  "videoPrivateShareHint": "Чтобы показать это видео, выберите конфиденциальность YouTube «по ссылке» или «открытое»."
+  "videoPrivateShareHint": "Чтобы показать это видео, выберите конфиденциальность YouTube «по ссылке» или «открытое».",
+  "navContent": "Контент",
+  "contentProvider": "Платформа",
+  "contentAllProviders": "Все платформы",
+  "contentAllAccounts": "Все аккаунты",
+  "contentEmpty": "Пока нет контента",
+  "contentEmptyHint": "Подключите аккаунт платформы в настройках и обновите.",
+  "contentNoMatches": "Нет контента по этим фильтрам",
+  "contentExternal": "Загружено вне WFM",
+  "viewOnPlatform": "Открыть на платформе",
+  "reupload": "Повторно загрузить",
+  "reuploadVideo": "Повторная загрузка видео"
 }

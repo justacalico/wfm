@@ -313,6 +313,8 @@ pub struct YouTubeUpload {
     pub render_id: String,
     #[serde(rename = "accountId")]
     pub account_id: String,
+    #[serde(rename = "parentId")]
+    pub parent_id: String,
     #[serde(rename = "sourcePath")]
     pub source_path: String,
     pub title: String,

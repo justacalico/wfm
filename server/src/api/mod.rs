@@ -225,6 +225,8 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/youtube/callback", get(youtube_callback))
         .route("/youtube/disconnect", post(youtube_disconnect))
         .route("/videos", get(list_videos))
+        .route("/content", get(list_content))
+        .route("/content/sync", post(sync_content_items))
         .route("/youtube/uploads", get(list_youtube_uploads))
         .route(
             "/youtube/uploads/{id}",
@@ -7916,6 +7918,7 @@ mod tests {
                 description: String::new(),
                 privacy: "private".into(),
                 account_id: String::new(),
+                parent_id: String::new(),
                 show_on_wfm: None,
                 thumbnail_data: String::new(),
                 thumbnail_path: String::new(),
@@ -7932,6 +7935,7 @@ mod tests {
                 description: String::new(),
                 privacy: "school".into(),
                 account_id: String::new(),
+                parent_id: String::new(),
                 show_on_wfm: None,
                 thumbnail_data: String::new(),
                 thumbnail_path: String::new(),
@@ -7949,6 +7953,7 @@ mod tests {
                 description: String::new(),
                 privacy: "private".into(),
                 account_id: String::new(),
+                parent_id: String::new(),
                 show_on_wfm: None,
                 thumbnail_data: String::new(),
                 thumbnail_path: String::new(),
@@ -7966,6 +7971,7 @@ mod tests {
                 description: "description".into(),
                 privacy: "unlisted".into(),
                 account_id: String::new(),
+                parent_id: String::new(),
                 show_on_wfm: None,
                 thumbnail_data: String::new(),
                 thumbnail_path: String::new(),
@@ -7995,6 +8001,7 @@ mod tests {
                 description: String::new(),
                 privacy: "private".into(),
                 account_id: String::new(),
+                parent_id: String::new(),
                 show_on_wfm: None,
                 thumbnail_data: String::new(),
                 thumbnail_path: String::new(),
@@ -8044,6 +8051,7 @@ mod tests {
                 description: String::new(),
                 privacy: "private".into(),
                 account_id: String::new(),
+                parent_id: String::new(),
                 show_on_wfm: None,
                 thumbnail_data: String::new(),
                 thumbnail_path: String::new(),
@@ -8065,6 +8073,7 @@ mod tests {
                 description: String::new(),
                 privacy: "private".into(),
                 account_id: String::new(),
+                parent_id: String::new(),
                 show_on_wfm: None,
                 thumbnail_data: String::new(),
                 thumbnail_path: String::new(),
@@ -8087,6 +8096,7 @@ mod tests {
                 description: String::new(),
                 privacy: "private".into(),
                 account_id: String::new(),
+                parent_id: String::new(),
                 show_on_wfm: None,
                 thumbnail_data: String::new(),
                 thumbnail_path: String::new(),
@@ -8157,6 +8167,65 @@ mod tests {
         (format!("http://{addr}"), mock)
     }
 
+    async fn mock_content_channels(Query(q): Query<HashMap<String, String>>) -> Json<Value> {
+        assert_eq!(q.get("part").map(String::as_str), Some("contentDetails"));
+        Json(json!({
+            "items": [{"contentDetails": {"relatedPlaylists": {"uploads": "uploads-1"}}}]
+        }))
+    }
+
+    async fn mock_content_playlist(Query(q): Query<HashMap<String, String>>) -> Json<Value> {
+        assert_eq!(q.get("playlistId").map(String::as_str), Some("uploads-1"));
+        if q.contains_key("pageToken") {
+            return Json(json!({
+                "items": [{"contentDetails": {"videoId": "video-2"}}]
+            }));
+        }
+        Json(json!({
+            "items": [{"contentDetails": {"videoId": "video-1"}}],
+            "nextPageToken": "next"
+        }))
+    }
+
+    async fn mock_content_videos(Query(q): Query<HashMap<String, String>>) -> Json<Value> {
+        assert_eq!(q.get("id").map(String::as_str), Some("video-1,video-2"));
+        Json(json!({
+            "items": [
+                {
+                    "id": "video-1",
+                    "snippet": {
+                        "title": "External one",
+                        "description": "Made elsewhere",
+                        "publishedAt": "2024-01-02T03:04:05Z"
+                    },
+                    "status": {"privacyStatus": "unlisted"}
+                },
+                {
+                    "id": "video-2",
+                    "snippet": {
+                        "title": "External two",
+                        "description": "",
+                        "publishedAt": "bad-date"
+                    },
+                    "status": {"privacyStatus": "public"}
+                }
+            ]
+        }))
+    }
+
+    async fn youtube_content_mock() -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let app = Router::new()
+            .route("/channels", get(mock_content_channels))
+            .route("/playlistItems", get(mock_content_playlist))
+            .route("/videos", get(mock_content_videos));
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.unwrap();
+        });
+        format!("http://{addr}")
+    }
+
     fn published_youtube_upload(user: &User, project: &Project) -> model::YouTubeUpload {
         model::YouTubeUpload {
             id: model::new_id(),
@@ -8164,6 +8233,7 @@ mod tests {
             project_id: project.id.clone(),
             render_id: String::new(),
             account_id: String::new(),
+            parent_id: String::new(),
             source_path: "Exports/final.mp4".into(),
             title: "Final".into(),
             description: "Description".into(),
@@ -8182,6 +8252,77 @@ mod tests {
             updated_at: 1,
             finished_at: 2,
         }
+    }
+
+    #[tokio::test]
+    async fn content_sync_imports_external_channel_videos_once() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let base = youtube_content_mock().await;
+        let mut s = state(&dir);
+        configure_youtube(&mut s);
+        Arc::get_mut(&mut s).unwrap().cfg.youtube_api_base = base;
+        let student = user(Role::Student);
+        s.db.create_user(&student, "h").await.unwrap();
+        s.db.provider_account_put(&model::ProviderAccount {
+            id: "account-1".into(),
+            user_id: student.id.clone(),
+            provider: crate::youtube::KIND.into(),
+            access_token_enc: crate::youtube::encrypt_secret(&s.cfg, "access").unwrap(),
+            refresh_token_enc: crate::youtube::encrypt_secret(&s.cfg, "refresh").unwrap(),
+            expires_at: AppState::now() + 3600,
+            scope: crate::youtube::SCOPE.into(),
+            external_id: "channel-1".into(),
+            external_title: "Channel One".into(),
+            avatar_url: "https://example.test/avatar.jpg".into(),
+            connected_at: 1,
+            updated_at: 1,
+        })
+        .await
+        .unwrap();
+
+        let r = sync_content_items(State(s.clone()), session(&student)).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let v = body_json(r).await;
+        assert_eq!(v["synced"], 2);
+        assert_eq!(v["accounts"][0]["externalTitle"], "Channel One");
+        assert_eq!(v["providers"][0]["configured"], true);
+        assert_eq!(v["items"].as_array().unwrap().len(), 2);
+        let first = v["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["videoId"] == "video-1")
+            .unwrap();
+        assert_eq!(first["title"], "External one");
+        assert_eq!(first["privacy"], "unlisted");
+        assert_eq!(first["external"], true);
+        assert_eq!(first["provider"], "youtube");
+        assert_eq!(first["accountTitle"], "Channel One");
+        assert_eq!(first["platformUrl"], "https://youtu.be/video-1");
+        assert_eq!(first["finishedAt"], 1704164645);
+        assert!(!v.to_string().contains("access"));
+        assert!(!v.to_string().contains("refresh"));
+
+        let r = sync_content_items(State(s.clone()), session(&student)).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert_eq!(
+            s.db.youtube_uploads_by_user(&student.id, 0, 10)
+                .await
+                .unwrap()
+                .len(),
+            2
+        );
+        let r = list_content(State(s.clone()), session(&student)).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let v = body_json(r).await;
+        assert_eq!(v["items"].as_array().unwrap().len(), 2);
+
+        let other = user(Role::Student);
+        let r = list_content(State(s.clone()), session(&other)).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let v = body_json(r).await;
+        assert_eq!(v["items"].as_array().unwrap().len(), 0);
     }
 
     #[tokio::test]
@@ -8226,6 +8367,7 @@ mod tests {
                 description: String::new(),
                 privacy: "private".into(),
                 account_id: String::new(),
+                parent_id: String::new(),
                 show_on_wfm: None,
                 thumbnail_data: String::new(),
                 thumbnail_path: String::new(),
@@ -8242,6 +8384,7 @@ mod tests {
                 description: String::new(),
                 privacy: "private".into(),
                 account_id: String::new(),
+                parent_id: String::new(),
                 show_on_wfm: None,
                 thumbnail_data: String::new(),
                 thumbnail_path: String::new(),
@@ -8263,6 +8406,7 @@ mod tests {
                 description: String::new(),
                 privacy: "private".into(),
                 account_id: String::new(),
+                parent_id: String::new(),
                 show_on_wfm: None,
                 thumbnail_data: String::new(),
                 thumbnail_path: String::new(),
@@ -8279,6 +8423,7 @@ mod tests {
                 description: "Description".into(),
                 privacy: "private".into(),
                 account_id: String::new(),
+                parent_id: String::new(),
                 show_on_wfm: None,
                 thumbnail_data: base64::engine::general_purpose::STANDARD
                     .encode([0xff, 0xd8, 0xff, 0xe0]),
@@ -8297,6 +8442,7 @@ mod tests {
                 description: "  New description  ".into(),
                 privacy: "unlisted".into(),
                 account_id: String::new(),
+                parent_id: String::new(),
                 show_on_wfm: None,
                 thumbnail_data: String::new(),
                 thumbnail_path: String::new(),
@@ -8330,6 +8476,7 @@ mod tests {
                 description: "New description".into(),
                 privacy: "private".into(),
                 account_id: String::new(),
+                parent_id: String::new(),
                 show_on_wfm: Some(true),
                 thumbnail_data: String::new(),
                 thumbnail_path: String::new(),
@@ -8347,6 +8494,7 @@ mod tests {
                 description: "New description".into(),
                 privacy: "unlisted".into(),
                 account_id: String::new(),
+                parent_id: String::new(),
                 show_on_wfm: Some(true),
                 thumbnail_data: String::new(),
                 thumbnail_path: String::new(),
@@ -8372,6 +8520,7 @@ mod tests {
                 description: "New description".into(),
                 privacy: "unlisted".into(),
                 account_id: String::new(),
+                parent_id: String::new(),
                 show_on_wfm: None,
                 thumbnail_data: base64::engine::general_purpose::STANDARD.encode(thumb),
                 thumbnail_path: String::new(),
@@ -8405,6 +8554,7 @@ mod tests {
                 description: "New description".into(),
                 privacy: "unlisted".into(),
                 account_id: String::new(),
+                parent_id: String::new(),
                 show_on_wfm: None,
                 thumbnail_data: base64::engine::general_purpose::STANDARD.encode(replacement_thumb),
                 thumbnail_path: String::new(),
@@ -8461,6 +8611,7 @@ mod tests {
                 description: "New description".into(),
                 privacy: "unlisted".into(),
                 account_id: String::new(),
+                parent_id: String::new(),
                 show_on_wfm: Some(false),
                 thumbnail_data: String::new(),
                 thumbnail_path: String::new(),
@@ -8534,6 +8685,7 @@ mod tests {
                     description: String::new(),
                     privacy: "private".into(),
                     account_id: String::new(),
+                    parent_id: String::new(),
                     show_on_wfm: None,
                     thumbnail_data: data,
                     thumbnail_path: path,
@@ -8553,6 +8705,7 @@ mod tests {
                 description: String::new(),
                 privacy: "private".into(),
                 account_id: String::new(),
+                parent_id: String::new(),
                 show_on_wfm: None,
                 thumbnail_data: png64,
                 thumbnail_path: String::new(),
@@ -8585,6 +8738,7 @@ mod tests {
                 description: String::new(),
                 privacy: "private".into(),
                 account_id: String::new(),
+                parent_id: String::new(),
                 show_on_wfm: None,
                 thumbnail_data: String::new(),
                 thumbnail_path: "Images/poster.png".into(),
@@ -8639,6 +8793,7 @@ mod tests {
                 description: String::new(),
                 privacy: "unlisted".into(),
                 account_id: String::new(),
+                parent_id: String::new(),
                 show_on_wfm: Some(true),
                 thumbnail_data: String::new(),
                 thumbnail_path: String::new(),
@@ -8678,6 +8833,7 @@ mod tests {
                     description: String::new(),
                     privacy: "private".into(),
                     account_id: account_id.into(),
+                    parent_id: String::new(),
                     show_on_wfm: None,
                     thumbnail_data: String::new(),
                     thumbnail_path: String::new(),
@@ -8696,6 +8852,7 @@ mod tests {
                 description: String::new(),
                 privacy: "private".into(),
                 account_id: "account-two".into(),
+                parent_id: String::new(),
                 show_on_wfm: None,
                 thumbnail_data: String::new(),
                 thumbnail_path: String::new(),
@@ -8714,6 +8871,7 @@ mod tests {
                 description: String::new(),
                 privacy: "private".into(),
                 account_id: "account-one".into(),
+                parent_id: String::new(),
                 show_on_wfm: None,
                 thumbnail_data: String::new(),
                 thumbnail_path: String::new(),
@@ -8732,6 +8890,7 @@ mod tests {
                 description: String::new(),
                 privacy: "private".into(),
                 account_id: "account-two".into(),
+                parent_id: String::new(),
                 show_on_wfm: None,
                 thumbnail_data: String::new(),
                 thumbnail_path: String::new(),
@@ -8739,6 +8898,107 @@ mod tests {
         )
         .await;
         assert_eq!(blocked.status(), StatusCode::CONFLICT);
+    }
+
+    #[tokio::test]
+    async fn youtube_reupload_links_parent_and_copies_the_thumbnail() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut s = state(&dir);
+        configure_youtube(&mut s);
+        let student = user(Role::Student);
+        s.db.create_user(&student, "h").await.unwrap();
+        let p = project(&student);
+        s.db.create_project(&p).await.unwrap();
+        put_export(&s, &p, "Exports/final.mp4", b"video").await;
+        for id in ["account-one", "account-two"] {
+            s.db.provider_account_put(&model::ProviderAccount {
+                id: id.into(),
+                user_id: student.id.clone(),
+                provider: crate::youtube::KIND.into(),
+                access_token_enc: "access".into(),
+                refresh_token_enc: "refresh".into(),
+                expires_at: 1,
+                scope: String::new(),
+                external_id: id.into(),
+                external_title: id.into(),
+                avatar_url: String::new(),
+                connected_at: 1,
+                updated_at: 1,
+            })
+            .await
+            .unwrap();
+        }
+        let thumb = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+        let original = create_youtube_file_upload(
+            State(s.clone()),
+            session(&student),
+            Path(p.id.clone()),
+            Json(YouTubeFileUploadReq {
+                path: "Exports/final.mp4".into(),
+                title: "original".into(),
+                description: String::new(),
+                privacy: "private".into(),
+                account_id: "account-one".into(),
+                parent_id: String::new(),
+                show_on_wfm: None,
+                thumbnail_data: base64::engine::general_purpose::STANDARD.encode(thumb),
+                thumbnail_path: String::new(),
+            }),
+        )
+        .await;
+        assert_eq!(original.status(), StatusCode::OK);
+        let original = body_json(original).await;
+        let original_id = original["id"].as_str().unwrap().to_string();
+
+        let reupload = create_youtube_file_upload(
+            State(s.clone()),
+            session(&student),
+            Path(p.id.clone()),
+            Json(YouTubeFileUploadReq {
+                path: "Exports/final.mp4".into(),
+                title: "reupload".into(),
+                description: String::new(),
+                privacy: "private".into(),
+                account_id: "account-two".into(),
+                parent_id: original_id.clone(),
+                show_on_wfm: None,
+                thumbnail_data: String::new(),
+                thumbnail_path: String::new(),
+            }),
+        )
+        .await;
+        assert_eq!(reupload.status(), StatusCode::OK);
+        let reupload = body_json(reupload).await;
+        assert_eq!(reupload["parentId"], original_id);
+        assert_eq!(reupload["thumbnailMime"], "image/png");
+        assert_eq!(reupload["thumbnailSize"], thumb.len() as i64);
+        let copy_id = reupload["id"].as_str().unwrap();
+        let hash = hex::encode(Sha256::digest(thumb));
+        assert!(s
+            .blobs
+            .head(&crate::youtube::thumbnail_key(copy_id, &hash))
+            .await
+            .is_ok());
+
+        let wrong_source = create_youtube_file_upload(
+            State(s.clone()),
+            session(&student),
+            Path(p.id.clone()),
+            Json(YouTubeFileUploadReq {
+                path: "Exports/missing.mp4".into(),
+                title: "wrong".into(),
+                description: String::new(),
+                privacy: "private".into(),
+                account_id: "account-two".into(),
+                parent_id: original_id,
+                show_on_wfm: None,
+                thumbnail_data: String::new(),
+                thumbnail_path: String::new(),
+            }),
+        )
+        .await;
+        assert_eq!(wrong_source.status(), StatusCode::NOT_FOUND);
     }
 
     #[tokio::test]
@@ -8770,6 +9030,7 @@ mod tests {
                     description: String::new(),
                     privacy: "private".into(),
                     account_id: String::new(),
+                    parent_id: String::new(),
                     show_on_wfm: None,
                     thumbnail_data: String::new(),
                     thumbnail_path: String::new(),
@@ -8789,6 +9050,7 @@ mod tests {
                 description: String::new(),
                 privacy: "private".into(),
                 account_id: String::new(),
+                parent_id: String::new(),
                 show_on_wfm: None,
                 thumbnail_data: String::new(),
                 thumbnail_path: String::new(),
@@ -8807,6 +9069,7 @@ mod tests {
                 description: String::new(),
                 privacy: "private".into(),
                 account_id: String::new(),
+                parent_id: String::new(),
                 show_on_wfm: Some(true),
                 thumbnail_data: String::new(),
                 thumbnail_path: String::new(),
@@ -8825,6 +9088,7 @@ mod tests {
                 description: "description".into(),
                 privacy: "unlisted".into(),
                 account_id: String::new(),
+                parent_id: String::new(),
                 show_on_wfm: Some(true),
                 thumbnail_data: String::new(),
                 thumbnail_path: String::new(),
@@ -8849,6 +9113,7 @@ mod tests {
                 description: String::new(),
                 privacy: "private".into(),
                 account_id: String::new(),
+                parent_id: String::new(),
                 show_on_wfm: None,
                 thumbnail_data: String::new(),
                 thumbnail_path: String::new(),
@@ -13315,6 +13580,78 @@ struct ListVideosQuery {
     limit: Option<i64>,
 }
 
+fn content_item_json(upload: &model::YouTubeUpload, accounts: &[model::ProviderAccount]) -> Value {
+    let mut value = serde_json::to_value(upload).unwrap_or_else(|_| json!({}));
+    let account = accounts.iter().find(|account| account.id == upload.account_id);
+    let provider = account
+        .map(|account| account.provider.as_str())
+        .unwrap_or(crate::youtube::KIND);
+    if let Some(obj) = value.as_object_mut() {
+        obj.insert("provider".into(), json!(provider));
+        obj.insert(
+            "accountTitle".into(),
+            json!(account.map(|a| a.external_title.as_str()).unwrap_or("")),
+        );
+        obj.insert(
+            "accountAvatarUrl".into(),
+            json!(account.map(|a| a.avatar_url.as_str()).unwrap_or("")),
+        );
+        obj.insert(
+            "external".into(),
+            json!(upload.project_id.is_empty() && upload.render_id.is_empty() && upload.source_path.is_empty()),
+        );
+        let url = if provider == crate::youtube::KIND && !upload.video_id.is_empty() {
+            format!("https://youtu.be/{}", upload.video_id)
+        } else {
+            String::new()
+        };
+        obj.insert("platformUrl".into(), json!(url));
+    }
+    value
+}
+
+async fn content_response(s: &AppState, user_id: &str) -> Result<Value, DbError> {
+    let uploads = s.db.youtube_uploads_by_user(user_id, 0, 500).await?;
+    let accounts = s
+        .db
+        .provider_accounts_for(user_id, crate::youtube::KIND)
+        .await?;
+    Ok(json!({
+        "items": uploads.iter().map(|upload| content_item_json(upload, &accounts)).collect::<Vec<_>>(),
+        "accounts": accounts,
+        "providers": [{
+            "id": crate::youtube::KIND,
+            "configured": crate::youtube::configured(&s.cfg),
+        }],
+    }))
+}
+
+async fn list_content(State(s): State<Arc<AppState>>, session: Session) -> Response {
+    match content_response(&s, &session.user.id).await {
+        Ok(value) => Json(value).into_response(),
+        Err(e) => db_resp(e),
+    }
+}
+
+async fn sync_content_items(State(s): State<Arc<AppState>>, session: Session) -> Response {
+    let mut synced = 0;
+    if crate::youtube::configured(&s.cfg) {
+        match crate::youtube::sync_content(&s, &session.user.id).await {
+            Ok(count) => synced = count,
+            Err(e) => return youtube_api_error_response(e),
+        }
+    }
+    match content_response(&s, &session.user.id).await {
+        Ok(mut value) => {
+            if let Some(obj) = value.as_object_mut() {
+                obj.insert("synced".into(), json!(synced));
+            }
+            Json(value).into_response()
+        }
+        Err(e) => db_resp(e),
+    }
+}
+
 async fn list_videos(
     State(s): State<Arc<AppState>>,
     _session: Session,
@@ -13421,6 +13758,26 @@ async fn youtube_thumbnail_bytes(
         ));
     }
     Ok(Some(bytes))
+}
+
+async fn copyable_youtube_thumbnail(s: &AppState, upload: &model::YouTubeUpload) -> Option<Vec<u8>> {
+    if upload.thumbnail_hash.is_empty() || upload.thumbnail_mime.is_empty() {
+        return None;
+    }
+    let key = crate::youtube::thumbnail_key(&upload.id, &upload.thumbnail_hash);
+    let (size, mut stream) = s.blobs.get(&key).await.ok()?;
+    if size == 0 || size > crate::youtube::MAX_THUMBNAIL_SIZE as u64 {
+        return None;
+    }
+    let mut bytes = Vec::with_capacity(size as usize);
+    while let Some(chunk) = stream.next().await {
+        bytes.extend_from_slice(&chunk.ok()?);
+    }
+    if bytes.is_empty() {
+        None
+    } else {
+        Some(bytes)
+    }
 }
 
 async fn store_youtube_thumbnail(
@@ -13606,6 +13963,8 @@ struct YouTubeUploadReq {
     privacy: String,
     #[serde(rename = "accountId", default)]
     account_id: String,
+    #[serde(rename = "parentId", default)]
+    parent_id: String,
     #[serde(rename = "showOnWfm", default)]
     show_on_wfm: Option<bool>,
     #[serde(rename = "thumbnailData", default)]
@@ -13643,6 +14002,22 @@ async fn insert_youtube_upload(
             "show on WFM needs unlisted or public privacy",
         );
     }
+    let parent = if req.parent_id.trim().is_empty() {
+        None
+    } else {
+        let parent = match s.db.youtube_upload_by_id(req.parent_id.trim()).await {
+            Ok(upload) => upload,
+            Err(DbError::NotFound) => return err(StatusCode::BAD_REQUEST, "unknown parent upload"),
+            Err(e) => return db_resp(e),
+        };
+        let same_clip = parent.user_id == session.user.id
+            && ((!render_id.is_empty() && parent.render_id == render_id)
+                || (parent.project_id == project.id && parent.source_path == source_path));
+        if !same_clip {
+            return err(StatusCode::BAD_REQUEST, "parent upload does not match this video");
+        }
+        Some(parent)
+    };
     let account = match crate::provider::select_account(
         &s.db,
         &session.user.id,
@@ -13678,13 +14053,18 @@ async fn insert_youtube_upload(
             return err(StatusCode::CONFLICT, "YouTube upload already queued");
         }
     }
-    let thumbnail_bytes =
+    let mut thumbnail_bytes =
         match youtube_thumbnail_bytes(s, Some(project), &req.thumbnail_data, &req.thumbnail_path)
             .await
         {
             Ok(v) => v,
             Err(r) => return r,
         };
+    if thumbnail_bytes.is_none() {
+        if let Some(parent) = parent.as_ref() {
+            thumbnail_bytes = copyable_youtube_thumbnail(s, parent).await;
+        }
+    }
     let upload_id = model::new_id();
     let mut thumbnail_mime = String::new();
     let mut thumbnail_size = 0;
@@ -13706,6 +14086,7 @@ async fn insert_youtube_upload(
         project_id: project.id.clone(),
         render_id: render_id.into(),
         account_id: account.map(|account| account.id).unwrap_or_default(),
+        parent_id: parent.map(|parent| parent.id).unwrap_or_default(),
         source_path: source_path.into(),
         title,
         description: req.description,
@@ -13820,6 +14201,8 @@ struct YouTubeFileUploadReq {
     privacy: String,
     #[serde(rename = "accountId", default)]
     account_id: String,
+    #[serde(rename = "parentId", default)]
+    parent_id: String,
     #[serde(rename = "showOnWfm", default)]
     show_on_wfm: Option<bool>,
     #[serde(rename = "thumbnailData", default)]
@@ -13877,6 +14260,7 @@ async fn create_youtube_file_upload(
             description: req.description,
             privacy: req.privacy,
             account_id: req.account_id,
+            parent_id: req.parent_id,
             show_on_wfm: req.show_on_wfm,
             thumbnail_data: req.thumbnail_data,
             thumbnail_path: req.thumbnail_path,

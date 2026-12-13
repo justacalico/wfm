@@ -1134,8 +1134,6 @@
   "navVideos": "视频",
   "showOnWfm": "在 WFM 上显示",
   "showOnWfmHint": "此服务器上的人可以找到并观看它。需要使用不公开列出或公开的 YouTube 隐私设置。",
-  "videosBrowse": "浏览",
-  "videosManage": "管理",
   "searchVideos": "搜索视频",
   "noVideos": "还没有视频",
   "noVideosFound": "没有匹配搜索的视频",
@@ -1146,5 +1144,16 @@
   "videoShownOnWfm": "已在 WFM 上显示",
   "videoHiddenOnWfm": "已在 WFM 上隐藏",
   "videoVisibilityUpdated": "视频可见性已更新",
-  "videoPrivateShareHint": "要显示此视频，请选择不公开列出或公开的 YouTube 隐私设置。"
+  "videoPrivateShareHint": "要显示此视频，请选择不公开列出或公开的 YouTube 隐私设置。",
+  "navContent": "内容",
+  "contentProvider": "提供商",
+  "contentAllProviders": "所有提供商",
+  "contentAllAccounts": "所有账户",
+  "contentEmpty": "还没有内容",
+  "contentEmptyHint": "在设置中连接平台账户，然后刷新。",
+  "contentNoMatches": "没有符合这些筛选条件的内容",
+  "contentExternal": "在 WFM 之外上传",
+  "viewOnPlatform": "在平台上查看",
+  "reupload": "重新上传",
+  "reuploadVideo": "重新上传视频"
 }

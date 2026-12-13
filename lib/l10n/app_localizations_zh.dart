@@ -2379,12 +2379,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get showOnWfmHint => '此服务器上的人可以找到并观看它。需要使用不公开列出或公开的 YouTube 隐私设置。';
 
   @override
-  String get videosBrowse => '浏览';
-
-  @override
-  String get videosManage => '管理';
-
-  @override
   String get searchVideos => '搜索视频';
 
   @override
@@ -2416,4 +2410,37 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get videoPrivateShareHint => '要显示此视频，请选择不公开列出或公开的 YouTube 隐私设置。';
+
+  @override
+  String get navContent => '内容';
+
+  @override
+  String get contentProvider => '提供商';
+
+  @override
+  String get contentAllProviders => '所有提供商';
+
+  @override
+  String get contentAllAccounts => '所有账户';
+
+  @override
+  String get contentEmpty => '还没有内容';
+
+  @override
+  String get contentEmptyHint => '在设置中连接平台账户，然后刷新。';
+
+  @override
+  String get contentNoMatches => '没有符合这些筛选条件的内容';
+
+  @override
+  String get contentExternal => '在 WFM 之外上传';
+
+  @override
+  String get viewOnPlatform => '在平台上查看';
+
+  @override
+  String get reupload => '重新上传';
+
+  @override
+  String get reuploadVideo => '重新上传视频';
 }

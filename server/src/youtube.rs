@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::auth::AppState;
-use crate::model::{ProviderAccount, YouTubeUpload};
+use crate::model::{self, ProviderAccount, YouTubeUpload};
 use crate::provider::{ProviderResult, ProviderService};
 
 pub use crate::provider::AUTH_REQUIRED;
@@ -402,6 +402,280 @@ pub async fn refresh_profiles(state: &Arc<AppState>, user_id: &str) -> ProviderR
         let _ = state.db.provider_account_put(account).await;
     }
     Ok(())
+}
+
+pub struct ExternalVideo {
+    pub id: String,
+    pub title: String,
+    pub description: String,
+    pub privacy: String,
+    pub published_at: i64,
+}
+
+fn leap_year(year: i64) -> bool {
+    year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+}
+
+fn youtube_timestamp(value: &str) -> i64 {
+    let part = value.split('.').next().unwrap_or(value);
+    let bytes = part.as_bytes();
+    if bytes.len() < 19 {
+        return 0;
+    }
+    let number = |start: usize, end: usize| {
+        part.get(start..end).and_then(|value| value.parse::<i64>().ok())
+    };
+    let Some(year) = number(0, 4) else { return 0 };
+    let Some(month) = number(5, 7) else { return 0 };
+    let Some(day) = number(8, 10) else { return 0 };
+    let Some(hour) = number(11, 13) else { return 0 };
+    let Some(minute) = number(14, 16) else { return 0 };
+    let Some(second) = number(17, 19) else { return 0 };
+    if !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return 0;
+    }
+    let mut days = 0;
+    for y in 1970..year {
+        days += if leap_year(y) { 366 } else { 365 };
+    }
+    let lengths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    for m in 1..month {
+        days += lengths[(m - 1) as usize] as i64;
+        if m == 2 && leap_year(year) {
+            days += 1;
+        }
+    }
+    days += day - 1;
+    (((days * 24 + hour) * 60 + minute) * 60 + second).max(0)
+}
+
+async fn uploads_playlist(cfg: &crate::config::Config, access: &str) -> ProviderResult<String> {
+    let resp = reqwest::Client::new()
+        .get(format!(
+            "{}/channels?part=contentDetails&mine=true",
+            cfg.youtube_api_base.trim_end_matches('/')
+        ))
+        .bearer_auth(access)
+        .send()
+        .await
+        .map_err(|_| ProviderError(NETWORK_ERROR))?;
+    let value = response_json(resp).await?;
+    value["items"][0]["contentDetails"]["relatedPlaylists"]["uploads"]
+        .as_str()
+        .filter(|id| !id.is_empty())
+        .map(str::to_string)
+        .ok_or(ProviderError(YOUTUBE_API))
+}
+
+async fn playlist_video_ids(
+    cfg: &crate::config::Config,
+    access: &str,
+    playlist: &str,
+) -> ProviderResult<Vec<String>> {
+    let client = reqwest::Client::new();
+    let base = cfg.youtube_api_base.trim_end_matches('/');
+    let mut ids = Vec::new();
+    let mut page = String::new();
+    for _ in 0..10 {
+        let mut url = format!(
+            "{base}/playlistItems?part=snippet,contentDetails&playlistId={}&maxResults=50",
+            enc(playlist)
+        );
+        if !page.is_empty() {
+            url.push_str("&pageToken=");
+            url.push_str(&enc(&page));
+        }
+        let resp = client
+            .get(url)
+            .bearer_auth(access)
+            .send()
+            .await
+            .map_err(|_| ProviderError(NETWORK_ERROR))?;
+        let value = response_json(resp).await?;
+        if let Some(items) = value["items"].as_array() {
+            for item in items {
+                let id = item["contentDetails"]["videoId"]
+                    .as_str()
+                    .or_else(|| item["snippet"]["resourceId"]["videoId"].as_str())
+                    .unwrap_or("");
+                if !id.is_empty() {
+                    ids.push(id.to_string());
+                }
+            }
+        }
+        let Some(next) = value["nextPageToken"].as_str().filter(|v| !v.is_empty()) else {
+            break;
+        };
+        page = next.to_string();
+    }
+    Ok(ids)
+}
+
+async fn video_details(
+    cfg: &crate::config::Config,
+    access: &str,
+    ids: &[String],
+) -> ProviderResult<Vec<ExternalVideo>> {
+    let client = reqwest::Client::new();
+    let base = cfg.youtube_api_base.trim_end_matches('/');
+    let mut videos = Vec::new();
+    for chunk in ids.chunks(50) {
+        let resp = client
+            .get(format!(
+                "{base}/videos?part=snippet,status&id={}",
+                enc(&chunk.join(","))
+            ))
+            .bearer_auth(access)
+            .send()
+            .await
+            .map_err(|_| ProviderError(NETWORK_ERROR))?;
+        let value = response_json(resp).await?;
+        for item in value["items"].as_array().into_iter().flatten() {
+            let id = item["id"].as_str().unwrap_or("");
+            if id.is_empty() {
+                continue;
+            }
+            let privacy = match item["status"]["privacyStatus"].as_str().unwrap_or("private") {
+                "unlisted" => "unlisted",
+                "public" => "public",
+                _ => "private",
+            };
+            videos.push(ExternalVideo {
+                id: id.to_string(),
+                title: item["snippet"]["title"].as_str().unwrap_or("").to_string(),
+                description: item["snippet"]["description"]
+                    .as_str()
+                    .unwrap_or("")
+                    .to_string(),
+                privacy: privacy.to_string(),
+                published_at: youtube_timestamp(
+                    item["snippet"]["publishedAt"].as_str().unwrap_or(""),
+                ),
+            });
+        }
+    }
+    Ok(videos)
+}
+
+pub async fn account_videos(
+    state: &Arc<AppState>,
+    account: &mut ProviderAccount,
+) -> ProviderResult<Vec<ExternalVideo>> {
+    let access = access_token(state, account).await?;
+    let playlist = uploads_playlist(&state.cfg, &access).await?;
+    let ids = playlist_video_ids(&state.cfg, &access, &playlist).await?;
+    video_details(&state.cfg, &access, &ids).await
+}
+
+fn external_upload(
+    user_id: &str,
+    account: &ProviderAccount,
+    video: &ExternalVideo,
+    now: i64,
+) -> YouTubeUpload {
+    let published = if video.published_at > 0 {
+        video.published_at
+    } else {
+        now
+    };
+    YouTubeUpload {
+        id: model::new_id(),
+        user_id: user_id.to_string(),
+        project_id: String::new(),
+        render_id: String::new(),
+        account_id: account.id.clone(),
+        parent_id: String::new(),
+        source_path: String::new(),
+        title: video.title.clone(),
+        description: video.description.clone(),
+        privacy: video.privacy.clone(),
+        show_on_wfm: false,
+        status: "published".into(),
+        progress: 1.0,
+        error: String::new(),
+        upload_url_enc: String::new(),
+        video_id: video.id.clone(),
+        thumbnail_mime: String::new(),
+        thumbnail_size: 0,
+        thumbnail_hash: String::new(),
+        attempts: 0,
+        created_at: published,
+        updated_at: now,
+        finished_at: published,
+    }
+}
+
+pub async fn sync_account_content(
+    state: &Arc<AppState>,
+    user_id: &str,
+    account: &mut ProviderAccount,
+) -> ProviderResult<usize> {
+    let videos = account_videos(state, account).await?;
+    let now = AppState::now();
+    let mut synced = 0;
+    for video in videos {
+        match state
+            .db
+            .youtube_upload_by_video(&account.id, &video.id)
+            .await
+        {
+            Ok(mut upload) if upload.user_id == user_id => {
+                upload.title = video.title;
+                upload.description = video.description;
+                upload.privacy = video.privacy;
+                if video.published_at > 0 && upload.finished_at == 0 {
+                    upload.finished_at = video.published_at;
+                }
+                upload.updated_at = now;
+                state
+                    .db
+                    .youtube_upload_save(&upload)
+                    .await
+                    .map_err(|_| ProviderError(YOUTUBE_API))?;
+                synced += 1;
+            }
+            Ok(_) => {}
+            Err(crate::store::DbError::NotFound) => {
+                let upload = external_upload(user_id, account, &video, now);
+                state
+                    .db
+                    .youtube_upload_create(&upload)
+                    .await
+                    .map_err(|_| ProviderError(YOUTUBE_API))?;
+                synced += 1;
+            }
+            Err(_) => return err(YOUTUBE_API),
+        }
+    }
+    Ok(synced)
+}
+
+pub async fn sync_content(state: &Arc<AppState>, user_id: &str) -> ProviderResult<usize> {
+    let mut accounts = state
+        .db
+        .provider_accounts_for(user_id, KIND)
+        .await
+        .map_err(|_| ProviderError(YOUTUBE_API))?;
+    let mut synced = 0;
+    let mut first_error = None;
+    let mut succeeded = false;
+    for account in &mut accounts {
+        match sync_account_content(state, user_id, account).await {
+            Ok(count) => {
+                synced += count;
+                succeeded = true;
+            }
+            Err(e) => {
+                if first_error.is_none() {
+                    first_error = Some(e);
+                }
+            }
+        }
+    }
+    if !succeeded && !accounts.is_empty() {
+        return Err(first_error.unwrap_or(ProviderError(YOUTUBE_API)));
+    }
+    Ok(synced)
 }
 
 async fn upload_account(
@@ -1127,6 +1401,10 @@ mod tests {
             assert!(supported_export(path), "{path}");
         }
         assert!(!supported_export("a.srt"));
+        assert_eq!(youtube_timestamp("2024-01-02T03:04:05Z"), 1704164645);
+        assert_eq!(youtube_timestamp("2024-01-02T03:04:05.123Z"), 1704164645);
+        assert_eq!(youtube_timestamp("ééééééééééééééééééé"), 0);
+        assert_eq!(youtube_timestamp("bad-date"), 0);
     }
 
     #[test]
@@ -1221,6 +1499,7 @@ mod tests {
             project_id: "p".into(),
             render_id: "r".into(),
             account_id: String::new(),
+            parent_id: String::new(),
             source_path: "Exports/a.mp4".into(),
             title: "a".into(),
             description: String::new(),
@@ -1567,6 +1846,7 @@ mod tests {
             project_id: project.id.clone(),
             render_id: "render-1".into(),
             account_id: String::new(),
+            parent_id: String::new(),
             source_path: "Exports/final.mp4".into(),
             title: "Final".into(),
             description: "Description".into(),

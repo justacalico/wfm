@@ -2429,12 +2429,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'People on this server can find and watch it. Uses unlisted or public YouTube privacy.';
 
   @override
-  String get videosBrowse => 'Browse';
-
-  @override
-  String get videosManage => 'Manage';
-
-  @override
   String get searchVideos => 'Search videos';
 
   @override
@@ -2468,6 +2462,40 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get videoPrivateShareHint =>
       'Choose unlisted or public YouTube privacy to show this video.';
+
+  @override
+  String get navContent => 'Content';
+
+  @override
+  String get contentProvider => 'Provider';
+
+  @override
+  String get contentAllProviders => 'All providers';
+
+  @override
+  String get contentAllAccounts => 'All accounts';
+
+  @override
+  String get contentEmpty => 'No content yet';
+
+  @override
+  String get contentEmptyHint =>
+      'Connect a platform account in Settings, then refresh.';
+
+  @override
+  String get contentNoMatches => 'No content matches these filters';
+
+  @override
+  String get contentExternal => 'Uploaded outside WFM';
+
+  @override
+  String get viewOnPlatform => 'View on platform';
+
+  @override
+  String get reupload => 'Reupload';
+
+  @override
+  String get reuploadVideo => 'Reupload video';
 }
 
 /// The translations for English, as used in the United Kingdom (`en_GB`).
@@ -3953,12 +3981,6 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
       'People on this server can find and watch it. Uses unlisted or public YouTube privacy.';
 
   @override
-  String get videosBrowse => 'Browse';
-
-  @override
-  String get videosManage => 'Manage';
-
-  @override
   String get searchVideos => 'Search videos';
 
   @override
@@ -3992,4 +4014,38 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
   @override
   String get videoPrivateShareHint =>
       'Choose unlisted or public YouTube privacy to show this video.';
+
+  @override
+  String get navContent => 'Content';
+
+  @override
+  String get contentProvider => 'Provider';
+
+  @override
+  String get contentAllProviders => 'All providers';
+
+  @override
+  String get contentAllAccounts => 'All accounts';
+
+  @override
+  String get contentEmpty => 'No content yet';
+
+  @override
+  String get contentEmptyHint =>
+      'Connect a platform account in Settings, then refresh.';
+
+  @override
+  String get contentNoMatches => 'No content matches these filters';
+
+  @override
+  String get contentExternal => 'Uploaded outside WFM';
+
+  @override
+  String get viewOnPlatform => 'View on platform';
+
+  @override
+  String get reupload => 'Reupload';
+
+  @override
+  String get reuploadVideo => 'Reupload video';
 }

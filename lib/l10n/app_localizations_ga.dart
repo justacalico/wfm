@@ -2457,12 +2457,6 @@ class AppLocalizationsGa extends AppLocalizations {
       'Is féidir le daoine ar an bhfreastalaí seo é a aimsiú agus a fhéachaint. Úsáideann sé príobháideachas YouTube neamhliostaithe nó poiblí.';
 
   @override
-  String get videosBrowse => 'Brabhsáil';
-
-  @override
-  String get videosManage => 'Bainistigh';
-
-  @override
   String get searchVideos => 'Cuardaigh físeáin';
 
   @override
@@ -2497,4 +2491,39 @@ class AppLocalizationsGa extends AppLocalizations {
   @override
   String get videoPrivateShareHint =>
       'Roghnaigh príobháideachas YouTube neamhliostaithe nó poiblí chun an físeán seo a thaispeáint.';
+
+  @override
+  String get navContent => 'Inneachar';
+
+  @override
+  String get contentProvider => 'Soláthraí';
+
+  @override
+  String get contentAllProviders => 'Gach soláthraí';
+
+  @override
+  String get contentAllAccounts => 'Gach cuntas';
+
+  @override
+  String get contentEmpty => 'Níl aon inneachar fós';
+
+  @override
+  String get contentEmptyHint =>
+      'Ceangail cuntas ardáin i Socruithe, ansin athnuaigh.';
+
+  @override
+  String get contentNoMatches =>
+      'Níl aon inneachar ann a thagann leis na scagairí seo';
+
+  @override
+  String get contentExternal => 'Uaslódáilte lasmuigh de WFM';
+
+  @override
+  String get viewOnPlatform => 'Féach ar an ardán';
+
+  @override
+  String get reupload => 'Athuaslódáil';
+
+  @override
+  String get reuploadVideo => 'Athuaslódáil an físeán';
 }
