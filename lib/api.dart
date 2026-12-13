@@ -323,6 +323,7 @@ class YouTubeUpload {
       projectId,
       renderId,
       accountId,
+      parentId,
       sourcePath,
       title,
       description,
@@ -340,6 +341,7 @@ class YouTubeUpload {
         projectId = j['projectId'] ?? '',
         renderId = j['renderId'] ?? '',
         accountId = j['accountId'] ?? '',
+        parentId = j['parentId'] ?? '',
         sourcePath = j['sourcePath'] ?? '',
         title = j['title'] ?? '',
         description = j['description'] ?? '',
@@ -359,6 +361,46 @@ class YouTubeUpload {
       status == 'queued' || status == 'uploading' || status == 'processing';
   bool get needsReconnect => status == 'auth_required';
   bool get hasThumbnail => thumbnailMime.isNotEmpty;
+}
+
+class ContentItem extends YouTubeUpload {
+  final String provider, accountTitle, accountAvatarUrl, platformUrl;
+  final bool external;
+  ContentItem.fromJson(Map<String, dynamic> j)
+      : provider = j['provider'] ?? 'youtube',
+        accountTitle = j['accountTitle'] ?? '',
+        accountAvatarUrl = j['accountAvatarUrl'] ?? '',
+        platformUrl = j['platformUrl'] ?? '',
+        external = j['external'] == true,
+        super.fromJson(j);
+}
+
+class ProviderInfo {
+  final String id;
+  final bool configured;
+  ProviderInfo.fromJson(Map<String, dynamic> j)
+      : id = j['id'] ?? '',
+        configured = j['configured'] == true;
+}
+
+class ContentData {
+  final List<ContentItem> items;
+  final List<ProviderAccount> accounts;
+  final List<ProviderInfo> providers;
+  final int synced;
+  ContentData.fromJson(Map<String, dynamic> j)
+      : items = [
+          for (final e in (j['items'] as List? ?? [])) ContentItem.fromJson(e),
+        ],
+        accounts = [
+          for (final e in (j['accounts'] as List? ?? []))
+            ProviderAccount.fromJson(e),
+        ],
+        providers = [
+          for (final e in (j['providers'] as List? ?? []))
+            ProviderInfo.fromJson(e),
+        ],
+        synced = j['synced'] ?? 0;
 }
 
 class Video extends YouTubeUpload {
@@ -1905,6 +1947,12 @@ class Api {
           YouTubeUpload.fromJson(e),
       ];
 
+  Future<ContentData> content() async =>
+      ContentData.fromJson(await get('/content'));
+
+  Future<ContentData> syncContent() async =>
+      ContentData.fromJson(await post('/content/sync', {}));
+
   Future<List<Video>> videos({
     String search = '',
     int offset = 0,
@@ -1926,6 +1974,7 @@ class Api {
     required String privacy,
     bool showOnWfm = false,
     String accountId = '',
+    String parentId = '',
     YouTubeThumbnailInput? thumbnail,
   }) async =>
       YouTubeUpload.fromJson(
@@ -1935,6 +1984,7 @@ class Api {
           'privacy': privacy,
           'showOnWfm': showOnWfm,
           if (accountId.isNotEmpty) 'accountId': accountId,
+          if (parentId.isNotEmpty) 'parentId': parentId,
           if (thumbnail != null) ...thumbnail.toJson(),
         }),
       );
@@ -1947,6 +1997,7 @@ class Api {
     required String privacy,
     bool showOnWfm = false,
     String accountId = '',
+    String parentId = '',
     YouTubeThumbnailInput? thumbnail,
   }) async =>
       YouTubeUpload.fromJson(
@@ -1957,6 +2008,7 @@ class Api {
           'privacy': privacy,
           'showOnWfm': showOnWfm,
           if (accountId.isNotEmpty) 'accountId': accountId,
+          if (parentId.isNotEmpty) 'parentId': parentId,
           if (thumbnail != null) ...thumbnail.toJson(),
         }),
       );

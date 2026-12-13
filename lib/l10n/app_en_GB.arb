@@ -662,8 +662,6 @@
   "navVideos": "Videos",
   "showOnWfm": "Show on WFM",
   "showOnWfmHint": "People on this server can find and watch it. Uses unlisted or public YouTube privacy.",
-  "videosBrowse": "Browse",
-  "videosManage": "Manage",
   "searchVideos": "Search videos",
   "noVideos": "No videos yet",
   "noVideosFound": "No videos match your search",
@@ -674,5 +672,16 @@
   "videoShownOnWfm": "Shown on WFM",
   "videoHiddenOnWfm": "Hidden from WFM",
   "videoVisibilityUpdated": "Video visibility updated",
-  "videoPrivateShareHint": "Choose unlisted or public YouTube privacy to show this video."
+  "videoPrivateShareHint": "Choose unlisted or public YouTube privacy to show this video.",
+  "navContent": "Content",
+  "contentProvider": "Provider",
+  "contentAllProviders": "All providers",
+  "contentAllAccounts": "All accounts",
+  "contentEmpty": "No content yet",
+  "contentEmptyHint": "Connect a platform account in Settings, then refresh.",
+  "contentNoMatches": "No content matches these filters",
+  "contentExternal": "Uploaded outside WFM",
+  "viewOnPlatform": "View on platform",
+  "reupload": "Reupload",
+  "reuploadVideo": "Reupload video"
 }

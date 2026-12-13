@@ -71,6 +71,117 @@ void main() {
     await settle(t);
   }
 
+  final contentResponse = <String, dynamic>{
+    'items': [
+      {
+        'id': 'y1',
+        'userId': 'u1',
+        'projectId': 'p1',
+        'renderId': 'rq2',
+        'accountId': 'yt1',
+        'parentId': '',
+        'sourcePath': 'Exports/final.mp4',
+        'title': 'Final cut',
+        'description': 'Finished class film',
+        'privacy': 'unlisted',
+        'showOnWfm': true,
+        'status': 'published',
+        'progress': 1,
+        'error': '',
+        'videoId': 'videoabc',
+        'thumbnailMime': '',
+        'thumbnailSize': 0,
+        'attempts': 0,
+        'createdAt': 1700000000,
+        'updatedAt': 1700000000,
+        'finishedAt': 1700000000,
+        'provider': 'youtube',
+        'accountTitle': 'Class channel',
+        'accountAvatarUrl': '',
+        'external': false,
+        'platformUrl': 'https://youtu.be/videoabc',
+      },
+      {
+        'id': 'y2',
+        'userId': 'u1',
+        'projectId': 'p1',
+        'renderId': 'rq2',
+        'accountId': 'yt2',
+        'parentId': 'y1',
+        'sourcePath': 'Exports/final.mp4',
+        'title': 'Final cut',
+        'description': 'Finished class film',
+        'privacy': 'public',
+        'showOnWfm': false,
+        'status': 'published',
+        'progress': 1,
+        'error': '',
+        'videoId': 'videocopy',
+        'thumbnailMime': '',
+        'thumbnailSize': 0,
+        'attempts': 0,
+        'createdAt': 1700000100,
+        'updatedAt': 1700000100,
+        'finishedAt': 1700000100,
+        'provider': 'youtube',
+        'accountTitle': 'Second channel',
+        'accountAvatarUrl': '',
+        'external': false,
+        'platformUrl': 'https://youtu.be/videocopy',
+      },
+      {
+        'id': 'y3',
+        'userId': 'u1',
+        'projectId': '',
+        'renderId': '',
+        'accountId': 'yt1',
+        'parentId': '',
+        'sourcePath': '',
+        'title': 'Older channel upload',
+        'description': 'Uploaded before WFM',
+        'privacy': 'public',
+        'showOnWfm': false,
+        'status': 'published',
+        'progress': 1,
+        'error': '',
+        'videoId': 'outsidevideo',
+        'thumbnailMime': '',
+        'thumbnailSize': 0,
+        'attempts': 0,
+        'createdAt': 1699990000,
+        'updatedAt': 1699990000,
+        'finishedAt': 1699990000,
+        'provider': 'youtube',
+        'accountTitle': 'Class channel',
+        'accountAvatarUrl': '',
+        'external': true,
+        'platformUrl': 'https://youtu.be/outsidevideo',
+      },
+    ],
+    'accounts': [
+      {
+        'id': 'yt1',
+        'provider': 'youtube',
+        'externalId': 'channel1',
+        'externalTitle': 'Class channel',
+        'avatarUrl': '',
+        'connectedAt': 1699900000,
+      },
+      {
+        'id': 'yt2',
+        'provider': 'youtube',
+        'externalId': 'channel2',
+        'externalTitle': 'Second channel',
+        'avatarUrl': '',
+        'connectedAt': 1699900100,
+      },
+    ],
+    'providers': [
+      {'id': 'youtube', 'configured': true},
+    ],
+    'synced': 1,
+  };
+
   final shellData = <String, dynamic>{
     'GET /api/folders': (_) => [
           {'id': 'f1', 'name': 'Class work'}
@@ -300,6 +411,8 @@ void main() {
             'projectName': 'Science Film',
           },
         ],
+    'POST /api/content/sync': (_) => contentResponse,
+    'GET /api/content': (_) => contentResponse,
     'GET /api/youtube/uploads': (_) => [
           {
             'id': 'y1',
@@ -397,9 +510,8 @@ void main() {
     await snap(t, '$dir/notifications');
     await tapNav(t, 'Videos');
     await snap(t, '$dir/videos_browse');
-    await t.tap(find.text('Manage').last);
-    await settle(t);
-    await snap(t, '$dir/videos_manage');
+    await tapNav(t, 'Content');
+    await snap(t, '$dir/content');
 
     await tapNav(t, 'For review');
     await snap(t, '$dir/review');

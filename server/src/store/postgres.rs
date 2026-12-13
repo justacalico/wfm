@@ -270,6 +270,7 @@ fn row_youtube_upload(r: sqlx::postgres::PgRow) -> YouTubeUpload {
         project_id: r.get("project_id"),
         render_id: r.get("render_id"),
         account_id: r.get("account_id"),
+        parent_id: r.get("parent_id"),
         source_path: r.get("source_path"),
         title: r.get("title"),
         description: r.get("description"),
@@ -2491,8 +2492,8 @@ impl Db for PgDb {
 
     async fn youtube_upload_create(&self, upload: &YouTubeUpload) -> DbResult<()> {
         sqlx::query(
-            "INSERT INTO youtube_uploads(id,user_id,project_id,render_id,account_id,source_path,title,description,privacy,status,progress,error,upload_url_enc,video_id,attempts,created_at,updated_at,finished_at,show_on_wfm,thumbnail_mime,thumbnail_size,thumbnail_hash)
-             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)",
+            "INSERT INTO youtube_uploads(id,user_id,project_id,render_id,account_id,source_path,title,description,privacy,status,progress,error,upload_url_enc,video_id,attempts,created_at,updated_at,finished_at,show_on_wfm,thumbnail_mime,thumbnail_size,thumbnail_hash,parent_id)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)",
         )
         .bind(&upload.id)
         .bind(&upload.user_id)
@@ -2516,6 +2517,7 @@ impl Db for PgDb {
         .bind(&upload.thumbnail_mime)
         .bind(upload.thumbnail_size)
         .bind(&upload.thumbnail_hash)
+        .bind(&upload.parent_id)
         .execute(&self.pool)
         .await
         .map(|_| ())
@@ -2525,6 +2527,20 @@ impl Db for PgDb {
     async fn youtube_upload_by_id(&self, id: &str) -> DbResult<YouTubeUpload> {
         sqlx::query("SELECT * FROM youtube_uploads WHERE id=$1")
             .bind(id)
+            .fetch_one(&self.pool)
+            .await
+            .map(row_youtube_upload)
+            .map_err(map_err)
+    }
+
+    async fn youtube_upload_by_video(
+        &self,
+        account_id: &str,
+        video_id: &str,
+    ) -> DbResult<YouTubeUpload> {
+        sqlx::query("SELECT * FROM youtube_uploads WHERE account_id=$1 AND video_id=$2")
+            .bind(account_id)
+            .bind(video_id)
             .fetch_one(&self.pool)
             .await
             .map(row_youtube_upload)
@@ -4385,7 +4401,8 @@ mod tests {
             user_id: user_id.clone(),
             project_id: "p".into(),
             render_id: "r".into(),
-            account_id: String::new(),
+            account_id: format!("account-{suffix}"),
+            parent_id: "parent-1".into(),
             source_path: "Exports/a.mp4".into(),
             title: "a".into(),
             description: String::new(),
@@ -4416,6 +4433,7 @@ mod tests {
         assert_eq!(upload.thumbnail_mime, "image/png");
         assert_eq!(upload.thumbnail_size, 8);
         assert_eq!(upload.thumbnail_hash, "hash-a");
+        assert_eq!(upload.parent_id, "parent-1");
         upload.status = "uploading".into();
         upload.thumbnail_mime = "image/jpeg".into();
         upload.thumbnail_size = 12;
@@ -4446,6 +4464,13 @@ mod tests {
         upload.video_id = "video-1".into();
         upload.finished_at = 3;
         db.youtube_upload_save(&upload).await.unwrap();
+        assert_eq!(
+            db.youtube_upload_by_video(&format!("account-{suffix}"), "video-1")
+                .await
+                .unwrap()
+                .id,
+            upload_id
+        );
         let videos = db
             .youtube_videos_public(&public_title, 0, 10)
             .await

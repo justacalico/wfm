@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'announcements.dart';
 import 'api.dart';
 import 'connect.dart';
+import 'content.dart';
 import 'downloads.dart';
 import 'l10n/app_localizations.dart';
 import 'notifications.dart';
@@ -837,6 +838,7 @@ enum ShellPage {
   announcements,
   manage,
   videos,
+  content,
   review,
   logs,
   downloads,
@@ -936,6 +938,7 @@ class ShellState extends State<Shell> {
       ShellPage.announcements => flags.announcements,
       ShellPage.manage => flags.manage && _showManage,
       ShellPage.videos => videos,
+      ShellPage.content => true,
       ShellPage.review => flags.review && (Api.i.user?.isStaff ?? false),
       ShellPage.logs =>
         flags.logs && Api.i.user?.role == 'owner' && !Privacy.enabled,
@@ -955,6 +958,7 @@ class ShellState extends State<Shell> {
         ShellPage.announcements => AnnouncementsPage(),
         ShellPage.manage => ManagePage(),
         ShellPage.videos => VideosPage(),
+        ShellPage.content => ContentPage(),
         ShellPage.review => ReviewPage(),
         ShellPage.logs => ServerLogsPage(),
         ShellPage.downloads => DownloadsPage(),
@@ -988,6 +992,9 @@ class ShellState extends State<Shell> {
         if (_shown(ShellPage.videos))
           _NavEntry(
               ShellPage.videos, Icons.smart_display_outlined, l10n.navVideos),
+        if (_shown(ShellPage.content))
+          _NavEntry(
+              ShellPage.content, Icons.video_library_outlined, l10n.navContent),
         if (_shown(ShellPage.review))
           _NavEntry(
               ShellPage.review, Icons.fact_check_outlined, l10n.navForReview),

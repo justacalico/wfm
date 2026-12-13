@@ -4280,18 +4280,6 @@ abstract class AppLocalizations {
   /// **'People on this server can find and watch it. Uses unlisted or public YouTube privacy.'**
   String get showOnWfmHint;
 
-  /// No description provided for @videosBrowse.
-  ///
-  /// In en, this message translates to:
-  /// **'Browse'**
-  String get videosBrowse;
-
-  /// No description provided for @videosManage.
-  ///
-  /// In en, this message translates to:
-  /// **'Manage'**
-  String get videosManage;
-
   /// No description provided for @searchVideos.
   ///
   /// In en, this message translates to:
@@ -4357,6 +4345,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Choose unlisted or public YouTube privacy to show this video.'**
   String get videoPrivateShareHint;
+
+  /// No description provided for @navContent.
+  ///
+  /// In en, this message translates to:
+  /// **'Content'**
+  String get navContent;
+
+  /// No description provided for @contentProvider.
+  ///
+  /// In en, this message translates to:
+  /// **'Provider'**
+  String get contentProvider;
+
+  /// No description provided for @contentAllProviders.
+  ///
+  /// In en, this message translates to:
+  /// **'All providers'**
+  String get contentAllProviders;
+
+  /// No description provided for @contentAllAccounts.
+  ///
+  /// In en, this message translates to:
+  /// **'All accounts'**
+  String get contentAllAccounts;
+
+  /// No description provided for @contentEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No content yet'**
+  String get contentEmpty;
+
+  /// No description provided for @contentEmptyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect a platform account in Settings, then refresh.'**
+  String get contentEmptyHint;
+
+  /// No description provided for @contentNoMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'No content matches these filters'**
+  String get contentNoMatches;
+
+  /// No description provided for @contentExternal.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploaded outside WFM'**
+  String get contentExternal;
+
+  /// No description provided for @viewOnPlatform.
+  ///
+  /// In en, this message translates to:
+  /// **'View on platform'**
+  String get viewOnPlatform;
+
+  /// No description provided for @reupload.
+  ///
+  /// In en, this message translates to:
+  /// **'Reupload'**
+  String get reupload;
+
+  /// No description provided for @reuploadVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Reupload video'**
+  String get reuploadVideo;
 }
 
 class _AppLocalizationsDelegate

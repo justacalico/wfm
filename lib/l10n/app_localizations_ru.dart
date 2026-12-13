@@ -2393,12 +2393,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Люди на этом сервере смогут найти и посмотреть его. Нужна конфиденциальность YouTube «по ссылке» или «открытое».';
 
   @override
-  String get videosBrowse => 'Обзор';
-
-  @override
-  String get videosManage => 'Управление';
-
-  @override
   String get searchVideos => 'Поиск видео';
 
   @override
@@ -2432,4 +2426,38 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get videoPrivateShareHint =>
       'Чтобы показать это видео, выберите конфиденциальность YouTube «по ссылке» или «открытое».';
+
+  @override
+  String get navContent => 'Контент';
+
+  @override
+  String get contentProvider => 'Платформа';
+
+  @override
+  String get contentAllProviders => 'Все платформы';
+
+  @override
+  String get contentAllAccounts => 'Все аккаунты';
+
+  @override
+  String get contentEmpty => 'Пока нет контента';
+
+  @override
+  String get contentEmptyHint =>
+      'Подключите аккаунт платформы в настройках и обновите.';
+
+  @override
+  String get contentNoMatches => 'Нет контента по этим фильтрам';
+
+  @override
+  String get contentExternal => 'Загружено вне WFM';
+
+  @override
+  String get viewOnPlatform => 'Открыть на платформе';
+
+  @override
+  String get reupload => 'Повторно загрузить';
+
+  @override
+  String get reuploadVideo => 'Повторная загрузка видео';
 }

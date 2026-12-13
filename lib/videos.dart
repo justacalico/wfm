@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'api.dart';
-import 'l10n/app_localizations.dart';
 import 'main.dart';
 import 'platform.dart';
 import 'privacy.dart';
@@ -13,42 +12,13 @@ import 'youtube.dart';
 class VideosPage extends StatelessWidget {
   const VideosPage({super.key});
 
-  TabBar _tabs(AppLocalizations l10n) => TabBar(
-        isScrollable: true,
-        tabAlignment: TabAlignment.start,
-        tabs: [
-          Tab(text: l10n.videosBrowse),
-          Tab(text: l10n.videosManage),
-        ],
-      );
-
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final tight = MediaQuery.sizeOf(context).width < 720;
-    return DefaultTabController(
-      length: 2,
-      child: Builder(
-        builder: (context) => Scaffold(
-          appBar: tight
-              ? null
-              : AppBar(title: Text(l10n.navVideos), bottom: _tabs(l10n)),
-          body: Column(
-            children: [
-              if (tight)
-                Material(
-                  color: Theme.of(context).colorScheme.surface,
-                  child: _tabs(l10n),
-                ),
-              const Expanded(
-                child: TabBarView(
-                  children: [VideoBrowseTab(), VideoManageTab()],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+    return Scaffold(
+      appBar: tight ? null : AppBar(title: Text(l10n.navVideos)),
+      body: const VideoBrowseTab(),
     );
   }
 }
@@ -212,7 +182,7 @@ class _VideoBrowseTabState extends State<VideoBrowseTab> {
   }
 }
 
-Widget Function(Video video)? videoThumbnailForTesting;
+Widget Function(YouTubeUpload video)? videoThumbnailForTesting;
 
 Widget videoThumbnailError(
   BuildContext context,
@@ -221,7 +191,7 @@ Widget videoThumbnailError(
 ) =>
     const VideoThumbnailFallback();
 
-Widget videoThumbnail(Video video) {
+Widget videoThumbnail(YouTubeUpload video) {
   final test = videoThumbnailForTesting;
   if (test != null) return test(video);
   return Image.network(
@@ -453,238 +423,6 @@ class ExternalVideoPlayerPrompt extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class VideoManageTab extends StatefulWidget {
-  const VideoManageTab({super.key});
-
-  @override
-  State<VideoManageTab> createState() => _VideoManageTabState();
-}
-
-class _VideoManageTabState extends State<VideoManageTab> {
-  static const _pageSize = 100;
-
-  final _scroll = ScrollController();
-  List<YouTubeUpload>? _uploads;
-  String _err = '';
-  bool _hasMore = false;
-  bool _loadingMore = false;
-  int _request = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _scroll.addListener(_loadMoreAtEnd);
-    _load();
-  }
-
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  Future<void> _load() async {
-    final request = ++_request;
-    try {
-      final uploads = await Api.i.youTubeUploads(limit: _pageSize);
-      if (!mounted || request != _request) return;
-      setState(() {
-        _uploads = uploads;
-        _err = '';
-        _hasMore = uploads.length == _pageSize;
-      });
-    } catch (e) {
-      if (!mounted || request != _request) return;
-      setState(() => _err = '$e');
-    }
-  }
-
-  void _loadMoreAtEnd() {
-    if (_loadingMore || !_hasMore || _uploads == null || !_scroll.hasClients) {
-      return;
-    }
-    final position = _scroll.position;
-    if (position.pixels >= position.maxScrollExtent - 240) {
-      unawaited(_loadMore());
-    }
-  }
-
-  Future<void> _loadMore() async {
-    _loadingMore = true;
-    final request = _request;
-    final offset = _uploads!.length;
-    try {
-      final uploads = await Api.i.youTubeUploads(
-        offset: offset,
-        limit: _pageSize,
-      );
-      if (!mounted || request != _request) return;
-      setState(() {
-        _uploads!.addAll(uploads);
-        _hasMore = uploads.length == _pageSize;
-      });
-    } catch (e) {
-      if (mounted && request == _request) snack(context, e);
-    } finally {
-      _loadingMore = false;
-    }
-  }
-
-  Future<void> _edit(YouTubeUpload upload) async {
-    final related = [
-      for (final other in _uploads ?? const <YouTubeUpload>[])
-        if (sameUploadedClip(upload, other)) other,
-    ];
-    final updated = await showDialog<YouTubeUpload>(
-      context: context,
-      builder: (_) => YouTubeEditDialog(
-        upload: upload,
-        targets: related,
-        onSave: (id, title, description, privacy, showOnWfm, thumbnail) =>
-            Api.i.updateYouTubeUpload(
-          id,
-          title: title,
-          description: description,
-          privacy: privacy,
-          showOnWfm: showOnWfm,
-          thumbnail: thumbnail,
-        ),
-      ),
-    );
-    if (updated != null) _load();
-  }
-
-  Future<void> _setShown(YouTubeUpload upload, bool shown) async {
-    try {
-      await Api.i.updateYouTubeUpload(
-        upload.id,
-        title: upload.title,
-        description: upload.description,
-        privacy: upload.privacy,
-        showOnWfm: shown,
-      );
-      if (!mounted) return;
-      snack(context, context.l10n.videoVisibilityUpdated, good: true);
-      _load();
-    } catch (e) {
-      if (mounted) snack(context, e);
-    }
-  }
-
-  IconData _icon(String status) => switch (status) {
-        'published' => Icons.smart_display_outlined,
-        'failed' || 'auth_required' => Icons.error_outline,
-        'processing' => Icons.hourglass_top_outlined,
-        _ => Icons.cloud_upload_outlined,
-      };
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    if (_err.isNotEmpty) return errorView(context, _err, _load);
-    final uploads = _uploads;
-    if (uploads == null) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    if (uploads.isEmpty) return Center(child: Text(l10n.noYourVideos));
-    return ListView(
-      controller: _scroll,
-      padding: const EdgeInsets.all(16),
-      children: [
-        for (final upload in uploads)
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              children: [
-                ListTile(
-                  leading: Icon(_icon(upload.status)),
-                  title: Text(
-                    upload.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text(
-                    [
-                      youTubeUploadStatusLabel(l10n, upload.status),
-                      youTubePrivacyLabel(l10n, upload.privacy),
-                      fmtAgo(
-                        l10n,
-                        upload.finishedAt > 0
-                            ? upload.finishedAt
-                            : upload.createdAt,
-                      ),
-                    ].join('  ·  '),
-                  ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (youTubeVideoLinkAvailable(upload))
-                        IconButton(
-                          icon: const Icon(Icons.play_circle_outline),
-                          tooltip: l10n.watchVideo,
-                          onPressed: () =>
-                              showVideoWatchDialog(context, upload),
-                        ),
-                      IconButton(
-                        icon: const Icon(Icons.edit_outlined),
-                        tooltip: l10n.youTubeEditVideo,
-                        onPressed: youTubeVideoLinkAvailable(upload)
-                            ? () => _edit(upload)
-                            : null,
-                      ),
-                      if (youTubeVideoLinkAvailable(upload))
-                        IconButton(
-                          icon: const Icon(Icons.link),
-                          tooltip: l10n.youTubeCopyLink,
-                          onPressed: () =>
-                              copyYouTubeVideoLink(context, upload),
-                        ),
-                    ],
-                  ),
-                ),
-                if (upload.active)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: LinearProgressIndicator(
-                      value: upload.progress == 0 ? null : upload.progress,
-                    ),
-                  ),
-                if (upload.error.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        youTubeUploadErrorLabel(l10n, upload.error),
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                  ),
-                SwitchListTile(
-                  value: upload.showOnWfm,
-                  title: Text(l10n.showOnWfm),
-                  subtitle: Text(
-                    upload.privacy == 'private'
-                        ? l10n.videoPrivateShareHint
-                        : upload.showOnWfm
-                            ? l10n.videoShownOnWfm
-                            : l10n.videoHiddenOnWfm,
-                  ),
-                  onChanged: upload.privacy == 'private'
-                      ? null
-                      : (v) => _setShown(upload, v),
-                ),
-              ],
-            ),
-          ),
-      ],
     );
   }
 }

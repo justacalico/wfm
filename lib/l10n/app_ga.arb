@@ -1118,8 +1118,6 @@
   "navVideos": "Físeáin",
   "showOnWfm": "Taispeáin ar WFM",
   "showOnWfmHint": "Is féidir le daoine ar an bhfreastalaí seo é a aimsiú agus a fhéachaint. Úsáideann sé príobháideachas YouTube neamhliostaithe nó poiblí.",
-  "videosBrowse": "Brabhsáil",
-  "videosManage": "Bainistigh",
   "searchVideos": "Cuardaigh físeáin",
   "noVideos": "Níl aon fhíseán ann fós",
   "noVideosFound": "Níl aon fhíseán ag teacht le do chuardach",
@@ -1130,5 +1128,16 @@
   "videoShownOnWfm": "Táthar á thaispeáint ar WFM",
   "videoHiddenOnWfm": "Tá sé folaithe ar WFM",
   "videoVisibilityUpdated": "Nuashonraíodh infheictheacht an fhisceáin",
-  "videoPrivateShareHint": "Roghnaigh príobháideachas YouTube neamhliostaithe nó poiblí chun an físeán seo a thaispeáint."
+  "videoPrivateShareHint": "Roghnaigh príobháideachas YouTube neamhliostaithe nó poiblí chun an físeán seo a thaispeáint.",
+  "navContent": "Inneachar",
+  "contentProvider": "Soláthraí",
+  "contentAllProviders": "Gach soláthraí",
+  "contentAllAccounts": "Gach cuntas",
+  "contentEmpty": "Níl aon inneachar fós",
+  "contentEmptyHint": "Ceangail cuntas ardáin i Socruithe, ansin athnuaigh.",
+  "contentNoMatches": "Níl aon inneachar ann a thagann leis na scagairí seo",
+  "contentExternal": "Uaslódáilte lasmuigh de WFM",
+  "viewOnPlatform": "Féach ar an ardán",
+  "reupload": "Athuaslódáil",
+  "reuploadVideo": "Athuaslódáil an físeán"
 }

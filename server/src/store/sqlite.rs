@@ -295,6 +295,7 @@ fn map_youtube_upload(r: &rusqlite::Row<'_>) -> rusqlite::Result<YouTubeUpload> 
         project_id: r.get(2)?,
         render_id: r.get(3)?,
         account_id: r.get(4)?,
+        parent_id: r.get(22)?,
         source_path: r.get(5)?,
         title: r.get(6)?,
         description: r.get(7)?,
@@ -315,16 +316,16 @@ fn map_youtube_upload(r: &rusqlite::Row<'_>) -> rusqlite::Result<YouTubeUpload> 
     })
 }
 
-const YOUTUBE_UPLOAD_COLS: &str = "id,user_id,project_id,render_id,account_id,source_path,title,description,privacy,status,progress,error,upload_url_enc,video_id,attempts,created_at,updated_at,finished_at,show_on_wfm,thumbnail_mime,thumbnail_size,thumbnail_hash";
-const YOUTUBE_UPLOAD_COLS_PREFIXED: &str = "y.id,y.user_id,y.project_id,y.render_id,y.account_id,y.source_path,y.title,y.description,y.privacy,y.status,y.progress,y.error,y.upload_url_enc,y.video_id,y.attempts,y.created_at,y.updated_at,y.finished_at,y.show_on_wfm,y.thumbnail_mime,y.thumbnail_size,y.thumbnail_hash";
+const YOUTUBE_UPLOAD_COLS: &str = "id,user_id,project_id,render_id,account_id,source_path,title,description,privacy,status,progress,error,upload_url_enc,video_id,attempts,created_at,updated_at,finished_at,show_on_wfm,thumbnail_mime,thumbnail_size,thumbnail_hash,parent_id";
+const YOUTUBE_UPLOAD_COLS_PREFIXED: &str = "y.id,y.user_id,y.project_id,y.render_id,y.account_id,y.source_path,y.title,y.description,y.privacy,y.status,y.progress,y.error,y.upload_url_enc,y.video_id,y.attempts,y.created_at,y.updated_at,y.finished_at,y.show_on_wfm,y.thumbnail_mime,y.thumbnail_size,y.thumbnail_hash,y.parent_id";
 
 fn map_video_view(r: &rusqlite::Row<'_>) -> rusqlite::Result<VideoView> {
     Ok(VideoView {
         upload: map_youtube_upload(r)?,
-        owner_username: r.get(22)?,
-        owner_name: r.get(23)?,
-        owner_avatar: r.get(24)?,
-        project_name: r.get(25)?,
+        owner_username: r.get(23)?,
+        owner_name: r.get(24)?,
+        owner_avatar: r.get(25)?,
+        project_name: r.get(26)?,
     })
 }
 
@@ -2657,8 +2658,8 @@ impl Db for SqliteDb {
         let u = upload.clone();
         self.q(move |c| {
             c.execute(
-                "INSERT INTO youtube_uploads(id,user_id,project_id,render_id,account_id,source_path,title,description,privacy,status,progress,error,upload_url_enc,video_id,attempts,created_at,updated_at,finished_at,show_on_wfm,thumbnail_mime,thumbnail_size,thumbnail_hash)
-                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO youtube_uploads(id,user_id,project_id,render_id,account_id,source_path,title,description,privacy,status,progress,error,upload_url_enc,video_id,attempts,created_at,updated_at,finished_at,show_on_wfm,thumbnail_mime,thumbnail_size,thumbnail_hash,parent_id)
+                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 params![
                     u.id,
                     u.user_id,
@@ -2681,7 +2682,8 @@ impl Db for SqliteDb {
                     u.show_on_wfm as i64,
                     u.thumbnail_mime,
                     u.thumbnail_size,
-                    u.thumbnail_hash
+                    u.thumbnail_hash,
+                    u.parent_id
                 ],
             )
             .map(|_| ())
@@ -2696,6 +2698,25 @@ impl Db for SqliteDb {
             c.query_row(
                 &format!("SELECT {YOUTUBE_UPLOAD_COLS} FROM youtube_uploads WHERE id=?"),
                 [id],
+                map_youtube_upload,
+            )
+        })
+        .await
+        .map_err(dberr)
+    }
+
+    async fn youtube_upload_by_video(
+        &self,
+        account_id: &str,
+        video_id: &str,
+    ) -> DbResult<YouTubeUpload> {
+        let (account_id, video_id) = (account_id.to_string(), video_id.to_string());
+        self.q(move |c| {
+            c.query_row(
+                &format!(
+                    "SELECT {YOUTUBE_UPLOAD_COLS} FROM youtube_uploads WHERE account_id=? AND video_id=?"
+                ),
+                params![account_id, video_id],
                 map_youtube_upload,
             )
         })
@@ -5536,6 +5557,7 @@ mod tests {
             project_id: "p".into(),
             render_id: "r".into(),
             account_id: String::new(),
+            parent_id: String::new(),
             source_path: "Exports/a.mp4".into(),
             title: "a".into(),
             description: String::new(),
@@ -5601,6 +5623,8 @@ mod tests {
         );
 
         let mut upload = youtube_upload("y1", "u", "queued");
+        upload.account_id = "account-1".into();
+        upload.parent_id = "parent-1".into();
         upload.thumbnail_mime = "image/png".into();
         upload.thumbnail_size = 8;
         upload.thumbnail_hash = "hash-a".into();
@@ -5610,6 +5634,7 @@ mod tests {
         assert_eq!(got.thumbnail_mime, "image/png");
         assert_eq!(got.thumbnail_size, 8);
         assert_eq!(got.thumbnail_hash, "hash-a");
+        assert_eq!(got.parent_id, "parent-1");
         assert_eq!(db.youtube_uploads_active().await.unwrap().len(), 1);
         db.youtube_upload_progress("y1", 0.4, 2).await.unwrap();
         assert_eq!(
@@ -5632,6 +5657,13 @@ mod tests {
         upload.thumbnail_hash = "hash-b".into();
         upload.finished_at = 3;
         db.youtube_upload_save(&upload).await.unwrap();
+        assert_eq!(
+            db.youtube_upload_by_video("account-1", "video")
+                .await
+                .unwrap()
+                .id,
+            "y1"
+        );
         assert!(db.youtube_uploads_active().await.unwrap().is_empty());
         let listed = db.youtube_uploads_by_user("u", 0, 10).await.unwrap();
         assert_eq!(listed[0].video_id, "video");
