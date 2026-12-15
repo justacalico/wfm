@@ -881,14 +881,6 @@ class _ProjectsPageState extends State<ProjectsPage> {
           FloatingActionButton.extended(
             heroTag: 'new-folder',
             onPressed: _newFolder,
-            elevation: 0,
-            backgroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
-            foregroundColor: Theme.of(context).colorScheme.onSurface,
-            shape: StadiumBorder(
-              side: BorderSide(
-                color: Theme.of(context).colorScheme.outline,
-              ),
-            ),
             icon: const Icon(Icons.create_new_folder_outlined),
             label: Text(l10n.newFolder),
           ),
