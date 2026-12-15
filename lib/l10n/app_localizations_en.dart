@@ -767,6 +767,54 @@ class AppLocalizationsEn extends AppLocalizations {
   String get outputFormat => 'Format';
 
   @override
+  String get exportFormats => 'Export formats';
+
+  @override
+  String renderFormatsFor(Object node) {
+    return 'Export formats for $node';
+  }
+
+  @override
+  String get renderFormatsUnknown =>
+      'No export format report is available yet.';
+
+  @override
+  String renderFormatsProbeError(Object error) {
+    return 'Could not probe export formats: $error';
+  }
+
+  @override
+  String renderFormatsAvailableCount(Object available, Object total) {
+    return '$available of $total export formats available';
+  }
+
+  @override
+  String get availableFormats => 'Available';
+
+  @override
+  String get unavailableFormats => 'Unavailable';
+
+  @override
+  String get renderFormatVideoAudio => 'Video and audio';
+
+  @override
+  String get renderFormatVideo => 'Video';
+
+  @override
+  String get renderFormatAudio => 'Audio';
+
+  @override
+  String get renderFormatImageSequence => 'Image sequence';
+
+  @override
+  String get serverExportFormats => 'Server export formats';
+
+  @override
+  String renderServerFormatUnavailable(Object format) {
+    return 'No active server render node reports $format as available.';
+  }
+
+  @override
   String get exportRange => 'Range';
 
   @override

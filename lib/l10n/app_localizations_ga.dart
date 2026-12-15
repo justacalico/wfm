@@ -781,6 +781,54 @@ class AppLocalizationsGa extends AppLocalizations {
   String get outputFormat => 'Formáid';
 
   @override
+  String get exportFormats => 'Formáidí onnmhairithe';
+
+  @override
+  String renderFormatsFor(Object node) {
+    return 'Formáidí onnmhairithe le haghaidh $node';
+  }
+
+  @override
+  String get renderFormatsUnknown =>
+      'Níl tuairisc ar fhoirmáidí onnmhairithe ar fáil fós.';
+
+  @override
+  String renderFormatsProbeError(Object error) {
+    return 'Níorbh fhéidir formáidí onnmhairithe a bhrath: $error';
+  }
+
+  @override
+  String renderFormatsAvailableCount(Object available, Object total) {
+    return 'Tá $available as $total formáid onnmhairithe ar fáil';
+  }
+
+  @override
+  String get availableFormats => 'Ar fáil';
+
+  @override
+  String get unavailableFormats => 'Níl ar fáil';
+
+  @override
+  String get renderFormatVideoAudio => 'Fís agus fuaim';
+
+  @override
+  String get renderFormatVideo => 'Fís';
+
+  @override
+  String get renderFormatAudio => 'Fuaim';
+
+  @override
+  String get renderFormatImageSequence => 'Seicheamh íomhánna';
+
+  @override
+  String get serverExportFormats => 'Formáidí onnmhairithe an fhreastalaí';
+
+  @override
+  String renderServerFormatUnavailable(Object format) {
+    return 'Ní thuairiscíonn aon nód rindrithe freastalaí gníomhach go bhfuil $format ar fáil.';
+  }
+
+  @override
   String get exportRange => 'Raon';
 
   @override

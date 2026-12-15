@@ -263,6 +263,23 @@ pub struct RenderJob {
     pub finished_at: i64,
 }
 
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct RenderFormat {
+    pub id: String,
+    pub label: String,
+    pub extension: String,
+    pub video: bool,
+    pub audio: bool,
+    #[serde(rename = "imageSequence")]
+    pub image_sequence: bool,
+    pub available: bool,
+}
+
+pub fn decode_render_formats(raw: &str) -> Vec<RenderFormat> {
+    serde_json::from_str(raw).unwrap_or_default()
+}
+
 #[derive(Clone, Serialize)]
 pub struct RenderNode {
     pub id: String,
@@ -275,6 +292,11 @@ pub struct RenderNode {
     #[serde(rename = "lastSeen")]
     pub last_seen: i64,
     pub internal: bool,
+    pub formats: Vec<RenderFormat>,
+    #[serde(rename = "formatsError")]
+    pub formats_error: String,
+    #[serde(rename = "formatsAt")]
+    pub formats_at: i64,
 }
 
 #[derive(Clone, Serialize)]

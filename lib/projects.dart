@@ -13,6 +13,7 @@ import 'media_preview.dart';
 import 'platform.dart';
 import 'privacy.dart';
 import 'progress.dart';
+import 'render_formats.dart';
 import 'theme.dart';
 import 'prefs.dart';
 import 'uploads.dart';
@@ -2800,6 +2801,18 @@ class _RendersTabState extends State<RendersTab> {
   }
 }
 
+Set<String> unavailableServerFormats(
+  RenderInfo? info,
+  Iterable<String> formatIds,
+) {
+  final formats = info?.serverFormats ?? const <RenderFormat>[];
+  if (formats.isEmpty) return const {};
+  return {
+    for (final id in formatIds)
+      if (!formats.any((f) => f.id == id && f.available)) id,
+  };
+}
+
 class RenderDialog extends StatefulWidget {
   final Project project;
   const RenderDialog({super.key, required this.project});
@@ -3074,11 +3087,15 @@ class _RenderDialogState extends State<RenderDialog> {
         .where((s) => s.id == _seq)
         .map((s) => s.name)
         .firstOrNull;
+    final unavailableFormats = _mode == 'server'
+        ? unavailableServerFormats(info, _formats.keys)
+        : const <String>{};
     final canSubmit = !_busy &&
         info != null &&
         info.project &&
         _seq != null &&
-        info.sequences.any((s) => s.id == _seq);
+        info.sequences.any((s) => s.id == _seq) &&
+        !unavailableFormats.contains(_format);
     return AlertDialog(
       title: Text(l10n.newRender),
       content: SizedBox(
@@ -3185,6 +3202,72 @@ class _RenderDialogState extends State<RenderDialog> {
                                   ],
                                 ),
                               ),
+                            if (_mode == 'server')
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      Icons.memory_outlined,
+                                      size: 16,
+                                      color:
+                                          Theme.of(context).colorScheme.outline,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        info.serverFormats.isEmpty
+                                            ? l10n.renderFormatsUnknown
+                                            : l10n.renderFormatsAvailableCount(
+                                                availableRenderFormats(
+                                                  info.serverFormats,
+                                                ),
+                                                info.serverFormats.length,
+                                              ),
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
+                                      ),
+                                    ),
+                                    TextButton(
+                                      onPressed: () => showDialog(
+                                        context: context,
+                                        builder: (_) => RenderFormatsDialog(
+                                          title: l10n.serverExportFormats,
+                                          formats: info.serverFormats,
+                                        ),
+                                      ),
+                                      child: Text(l10n.exportFormats),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            if (unavailableFormats.contains(_format))
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Icon(
+                                      Icons.error_outline,
+                                      size: 16,
+                                      color:
+                                          Theme.of(context).colorScheme.error,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        l10n.renderServerFormatUnavailable(
+                                          _formats[_format] ?? _format,
+                                        ),
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             const SizedBox(height: 8),
                             _field(l10n.outputName, _out),
                             const SizedBox(height: 8),
@@ -3198,8 +3281,9 @@ class _RenderDialogState extends State<RenderDialog> {
                                         for (final e in _formats.entries)
                                           (e.key, e.value),
                                       ],
-                                      (v) => setState(
-                                          () => _format = v ?? 'h264')),
+                                      (v) =>
+                                          setState(() => _format = v ?? 'h264'),
+                                      unavailableFormats),
                                 ),
                                 const SizedBox(width: 8),
                                 Expanded(

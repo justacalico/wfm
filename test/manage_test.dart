@@ -1192,6 +1192,16 @@ void main() {
       expect(find.textContaining('laptop'), findsOneWidget);
       expect(find.textContaining('Deletes in'), findsOneWidget);
       expect(find.byIcon(Icons.delete_outline), findsNWidgets(3));
+      expect(find.textContaining('filmcraft-cli missing'), findsOneWidget);
+      expect(find.textContaining('export formats available'), findsWidgets);
+      await t.tap(find.byIcon(Icons.memory_outlined).first);
+      await settle(t);
+      expect(find.text('Export formats for This server'), findsOneWidget);
+      expect(find.text('H.264'), findsOneWidget);
+      expect(find.text('H.265 (HEVC)'), findsOneWidget);
+      await t.tap(find.text('Close'));
+      await settle(t);
+      expect(find.byType(AlertDialog), findsNothing);
       await t.tap(find.byIcon(Icons.pause_circle_outline).first);
       await settle(t);
       expect(disabled, 1);

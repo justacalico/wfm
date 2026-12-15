@@ -19,8 +19,8 @@ use crate::auth::{
 use crate::files::{self, FsError};
 use crate::model::{
     self, can_manage, lineage_has, Announcement, AnnouncementComment, Assignment, AssignmentCopy,
-    AutoShare, Folder, InviteCode, ProgressItem, Project, ProjectLink, ProjectShare, RenderJob,
-    RenderSpec, Role, User,
+    AutoShare, Folder, InviteCode, ProgressItem, Project, ProjectLink, ProjectShare, RenderFormat,
+    RenderJob, RenderSpec, Role, User,
 };
 use crate::render;
 use crate::store::{AuditFilter, Db, DbError, DbResult, LockOutcome};
@@ -247,6 +247,7 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/nodes", get(list_nodes).post(create_node))
         .route("/nodes/{id}", patch(update_node).delete(delete_node))
         .route("/worker/poll", post(worker_poll))
+        .route("/worker/capabilities", post(worker_capabilities))
         .route("/worker/jobs/{id}/file", get(worker_file))
         .route("/worker/jobs/{id}/progress", post(worker_progress))
         .route("/worker/jobs/{id}/complete", post(worker_complete))
@@ -6974,6 +6975,21 @@ mod tests {
         }
     }
 
+    fn render_node(name: &str) -> model::RenderNode {
+        model::RenderNode {
+            id: model::new_id(),
+            name: name.into(),
+            disabled: false,
+            disabled_at: 0,
+            created_at: AppState::now(),
+            last_seen: 0,
+            internal: false,
+            formats: vec![],
+            formats_error: String::new(),
+            formats_at: 0,
+        }
+    }
+
     fn done_render(project: &Project, user: &User, output: &str, status: &str) -> RenderJob {
         RenderJob {
             id: model::new_id(),
@@ -10790,6 +10806,138 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn worker_capabilities_are_sanitized_and_stored() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let node = render_node("farm");
+        s.db.node_create(&node, "hash").await.unwrap();
+
+        let mut formats = vec![
+            RenderFormat {
+                id: " h264 ".into(),
+                label: " H.264 ".into(),
+                extension: " mp4 ".into(),
+                video: true,
+                audio: true,
+                available: true,
+                ..Default::default()
+            },
+            RenderFormat {
+                id: "   ".into(),
+                ..Default::default()
+            },
+        ];
+        formats.extend((0..70).map(|i| RenderFormat {
+            id: format!("format-{i}"),
+            label: "l".repeat(150),
+            extension: "e".repeat(30),
+            ..Default::default()
+        }));
+        let error = format!(" {}", "x".repeat(600));
+        let r = worker_capabilities(
+            State(s.clone()),
+            NodeSession { node: node.clone() },
+            Json(WorkerCapabilitiesReq { formats, error }),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert_eq!(body_json(r).await["ok"], true);
+
+        let saved = s.db.node_by_id(&node.id).await.unwrap();
+        assert_eq!(saved.formats.len(), 64);
+        assert_eq!(saved.formats[0].id, "h264");
+        assert_eq!(saved.formats[0].label, "H.264");
+        assert_eq!(saved.formats[0].extension, "mp4");
+        assert!(saved.formats[0].available);
+        assert_eq!(saved.formats[1].label.len(), 100);
+        assert_eq!(saved.formats[1].extension.len(), 20);
+        assert_eq!(saved.formats_error.len(), 500);
+        assert!(saved.formats_at > 0);
+    }
+
+    #[tokio::test]
+    async fn server_render_formats_merge_enabled_fresh_nodes() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        s.db.node_set_disabled(model::INTERNAL_NODE_ID, false)
+            .await
+            .unwrap();
+        let internal_formats = vec![
+            RenderFormat {
+                id: "h264".into(),
+                available: false,
+                ..Default::default()
+            },
+            RenderFormat {
+                id: "hevc".into(),
+                available: false,
+                ..Default::default()
+            },
+        ];
+        s.db.node_set_formats(
+            model::INTERNAL_NODE_ID,
+            &serde_json::to_string(&internal_formats).unwrap(),
+            "",
+            AppState::now(),
+        )
+        .await
+        .unwrap();
+
+        let now = AppState::now();
+        let fresh = render_node("fresh");
+        s.db.node_create(&fresh, "fresh-hash").await.unwrap();
+        s.db.node_touch(&fresh.id, now + 10).await.unwrap();
+        let fresh_formats = vec![
+            RenderFormat {
+                id: "hevc".into(),
+                available: true,
+                ..Default::default()
+            },
+            RenderFormat {
+                id: "av1".into(),
+                available: false,
+                ..Default::default()
+            },
+        ];
+        s.db.node_set_formats(
+            &fresh.id,
+            &serde_json::to_string(&fresh_formats).unwrap(),
+            "",
+            now,
+        )
+        .await
+        .unwrap();
+
+        let stale = render_node("stale");
+        s.db.node_create(&stale, "stale-hash").await.unwrap();
+        s.db.node_touch(&stale.id, now - 500).await.unwrap();
+        let disabled = render_node("disabled");
+        s.db.node_create(&disabled, "disabled-hash").await.unwrap();
+        s.db.node_set_disabled(&disabled.id, true).await.unwrap();
+        for n in [&stale, &disabled] {
+            s.db.node_set_formats(&n.id, r#"[{"id":"h264","available":true}]"#, "", now)
+                .await
+                .unwrap();
+        }
+
+        let got = server_render_formats(&s).await;
+        assert_eq!(
+            got.iter().find(|f| f.id == "h264").map(|f| f.available),
+            Some(false)
+        );
+        assert_eq!(
+            got.iter().find(|f| f.id == "hevc").map(|f| f.available),
+            Some(true)
+        );
+        assert_eq!(
+            got.iter().find(|f| f.id == "av1").map(|f| f.available),
+            Some(false)
+        );
+    }
+
+    #[tokio::test]
     async fn worker_file_is_limited_to_the_job_spec() {
         let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -10839,6 +10987,9 @@ mod tests {
                 created_at: 0,
                 last_seen: 0,
                 internal: false,
+                formats: vec![],
+                formats_error: String::new(),
+                formats_at: 0,
             },
         };
         let r = worker_file(
@@ -10861,6 +11012,9 @@ mod tests {
                 created_at: 0,
                 last_seen: 0,
                 internal: false,
+                formats: vec![],
+                formats_error: String::new(),
+                formats_at: 0,
             },
         };
         let r = worker_file(
@@ -14362,6 +14516,25 @@ async fn server_render_capacity(s: &Arc<AppState>) -> bool {
         .unwrap_or(false)
 }
 
+async fn server_render_formats(s: &Arc<AppState>) -> Vec<RenderFormat> {
+    let fresh = AppState::now() - 120;
+    let nodes = s.db.node_list().await.unwrap_or_default();
+    let mut formats: Vec<RenderFormat> = Vec::new();
+    for node in nodes
+        .iter()
+        .filter(|n| !n.disabled && (n.internal || n.last_seen > fresh))
+    {
+        for format in &node.formats {
+            if let Some(existing) = formats.iter_mut().find(|f| f.id == format.id) {
+                existing.available |= format.available;
+            } else {
+                formats.push(format.clone());
+            }
+        }
+    }
+    formats
+}
+
 /// Strip params a job submitter may not control, so a device job requeued to
 /// a server worker still renders where the worker says.
 fn sanitize_export_params(params: &Value) -> Result<Value, String> {
@@ -14517,6 +14690,7 @@ async fn render_info(
         Err(r) => return r,
     };
     let server_render = server_render_capacity(&s).await;
+    let server_formats = server_render_formats(&s).await;
     let fc_key = format!("{}/{}", p.dir, files::PROJECT_FILE);
     // The inspect is only as fresh as the fcproj blob; reuse it while the
     // blob's mtime and size are unchanged.
@@ -14532,6 +14706,7 @@ async fn render_info(
             if *cm == m && *cs == sz {
                 let mut out = cached.clone();
                 out["serverRender"] = json!(server_render);
+                out["serverFormats"] = json!(server_formats);
                 return Json(out).into_response();
             }
         }
@@ -14558,8 +14733,13 @@ async fn render_info(
     };
     if !got {
         let _ = tokio::fs::remove_dir_all(&dir).await;
-        return Json(json!({"sequences": [], "serverRender": server_render, "project": false}))
-            .into_response();
+        return Json(json!({
+            "sequences": [],
+            "serverRender": server_render,
+            "serverFormats": server_formats,
+            "project": false,
+        }))
+        .into_response();
     }
     let cli = s.cfg.filmcraft_cli.clone();
     let inspect = async move {
@@ -14605,6 +14785,7 @@ async fn render_info(
         "sequences": sequences,
         "activeSequence": info["activeSequence"],
         "serverRender": server_render,
+        "serverFormats": server_formats,
         "project": true,
     });
     if let Some((m, sz)) = meta {
@@ -15463,6 +15644,9 @@ async fn create_node(
         created_at: AppState::now(),
         last_seen: 0,
         internal: false,
+        formats: vec![],
+        formats_error: String::new(),
+        formats_at: 0,
     };
     if let Err(e) = s.db.node_create(&node, &model::token_hash(&token)).await {
         if matches!(e, DbError::Conflict) {
@@ -15541,6 +15725,46 @@ async fn node_name(s: &Arc<AppState>, id: &str) -> String {
 }
 
 // ---------- worker (remote render nodes) ----------
+
+#[derive(Deserialize)]
+struct WorkerCapabilitiesReq {
+    #[serde(default)]
+    formats: Vec<RenderFormat>,
+    #[serde(default)]
+    error: String,
+}
+
+async fn worker_capabilities(
+    State(s): State<Arc<AppState>>,
+    node: NodeSession,
+    Json(req): Json<WorkerCapabilitiesReq>,
+) -> Response {
+    let formats: Vec<RenderFormat> = req
+        .formats
+        .into_iter()
+        .filter(|f| !f.id.trim().is_empty())
+        .take(64)
+        .map(|mut f| {
+            f.id = f.id.trim().chars().take(40).collect();
+            f.label = f.label.trim().chars().take(100).collect();
+            f.extension = f.extension.trim().chars().take(20).collect();
+            f
+        })
+        .collect();
+    let error = req.error.trim().chars().take(500).collect::<String>();
+    let json = match serde_json::to_string(&formats) {
+        Ok(j) => j,
+        Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e.to_string()),
+    };
+    match s
+        .db
+        .node_set_formats(&node.node.id, &json, &error, AppState::now())
+        .await
+    {
+        Ok(()) => Json(json!({"ok": true})).into_response(),
+        Err(e) => db_resp(e),
+    }
+}
 
 async fn worker_poll(State(s): State<Arc<AppState>>, node: NodeSession) -> Response {
     let job = match s.db.job_next_queued().await {

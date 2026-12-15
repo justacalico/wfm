@@ -481,12 +481,81 @@ void main() {
       await t.pumpWidget(const SizedBox());
     });
 
+    test('unavailable server formats come from reported capabilities', () {
+      expect(unavailableServerFormats(null, ['h264']), isEmpty);
+      expect(
+        unavailableServerFormats(RenderInfo.fromJson({}), ['h264']),
+        isEmpty,
+      );
+      final info = RenderInfo.fromJson({
+        'serverFormats': [
+          {'id': 'h264', 'available': false},
+          {'id': 'prores', 'available': true},
+        ],
+      });
+      expect(
+        unavailableServerFormats(info, ['h264', 'prores', 'hevc']),
+        {'h264', 'hevc'},
+      );
+    });
+
     testWidgets('custom range needs both times', (t) async {
       await openDialog(t);
       await choose(t, 'Range', 'Custom');
       await t.tap(find.text('Render'));
       await settle(t);
       expect(find.byType(Notice), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('server format report explains and blocks unavailable formats',
+        (t) async {
+      await openDialog(t, extra: {
+        'GET /api/projects/p1/render-info': (_) => {
+              ...infoJson,
+              'serverFormats': [
+                {
+                  'id': 'h264',
+                  'label': 'H.264',
+                  'extension': 'mp4',
+                  'video': true,
+                  'audio': true,
+                  'available': false,
+                },
+                {
+                  'id': 'prores',
+                  'label': 'Apple ProRes',
+                  'extension': 'mov',
+                  'video': true,
+                  'audio': true,
+                  'available': true,
+                },
+              ],
+            },
+      });
+      expect(find.text('1 of 2 export formats available'), findsOneWidget);
+      expect(
+        find.text(
+          'No active server render node reports H.264 (MP4) as available.',
+        ),
+        findsOneWidget,
+      );
+      final renderButton = find.ancestor(
+        of: find.text('Render'),
+        matching: find.byType(FilledButton),
+      );
+      expect(t.widget<FilledButton>(renderButton).onPressed, isNull);
+
+      await t.tap(find.text('Export formats'));
+      await settle(t);
+      expect(find.text('Server export formats'), findsOneWidget);
+      expect(find.text('Apple ProRes'), findsOneWidget);
+      await t.tap(find.text('Close'));
+      await settle(t);
+
+      await choose(t, 'Format', 'ProRes');
+      expect(find.textContaining('not available'), findsNothing);
+      expect(t.widget<FilledButton>(renderButton).onPressed, isNotNull);
       await t.pumpWidget(const SizedBox());
     });
 

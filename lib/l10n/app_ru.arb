@@ -389,6 +389,40 @@
   "chooseSequence": "Выберите секвенцию",
   "matchSource": "Как в исходнике",
   "outputFormat": "Формат",
+  "exportFormats": "Форматы экспорта",
+  "renderFormatsFor": "Форматы экспорта для {node}",
+  "@renderFormatsFor": {
+    "placeholders": {
+      "node": {}
+    }
+  },
+  "renderFormatsUnknown": "Отчет о форматах экспорта пока недоступен.",
+  "renderFormatsProbeError": "Не удалось определить форматы экспорта: {error}",
+  "@renderFormatsProbeError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "renderFormatsAvailableCount": "Доступно {available} из {total} форматов экспорта",
+  "@renderFormatsAvailableCount": {
+    "placeholders": {
+      "available": {},
+      "total": {}
+    }
+  },
+  "availableFormats": "Доступно",
+  "unavailableFormats": "Недоступно",
+  "renderFormatVideoAudio": "Видео и аудио",
+  "renderFormatVideo": "Видео",
+  "renderFormatAudio": "Аудио",
+  "renderFormatImageSequence": "Последовательность изображений",
+  "serverExportFormats": "Серверные форматы экспорта",
+  "renderServerFormatUnavailable": "Ни один активный серверный узел рендеринга не сообщает о поддержке {format}.",
+  "@renderServerFormatUnavailable": {
+    "placeholders": {
+      "format": {}
+    }
+  },
   "exportRange": "Диапазон",
   "rangeEntire": "Вся секвенция",
   "rangeEntireSequence": "Вся секвенция: {name}",

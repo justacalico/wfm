@@ -8,7 +8,7 @@ use tokio_util::io::ReaderStream;
 use crate::config::WorkerCfg;
 use crate::files;
 use crate::model::RenderSpec;
-use crate::render::{now_ms, render_with_cli, upload_status};
+use crate::render::{export_formats, now_ms, render_with_cli, upload_status};
 
 /// `wfm --worker URL TOKEN NAME` turns this binary into a render node that
 /// polls the main server for jobs, stages the project's FilmCraft file and
@@ -20,7 +20,35 @@ pub async fn run(cfg: WorkerCfg) -> Result<(), String> {
         .build()
         .map_err(|e| e.to_string())?;
     tracing::info!(server = %cfg.server, name = %cfg.name, "render node started");
+    let mut formats = Vec::new();
+    let mut formats_error = String::new();
+    let mut formats_reported = false;
+    let mut next_probe = tokio::time::Instant::now();
+    let mut next_report = tokio::time::Instant::now();
     loop {
+        if next_probe <= tokio::time::Instant::now() {
+            match export_formats(&cfg.filmcraft_cli).await {
+                Ok(probed) => {
+                    formats = probed;
+                    formats_error.clear();
+                }
+                Err(e) => {
+                    formats = Vec::new();
+                    formats_error = e.chars().take(500).collect();
+                }
+            }
+            formats_reported = false;
+            next_report = tokio::time::Instant::now();
+            next_probe = tokio::time::Instant::now() + Duration::from_secs(6 * 3600);
+        }
+        if !formats_reported && next_report <= tokio::time::Instant::now() {
+            formats_reported = report_formats(&client, &cfg, &formats, &formats_error)
+                .await
+                .is_ok();
+            if !formats_reported {
+                next_report = tokio::time::Instant::now() + Duration::from_secs(60);
+            }
+        }
         match poll_once(&client, &cfg).await {
             Ok(true) => {}
             Ok(false) => tokio::time::sleep(Duration::from_secs(5)).await,
@@ -29,6 +57,26 @@ pub async fn run(cfg: WorkerCfg) -> Result<(), String> {
                 tokio::time::sleep(Duration::from_secs(10)).await;
             }
         }
+    }
+}
+
+async fn report_formats(
+    client: &reqwest::Client,
+    cfg: &WorkerCfg,
+    formats: &[crate::model::RenderFormat],
+    error: &str,
+) -> Result<(), String> {
+    let resp = client
+        .post(format!("{}/api/worker/capabilities", cfg.server))
+        .bearer_auth(&cfg.token)
+        .json(&serde_json::json!({"formats": formats, "error": error}))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if resp.status().is_success() {
+        Ok(())
+    } else {
+        Err(format!("capability report: http {}", resp.status()))
     }
 }
 

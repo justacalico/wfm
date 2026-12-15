@@ -1460,6 +1460,84 @@ abstract class AppLocalizations {
   /// **'Format'**
   String get outputFormat;
 
+  /// No description provided for @exportFormats.
+  ///
+  /// In en, this message translates to:
+  /// **'Export formats'**
+  String get exportFormats;
+
+  /// No description provided for @renderFormatsFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Export formats for {node}'**
+  String renderFormatsFor(Object node);
+
+  /// No description provided for @renderFormatsUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'No export format report is available yet.'**
+  String get renderFormatsUnknown;
+
+  /// No description provided for @renderFormatsProbeError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not probe export formats: {error}'**
+  String renderFormatsProbeError(Object error);
+
+  /// No description provided for @renderFormatsAvailableCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{available} of {total} export formats available'**
+  String renderFormatsAvailableCount(Object available, Object total);
+
+  /// No description provided for @availableFormats.
+  ///
+  /// In en, this message translates to:
+  /// **'Available'**
+  String get availableFormats;
+
+  /// No description provided for @unavailableFormats.
+  ///
+  /// In en, this message translates to:
+  /// **'Unavailable'**
+  String get unavailableFormats;
+
+  /// No description provided for @renderFormatVideoAudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Video and audio'**
+  String get renderFormatVideoAudio;
+
+  /// No description provided for @renderFormatVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Video'**
+  String get renderFormatVideo;
+
+  /// No description provided for @renderFormatAudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio'**
+  String get renderFormatAudio;
+
+  /// No description provided for @renderFormatImageSequence.
+  ///
+  /// In en, this message translates to:
+  /// **'Image sequence'**
+  String get renderFormatImageSequence;
+
+  /// No description provided for @serverExportFormats.
+  ///
+  /// In en, this message translates to:
+  /// **'Server export formats'**
+  String get serverExportFormats;
+
+  /// No description provided for @renderServerFormatUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'No active server render node reports {format} as available.'**
+  String renderServerFormatUnavailable(Object format);
+
   /// No description provided for @exportRange.
   ///
   /// In en, this message translates to:

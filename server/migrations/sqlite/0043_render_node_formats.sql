@@ -1,0 +1,3 @@
+ALTER TABLE render_nodes ADD COLUMN formats TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE render_nodes ADD COLUMN formats_error TEXT NOT NULL DEFAULT '';
+ALTER TABLE render_nodes ADD COLUMN formats_at INTEGER NOT NULL DEFAULT 0;

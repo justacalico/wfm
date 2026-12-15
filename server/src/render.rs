@@ -11,7 +11,7 @@ use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use crate::auth::AppState;
 use crate::files;
 use crate::model::{
-    RenderJob, RenderSpec, RenderStageFile, INTERNAL_NODE_ID, INTERNAL_WORKER_NAME,
+    RenderFormat, RenderJob, RenderSpec, RenderStageFile, INTERNAL_NODE_ID, INTERNAL_WORKER_NAME,
 };
 
 const JOB_LEASE: i64 = 90;
@@ -49,6 +49,45 @@ pub async fn check_cli(cli: &str) {
             "filmcraft-cli at {cli} did not run; renders and inspect need the WFM-patched build"
         ),
     }
+}
+
+pub async fn export_formats(cli: &str) -> Result<Vec<RenderFormat>, String> {
+    let run = Command::new(cli)
+        .args(["exec", "export.formats", "--compact"])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true)
+        .output();
+    let out = match tokio::time::timeout(Duration::from_secs(20), run).await {
+        Ok(Ok(out)) => out,
+        Ok(Err(e)) => return Err(format!("run filmcraft-cli ({cli}): {e}")),
+        Err(_) => return Err("filmcraft-cli format probe timed out".into()),
+    };
+    if !out.status.success() {
+        let detail = String::from_utf8_lossy(&out.stderr)
+            .trim()
+            .chars()
+            .take(300)
+            .collect::<String>();
+        return Err(if detail.is_empty() {
+            format!("filmcraft-cli format probe failed ({})", out.status)
+        } else {
+            format!("filmcraft-cli format probe failed: {detail}")
+        });
+    }
+    serde_json::from_slice(&out.stdout).map_err(|e| format!("format probe JSON: {e}"))
+}
+
+async fn probe_internal_formats(state: &Arc<AppState>) {
+    let (formats, error) = match export_formats(&state.cfg.filmcraft_cli).await {
+        Ok(formats) => (formats, String::new()),
+        Err(e) => (Vec::new(), e.chars().take(500).collect()),
+    };
+    let json = serde_json::to_string(&formats).unwrap_or_else(|_| "[]".into());
+    let _ = state
+        .db
+        .node_set_formats(INTERNAL_NODE_ID, &json, &error, AppState::now())
+        .await;
 }
 
 /// Extensions wfm.html feeds to FilmCraft as project media; everything else
@@ -584,7 +623,12 @@ pub fn spawn_internal_worker(state: Arc<AppState>) {
 }
 
 async fn internal_worker_loop(state: Arc<AppState>) {
+    let mut next_probe = tokio::time::Instant::now();
     loop {
+        if next_probe <= tokio::time::Instant::now() {
+            probe_internal_formats(&state).await;
+            next_probe = tokio::time::Instant::now() + Duration::from_secs(6 * 3600);
+        }
         let enabled = state
             .db
             .node_by_id(INTERNAL_NODE_ID)
@@ -1331,6 +1375,46 @@ done
                 ("x (3).mp4", "x.mp4")
             ]
         );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn export_formats_parses_cli_output_and_reports_errors() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = std::env::temp_dir().join(format!("wfm-fmts-test-{}", crate::model::new_id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let cli = root.join("fake-cli");
+        std::fs::write(
+            &cli,
+            r#"#!/bin/sh
+printf '%s' "$*" > "$(dirname "$0")/args"
+if [ -f "$(dirname "$0")/fail" ]; then
+  printf 'probe broke\n' >&2
+  exit 7
+fi
+printf '%s' '[{"id":"h264","label":"H.264","extension":"mp4","video":true,"audio":true,"imageSequence":false,"available":true}]'
+"#,
+        )
+        .unwrap();
+        let mut perms = std::fs::metadata(&cli).unwrap().permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&cli, perms).unwrap();
+
+        let formats = export_formats(cli.to_str().unwrap()).await.unwrap();
+        assert_eq!(formats.len(), 1);
+        assert_eq!(formats[0].id, "h264");
+        assert!(formats[0].video);
+        assert!(formats[0].audio);
+        assert!(formats[0].available);
+        assert_eq!(
+            std::fs::read_to_string(root.join("args")).unwrap(),
+            "exec export.formats --compact"
+        );
+        std::fs::write(root.join("fail"), b"").unwrap();
+        let err = export_formats(cli.to_str().unwrap()).await.unwrap_err();
+        assert!(err.contains("probe broke"), "{err}");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[cfg(unix)]

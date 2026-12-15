@@ -399,6 +399,40 @@
   "chooseSequence": "Choose a sequence",
   "matchSource": "Match source",
   "outputFormat": "Format",
+  "exportFormats": "Export formats",
+  "renderFormatsFor": "Export formats for {node}",
+  "@renderFormatsFor": {
+    "placeholders": {
+      "node": {}
+    }
+  },
+  "renderFormatsUnknown": "No export format report is available yet.",
+  "renderFormatsProbeError": "Could not probe export formats: {error}",
+  "@renderFormatsProbeError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "renderFormatsAvailableCount": "{available} of {total} export formats available",
+  "@renderFormatsAvailableCount": {
+    "placeholders": {
+      "available": {},
+      "total": {}
+    }
+  },
+  "availableFormats": "Available",
+  "unavailableFormats": "Unavailable",
+  "renderFormatVideoAudio": "Video and audio",
+  "renderFormatVideo": "Video",
+  "renderFormatAudio": "Audio",
+  "renderFormatImageSequence": "Image sequence",
+  "serverExportFormats": "Server export formats",
+  "renderServerFormatUnavailable": "No active server render node reports {format} as available.",
+  "@renderServerFormatUnavailable": {
+    "placeholders": {
+      "format": {}
+    }
+  },
   "exportRange": "Range",
   "rangeEntire": "Entire sequence",
   "rangeEntireSequence": "Entire sequence: {name}",

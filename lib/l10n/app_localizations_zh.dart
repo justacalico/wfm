@@ -760,6 +760,53 @@ class AppLocalizationsZh extends AppLocalizations {
   String get outputFormat => '格式';
 
   @override
+  String get exportFormats => '导出格式';
+
+  @override
+  String renderFormatsFor(Object node) {
+    return '$node 的导出格式';
+  }
+
+  @override
+  String get renderFormatsUnknown => '尚无导出格式检测报告。';
+
+  @override
+  String renderFormatsProbeError(Object error) {
+    return '无法检测导出格式：$error';
+  }
+
+  @override
+  String renderFormatsAvailableCount(Object available, Object total) {
+    return '$total 种导出格式中 $available 种可用';
+  }
+
+  @override
+  String get availableFormats => '可用';
+
+  @override
+  String get unavailableFormats => '不可用';
+
+  @override
+  String get renderFormatVideoAudio => '视频和音频';
+
+  @override
+  String get renderFormatVideo => '视频';
+
+  @override
+  String get renderFormatAudio => '音频';
+
+  @override
+  String get renderFormatImageSequence => '图像序列';
+
+  @override
+  String get serverExportFormats => '服务器导出格式';
+
+  @override
+  String renderServerFormatUnavailable(Object format) {
+    return '没有在线服务器渲染节点报告支持 $format。';
+  }
+
+  @override
   String get exportRange => '范围';
 
   @override
