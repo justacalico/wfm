@@ -2,6 +2,13 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.99.1 - 2026-12-15
+#### Bug Fixes
+- (**ui**) 统一新建文件夹按钮样式 - (39354f7) - calico, *Devin*
+- 修复项目同步版本基线 - (003d20b) - calico, *Devin*
+
+- - -
+
 ## v0.99.0 - 2026-12-13
 #### Features
 - 新增内容管理页 - (10831ad) - calico
