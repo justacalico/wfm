@@ -7,6 +7,7 @@ import 'main.dart';
 import 'platform.dart';
 import 'projects.dart';
 import 'privacy.dart';
+import 'render_formats.dart';
 import 'util.dart';
 
 class ManagePage extends StatelessWidget {
@@ -1676,27 +1677,62 @@ class _NodesTabState extends State<NodesTab> {
                           ],
                         ],
                       ),
-                      subtitle: Text(
-                        n.internal
-                            ? l10n.internalNodeSubtitle
-                            : [
-                                l10n.lastSeen(fmtAgo(l10n, n.lastSeen)),
-                                if (n.disabled && n.disabledAt > 0)
-                                  l10n.nodeDeletesIn(
-                                    fmtDur(
-                                      (n.disabledAt +
-                                              30 * 86400 -
-                                              DateTime.now()
-                                                      .millisecondsSinceEpoch ~/
-                                                  1000)
-                                          .clamp(0, 30 * 86400),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            n.internal
+                                ? l10n.internalNodeSubtitle
+                                : [
+                                    l10n.lastSeen(fmtAgo(l10n, n.lastSeen)),
+                                    if (n.disabled && n.disabledAt > 0)
+                                      l10n.nodeDeletesIn(
+                                        fmtDur(
+                                          (n.disabledAt +
+                                                  30 * 86400 -
+                                                  DateTime.now()
+                                                          .millisecondsSinceEpoch ~/
+                                                      1000)
+                                              .clamp(0, 30 * 86400),
+                                        ),
+                                      ),
+                                  ].join(' · '),
+                          ),
+                          if (n.formatsError.isNotEmpty)
+                            Text(
+                              l10n.renderFormatsProbeError(n.formatsError),
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Theme.of(c).colorScheme.error,
+                              ),
+                            )
+                          else
+                            Text(
+                              n.formats.isEmpty
+                                  ? l10n.renderFormatsUnknown
+                                  : l10n.renderFormatsAvailableCount(
+                                      availableRenderFormats(n.formats),
+                                      n.formats.length,
                                     ),
-                                  ),
-                              ].join(' · '),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                        ],
                       ),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          IconButton(
+                            icon: const Icon(Icons.memory_outlined),
+                            tooltip: l10n.exportFormats,
+                            onPressed: () => showDialog(
+                              context: context,
+                              builder: (_) => RenderFormatsDialog(
+                                title: l10n.renderFormatsFor(displayName),
+                                formats: n.formats,
+                                error: n.formatsError,
+                              ),
+                            ),
+                          ),
                           IconButton(
                             icon: Icon(
                               n.disabled

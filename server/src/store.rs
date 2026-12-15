@@ -386,6 +386,8 @@ pub trait Db: Send + Sync {
     async fn node_by_id(&self, id: &str) -> DbResult<RenderNode>;
     async fn node_list(&self) -> DbResult<Vec<RenderNode>>;
     async fn node_touch(&self, id: &str, ts: i64) -> DbResult<()>;
+    async fn node_set_formats(&self, id: &str, formats: &str, error: &str, ts: i64)
+        -> DbResult<()>;
     async fn node_set_disabled(&self, id: &str, disabled: bool) -> DbResult<()>;
     async fn node_delete(&self, id: &str) -> DbResult<()>;
 

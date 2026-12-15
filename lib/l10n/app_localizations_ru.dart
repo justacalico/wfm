@@ -775,6 +775,54 @@ class AppLocalizationsRu extends AppLocalizations {
   String get outputFormat => 'Формат';
 
   @override
+  String get exportFormats => 'Форматы экспорта';
+
+  @override
+  String renderFormatsFor(Object node) {
+    return 'Форматы экспорта для $node';
+  }
+
+  @override
+  String get renderFormatsUnknown =>
+      'Отчет о форматах экспорта пока недоступен.';
+
+  @override
+  String renderFormatsProbeError(Object error) {
+    return 'Не удалось определить форматы экспорта: $error';
+  }
+
+  @override
+  String renderFormatsAvailableCount(Object available, Object total) {
+    return 'Доступно $available из $total форматов экспорта';
+  }
+
+  @override
+  String get availableFormats => 'Доступно';
+
+  @override
+  String get unavailableFormats => 'Недоступно';
+
+  @override
+  String get renderFormatVideoAudio => 'Видео и аудио';
+
+  @override
+  String get renderFormatVideo => 'Видео';
+
+  @override
+  String get renderFormatAudio => 'Аудио';
+
+  @override
+  String get renderFormatImageSequence => 'Последовательность изображений';
+
+  @override
+  String get serverExportFormats => 'Серверные форматы экспорта';
+
+  @override
+  String renderServerFormatUnavailable(Object format) {
+    return 'Ни один активный серверный узел рендеринга не сообщает о поддержке $format.';
+  }
+
+  @override
   String get exportRange => 'Диапазон';
 
   @override

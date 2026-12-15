@@ -149,6 +149,30 @@ void main() {
       expect(RenderNode.fromJson({}).name, '');
       expect(RenderNode.fromJson({}).internal, isFalse);
       expect(RenderNode.fromJson({'internal': true}).internal, isTrue);
+      final node = RenderNode.fromJson({
+        'formats': [
+          {
+            'id': 'h264',
+            'label': 'H.264',
+            'extension': 'mp4',
+            'video': true,
+            'audio': true,
+            'imageSequence': false,
+            'available': true,
+          },
+        ],
+        'formatsError': 'probe failed',
+        'formatsAt': 123,
+      });
+      expect(node.formats.single.id, 'h264');
+      expect(node.formats.single.label, 'H.264');
+      expect(node.formats.single.extension, 'mp4');
+      expect(node.formats.single.video, isTrue);
+      expect(node.formats.single.audio, isTrue);
+      expect(node.formats.single.imageSequence, isFalse);
+      expect(node.formats.single.available, isTrue);
+      expect(node.formatsError, 'probe failed');
+      expect(node.formatsAt, 123);
       final a = AuditEntry.fromJson({
         'ts': 1,
         'actorName': 'x',
@@ -1056,6 +1080,17 @@ void main() {
             ],
             'activeSequence': 21,
             'serverRender': false,
+            'serverFormats': [
+              {
+                'id': 'prores',
+                'label': 'Apple ProRes',
+                'extension': 'mov',
+                'video': true,
+                'audio': true,
+                'imageSequence': false,
+                'available': false,
+              },
+            ],
             'project': true,
           },
         }),
@@ -1072,6 +1107,8 @@ void main() {
       expect(info.sequences.single.name, 'Main Edit');
       expect(info.activeSequence, 21);
       expect(info.serverRender, isFalse);
+      expect(info.serverFormats.single.id, 'prores');
+      expect(info.serverFormats.single.available, isFalse);
       expect(info.project, isTrue);
       expect(
         api.renderUrl('p1', 'r9'),

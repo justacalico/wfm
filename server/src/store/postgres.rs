@@ -314,6 +314,9 @@ fn row_node(r: sqlx::postgres::PgRow) -> RenderNode {
         last_seen: r.get("last_seen"),
         internal: r.get::<i32, _>("internal") != 0,
         disabled_at: r.get("disabled_at"),
+        formats: decode_render_formats(&r.get::<String, _>("formats")),
+        formats_error: r.get("formats_error"),
+        formats_at: r.get("formats_at"),
     }
 }
 
@@ -2705,6 +2708,26 @@ impl Db for PgDb {
             .map_err(map_err)
     }
 
+    async fn node_set_formats(
+        &self,
+        id: &str,
+        formats: &str,
+        error: &str,
+        ts: i64,
+    ) -> DbResult<()> {
+        sqlx::query(
+            "UPDATE render_nodes SET formats=$1, formats_error=$2, formats_at=$3 WHERE id=$4",
+        )
+        .bind(formats)
+        .bind(error)
+        .bind(ts)
+        .bind(id)
+        .execute(&self.pool)
+        .await
+        .map(|_| ())
+        .map_err(map_err)
+    }
+
     async fn node_set_disabled(&self, id: &str, disabled: bool) -> DbResult<()> {
         sqlx::query("UPDATE render_nodes SET disabled=$1, disabled_at=CASE WHEN $1<>0 THEN extract(epoch from now())::bigint ELSE 0 END WHERE id=$2")
             .bind(disabled as i32)
@@ -3680,7 +3703,7 @@ impl Db for PgDb {
     async fn nodes_newly_offline(&self, stale_before: i64) -> DbResult<Vec<RenderNode>> {
         let mut tx = self.pool.begin().await.map_err(map_err)?;
         let nodes = sqlx::query(
-            "SELECT id,name,disabled,created_at,last_seen,internal,disabled_at FROM render_nodes WHERE disabled=0 AND internal=0 AND last_seen>0 AND last_seen<$1 AND offline_notified=0 FOR UPDATE SKIP LOCKED",
+            "SELECT id,name,disabled,created_at,last_seen,internal,disabled_at,formats,formats_error,formats_at FROM render_nodes WHERE disabled=0 AND internal=0 AND last_seen>0 AND last_seen<$1 AND offline_notified=0 FOR UPDATE SKIP LOCKED",
         )
         .bind(stale_before)
         .map(row_node)
@@ -3818,11 +3841,53 @@ mod tests {
             created_at: 1,
             last_seen: 0,
             internal: false,
+            formats: vec![],
+            formats_error: String::new(),
+            formats_at: 0,
         };
         let nname = format!("Node{suffix}");
         db.node_create(&node(&nname), "h1").await.unwrap();
         let dup = db.node_create(&node(&nname.to_lowercase()), "h2").await;
         assert!(matches!(dup, Err(DbError::Conflict)));
+    }
+
+    #[tokio::test]
+    async fn node_formats_roundtrip() {
+        let url = match std::env::var("WFM_TEST_PG") {
+            Ok(u) if !u.is_empty() => u,
+            _ => return,
+        };
+        let _guard = PG_TEST_LOCK.lock().await;
+        let db = connect(&url).await.unwrap();
+        let suffix = &crate::model::new_id()[..8];
+        let n = RenderNode {
+            id: crate::model::new_id(),
+            name: format!("Formats{suffix}"),
+            disabled: false,
+            disabled_at: 0,
+            created_at: 1,
+            last_seen: 0,
+            internal: false,
+            formats: vec![],
+            formats_error: String::new(),
+            formats_at: 0,
+        };
+        db.node_create(&n, "h").await.unwrap();
+        db.node_set_formats(
+            &n.id,
+            r#"[{"id":"prores","label":"Apple ProRes","extension":"mov","video":true,"audio":true,"imageSequence":false,"available":false}]"#,
+            "probe failed",
+            123,
+        )
+        .await
+        .unwrap();
+        let saved = db.node_by_id(&n.id).await.unwrap();
+        assert_eq!(saved.formats.len(), 1);
+        assert_eq!(saved.formats[0].id, "prores");
+        assert_eq!(saved.formats[0].extension, "mov");
+        assert!(!saved.formats[0].available);
+        assert_eq!(saved.formats_error, "probe failed");
+        assert_eq!(saved.formats_at, 123);
     }
 
     #[tokio::test]

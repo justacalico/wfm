@@ -292,6 +292,28 @@ FakeClient sessionClient({Map<String, dynamic> extra = const {}}) =>
               'createdAt': 0,
               'lastSeen': 0,
               'internal': true,
+              'formats': [
+                {
+                  'id': 'h264',
+                  'label': 'H.264',
+                  'extension': 'mp4',
+                  'video': true,
+                  'audio': true,
+                  'imageSequence': false,
+                  'available': true,
+                },
+                {
+                  'id': 'hevc',
+                  'label': 'H.265 (HEVC)',
+                  'extension': 'mp4',
+                  'video': true,
+                  'audio': true,
+                  'imageSequence': false,
+                  'available': false,
+                },
+              ],
+              'formatsError': '',
+              'formatsAt': 1700000000,
             },
             {
               'id': 'n1',
@@ -299,6 +321,9 @@ FakeClient sessionClient({Map<String, dynamic> extra = const {}}) =>
               'disabled': false,
               'createdAt': 0,
               'lastSeen': 1700000000,
+              'formats': [],
+              'formatsError': 'filmcraft-cli missing',
+              'formatsAt': 1700000000,
             },
             {
               'id': 'n2',
@@ -307,6 +332,9 @@ FakeClient sessionClient({Map<String, dynamic> extra = const {}}) =>
               'createdAt': 0,
               'lastSeen': 9999999999,
               'disabledAt': 1700000000,
+              'formats': [],
+              'formatsError': '',
+              'formatsAt': 1700000000,
             },
             {
               'id': 'n3',
@@ -314,6 +342,19 @@ FakeClient sessionClient({Map<String, dynamic> extra = const {}}) =>
               'disabled': false,
               'createdAt': 0,
               'lastSeen': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+              'formats': [
+                {
+                  'id': 'prores',
+                  'label': 'Apple ProRes',
+                  'extension': 'mov',
+                  'video': true,
+                  'audio': true,
+                  'imageSequence': false,
+                  'available': true,
+                },
+              ],
+              'formatsError': '',
+              'formatsAt': 1700000000,
             },
           ],
       'GET /api/providers/youtube': (_) => {

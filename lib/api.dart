@@ -431,8 +431,22 @@ class RenderSeq {
         name = j['name'] ?? '';
 }
 
+class RenderFormat {
+  final String id, label, extension;
+  final bool video, audio, imageSequence, available;
+  RenderFormat.fromJson(Map<String, dynamic> j)
+      : id = j['id'] ?? '',
+        label = j['label'] ?? '',
+        extension = j['extension'] ?? '',
+        video = j['video'] ?? false,
+        audio = j['audio'] ?? false,
+        imageSequence = j['imageSequence'] ?? false,
+        available = j['available'] ?? false;
+}
+
 class RenderInfo {
   final List<RenderSeq> sequences;
+  final List<RenderFormat> serverFormats;
   final int? activeSequence;
   final bool serverRender, project;
   RenderInfo.fromJson(Map<String, dynamic> j)
@@ -440,15 +454,20 @@ class RenderInfo {
           for (final s in (j['sequences'] as List? ?? []))
             RenderSeq.fromJson(s),
         ],
+        serverFormats = [
+          for (final f in (j['serverFormats'] as List? ?? []))
+            RenderFormat.fromJson(f),
+        ],
         activeSequence = j['activeSequence'],
         serverRender = j['serverRender'] ?? false,
         project = j['project'] ?? false;
 }
 
 class RenderNode {
-  final String id, name;
+  final String id, name, formatsError;
   final bool disabled, internal;
-  final int createdAt, lastSeen, disabledAt;
+  final int createdAt, lastSeen, disabledAt, formatsAt;
+  final List<RenderFormat> formats;
   RenderNode.fromJson(Map<String, dynamic> j)
       : id = j['id'] ?? '',
         name = j['name'] ?? '',
@@ -456,7 +475,13 @@ class RenderNode {
         internal = j['internal'] ?? false,
         createdAt = j['createdAt'] ?? 0,
         lastSeen = j['lastSeen'] ?? 0,
-        disabledAt = j['disabledAt'] ?? 0;
+        disabledAt = j['disabledAt'] ?? 0,
+        formats = [
+          for (final f in (j['formats'] as List? ?? []))
+            RenderFormat.fromJson(f),
+        ],
+        formatsError = j['formatsError'] ?? '',
+        formatsAt = j['formatsAt'] ?? 0;
 }
 
 class ProjectComment {

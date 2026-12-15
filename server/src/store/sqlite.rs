@@ -338,6 +338,9 @@ fn map_node(r: &rusqlite::Row<'_>) -> rusqlite::Result<RenderNode> {
         last_seen: r.get(4)?,
         internal: r.get::<_, i64>(5)? != 0,
         disabled_at: r.get(6)?,
+        formats: decode_render_formats(&r.get::<_, String>(7)?),
+        formats_error: r.get(8)?,
+        formats_at: r.get(9)?,
     })
 }
 
@@ -2860,7 +2863,7 @@ impl Db for SqliteDb {
         let th = token_hash.to_string();
         self.q(move |c| {
                 c.query_row(
-                    "SELECT id,name,disabled,created_at,last_seen,internal,disabled_at FROM render_nodes WHERE token_hash=? AND disabled=0 AND internal=0",
+                    "SELECT id,name,disabled,created_at,last_seen,internal,disabled_at,formats,formats_error,formats_at FROM render_nodes WHERE token_hash=? AND disabled=0 AND internal=0",
                     [th],
                     map_node,
                 )
@@ -2873,7 +2876,7 @@ impl Db for SqliteDb {
         let id = id.to_string();
         self.q(move |c| {
                 c.query_row(
-                    "SELECT id,name,disabled,created_at,last_seen,internal,disabled_at FROM render_nodes WHERE id=?",
+                    "SELECT id,name,disabled,created_at,last_seen,internal,disabled_at,formats,formats_error,formats_at FROM render_nodes WHERE id=?",
                     [id],
                     map_node,
                 )
@@ -2885,7 +2888,7 @@ impl Db for SqliteDb {
     async fn node_list(&self) -> DbResult<Vec<RenderNode>> {
         self.q(|c| {
                 let mut st = c.prepare(
-                    "SELECT id,name,disabled,created_at,last_seen,internal,disabled_at FROM render_nodes ORDER BY created_at",
+                    "SELECT id,name,disabled,created_at,last_seen,internal,disabled_at,formats,formats_error,formats_at FROM render_nodes ORDER BY created_at",
                 )?;
                 let rows = st.query_map([], map_node)?;
                 rows.collect::<rusqlite::Result<Vec<_>>>()
@@ -2900,6 +2903,25 @@ impl Db for SqliteDb {
             c.execute(
                 "UPDATE render_nodes SET last_seen=?, offline_notified=0 WHERE id=?",
                 params![ts, id],
+            )
+        })
+        .await
+        .map(|_| ())
+        .map_err(dberr)
+    }
+
+    async fn node_set_formats(
+        &self,
+        id: &str,
+        formats: &str,
+        error: &str,
+        ts: i64,
+    ) -> DbResult<()> {
+        let (id, formats, error) = (id.to_string(), formats.to_string(), error.to_string());
+        self.q(move |c| {
+            c.execute(
+                "UPDATE render_nodes SET formats=?, formats_error=?, formats_at=? WHERE id=?",
+                params![formats, error, ts, id],
             )
         })
         .await
@@ -3989,7 +4011,7 @@ impl Db for SqliteDb {
     async fn nodes_newly_offline(&self, stale_before: i64) -> DbResult<Vec<RenderNode>> {
         self.q(move |c| {
                 let mut st = c.prepare(
-                    "SELECT id,name,disabled,created_at,last_seen,internal,disabled_at FROM render_nodes WHERE disabled=0 AND internal=0 AND last_seen>0 AND last_seen<? AND offline_notified=0"
+                    "SELECT id,name,disabled,created_at,last_seen,internal,disabled_at,formats,formats_error,formats_at FROM render_nodes WHERE disabled=0 AND internal=0 AND last_seen>0 AND last_seen<? AND offline_notified=0"
                 )?;
                 let nodes = st
                     .query_map(params![stale_before], map_node)?
@@ -4249,6 +4271,9 @@ mod tests {
             created_at: 1,
             last_seen: 0,
             internal: false,
+            formats: vec![],
+            formats_error: String::new(),
+            formats_at: 0,
         }
     }
 
@@ -4260,6 +4285,34 @@ mod tests {
         assert!(matches!(dup, Err(DbError::Conflict)));
         db.node_create(&node("farm-2"), "h3").await.unwrap();
         assert_eq!(db.node_list().await.unwrap().len(), 3);
+    }
+
+    #[tokio::test]
+    async fn node_formats_roundtrip() {
+        let db = connect(":memory:").await.unwrap();
+        let n = node("Farm-formats");
+        db.node_create(&n, "h").await.unwrap();
+        let fresh = db.node_by_id(&n.id).await.unwrap();
+        assert!(fresh.formats.is_empty());
+        assert!(fresh.formats_error.is_empty());
+        assert_eq!(fresh.formats_at, 0);
+
+        db.node_set_formats(
+            &n.id,
+            r#"[{"id":"h264","label":"H.264","extension":"mp4","video":true,"audio":true,"imageSequence":false,"available":true}]"#,
+            "probe failed",
+            123,
+        )
+        .await
+        .unwrap();
+        let saved = db.node_by_id(&n.id).await.unwrap();
+        assert_eq!(saved.formats.len(), 1);
+        assert_eq!(saved.formats[0].id, "h264");
+        assert!(saved.formats[0].video);
+        assert!(saved.formats[0].audio);
+        assert!(saved.formats[0].available);
+        assert_eq!(saved.formats_error, "probe failed");
+        assert_eq!(saved.formats_at, 123);
     }
 
     #[tokio::test]

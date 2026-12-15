@@ -388,6 +388,40 @@
   "chooseSequence": "Roghnaigh seicheamh",
   "matchSource": "Meaitseáil leis an bhfoinse",
   "outputFormat": "Formáid",
+  "exportFormats": "Formáidí onnmhairithe",
+  "renderFormatsFor": "Formáidí onnmhairithe le haghaidh {node}",
+  "@renderFormatsFor": {
+    "placeholders": {
+      "node": {}
+    }
+  },
+  "renderFormatsUnknown": "Níl tuairisc ar fhoirmáidí onnmhairithe ar fáil fós.",
+  "renderFormatsProbeError": "Níorbh fhéidir formáidí onnmhairithe a bhrath: {error}",
+  "@renderFormatsProbeError": {
+    "placeholders": {
+      "error": {}
+    }
+  },
+  "renderFormatsAvailableCount": "Tá {available} as {total} formáid onnmhairithe ar fáil",
+  "@renderFormatsAvailableCount": {
+    "placeholders": {
+      "available": {},
+      "total": {}
+    }
+  },
+  "availableFormats": "Ar fáil",
+  "unavailableFormats": "Níl ar fáil",
+  "renderFormatVideoAudio": "Fís agus fuaim",
+  "renderFormatVideo": "Fís",
+  "renderFormatAudio": "Fuaim",
+  "renderFormatImageSequence": "Seicheamh íomhánna",
+  "serverExportFormats": "Formáidí onnmhairithe an fhreastalaí",
+  "renderServerFormatUnavailable": "Ní thuairiscíonn aon nód rindrithe freastalaí gníomhach go bhfuil {format} ar fáil.",
+  "@renderServerFormatUnavailable": {
+    "placeholders": {
+      "format": {}
+    }
+  },
   "exportRange": "Raon",
   "rangeEntire": "An seicheamh ar fad",
   "rangeEntireSequence": "An seicheamh ar fad: {name}",
