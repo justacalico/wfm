@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.100.0 - 2026-12-15
+#### Features
+- 显示渲染节点导出格式 - (227d191) - calico
+
+- - -
+
 ## v0.99.2 - 2026-12-15
 #### Bug Fixes
 - 增加项目标签栏间距 - (c61b582) - calico
