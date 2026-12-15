@@ -402,6 +402,7 @@ class SyncEngine {
       for (final e in await api.manifest(projectId))
         if (!e.isDir) e.path: e,
     };
+    final uploaded = <String>{};
     var i = 0;
     for (final rel in changed) {
       i++;
@@ -444,6 +445,7 @@ class SyncEngine {
         }
       }
       await _put(rel, f, base ?? 'none', res.conflicts);
+      uploaded.add(rel);
       final st = await f.stat();
       checkout.manifest[rel] = SyncEntry(
         rev: '',
@@ -458,7 +460,7 @@ class SyncEngine {
     };
     for (final e in remoteNow.values) {
       final known = checkout.manifest[e.path];
-      if (known != null) known.rev = e.rev;
+      if (known != null && uploaded.contains(e.path)) known.rev = e.rev;
     }
     await checkout.save();
     return res;

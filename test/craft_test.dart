@@ -284,6 +284,26 @@ void main() {
     expect(co.manifest['new.txt']!.rev, 'r1');
   });
 
+  test('a push does not adopt remote revs for untouched files', () async {
+    store.files['project.fcproj'] = utf8.encode('before lower thirds');
+    store.revs['project.fcproj'] = 1;
+    final co = Checkout(dir);
+    final eng = SyncEngine(api, pid, 'c1', co);
+    await eng.pull();
+
+    store.files['project.fcproj'] = utf8.encode('web lower thirds');
+    store.revs['project.fcproj'] = 2;
+    await eng.push();
+
+    expect(co.manifest['project.fcproj']!.rev, 'r1');
+    final pulled = await eng.pull();
+    expect(pulled.pulled, 1);
+    expect(
+      File('${dir.path}/project.fcproj').readAsStringSync(),
+      'web lower thirds',
+    );
+  });
+
   test('push conflict keeps server bytes and retries ours', () async {
     store.files['a.txt'] = utf8.encode('remote-v1');
     store.revs['a.txt'] = 1;
