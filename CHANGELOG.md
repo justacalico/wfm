@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.99.2 - 2026-12-15
+#### Bug Fixes
+- 增加项目标签栏间距 - (c61b582) - calico
+
+- - -
+
 ## v0.99.1 - 2026-12-15
 #### Bug Fixes
 - (**ui**) 统一新建文件夹按钮样式 - (39354f7) - calico, *Devin*
