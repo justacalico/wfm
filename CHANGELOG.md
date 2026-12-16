@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.102.0 - 2026-12-16
+#### Features
+- 渲染结果支持播放和缺失检测 - (41ae95b) - calico
+
+- - -
+
 ## v0.101.0 - 2026-12-16
 #### Features
 - 客户端渲染新增低影响模式 - (2c846c0) - calico, *Devin*
