@@ -18,6 +18,7 @@ class Prefs {
     'streamerMode',
     'localAutoClear',
     'localAutoClearDays',
+    'clientRenderLowImpact',
   };
 
   final _pending = <String, Object?>{};

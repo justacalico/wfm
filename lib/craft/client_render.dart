@@ -27,6 +27,8 @@ class ClientRenderHooks {
 
 ClientRenderHooks clientRenderHooks = ClientRenderHooks();
 
+int clientLowImpactThreads(int cores) => cores <= 2 ? 1 : cores ~/ 2;
+
 Future<CraftProcess> _spawnProcess(String exe, List<String> args,
         {String? workingDirectory, Map<String, String>? env}) async =>
     _Proc(await Process.start(exe, args,
@@ -165,6 +167,11 @@ Future<void> runClientRender(
   }
   final spec = jsonDecode(job.spec.isEmpty ? '{}' : job.spec);
   final params = Map<String, dynamic>.from(spec['params'] ?? {});
+  final lowImpact = params.remove('clientLowImpact') == true;
+  if (lowImpact) {
+    params.putIfAbsent('maxThreads',
+        () => clientLowImpactThreads(Platform.numberOfProcessors));
+  }
   final fmt =
       '${params['format'] ?? (params['settings'] is Map ? params['settings']['format'] : '') ?? ''}';
   // Under `.wfm/` the output stays invisible to Checkout.scan and the remote

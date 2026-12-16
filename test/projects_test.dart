@@ -3133,6 +3133,60 @@ void main() {
       expect(find.text('true'), findsOneWidget);
     });
 
+    testWidgets('client low impact is remembered and posted', (t) async {
+      await t.binding.setSurfaceSize(const Size(1280, 800));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      String? renderBody;
+      var launched = 0;
+      isDesktopForTesting = true;
+      isNativeAppForTesting = true;
+      launchClientRenderForTesting = (api, pid, job) async {
+        launched++;
+      };
+      addTearDown(() {
+        isDesktopForTesting = null;
+        isNativeAppForTesting = null;
+        launchClientRenderForTesting = null;
+      });
+      installApi(extra: {
+        'GET /api/projects/p1/render-info': (_) => {
+              'sequences': [
+                {'id': 21, 'name': 'Main Edit'}
+              ],
+              'activeSequence': 21,
+              'serverRender': true,
+              'project': true,
+            },
+        'POST /api/projects/p1/renders': (req) {
+          renderBody = req.body;
+          return {'id': 'r9', 'status': 'running', 'mode': 'client'};
+        },
+      });
+      await t.pumpWidget(testApp(Scaffold(
+          body: Builder(
+              builder: (c) => TextButton(
+                  onPressed: () => showDialog<bool>(
+                      context: c, builder: (_) => RenderDialog(project: p1)),
+                  child: const Text('open'))))));
+      await settle(t);
+      await t.tap(find.text('open'));
+      await settle(t);
+      final tile = find.widgetWithText(SwitchListTile, 'Low impact mode');
+      expect(tile, findsOneWidget);
+      await t.tap(tile);
+      await settle(t);
+      expect(Prefs.i.getBool('clientRenderLowImpact'), isTrue);
+      await t.tap(find.text('Render'));
+      await settle(t);
+      final body = jsonDecode(renderBody!) as Map<String, dynamic>;
+      expect(body['mode'], 'client');
+      expect((body['params'] as Map)['clientLowImpact'], isTrue);
+      expect(launched, 1);
+      await t.tap(find.text('open'));
+      await settle(t);
+      expect(t.widget<SwitchListTile>(tile).value, isTrue);
+    });
+
     testWidgets('cancel closes dialog', (t) async {
       installApi(extra: {
         'GET /api/projects/p1/render-info': (_) => {

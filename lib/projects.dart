@@ -2869,6 +2869,7 @@ class _RenderDialogState extends State<RenderDialog> {
   String? _h264Profile, _proresProfile, _dnxProfile, _apvProfile, _mxfCodec;
   String? _exrCompression, _captionSidecar;
   bool _h264Intra = false, _burnCaptions = false, _alpha = false;
+  bool _clientLowImpact = Prefs.i.getBool('clientRenderLowImpact') ?? false;
 
   @override
   void initState() {
@@ -2925,6 +2926,7 @@ class _RenderDialogState extends State<RenderDialog> {
       p['endSeconds'] = e;
     }
     if (!_audio) p['audio'] = false;
+    if (_mode == 'client' && _clientLowImpact) p['clientLowImpact'] = true;
     if (_preset.text.trim().isNotEmpty) p['preset'] = _preset.text.trim();
     void num(String key, TextEditingController c, {bool dbl = false}) {
       final v =
@@ -3267,6 +3269,17 @@ class _RenderDialogState extends State<RenderDialog> {
                                     ),
                                   ],
                                 ),
+                              ),
+                            if (_mode == 'client')
+                              SwitchListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(l10n.renderLowImpact),
+                                subtitle: Text(l10n.renderLowImpactHint),
+                                value: _clientLowImpact,
+                                onChanged: (v) => setState(() {
+                                  _clientLowImpact = v;
+                                  Prefs.i.set('clientRenderLowImpact', v);
+                                }),
                               ),
                             const SizedBox(height: 8),
                             _field(l10n.outputName, _out),

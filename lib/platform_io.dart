@@ -582,7 +582,12 @@ Future<void> quitForDesktopUpdate() {
   // coverage:ignore-end
 }
 
+Future<void> Function(Api api, String pid, RenderJob job)?
+    launchClientRenderForTesting;
+
 Future<void> launchClientRender(Api api, String pid, RenderJob job) async {
+  final hook = launchClientRenderForTesting;
+  if (hook != null) return hook(api, pid, job);
   unawaited(markLocalProjectUsed(api, pid));
   final exe = await craftBinary('wfm-filmcraft');
   final dir = await checkoutDirFor(api, pid);

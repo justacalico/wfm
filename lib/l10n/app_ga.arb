@@ -379,6 +379,8 @@
     }
   },
   "renderMode": "Rindreáil ar",
+  "renderLowImpact": "Mód tionchair íseal",
+  "renderLowImpactHint": "Úsáideann sé níos lú croí CPU ionas go bhfanfaidh do ríomhaire freagrúil. Tógfaidh an rindreáil níos mó ama.",
   "renderOnServer": "Freastalaí",
   "renderNameTaken": "Tá an t-ainm in úsáid cheana",
   "renderNameTakenBody": "Tá rindreáil darb ainm \"{name}\" ann cheana. Scriosfaidh forscríobh an rindreáil shean.",
