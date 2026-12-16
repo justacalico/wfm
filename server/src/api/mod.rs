@@ -7000,6 +7000,8 @@ mod tests {
             mode: "server".into(),
             spec: "{}".into(),
             output_name: output.into(),
+            output_path: String::new(),
+            output_id: String::new(),
             progress: 1.0,
             error: String::new(),
             worker: "local-0".into(),
@@ -7678,7 +7680,7 @@ mod tests {
             .await
             .unwrap());
         assert!(check(s.clone()).await);
-        s.db.job_finish(&job.id, "node", "done", "", AppState::now())
+        s.db.job_finish(&job.id, "node", "done", "", AppState::now(), "", "")
             .await
             .unwrap();
         assert!(!check(s.clone()).await);
@@ -7708,6 +7710,72 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn render_finish_records_the_exact_output_revision() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let student = user(Role::Student);
+        let p = project(&student);
+        s.db.create_project(&p).await.unwrap();
+        put_export(&s, &p, "Exports/final.mp4", b"video").await;
+        let mut job = done_render(&p, &student, "final", "running");
+        job.mode = "client".into();
+        job.worker = "client".into();
+        s.db.job_create(&job).await.unwrap();
+
+        let r = render_finish(
+            State(s.clone()),
+            session(&student),
+            Path(job.id.clone()),
+            Json(json!({"error": ""})),
+        )
+        .await;
+        assert_eq!(r.status(), StatusCode::OK);
+        let stored = s.db.job_by_id(&job.id).await.unwrap();
+        assert_eq!(stored.output_path, "Exports/final.mp4");
+        assert_eq!(stored.output_id, "r1");
+        assert!(render::output_for_job(&s, &p, &stored)
+            .await
+            .unwrap()
+            .is_some());
+
+        let hash = hex::encode(Sha256::digest(b"replacement"));
+        s.db.file_ref_put(&p.id, "Exports/final.mp4", &hash, 11, 2, "r2", false)
+            .await
+            .unwrap();
+        assert!(render::output_for_job(&s, &p, &stored)
+            .await
+            .unwrap()
+            .is_none());
+    }
+
+    #[tokio::test]
+    async fn untracked_duplicate_outputs_only_resolve_for_the_newest_render() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let student = user(Role::Student);
+        let p = project(&student);
+        s.db.create_project(&p).await.unwrap();
+        put_export(&s, &p, "Exports/final.mp4", b"video").await;
+        let mut older = done_render(&p, &student, "final", "done");
+        older.created_at = 10;
+        let mut newer = done_render(&p, &student, "final", "done");
+        newer.created_at = 20;
+        s.db.job_create(&older).await.unwrap();
+        s.db.job_create(&newer).await.unwrap();
+
+        assert!(render::output_for_job(&s, &p, &older)
+            .await
+            .unwrap()
+            .is_none());
+        assert!(render::output_for_job(&s, &p, &newer)
+            .await
+            .unwrap()
+            .is_some());
+    }
+
+    #[tokio::test]
     async fn my_renders_are_scoped_and_include_project_names() {
         let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -7728,6 +7796,8 @@ mod tests {
                 mode: "client".into(),
                 spec: "{}".into(),
                 output_name: "export".into(),
+                output_path: String::new(),
+                output_id: String::new(),
                 progress: 1.0,
                 error: String::new(),
                 worker: "client".into(),
@@ -8007,6 +8077,30 @@ mod tests {
                 .unwrap();
         assert_eq!(uploads.len(), 1);
         assert_eq!(uploads[0].source_path, "Exports/final.mp4");
+
+        let mut older = done_render(&p, &student, "final", "done");
+        older.created_at = 10;
+        let mut newer = done_render(&p, &student, "final", "done");
+        newer.created_at = 20;
+        s.db.job_create(&older).await.unwrap();
+        s.db.job_create(&newer).await.unwrap();
+        let overwritten = create_youtube_upload(
+            State(s.clone()),
+            session(&student),
+            Path(older.id.clone()),
+            Json(YouTubeUploadReq {
+                title: "old".into(),
+                description: String::new(),
+                privacy: "private".into(),
+                account_id: String::new(),
+                parent_id: String::new(),
+                show_on_wfm: None,
+                thumbnail_data: String::new(),
+                thumbnail_path: String::new(),
+            }),
+        )
+        .await;
+        assert_eq!(overwritten.status(), StatusCode::NOT_FOUND);
 
         let duplicate = create_youtube_upload(
             State(s.clone()),
@@ -10965,6 +11059,8 @@ mod tests {
             mode: "server".into(),
             spec: serde_json::to_string(&spec).unwrap(),
             output_name: "export".into(),
+            output_path: String::new(),
+            output_id: String::new(),
             progress: 0.0,
             error: String::new(),
             worker: String::new(),
@@ -11020,7 +11116,7 @@ mod tests {
         let r = worker_file(
             State(s.clone()),
             node,
-            Path(job.id),
+            Path(job.id.clone()),
             Query(WorkerFileQuery {
                 path: "Raw/secret.mp4".into(),
             }),
@@ -11028,6 +11124,47 @@ mod tests {
         )
         .await;
         assert_eq!(r.status(), StatusCode::FORBIDDEN);
+
+        let node = NodeSession {
+            node: model::RenderNode {
+                id: model::new_id(),
+                name: "node".into(),
+                disabled: false,
+                disabled_at: 0,
+                created_at: 0,
+                last_seen: 0,
+                internal: false,
+                formats: vec![],
+                formats_error: String::new(),
+                formats_at: 0,
+            },
+        };
+        let done = worker_complete(
+            State(s.clone()),
+            node,
+            Path(job.id.clone()),
+            Query(FileQuery {
+                path: String::new(),
+                dl: false,
+                done: true,
+                client_id: String::new(),
+                base: String::new(),
+                start: None,
+                end: None,
+            }),
+            Body::from(&b"\x00\x00\x00\x18ftypisomrest"[..]),
+        )
+        .await;
+        assert_eq!(done.status(), StatusCode::OK);
+        let out = s
+            .db
+            .file_ref(&p.id, "Exports/export.mp4")
+            .await
+            .unwrap()
+            .unwrap();
+        let finished = s.db.job_by_id(&job.id).await.unwrap();
+        assert_eq!(finished.output_path, "Exports/export.mp4");
+        assert_eq!(finished.output_id, out.rev);
     }
 
     #[tokio::test]
@@ -14310,20 +14447,10 @@ async fn create_youtube_upload(
         Ok(p) => p,
         Err(r) => return r,
     };
-    let entries = match crate::cas::list_entries(&s, &project, "Exports").await {
-        Ok(v) => v,
+    let file = match render::output_for_job(&s, &project, &render).await {
+        Ok(Some(f)) => f,
+        Ok(None) => return err(StatusCode::NOT_FOUND, crate::youtube::EXPORT_MISSING),
         Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, &e),
-    };
-    let mut matches: Vec<_> = entries
-        .into_iter()
-        .filter(|e| e.kind == "file")
-        .filter(|e| {
-            e.name == render.output_name || e.name.starts_with(&format!("{}.", render.output_name))
-        })
-        .collect();
-    matches.sort_by(|a, b| b.size.cmp(&a.size));
-    let Some(file) = matches.into_iter().next() else {
-        return err(StatusCode::NOT_FOUND, crate::youtube::EXPORT_MISSING);
     };
     if !crate::youtube::supported_export(&file.path) {
         return err(
@@ -14623,6 +14750,8 @@ async fn create_render(
         mode: req.mode.clone(),
         spec,
         output_name: output,
+        output_path: String::new(),
+        output_id: String::new(),
         progress: 0.0,
         error: String::new(),
         worker: if local {
@@ -14851,16 +14980,32 @@ async fn render_finish(
         .take(500)
         .collect::<String>();
     let status = if e.is_empty() { "done" } else { "failed" };
-    let _ =
-        s.db.job_finish(&id, &job.worker, status, &e, AppState::now())
-            .await;
+    let project = s.db.project_by_id(&job.project_id).await.ok();
+    let (output_path, output_id) = match (&project, e.is_empty()) {
+        (Some(p), true) => render::render_output_identity(&s, p, &job.output_name)
+            .await
+            .unwrap_or_default(),
+        _ => (String::new(), String::new()),
+    };
+    let _ = s
+        .db
+        .job_finish(
+            &id,
+            &job.worker,
+            status,
+            &e,
+            AppState::now(),
+            &output_path,
+            &output_id,
+        )
+        .await;
     if e.is_empty() {
         tracing::info!("render {id} done output={}", job.output_name);
     } else {
         tracing::warn!("render {id} failed: {e}");
     }
     let _ = s.db.lock_release(&job.project_id, "render", &job.id).await;
-    if let Ok(p) = s.db.project_by_id(&job.project_id).await {
+    if let Some(p) = project {
         if e.is_empty() {
             s.audit(
                 "project",
@@ -14929,7 +15074,7 @@ async fn cancel_render(
         s.cancels.lock().unwrap().insert(id.clone());
     }
     let _ =
-        s.db.job_finish(&id, &job.worker, "canceled", "", AppState::now())
+        s.db.job_finish(&id, &job.worker, "canceled", "", AppState::now(), "", "")
             .await;
     let _ = s.db.lock_release(&job.project_id, "render", &job.id).await;
     s.audit(
@@ -15000,6 +15145,8 @@ async fn retry_render(
         mode: job.mode.clone(),
         spec,
         output_name: job.output_name.clone(),
+        output_path: String::new(),
+        output_id: String::new(),
         progress: 0.0,
         error: String::new(),
         worker: if local {
@@ -15919,9 +16066,22 @@ async fn worker_complete(
         return err(StatusCode::INTERNAL_SERVER_ERROR, &e);
     }
     if q.done {
-        let _ =
-            s.db.job_finish(&id, &job.worker, "done", "", AppState::now())
-                .await;
+        let (output_path, output_id) =
+            render::render_output_identity(&s, &project, &job.output_name)
+                .await
+                .unwrap_or_default();
+        let _ = s
+            .db
+            .job_finish(
+                &id,
+                &job.worker,
+                "done",
+                "",
+                AppState::now(),
+                &output_path,
+                &output_id,
+            )
+            .await;
         tracing::info!("render {id} done by {} output={}", job.worker, name);
         let _ = s.db.lock_release(&job.project_id, "render", &job.id).await;
         s.cancels.lock().unwrap().remove(&id);
@@ -15968,7 +16128,7 @@ async fn worker_fail(
     let msg: String = req.error.chars().take(500).collect();
     tracing::warn!("render {id} failed by {}: {msg}", job.worker);
     let _ =
-        s.db.job_finish(&id, &job.worker, "failed", &msg, AppState::now())
+        s.db.job_finish(&id, &job.worker, "failed", &msg, AppState::now(), "", "")
             .await;
     let _ = s.db.lock_release(&job.project_id, "render", &job.id).await;
     s.cancels.lock().unwrap().remove(&id);

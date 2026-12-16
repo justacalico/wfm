@@ -127,6 +127,7 @@
     }
   },
   "noRenders": "No renders yet.",
+  "renderOutputMissing": "Output missing",
   "renderQueue": "Queue",
   "renderQueueEmpty": "No render jobs yet.",
   "renderQueueLoadError": "Couldn't load render jobs.",

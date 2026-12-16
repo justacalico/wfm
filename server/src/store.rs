@@ -344,6 +344,8 @@ pub trait Db: Send + Sync {
         status: &str,
         error: &str,
         finished_at: i64,
+        output_path: &str,
+        output_id: &str,
     ) -> DbResult<()>;
     async fn job_requeue_stale(&self, now: i64) -> DbResult<u64>;
     async fn job_fail_stale(&self, now: i64) -> DbResult<u64>;

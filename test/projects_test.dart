@@ -2941,6 +2941,89 @@ void main() {
       await t.pumpWidget(const SizedBox());
     });
 
+    testWidgets('play opens the produced export in the media preview',
+        (t) async {
+      mediaPlayerForTesting = (_, __, {onAspectRatio}) => const Text('player');
+      installApi(extra: {
+        'GET /api/projects/p1/renders': (_) => [
+              {
+                'id': 'r1',
+                'status': 'done',
+                'outputName': 'final',
+                'outputPath': 'Exports/final.mp4',
+                'outputId': 'rev-1',
+              },
+            ],
+        'GET /api/projects/p1/files': (_) => [
+              {
+                'name': 'final.mp4',
+                'path': 'Exports/final.mp4',
+                'type': 'file',
+                'rev': 'rev-1',
+              },
+            ],
+      });
+      await pump(t, Scaffold(body: RendersTab(project: p1)));
+      expect(find.byIcon(Icons.play_arrow), findsOneWidget);
+      await t.tap(find.byIcon(Icons.play_arrow));
+      await settle(t);
+      expect(find.byType(Dialog), findsOneWidget);
+      expect(find.text('player'), findsOneWidget);
+      await t.tap(find.byTooltip('Close'));
+      await settle(t);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('an overwritten tracked render shows missing', (t) async {
+      installApi(extra: {
+        'GET /api/projects/p1/renders': (_) => [
+              {
+                'id': 'r1',
+                'status': 'done',
+                'outputName': 'final',
+                'outputPath': 'Exports/final.mp4',
+                'outputId': 'rev-1',
+              },
+            ],
+        'GET /api/projects/p1/files': (_) => [
+              {
+                'name': 'final.mp4',
+                'path': 'Exports/final.mp4',
+                'type': 'file',
+                'rev': 'rev-2',
+              },
+            ],
+      });
+      await pump(t, Scaffold(body: RendersTab(project: p1)));
+      expect(find.textContaining('Output missing'), findsOneWidget);
+      expect(find.byIcon(Icons.download), findsNothing);
+      expect(find.byIcon(Icons.play_arrow), findsNothing);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('an overwritten legacy render shows missing', (t) async {
+      installApi(extra: {
+        'GET /api/projects/p1/renders': (_) => [
+              {
+                'id': 'newer',
+                'status': 'done',
+                'outputName': 'final',
+                'createdAt': 20,
+              },
+              {
+                'id': 'older',
+                'status': 'done',
+                'outputName': 'final',
+                'createdAt': 10,
+              },
+            ],
+      });
+      await pump(t, Scaffold(body: RendersTab(project: p1)));
+      expect(find.textContaining('Output missing'), findsOneWidget);
+      expect(find.byIcon(Icons.download), findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+    });
+
     testWidgets('retry and delete a finished render', (t) async {
       var retried = 0;
       var deleted = 0;
@@ -3072,7 +3155,7 @@ void main() {
                 'id': 'r1',
                 'status': 'done',
                 'statusText': 'uploading output · 3 MB / 3 MB',
-                'outputName': 'o1',
+                'outputName': 'final',
                 'progress': 1.0
               }
             ],

@@ -165,16 +165,59 @@ void main() {
       await t.pumpWidget(const SizedBox());
     });
 
-    testWidgets('download error snack', (t) async {
+    testWidgets('download of an output deleted after loading shows missing',
+        (t) async {
+      var present = true;
       installApi(extra: {
         'GET /api/projects/p1/renders': (_) => [
               {'id': 'r1', 'status': 'done', 'outputName': 'x'},
             ],
+        'GET /api/projects/p1/files': (_) => present
+            ? [
+                {
+                  'name': 'x.mp4',
+                  'path': 'Exports/x.mp4',
+                  'type': 'file',
+                },
+              ]
+            : <dynamic>[],
       });
       await pump(t, RendersTab(project: p1));
+      expect(find.byIcon(Icons.download), findsOneWidget);
+      present = false;
       await t.tap(find.byIcon(Icons.download));
       await settle(t);
-      expect(find.byType(Notice), findsOneWidget);
+      expect(find.text('Output missing'), findsWidgets);
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('play and download errors show notices', (t) async {
+      var fileLoads = 0;
+      openExternalForTesting = (_) => throw 'no browser';
+      installApi(extra: {
+        'GET /api/projects/p1/renders': (_) => [
+              {'id': 'r1', 'status': 'done', 'outputName': 'x'},
+            ],
+        'GET /api/projects/p1/files': (_) {
+          fileLoads++;
+          return fileLoads == 2
+              ? http.Response('{"error":"offline"}', 500)
+              : [
+                  {
+                    'name': 'x.mp4',
+                    'path': 'Exports/x.mp4',
+                    'type': 'file',
+                  },
+                ];
+        },
+      });
+      await pump(t, RendersTab(project: p1));
+      await t.tap(find.byIcon(Icons.play_arrow));
+      await settle(t);
+      expect(find.text('offline'), findsOneWidget);
+      await t.tap(find.byIcon(Icons.download));
+      await settle(t);
+      expect(find.text('no browser'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
     });
 

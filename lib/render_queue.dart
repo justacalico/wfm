@@ -213,22 +213,10 @@ class _RenderQueueButtonState extends State<RenderQueueButton> {
   Future<void> _download(RenderJob job) async {
     try {
       final files = await Api.i.files(job.projectId, 'Exports');
-      final matches = files
-          .where(
-            (e) =>
-                !e.isDir &&
-                (e.name == job.outputName ||
-                    e.name.startsWith('${job.outputName}.')),
-          )
-          .toList();
-      if (matches.isEmpty) throw StateError('not found');
-      matches.sort((a, b) => b.size.compareTo(a.size));
+      final file = job.outputFile(files, _state.value.jobs ?? const []);
+      if (file == null) throw StateError('not found');
       await openExternal(
-        Api.i.downloadUrl(
-          job.projectId,
-          'Exports/${matches.first.name}',
-          dl: true,
-        ),
+        Api.i.downloadUrl(job.projectId, file.path, dl: true),
       );
     } catch (e) {
       if (mounted) snack(context, e);

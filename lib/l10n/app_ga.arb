@@ -127,6 +127,7 @@
     }
   },
   "noRenders": "Níl aon rindreáil ann fós.",
+  "renderOutputMissing": "Aschur ar iarraidh",
   "renderQueue": "Scuaine",
   "renderQueueEmpty": "Níl aon tasc rindreála ann fós.",
   "renderQueueLoadError": "Níorbh fhéidir tascanna rindreála a lódáil.",

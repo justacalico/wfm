@@ -257,17 +257,19 @@ fn map_job(r: &rusqlite::Row<'_>) -> rusqlite::Result<RenderJob> {
         mode: r.get(4)?,
         spec: r.get(5)?,
         output_name: r.get(6)?,
-        progress: r.get(7)?,
-        error: r.get(8)?,
-        worker: r.get(9)?,
-        attempts: r.get(10)?,
-        created_at: r.get(11)?,
-        finished_at: r.get(12)?,
-        status_text: r.get(13)?,
+        output_path: r.get(7)?,
+        output_id: r.get(8)?,
+        progress: r.get(9)?,
+        error: r.get(10)?,
+        worker: r.get(11)?,
+        attempts: r.get(12)?,
+        created_at: r.get(13)?,
+        finished_at: r.get(14)?,
+        status_text: r.get(15)?,
     })
 }
 
-const JOB_COLS: &str = "id,project_id,user_id,status,mode,spec,output_name,progress,error,worker,attempts,created_at,finished_at,status_text";
+const JOB_COLS: &str = "id,project_id,user_id,status,mode,spec,output_name,output_path,output_id,progress,error,worker,attempts,created_at,finished_at,status_text";
 
 fn map_provider_account(r: &rusqlite::Row<'_>) -> rusqlite::Result<ProviderAccount> {
     Ok(ProviderAccount {
@@ -2546,17 +2548,21 @@ impl Db for SqliteDb {
         status: &str,
         error: &str,
         finished_at: i64,
+        output_path: &str,
+        output_id: &str,
     ) -> DbResult<()> {
-        let (id, w, st, e) = (
+        let (id, w, st, e, op, oi) = (
             id.to_string(),
             worker.to_string(),
             status.to_string(),
             error.to_string(),
+            output_path.to_string(),
+            output_id.to_string(),
         );
         self.q(move |c| {
                 c.execute(
-                    "UPDATE render_jobs SET status=?, error=?, finished_at=?, progress=CASE WHEN ?='done' THEN 1 ELSE progress END WHERE id=? AND worker=? AND status IN ('queued','running')",
-                    params![st, e, finished_at, st, id, w],
+                    "UPDATE render_jobs SET status=?, error=?, finished_at=?, output_path=?, output_id=?, progress=CASE WHEN ?='done' THEN 1 ELSE progress END WHERE id=? AND worker=? AND status IN ('queued','running')",
+                    params![st, e, finished_at, op, oi, st, id, w],
                 )
             })
             .await
@@ -4138,6 +4144,8 @@ mod tests {
             mode: "server".into(),
             spec: "{}".into(),
             output_name: "out".into(),
+            output_path: String::new(),
+            output_id: String::new(),
             progress: 0.0,
             error: String::new(),
             worker: String::new(),
@@ -4156,18 +4164,22 @@ mod tests {
         assert!(db.job_progress("j", "w1", 0.5, 300, "half").await.unwrap());
         // A foreign or stale worker can neither report nor finish.
         assert!(!db.job_progress("j", "w2", 0.6, 300, "half").await.unwrap());
-        db.job_finish("j", "w2", "failed", "oops", 400)
+        db.job_finish("j", "w2", "failed", "oops", 400, "", "")
             .await
             .unwrap();
         let j = db.job_by_id("j").await.unwrap();
         assert_eq!(j.status, "running");
         assert_eq!(j.progress, 0.5);
 
-        db.job_finish("j", "w1", "done", "", 400).await.unwrap();
+        db.job_finish("j", "w1", "done", "", 400, "Exports/out.mp4", "rev1")
+            .await
+            .unwrap();
         let j = db.job_by_id("j").await.unwrap();
         assert_eq!(j.status, "done");
+        assert_eq!(j.output_path, "Exports/out.mp4");
+        assert_eq!(j.output_id, "rev1");
         // Terminal jobs ignore late completions even from the claimant.
-        db.job_finish("j", "w1", "failed", "oops", 500)
+        db.job_finish("j", "w1", "failed", "oops", 500, "", "")
             .await
             .unwrap();
         assert_eq!(db.job_by_id("j").await.unwrap().status, "done");
@@ -4215,7 +4227,7 @@ mod tests {
             db.job_create(&running).await,
             Err(DbError::Conflict)
         ));
-        db.job_finish("j1", "", "done", "", 100).await.unwrap();
+        db.job_finish("j1", "", "done", "", 100, "", "").await.unwrap();
         db.job_create(&job("j2")).await.unwrap();
         let mut other = job("j4");
         other.project_id = "p2".into();
@@ -4230,7 +4242,7 @@ mod tests {
         assert!(!db.job_running().await.unwrap());
         assert!(db.job_claim("j", "w1", 200).await.unwrap());
         assert!(db.job_running().await.unwrap());
-        db.job_finish("j", "w1", "done", "", 300).await.unwrap();
+        db.job_finish("j", "w1", "done", "", 300, "", "").await.unwrap();
         assert!(!db.job_running().await.unwrap());
     }
 
@@ -4257,7 +4269,7 @@ mod tests {
     async fn cancel_of_queued_job_still_lands() {
         let db = connect(":memory:").await.unwrap();
         db.job_create(&job("j")).await.unwrap();
-        db.job_finish("j", "", "canceled", "", 100).await.unwrap();
+        db.job_finish("j", "", "canceled", "", 100, "", "").await.unwrap();
         assert_eq!(db.job_by_id("j").await.unwrap().status, "canceled");
         assert!(!db.job_claim("j", "w1", 200).await.unwrap());
     }

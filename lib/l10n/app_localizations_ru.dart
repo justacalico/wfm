@@ -277,6 +277,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get noRenders => 'Рендеров пока нет.';
 
   @override
+  String get renderOutputMissing => 'Файл результата отсутствует';
+
+  @override
   String get renderQueue => 'Очередь';
 
   @override

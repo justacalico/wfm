@@ -2544,6 +2544,7 @@ class RendersTab extends StatefulWidget {
 class _RendersTabState extends State<RendersTab> {
   static const _page = 50;
   List<RenderJob>? _jobs;
+  List<FileEntry>? _exports;
   bool _more = false;
   Timer? _timer;
   final _prev = <String, (double, int)>{};
@@ -2567,10 +2568,13 @@ class _RendersTabState extends State<RendersTab> {
   Future<void> _load() async {
     try {
       final shown = _jobs?.length ?? _page;
-      final j = await Api.i.renders(
+      final renders = Api.i.renders(
         widget.project.id,
         limit: shown < _page ? _page : shown,
       );
+      final files = Api.i.files(widget.project.id, 'Exports');
+      final j = await renders;
+      final exportFiles = await files;
       if (mounted) {
         final now = DateTime.now().millisecondsSinceEpoch;
         for (final job in j) {
@@ -2589,6 +2593,7 @@ class _RendersTabState extends State<RendersTab> {
         }
         setState(() {
           _jobs = j;
+          _exports = exportFiles;
           _more = j.length >= (shown < _page ? _page : shown);
         });
       }
@@ -2650,26 +2655,32 @@ class _RendersTabState extends State<RendersTab> {
     }
   }
 
+  Future<FileEntry?> _output(RenderJob j) async {
+    final files = await Api.i.files(widget.project.id, 'Exports');
+    final file = j.outputFile(files, _jobs ?? const []);
+    if (file == null && mounted) {
+      snack(context, context.l10n.renderOutputMissing);
+    }
+    return file;
+  }
+
   Future<void> _download(RenderJob j) async {
     try {
-      final files = await Api.i.files(widget.project.id, 'Exports');
-      final f = files
-          .where(
-            (e) =>
-                !e.isDir &&
-                (e.name == j.outputName ||
-                    e.name.startsWith('${j.outputName}.')),
-          )
-          .toList();
-      if (f.isEmpty) throw StateError('not found');
-      f.sort((a, b) => b.size.compareTo(a.size));
+      final file = await _output(j);
+      if (file == null) return;
       await openExternal(
-        Api.i.downloadUrl(
-          widget.project.id,
-          'Exports/${f.first.name}',
-          dl: true,
-        ),
+        Api.i.downloadUrl(widget.project.id, file.path, dl: true),
       );
+    } catch (e) {
+      if (mounted) snack(context, e);
+    }
+  }
+
+  Future<void> _play(RenderJob j) async {
+    try {
+      final file = await _output(j);
+      if (file == null || !mounted) return;
+      await MediaPreview.show(context, widget.project.id, file);
     } catch (e) {
       if (mounted) snack(context, e);
     }
@@ -2714,16 +2725,24 @@ class _RendersTabState extends State<RendersTab> {
                     }
                     final j = jobs[i];
                     final failed = j.status == 'failed';
+                    final output =
+                        _exports == null ? null : j.outputFile(_exports!, jobs);
+                    final missing = j.status == 'done' &&
+                        _exports != null &&
+                        output == null;
+                    final bad = failed || missing;
                     return ListTile(
                       leading: Icon(
-                        switch (j.status) {
-                          'done' => Icons.check_circle_outline,
-                          'failed' => Icons.error_outline,
-                          'canceled' => Icons.cancel_outlined,
-                          'queued' => Icons.schedule,
-                          _ => Icons.timelapse,
-                        },
-                        color: failed
+                        missing
+                            ? Icons.error_outline
+                            : switch (j.status) {
+                                'done' => Icons.check_circle_outline,
+                                'failed' => Icons.error_outline,
+                                'canceled' => Icons.cancel_outlined,
+                                'queued' => Icons.schedule,
+                                _ => Icons.timelapse,
+                              },
+                        color: bad
                             ? Theme.of(c).colorScheme.error
                             : j.status == 'done'
                                 ? Theme.of(c).colorScheme.primary
@@ -2735,7 +2754,9 @@ class _RendersTabState extends State<RendersTab> {
                         children: [
                           Text(
                             [
-                              if (j.active && j.statusText.isNotEmpty)
+                              if (missing)
+                                l10n.renderOutputMissing
+                              else if (j.active && j.statusText.isNotEmpty)
                                 j.statusText
                               else
                                 j.status,
@@ -2744,7 +2765,7 @@ class _RendersTabState extends State<RendersTab> {
                                   (_eta[j.id] ?? 0) > 0)
                                 l10n.etaLeft(fmtDur(_eta[j.id]!)),
                             ].join('  ·  '),
-                            style: failed
+                            style: bad
                                 ? TextStyle(
                                     color: Theme.of(c).colorScheme.error)
                                 : null,
@@ -2768,12 +2789,19 @@ class _RendersTabState extends State<RendersTab> {
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (j.status == 'done')
+                          if (j.status == 'done' && !missing) ...[
+                            if (output != null && playableMedia(output.name))
+                              IconButton(
+                                icon: const Icon(Icons.play_arrow),
+                                tooltip: l10n.play,
+                                onPressed: () => _play(j),
+                              ),
                             IconButton(
                               icon: const Icon(Icons.download),
                               tooltip: l10n.download,
                               onPressed: () => _download(j),
                             ),
+                          ],
                           if (j.active && widget.project.editable)
                             IconButton(
                               icon: const Icon(Icons.stop),

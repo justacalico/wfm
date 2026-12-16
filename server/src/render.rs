@@ -704,6 +704,8 @@ async fn fail_internal_job(state: &Arc<AppState>, job: &RenderJob, error: String
             "failed",
             &error,
             AppState::now(),
+            "",
+            "",
         )
         .await;
     let _ = state
@@ -997,9 +999,20 @@ async fn run_internal_job(state: &Arc<AppState>, job: &RenderJob) {
         state.cancels.lock().unwrap().remove(&job.id);
         return;
     }
+    let (output_path, output_id) = render_output_identity(state, &project, &job.output_name)
+        .await
+        .unwrap_or_default();
     let _ = state
         .db
-        .job_finish(&job.id, INTERNAL_WORKER_NAME, "done", "", AppState::now())
+        .job_finish(
+            &job.id,
+            INTERNAL_WORKER_NAME,
+            "done",
+            "",
+            AppState::now(),
+            &output_path,
+            &output_id,
+        )
         .await;
     let _ = state
         .db
@@ -1030,6 +1043,76 @@ async fn run_internal_job(state: &Arc<AppState>, job: &RenderJob) {
             }),
         )
         .await;
+}
+
+fn render_output_rank(name: &str) -> u8 {
+    let ext = name
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_ascii_lowercase())
+        .unwrap_or_default();
+    match ext.as_str() {
+        "mp4" | "mov" | "webm" | "m4v" | "mkv" | "avi" | "mpg" | "mpeg" | "mxf" | "ts" => 0,
+        "mp3" | "wav" | "aac" | "ogg" | "oga" | "m4a" | "opus" | "flac" | "aif" | "aiff" => 1,
+        _ => 2,
+    }
+}
+
+fn select_render_output(
+    entries: Vec<files::FileEntry>,
+    output_name: &str,
+) -> Option<files::FileEntry> {
+    let mut matches: Vec<_> = entries
+        .into_iter()
+        .filter(|e| e.kind == "file")
+        .filter(|e| {
+            e.name == output_name || e.name.starts_with(&format!("{output_name}."))
+        })
+        .collect();
+    matches.sort_by(|a, b| {
+        render_output_rank(&a.name)
+            .cmp(&render_output_rank(&b.name))
+            .then_with(|| b.size.cmp(&a.size))
+            .then_with(|| a.path.cmp(&b.path))
+    });
+    matches.into_iter().next()
+}
+
+pub async fn render_output_identity(
+    s: &AppState,
+    project: &crate::model::Project,
+    output_name: &str,
+) -> Result<(String, String), String> {
+    let entries = crate::cas::list_entries(s, project, "Exports").await?;
+    Ok(select_render_output(entries, output_name)
+        .map(|e| (e.path, e.rev))
+        .unwrap_or_default())
+}
+
+pub async fn output_for_job(
+    s: &AppState,
+    project: &crate::model::Project,
+    job: &RenderJob,
+) -> Result<Option<files::FileEntry>, String> {
+    let entries = crate::cas::list_entries(s, project, "Exports").await?;
+    if !job.output_path.is_empty() && !job.output_id.is_empty() {
+        return Ok(entries.into_iter().find(|e| {
+            e.kind == "file" && e.path == job.output_path && e.rev == job.output_id
+        }));
+    }
+    let jobs = s
+        .db
+        .jobs_by_project(&project.id, 0, 10000)
+        .await
+        .map_err(|e| e.to_string())?;
+    if jobs.iter().any(|other| {
+        other.id != job.id
+            && other.status == "done"
+            && other.output_name == job.output_name
+            && other.created_at >= job.created_at
+    }) {
+        return Ok(None);
+    }
+    Ok(select_render_output(entries, &job.output_name))
 }
 
 pub(crate) fn now_ms() -> u64 {
@@ -1253,6 +1336,8 @@ done
             mode: "server".into(),
             spec: serde_json::to_string(&spec).unwrap(),
             output_name: "final".into(),
+            output_path: String::new(),
+            output_id: String::new(),
             progress: 0.0,
             error: String::new(),
             worker: String::new(),
@@ -1279,6 +1364,8 @@ done
             .unwrap()
             .unwrap();
         assert_eq!(out.size, 12);
+        assert_eq!(done.output_path, "Exports/final.mp4");
+        assert_eq!(done.output_id, out.rev);
         let (len, _stream) = state
             .blobs
             .get(&crate::cas::object_key(&out.hash))
@@ -1288,6 +1375,36 @@ done
         let notes = state.db.notifications_for("u", 0, 10).await.unwrap();
         assert!(notes.iter().any(|n| n.kind == "render_done"));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn output_selection_prefers_media_over_sidecars() {
+        let entry = |name: &str, size: u64| files::FileEntry {
+            name: name.into(),
+            path: format!("Exports/{name}"),
+            kind: "file".into(),
+            size,
+            modified: 1,
+            rev: "r".into(),
+            sha256: String::new(),
+        };
+        let picked = select_render_output(
+            vec![
+                entry("final.srt", 9000),
+                entry("final.mp4", 100),
+                entry("other.mp4", 8000),
+            ],
+            "final",
+        )
+        .unwrap();
+        assert_eq!(picked.path, "Exports/final.mp4");
+        let audio = select_render_output(
+            vec![entry("final.srt", 9000), entry("final.mp3", 100)],
+            "final",
+        )
+        .unwrap();
+        assert_eq!(audio.path, "Exports/final.mp3");
+        assert!(select_render_output(vec![entry("other.mp4", 1)], "final").is_none());
     }
 
     #[tokio::test]

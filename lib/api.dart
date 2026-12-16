@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 
 import 'ops.dart';
 import 'uploads.dart';
+import 'util.dart';
 
 class ApiException implements Exception {
   final int status;
@@ -251,6 +252,8 @@ class RenderJob {
       status,
       statusText,
       outputName,
+      outputPath,
+      outputId,
       error,
       worker,
       mode,
@@ -265,6 +268,8 @@ class RenderJob {
         status = j['status'] ?? '',
         statusText = j['statusText'] ?? '',
         outputName = j['outputName'] ?? 'export',
+        outputPath = j['outputPath'] ?? '',
+        outputId = j['outputId'] ?? '',
         error = j['error'] ?? '',
         worker = j['worker'] ?? '',
         mode = j['mode'] ?? 'server',
@@ -273,7 +278,73 @@ class RenderJob {
         createdAt = j['createdAt'] ?? 0,
         finishedAt = j['finishedAt'] ?? 0;
   bool get active => status == 'queued' || status == 'running';
+
+  FileEntry? outputFile(
+    List<FileEntry> files, [
+    List<RenderJob> jobs = const [],
+  ]) {
+    if (outputPath.isNotEmpty && outputId.isNotEmpty) {
+      for (final f in files) {
+        if (!f.isDir && f.path == outputPath) {
+          return f.rev == outputId ? f : null;
+        }
+      }
+      return null;
+    }
+    for (final other in jobs) {
+      if (other.id != id &&
+          other.projectId == projectId &&
+          other.status == 'done' &&
+          other.outputName == outputName &&
+          other.createdAt >= createdAt) {
+        return null;
+      }
+    }
+    final matches = files
+        .where(
+          (f) =>
+              !f.isDir &&
+              (f.name == outputName || f.name.startsWith('$outputName.')),
+        )
+        .toList();
+    if (matches.isEmpty) return null;
+    matches.sort((a, b) {
+      final rank = _renderOutputRank(a.name).compareTo(
+        _renderOutputRank(b.name),
+      );
+      if (rank != 0) return rank;
+      final size = b.size.compareTo(a.size);
+      return size != 0 ? size : a.path.compareTo(b.path);
+    });
+    return matches.first;
+  }
 }
+
+int _renderOutputRank(String name) => switch (extOf(name)) {
+      'mp4' ||
+      'mov' ||
+      'webm' ||
+      'm4v' ||
+      'mkv' ||
+      'avi' ||
+      'mpg' ||
+      'mpeg' ||
+      'mxf' ||
+      'ts' =>
+        0,
+      'mp3' ||
+      'wav' ||
+      'aac' ||
+      'ogg' ||
+      'oga' ||
+      'm4a' ||
+      'opus' ||
+      'flac' ||
+      'aif' ||
+      'aiff' =>
+        1,
+      _ => 2,
+    };
 
 class ProviderAccount {
   final String id, provider, externalId, externalTitle, avatarUrl;

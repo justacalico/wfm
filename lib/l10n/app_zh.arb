@@ -127,6 +127,7 @@
     }
   },
   "noRenders": "还没有渲染任务。",
+  "renderOutputMissing": "输出缺失",
   "renderQueue": "队列",
   "renderQueueEmpty": "还没有渲染任务。",
   "renderQueueLoadError": "无法加载渲染任务。",
