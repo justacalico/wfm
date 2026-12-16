@@ -430,6 +430,8 @@
   },
   "renderNoNode": "No render node connected. Check one in under Render nodes to enable server renders.",
   "renderClient": "Client",
+  "renderLowImpact": "Low impact mode",
+  "renderLowImpactHint": "Uses fewer CPU cores so your PC stays responsive. Rendering takes longer.",
   "renderClientNote": "Client render is only available in the desktop app.",
   "navLogs": "Server logs",
   "logLevel": "Level",

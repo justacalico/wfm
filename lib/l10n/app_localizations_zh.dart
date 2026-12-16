@@ -729,6 +729,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get renderMode => '渲染位置';
 
   @override
+  String get renderLowImpact => '低影响模式';
+
+  @override
+  String get renderLowImpactHint => '使用较少的 CPU 核心，让电脑保持流畅。渲染需要更长时间。';
+
+  @override
   String get renderOnServer => '服务器渲染';
 
   @override

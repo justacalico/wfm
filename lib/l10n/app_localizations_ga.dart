@@ -750,6 +750,13 @@ class AppLocalizationsGa extends AppLocalizations {
   String get renderMode => 'Rindreáil ar';
 
   @override
+  String get renderLowImpact => 'Mód tionchair íseal';
+
+  @override
+  String get renderLowImpactHint =>
+      'Úsáideann sé níos lú croí CPU ionas go bhfanfaidh do ríomhaire freagrúil. Tógfaidh an rindreáil níos mó ama.';
+
+  @override
   String get renderOnServer => 'Freastalaí';
 
   @override

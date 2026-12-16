@@ -1406,6 +1406,18 @@ abstract class AppLocalizations {
   /// **'Render on'**
   String get renderMode;
 
+  /// No description provided for @renderLowImpact.
+  ///
+  /// In en, this message translates to:
+  /// **'Low impact mode'**
+  String get renderLowImpact;
+
+  /// No description provided for @renderLowImpactHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Uses fewer CPU cores so your PC stays responsive. Rendering takes longer.'**
+  String get renderLowImpactHint;
+
   /// No description provided for @renderOnServer.
   ///
   /// In en, this message translates to:

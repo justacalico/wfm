@@ -59,8 +59,14 @@ Future<String?> desktopUpdateFailure(String version) async => null;
 
 Future<void> quitForDesktopUpdate() async {}
 
-Future<void> launchClientRender(Api api, String pid, RenderJob job) async =>
-    throw UnsupportedError('client render needs the desktop app');
+Future<void> Function(Api api, String pid, RenderJob job)?
+    launchClientRenderForTesting;
+
+Future<void> launchClientRender(Api api, String pid, RenderJob job) async {
+  final hook = launchClientRenderForTesting;
+  if (hook != null) return hook(api, pid, job);
+  throw UnsupportedError('client render needs the desktop app');
+}
 
 void Function(String url)? openEditorForTesting;
 

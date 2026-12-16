@@ -744,6 +744,13 @@ class AppLocalizationsRu extends AppLocalizations {
   String get renderMode => 'Где рендерить';
 
   @override
+  String get renderLowImpact => 'Режим низкой нагрузки';
+
+  @override
+  String get renderLowImpactHint =>
+      'Использует меньше ядер процессора, чтобы компьютер оставался отзывчивым. Рендеринг займёт больше времени.';
+
+  @override
   String get renderOnServer => 'Сервер';
 
   @override

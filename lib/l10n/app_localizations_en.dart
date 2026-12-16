@@ -736,6 +736,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get renderMode => 'Render on';
 
   @override
+  String get renderLowImpact => 'Low impact mode';
+
+  @override
+  String get renderLowImpactHint =>
+      'Uses fewer CPU cores so your PC stays responsive. Rendering takes longer.';
+
+  @override
   String get renderOnServer => 'Server';
 
   @override
@@ -2632,6 +2639,13 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get allowOutdatedMobileClients => 'Allow outdated mobile clients';
+
+  @override
+  String get renderLowImpact => 'Low impact mode';
+
+  @override
+  String get renderLowImpactHint =>
+      'Uses fewer CPU cores so your PC stays responsive. Rendering takes longer.';
 
   @override
   String get license => 'Licence';

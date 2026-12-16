@@ -49,6 +49,7 @@ void main() {
   late List<String> controlTokens;
   late List<String> statuses;
   late List<String> uploads;
+  late List<Map<String, dynamic>> exportParams;
   late String? finishError;
   var canceled = false;
   var neverUp = false;
@@ -104,6 +105,7 @@ void main() {
     switch (method) {
       case 'engine.execute':
         if (params['command'] == 'file.exportMedia') {
+          exportParams.add(Map<String, dynamic>.from(params['params'] as Map));
           File('${(params['params'] as Map)['path']}')
               .writeAsBytesSync([1, 2, 3]);
           return {'job': 7};
@@ -125,6 +127,7 @@ void main() {
     controlTokens = [];
     statuses = [];
     uploads = [];
+    exportParams = [];
     finishError = null;
     canceled = false;
     neverUp = false;
@@ -214,6 +217,8 @@ void main() {
         containsAll(
             ['uploading output · 0 B / 3 B', 'uploading output · 3 B / 3 B']));
     expect(uploads.single, 'Exports/scene.mp4');
+    expect(exportParams.single.containsKey('clientLowImpact'), isFalse);
+    expect(exportParams.single.containsKey('maxThreads'), isFalse);
     expect(finishError, '');
     expect(proc.killed, isTrue);
     // Nothing rendered stays behind to look like a push candidate.
@@ -221,6 +226,49 @@ void main() {
     final co = Checkout(dir);
     await co.load();
     expect(await co.scan(), isEmpty);
+  });
+
+  test('low impact caps threads without leaking the switch to FilmCraft',
+      () async {
+    final lowJob = RenderJob.fromJson({
+      'id': 'r1',
+      'status': 'running',
+      'outputName': 'scene',
+      'mode': 'client',
+      'spec': jsonEncode({
+        'params': {'format': 'h264', 'clientLowImpact': true},
+      }),
+    });
+    await runClientRender(api, pid, lowJob, CraftRunner(api), dir, 'fc-bin');
+    expect(exportParams.single.containsKey('clientLowImpact'), isFalse);
+    expect(exportParams.single['maxThreads'],
+        clientLowImpactThreads(Platform.numberOfProcessors));
+  });
+
+  test('an explicit thread cap wins over low impact mode', () async {
+    final lowJob = RenderJob.fromJson({
+      'id': 'r1',
+      'status': 'running',
+      'outputName': 'scene',
+      'mode': 'client',
+      'spec': jsonEncode({
+        'params': {
+          'format': 'h264',
+          'clientLowImpact': true,
+          'maxThreads': 3,
+        },
+      }),
+    });
+    await runClientRender(api, pid, lowJob, CraftRunner(api), dir, 'fc-bin');
+    expect(exportParams.single['maxThreads'], 3);
+  });
+
+  test('low impact thread counts halve the machine down to one core', () {
+    expect(clientLowImpactThreads(1), 1);
+    expect(clientLowImpactThreads(2), 1);
+    expect(clientLowImpactThreads(3), 1);
+    expect(clientLowImpactThreads(4), 2);
+    expect(clientLowImpactThreads(9), 4);
   });
 
   test('server cancel aborts the export', () async {
@@ -328,6 +376,17 @@ void main() {
         throwsStateError);
     expect(proc.killed, isTrue);
     expect(envs, isNotEmpty);
+  });
+
+  test('launchClientRender uses its test hook', () async {
+    var called = false;
+    launchClientRenderForTesting = (api, pid, job) async {
+      called = true;
+    };
+    addTearDown(() => launchClientRenderForTesting = null);
+    await launchClientRender(api, pid, job);
+    expect(called, isTrue);
+    expect(envs, isEmpty);
   });
 
   test('launchClientRender resolves the bundled binary and dirs', () async {

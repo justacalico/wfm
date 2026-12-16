@@ -380,6 +380,8 @@
     }
   },
   "renderMode": "渲染位置",
+  "renderLowImpact": "低影响模式",
+  "renderLowImpactHint": "使用较少的 CPU 核心，让电脑保持流畅。渲染需要更长时间。",
   "renderOnServer": "服务器渲染",
   "renderNameTaken": "名称已被使用",
   "renderNameTakenBody": "已存在名为“{name}”的渲染，覆盖将清除旧渲染。",
