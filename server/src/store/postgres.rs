@@ -236,6 +236,8 @@ fn row_job(r: sqlx::postgres::PgRow) -> RenderJob {
         mode: r.get("mode"),
         spec: r.get("spec"),
         output_name: r.get("output_name"),
+        output_path: r.get("output_path"),
+        output_id: r.get("output_id"),
         progress: r.get("progress"),
         error: r.get("error"),
         worker: r.get("worker"),
@@ -2397,13 +2399,17 @@ impl Db for PgDb {
         status: &str,
         error: &str,
         finished_at: i64,
+        output_path: &str,
+        output_id: &str,
     ) -> DbResult<()> {
         sqlx::query(
-            "UPDATE render_jobs SET status=$1, error=$2, finished_at=$3, progress=CASE WHEN $1='done' THEN 1 ELSE progress END WHERE id=$4 AND worker=$5 AND status IN ('queued','running')",
+            "UPDATE render_jobs SET status=$1, error=$2, finished_at=$3, output_path=$4, output_id=$5, progress=CASE WHEN $1='done' THEN 1 ELSE progress END WHERE id=$6 AND worker=$7 AND status IN ('queued','running')",
         )
         .bind(status)
         .bind(error)
         .bind(finished_at)
+        .bind(output_path)
+        .bind(output_id)
         .bind(id)
         .bind(worker)
         .execute(&self.pool)

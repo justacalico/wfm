@@ -273,6 +273,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get noRenders => '还没有渲染任务。';
 
   @override
+  String get renderOutputMissing => '输出缺失';
+
+  @override
   String get renderQueue => '队列';
 
   @override

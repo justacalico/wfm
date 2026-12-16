@@ -184,6 +184,64 @@ void main() {
       expect(a.detail, 'd');
     });
 
+    test('RenderJob resolves only the output revision it produced', () {
+      FileEntry file(String name, String rev, [int size = 1]) =>
+          FileEntry.fromJson({
+            'name': name,
+            'path': 'Exports/$name',
+            'type': 'file',
+            'size': size,
+            'rev': rev,
+          });
+      final tracked = RenderJob.fromJson({
+        'id': 'r1',
+        'projectId': 'p1',
+        'outputName': 'final',
+        'outputPath': 'Exports/final.mp4',
+        'outputId': 'rev-1',
+      });
+      expect(tracked.outputPath, 'Exports/final.mp4');
+      expect(tracked.outputId, 'rev-1');
+      final produced = file('final.mp4', 'rev-1');
+      expect(tracked.outputFile([produced])?.path, produced.path);
+      expect(tracked.outputFile([file('final.mp4', 'rev-2')]), isNull);
+      expect(tracked.outputFile(const []), isNull);
+
+      final older = RenderJob.fromJson({
+        'id': 'old',
+        'projectId': 'p1',
+        'status': 'done',
+        'outputName': 'final',
+        'createdAt': 10,
+      });
+      final newer = RenderJob.fromJson({
+        'id': 'new',
+        'projectId': 'p1',
+        'status': 'done',
+        'outputName': 'final',
+        'createdAt': 20,
+      });
+      expect(older.outputFile([produced], [older, newer]), isNull);
+      expect(
+        newer.outputFile([
+          file('final.srt', 'r', 99),
+          produced,
+          file('unrelated.mp4', 'r'),
+        ], [
+          older,
+          newer
+        ])?.path,
+        produced.path,
+      );
+      final audio = file('final.mp3', 'r');
+      expect(
+          newer.outputFile([file('final.txt', 'r'), audio])?.path, audio.path);
+      final small = file('final.alt.mp4', 'r');
+      final large = file('final.other.mp4', 'r', 20);
+      expect(newer.outputFile([small, large])?.path, large.path);
+      expect(newer.outputFile(const [], [newer]), isNull);
+    });
+
     test('YouTube models parse and expose state', () {
       final emptyConn = YouTubeConnection.fromJson({});
       expect(emptyConn.configured, isFalse);

@@ -127,6 +127,7 @@
     }
   },
   "noRenders": "Рендеров пока нет.",
+  "renderOutputMissing": "Файл результата отсутствует",
   "renderQueue": "Очередь",
   "renderQueueEmpty": "Пока нет задач рендеринга.",
   "renderQueueLoadError": "Не удалось загрузить задачи рендеринга.",

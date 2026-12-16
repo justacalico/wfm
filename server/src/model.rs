@@ -253,6 +253,10 @@ pub struct RenderJob {
     pub spec: String,
     #[serde(rename = "outputName")]
     pub output_name: String,
+    #[serde(rename = "outputPath", default)]
+    pub output_path: String,
+    #[serde(rename = "outputId", default)]
+    pub output_id: String,
     pub progress: f64,
     pub error: String,
     pub worker: String,

@@ -274,6 +274,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noRenders => 'No renders yet.';
 
   @override
+  String get renderOutputMissing => 'Output missing';
+
+  @override
   String get renderQueue => 'Queue';
 
   @override

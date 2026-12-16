@@ -590,6 +590,12 @@ abstract class AppLocalizations {
   /// **'No renders yet.'**
   String get noRenders;
 
+  /// No description provided for @renderOutputMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Output missing'**
+  String get renderOutputMissing;
+
   /// No description provided for @renderQueue.
   ///
   /// In en, this message translates to:

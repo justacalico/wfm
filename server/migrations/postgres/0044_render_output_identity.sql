@@ -1,0 +1,2 @@
+ALTER TABLE render_jobs ADD COLUMN output_path TEXT NOT NULL DEFAULT '';
+ALTER TABLE render_jobs ADD COLUMN output_id TEXT NOT NULL DEFAULT '';
