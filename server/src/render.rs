@@ -1252,6 +1252,7 @@ done
                 youtube_api_base: String::new(),
                 youtube_oauth_base: String::new(),
                 youtube_upload_base: String::new(),
+                dev: None,
             },
             db: crate::store::sqlite::connect(":memory:").await.unwrap(),
             blobs: Arc::new(crate::blobs::LocalBlobs::new(root.join("blobs"))),

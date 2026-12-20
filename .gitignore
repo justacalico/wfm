@@ -49,6 +49,8 @@ deckcraft/dist/
 *.db
 *.db-*
 .env
+wfm-dev/
+wfm-dev-none/
 server/web/app/
 server/target/
 
