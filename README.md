@@ -63,9 +63,23 @@ docker compose up --build
 ## Quick start (dev)
 
 ```sh
-./scripts/build-web.sh          # builds the Flutter app into server/web/app
-cd server && cargo run          # sqlite + local media dir by default
+./scripts/build-web.sh                 # builds the Flutter app into server/web/app
+cd server && cargo run -- dev          # sample school on http://127.0.0.1:8080
+cd server && cargo run -- dev --none   # empty database, create the owner yourself
 ```
+
+`cargo run -- dev` does not read a `.env`. It keeps a SQLite database and local
+media in `server/wfm-dev/`, and fills that database with a small film class the
+first time it starts. The login names and the shared password are printed in
+the terminal. The data stays on the next run. Delete `wfm-dev/` to build the
+sample school again.
+
+`--none` (or `-none`) uses `server/wfm-dev-none/` and leaves the database empty, so setup
+and new features can be tried without the sample accounts. `cargo dev` and
+`cargo dev-none` from `server/` are the same two commands.
+
+`cd server && cargo run` is still the plain server: SQLite in `wfm-data/`,
+no sample data.
 
 The app is at `/app/`; the craft bridges live at `/filmcraft/wfm.html`,
 `/scriptcraft/wfm.html` and `/deckcraft/wfm.html`, all taking `?project=<id>`.

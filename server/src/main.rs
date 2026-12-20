@@ -3,6 +3,7 @@ mod auth;
 mod blobs;
 mod cas;
 mod config;
+mod dev;
 mod files;
 mod model;
 mod provider;
@@ -67,6 +68,21 @@ async fn main() {
             std::process::exit(1);
         }
     };
+
+    if let Some(mode) = cfg.dev {
+        let media = dev::media_root(&cfg.data_dir, &cfg.media_path);
+        match mode {
+            config::DevMode::Seeded => match dev::ensure_seeded(&db, &media).await {
+                Ok(seed) => dev::print_ready(&cfg.addr, &cfg.data_dir, seed),
+                Err(e) => {
+                    eprintln!("wfm: dev data: {e}");
+                    eprintln!("wfm: delete {} and run again", cfg.data_dir.display());
+                    std::process::exit(1);
+                }
+            },
+            config::DevMode::None => dev::print_empty(&cfg.addr, &cfg.data_dir),
+        }
+    }
 
     let state = Arc::new(AppState {
         cfg: cfg.clone(),

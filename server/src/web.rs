@@ -311,6 +311,7 @@ mod tests {
                 youtube_api_base: String::new(),
                 youtube_oauth_base: String::new(),
                 youtube_upload_base: String::new(),
+                dev: None,
             },
             db: futures::executor::block_on(crate::store::sqlite::connect(":memory:")).unwrap(),
             blobs: Arc::new(crate::blobs::LocalBlobs::new(dir.join("blobs"))),

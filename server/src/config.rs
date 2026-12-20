@@ -1,5 +1,11 @@
 use std::path::PathBuf;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DevMode {
+    Seeded,
+    None,
+}
+
 #[derive(Clone)]
 pub struct Config {
     pub addr: String,
@@ -39,6 +45,7 @@ pub struct Config {
     pub youtube_api_base: String,
     pub youtube_oauth_base: String,
     pub youtube_upload_base: String,
+    pub dev: Option<DevMode>,
 }
 
 #[derive(Clone, serde::Deserialize)]
@@ -135,7 +142,26 @@ impl Config {
     }
 
     pub fn load() -> Result<Config, String> {
-        let args: Vec<String> = std::env::args().collect();
+        let mut c = Self::parse(std::env::args().collect())?;
+        c.data_dir = c
+            .data_dir
+            .canonicalize()
+            .unwrap_or_else(|_| c.data_dir.clone());
+        std::fs::create_dir_all(c.projects_dir()).map_err(|e| e.to_string())?;
+        if c.dev.is_some() {
+            c.db_url = Some(format!("sqlite:{}", c.db_path().display()));
+        }
+        Ok(c)
+    }
+
+    fn parse(args: Vec<String>) -> Result<Config, String> {
+        if args.get(1).map(String::as_str) == Some("dev") {
+            return Self::parse_dev(&args);
+        }
+        Self::parse_server(args)
+    }
+
+    fn parse_server(args: Vec<String>) -> Result<Config, String> {
         let mut c = Config {
             addr: env("WFM_ADDR", ":8080"),
             data_dir: PathBuf::from(env("WFM_DATA", "wfm-data")),
@@ -206,6 +232,7 @@ impl Config {
                 "https://youtube.googleapis.com/upload/youtube/v3",
             ),
             worker: None,
+            dev: None,
         };
 
         let mut i = 1;
@@ -332,6 +359,8 @@ impl Config {
                          --trusted-proxies LIST honor X-Forwarded-For from these proxies\n\
                          --worker URL [TOKEN] [NAME]  run as a remote render node\n\
                                                     (token via WFM_WORKER_TOKEN preferred)\n\
+                         dev                    local server with sample data\n\
+                         dev --none             local server with an empty database\n\
                          Env: WFM_ADDR WFM_DATA WFM_DB WFM_WEB_DIR WFM_FILMCRAFT_DIR WFM_SCRIPTCRAFT_DIR WFM_DECKCRAFT_DIR \
                          WFM_MAX_UPLOAD_MB WFM_SECURE_COOKIES WFM_CORS_ORIGINS \
                          WFM_FILMCRAFT_CLI \
@@ -346,14 +375,107 @@ impl Config {
             i += 1;
         }
 
-        c.data_dir = c
-            .data_dir
-            .canonicalize()
-            .unwrap_or_else(|_| c.data_dir.clone());
-        std::fs::create_dir_all(c.projects_dir()).map_err(|e| e.to_string())?;
         Ok(c)
     }
+
+    fn parse_dev(args: &[String]) -> Result<Config, String> {
+        let mut none = false;
+        let mut addr = "127.0.0.1:8080".to_string();
+        let mut data = None;
+        let mut i = 2;
+        while i < args.len() {
+            match args[i].as_str() {
+                "--none" | "-none" => none = true,
+                "--addr" => {
+                    i += 1;
+                    addr = args
+                        .get(i)
+                        .cloned()
+                        .ok_or_else(|| "missing value for --addr".to_string())?;
+                }
+                "--data" => {
+                    i += 1;
+                    data = Some(PathBuf::from(
+                        args.get(i)
+                            .ok_or_else(|| "missing value for --data".to_string())?,
+                    ));
+                }
+                "--help" | "-h" => {
+                    println!("{DEV_HELP}");
+                    std::process::exit(0);
+                }
+                other => return Err(format!("unknown flag {other}")),
+            }
+            i += 1;
+        }
+        let data_dir = data.unwrap_or_else(|| {
+            PathBuf::from(if none {
+                crate::dev::EMPTY_DIR
+            } else {
+                crate::dev::SEEDED_DIR
+            })
+        });
+        Ok(Config {
+            addr,
+            data_dir,
+            web_dir: existing_dir("web/app"),
+            filmcraft_dir: existing_dir("filmcraft"),
+            scriptcraft_dir: existing_dir("scriptcraft"),
+            deckcraft_dir: existing_dir("deckcraft"),
+            max_upload: 4096 * 1024 * 1024,
+            secure_cookies: false,
+            enforce_https: None,
+            cors_origins: Vec::new(),
+            filmcraft_cli: cli_path("filmcraft-cli"),
+            ffmpeg: "ffmpeg".into(),
+            db_url: None,
+            session_ttl: 7 * 86400,
+            audit_days: 0,
+            lock_ttl: 45,
+            worker: None,
+            media_kind: "local".into(),
+            media_path: None,
+            s3_endpoint: "http://localhost:9000".into(),
+            s3_region: "us-east-1".into(),
+            s3_bucket: "wfm".into(),
+            s3_access: "rustfsadmin".into(),
+            s3_secret: "rustfsadminsecret".into(),
+            s3_prefix: String::new(),
+            media_nodes: Vec::new(),
+            media_mode: "spread".into(),
+            trusted_proxies: Vec::new(),
+            youtube_client_id: String::new(),
+            youtube_client_secret: String::new(),
+            youtube_redirect_uri: String::new(),
+            youtube_token_key: String::new(),
+            youtube_api_base: "https://youtube.googleapis.com/youtube/v3".into(),
+            youtube_oauth_base: "https://oauth2.googleapis.com".into(),
+            youtube_upload_base: "https://youtube.googleapis.com/upload/youtube/v3".into(),
+            dev: Some(if none { DevMode::None } else { DevMode::Seeded }),
+        })
+    }
 }
+
+fn existing_dir(name: &str) -> Option<PathBuf> {
+    let dir = PathBuf::from(name);
+    dir.is_dir().then_some(dir)
+}
+
+const DEV_HELP: &str = "\
+wfm dev - local server for trying the app. No .env file.\n\
+\n\
+Usage: wfm dev [--none] [--addr ADDR] [--data DIR]\n\
+\n\
+  (no flag)    sample school: accounts, classes, projects, files\n\
+  --none       empty database\n\
+  --addr ADDR  listen address (default 127.0.0.1:8080)\n\
+  --data DIR   data directory (default wfm-dev, or wfm-dev-none)\n\
+\n\
+Every sample account uses the password devpass1.\n\
+The database stays in the data directory between runs. Delete that\n\
+directory to build the sample school again.\n\
+--none keeps its own directory and does not load sample data.\n\
+";
 
 #[cfg(test)]
 mod tests {
@@ -385,5 +507,57 @@ mod tests {
     fn cli_path_keeps_explicit_paths() {
         assert_eq!(cli_path("/opt/wfm/filmcraft-cli"), "/opt/wfm/filmcraft-cli");
         assert_eq!(cli_path("bin/filmcraft-cli"), "bin/filmcraft-cli");
+    }
+
+    #[test]
+    fn dev_command_uses_a_local_sample_database() {
+        let c = Config::parse(vec!["wfm".into(), "dev".into()]).unwrap();
+        assert_eq!(c.dev, Some(DevMode::Seeded));
+        assert_eq!(c.addr, "127.0.0.1:8080");
+        assert_eq!(c.data_dir, PathBuf::from(crate::dev::SEEDED_DIR));
+        assert_eq!(c.media_kind, "local");
+        assert!(c.db_url.is_none());
+        assert!(c.worker.is_none());
+        assert!(c.media_nodes.is_empty());
+    }
+
+    #[test]
+    fn dev_none_uses_a_separate_directory() {
+        let c = Config::parse(vec!["wfm".into(), "dev".into(), "--none".into()]).unwrap();
+        assert_eq!(c.dev, Some(DevMode::None));
+        assert_eq!(c.data_dir, PathBuf::from(crate::dev::EMPTY_DIR));
+        let c = Config::parse(vec!["wfm".into(), "dev".into(), "-none".into()]).unwrap();
+        assert_eq!(c.dev, Some(DevMode::None));
+    }
+
+    #[test]
+    fn dev_addr_and_data_flags() {
+        let c = Config::parse(vec![
+            "wfm".into(),
+            "dev".into(),
+            "--addr".into(),
+            "127.0.0.1:9090".into(),
+            "--data".into(),
+            "/tmp/wfm-custom".into(),
+            "--none".into(),
+        ])
+        .unwrap();
+        assert_eq!(c.addr, "127.0.0.1:9090");
+        assert_eq!(c.data_dir, PathBuf::from("/tmp/wfm-custom"));
+        assert_eq!(c.dev, Some(DevMode::None));
+    }
+
+    #[test]
+    fn dev_rejects_unknown_flags() {
+        let err = match Config::parse(vec!["wfm".into(), "dev".into(), "--db".into()]) {
+            Err(e) => e,
+            Ok(_) => panic!("expected an error"),
+        };
+        assert!(err.contains("unknown flag"), "{err}");
+        let err = match Config::parse(vec!["wfm".into(), "dev".into(), "--addr".into()]) {
+            Err(e) => e,
+            Ok(_) => panic!("expected an error"),
+        };
+        assert!(err.contains("missing value"), "{err}");
     }
 }
