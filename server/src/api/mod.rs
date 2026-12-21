@@ -11446,6 +11446,44 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn owner_project_list_omits_unshared_student_projects() {
+        let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let s = state(&dir);
+        let (owner, _teacher, _teacher2, student, _classmate, outsider) = school(&s);
+        let mine = project(&owner);
+        let student_project = project(&student);
+        let shared_project = project(&outsider);
+        for p in [&mine, &student_project, &shared_project] {
+            s.db.create_project(p).await.unwrap();
+        }
+        let now = AppState::now();
+        s.db.share_upsert(&ProjectShare {
+            id: model::new_id(),
+            project_id: shared_project.id.clone(),
+            inviter_id: outsider.id.clone(),
+            invitee_id: owner.id.clone(),
+            level: "view".into(),
+            status: "accepted".into(),
+            created_at: now,
+            responded_at: now,
+        })
+        .await
+        .unwrap();
+
+        let text = body(list_projects(State(s.clone()), session(&owner)).await).await;
+        let v: Vec<serde_json::Value> = serde_json::from_str(&text).unwrap();
+        assert_eq!(v.len(), 2);
+        assert!(v.iter().any(|p| p["id"] == json!(mine.id)));
+        let shared_row = v
+            .iter()
+            .find(|p| p["id"] == json!(shared_project.id))
+            .unwrap();
+        assert_eq!(shared_row["relationship"], json!("shared"));
+        assert!(!v.iter().any(|p| p["id"] == json!(student_project.id)));
+    }
+
+    #[tokio::test]
     async fn account_projects_lists_a_managed_users_projects() {
         let dir = std::env::temp_dir().join(format!("wfm-api-{}", model::new_id()));
         std::fs::create_dir_all(&dir).unwrap();

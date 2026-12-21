@@ -1248,11 +1248,13 @@ impl Db for SqliteDb {
         );
         self.q(move |c| {
             let mut st = c.prepare(&format!(
-                "SELECT * FROM (SELECT {FOREIGN_PROJECT_COLS},u.username AS owner_username,u.display_name AS owner_name,CASE WHEN (u.role=? AND ((u.role<? AND u.lineage LIKE ?) OR (?>=? AND u.class_id IN (SELECT c.id FROM classes c WHERE c.owner_id=? OR EXISTS(SELECT 1 FROM class_teachers ct WHERE ct.class_id=c.id AND ct.teacher_id=?))))) THEN 'student' ELSE 'shared' END AS relationship,CASE WHEN u.role<? AND u.lineage LIKE ? THEN 1 ELSE 0 END AS in_subtree,COALESCE(sh.level,'') AS share_level FROM projects p JOIN users u ON u.id=p.owner_id LEFT JOIN project_shares sh ON sh.project_id=p.id AND sh.invitee_id=? AND sh.status='accepted') WHERE relationship='student' OR share_level<>'' ORDER BY created_at DESC"
+                "SELECT * FROM (SELECT {FOREIGN_PROJECT_COLS},u.username AS owner_username,u.display_name AS owner_name,CASE WHEN (u.role=? AND ((?<>? AND u.role<? AND u.lineage LIKE ?) OR (?>=? AND u.class_id IN (SELECT c.id FROM classes c WHERE c.owner_id=? OR EXISTS(SELECT 1 FROM class_teachers ct WHERE ct.class_id=c.id AND ct.teacher_id=?))))) THEN 'student' ELSE 'shared' END AS relationship,CASE WHEN u.role<? AND u.lineage LIKE ? THEN 1 ELSE 0 END AS in_subtree,COALESCE(sh.level,'') AS share_level FROM projects p JOIN users u ON u.id=p.owner_id LEFT JOIN project_shares sh ON sh.project_id=p.id AND sh.invitee_id=? AND sh.status='accepted') WHERE relationship='student' OR share_level<>'' ORDER BY created_at DESC"
             ))?;
             let rows = st.query_map(
                 params![
                     Role::Student as i64,
+                    role,
+                    Role::Owner as i64,
                     role,
                     &sub,
                     role,

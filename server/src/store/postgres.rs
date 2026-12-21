@@ -1212,13 +1212,14 @@ impl Db for PgDb {
 
     async fn foreign_projects_visible(&self, actor: &User) -> DbResult<Vec<ForeignProject>> {
         sqlx::query(
-            "SELECT * FROM (SELECT p.*,u.username AS owner_username,u.display_name AS owner_name,CASE WHEN (u.role=$4 AND ((u.role<$2 AND u.lineage LIKE $3) OR ($2>=$5 AND u.class_id IN (SELECT c.id FROM classes c WHERE c.owner_id=$1 OR EXISTS(SELECT 1 FROM class_teachers ct WHERE ct.class_id=c.id AND ct.teacher_id=$1))))) THEN 'student' ELSE 'shared' END AS relationship,CASE WHEN u.role<$2 AND u.lineage LIKE $3 THEN 1 ELSE 0 END AS in_subtree,COALESCE(sh.level,'') AS share_level FROM projects p JOIN users u ON u.id=p.owner_id LEFT JOIN project_shares sh ON sh.project_id=p.id AND sh.invitee_id=$1 AND sh.status='accepted') v WHERE relationship='student' OR share_level<>'' ORDER BY created_at DESC",
+            "SELECT * FROM (SELECT p.*,u.username AS owner_username,u.display_name AS owner_name,CASE WHEN (u.role=$4 AND (($2<>$6 AND u.role<$2 AND u.lineage LIKE $3) OR ($2>=$5 AND u.class_id IN (SELECT c.id FROM classes c WHERE c.owner_id=$1 OR EXISTS(SELECT 1 FROM class_teachers ct WHERE ct.class_id=c.id AND ct.teacher_id=$1))))) THEN 'student' ELSE 'shared' END AS relationship,CASE WHEN u.role<$2 AND u.lineage LIKE $3 THEN 1 ELSE 0 END AS in_subtree,COALESCE(sh.level,'') AS share_level FROM projects p JOIN users u ON u.id=p.owner_id LEFT JOIN project_shares sh ON sh.project_id=p.id AND sh.invitee_id=$1 AND sh.status='accepted') v WHERE relationship='student' OR share_level<>'' ORDER BY created_at DESC",
         )
         .bind(&actor.id)
         .bind(actor.role as i32)
         .bind(format!("%/{}/%", actor.id))
         .bind(crate::model::Role::Student as i32)
         .bind(crate::model::Role::Teacher as i32)
+        .bind(crate::model::Role::Owner as i32)
         .map(row_foreign_project)
         .fetch_all(&self.pool)
         .await
@@ -4011,6 +4012,7 @@ mod tests {
         let suffix = &crate::model::new_id()[..8];
         let id = |n: &str| format!("{n}-{suffix}");
         let teacher_id = id("teacher");
+        let root_id = id("root");
         let user = |n: &str, role: Role, lineage: String| User {
             id: id(n),
             username: id(n),
@@ -4028,9 +4030,15 @@ mod tests {
             created_at: 1,
             last_login: 0,
         };
-        let teacher = user("teacher", Role::Teacher, "/o/".into());
-        let student = user("student", Role::Student, format!("/o/{teacher_id}/"));
-        let outsider = user("outsider", Role::Student, "/o/other/".into());
+        let teacher = user("teacher", Role::Teacher, format!("/{root_id}/"));
+        let student = user(
+            "student",
+            Role::Student,
+            format!("/{root_id}/{teacher_id}/"),
+        );
+        let outsider = user("outsider", Role::Student, format!("/{root_id}/other/"));
+        let mut owner = user("owner", Role::Owner, "/".into());
+        owner.id = root_id.clone();
         for u in [&teacher, &student, &outsider] {
             db.create_user(u, "h").await.unwrap();
         }
@@ -4086,6 +4094,10 @@ mod tests {
         assert_eq!(shared_row.relationship, "shared");
         assert!(!shared_row.in_subtree);
         assert_eq!(shared_row.share_level, "view");
+        let owner_rows = db.foreign_projects_visible(&owner).await.unwrap();
+        assert!(!owner_rows
+            .iter()
+            .any(|r| r.project.id == student_project.id));
 
         let source_project = project("source-project", &teacher);
         db.create_project(&source_project).await.unwrap();
