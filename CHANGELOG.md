@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.103.1 - 2026-12-21
+#### Bug Fixes
+- 所有者项目列表隐藏未共享学生项目 - (faa8a50) - calico, *Devin*
+
+- - -
+
 ## v0.103.0 - 2026-12-20
 #### Features
 - 本地一条命令启动带示例数据的开发服务器 - (0408d99) - calico
