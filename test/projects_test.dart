@@ -970,7 +970,8 @@ void main() {
       expect(find.text('Media'), findsOneWidget);
       expect(find.text('Alpha'), findsNothing);
       await openFolder(t, 'Media');
-      expect(find.text('Class A / Media'), findsOneWidget);
+      expect(find.text('Class A'), findsOneWidget);
+      expect(find.text('Media'), findsOneWidget);
       expect(find.text('Alpha'), findsOneWidget);
       await t.tap(find.byIcon(Icons.arrow_back));
       await settle(t);
@@ -1180,6 +1181,56 @@ void main() {
       await g.up();
       await settle(t);
     }
+
+    testWidgets('drag a project onto a breadcrumb moves it up', (t) async {
+      final bodies = <String>[];
+      installApi(extra: {
+        'GET /api/projects': (_) => [proj('p1', 'Alpha', 'f2')],
+        'GET /api/folders': (_) => [
+              {'id': 'f1', 'name': 'Class A'},
+              {'id': 'f2', 'name': 'Media', 'parentId': 'f1'},
+            ],
+        'PATCH /api/projects/p1': (req) {
+          bodies.add(req.body);
+          return {'ok': true};
+        },
+      });
+      await pump(t, const ProjectsPage());
+      await openFolder(t, 'Class A');
+      await openFolder(t, 'Media');
+      final from = t.getCenter(find.text('Alpha'));
+      await dragFrom(t, from, t.getCenter(find.byKey(const Key('crumb-f1'))));
+      expect(jsonDecode(bodies.single)['folderId'], 'f1');
+
+      await dragFrom(t, from, t.getCenter(find.byKey(const Key('crumb-root'))));
+      expect(jsonDecode(bodies.last)['folderId'], '');
+      expect(bodies, hasLength(2));
+    });
+
+    testWidgets('drag a folder onto a breadcrumb moves it up', (t) async {
+      var body = '';
+      installApi(extra: {
+        'GET /api/projects': (_) => [],
+        'GET /api/folders': (_) => [
+              {'id': 'f1', 'name': 'Class A'},
+              {'id': 'f2', 'name': 'Media', 'parentId': 'f1'},
+              {'id': 'f3', 'name': 'Assets', 'parentId': 'f2'},
+            ],
+        'PATCH /api/folders/f3': (req) {
+          body = req.body;
+          return {'ok': true};
+        },
+      });
+      await pump(t, const ProjectsPage());
+      await openFolder(t, 'Class A');
+      await openFolder(t, 'Media');
+      final from = t.getCenter(find.text('Assets'));
+      await dragFrom(t, from, t.getCenter(find.byKey(const Key('crumb-f2'))));
+      expect(body, isEmpty);
+
+      await dragFrom(t, from, t.getCenter(find.byKey(const Key('crumb-f1'))));
+      expect(jsonDecode(body)['parentId'], 'f1');
+    });
 
     testWidgets('drag a project onto a folder moves it', (t) async {
       var body = '';
