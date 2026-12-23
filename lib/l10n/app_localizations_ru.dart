@@ -610,13 +610,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Показывать управление аккаунтами и сервером.';
 
   @override
-  String get reviewEnabled => 'Вкладка «На проверку»';
-
-  @override
-  String get reviewEnabledHint =>
-      'Показывать очередь проверки для сотрудников.';
-
-  @override
   String get logsPageEnabled => 'Вкладка «Журнал сервера»';
 
   @override
@@ -2371,13 +2364,28 @@ class AppLocalizationsRu extends AppLocalizations {
   String get instagram => 'Instagram';
 
   @override
-  String get navForReview => 'На проверку';
+  String get roleStudent => 'Ученик';
 
   @override
-  String get turnedIn => 'Сданные';
+  String get roleModerator => 'Модератор';
 
   @override
-  String get finalCuts => 'Финальные монтажи';
+  String get roleTeacher => 'Учитель';
+
+  @override
+  String get roleAdministrator => 'Администратор';
+
+  @override
+  String get roleOwner => 'Владелец';
+
+  @override
+  String get needsReview => 'Нужна проверка';
+
+  @override
+  String get approveFinalCut => 'Утвердить финальный монтаж';
+
+  @override
+  String get navPublishing => 'Публикация';
 
   @override
   String get finalCut => 'Финальный монтаж';
@@ -2405,21 +2413,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get noReviewItems => 'Ничего не ждёт проверки';
 
   @override
-  String reviewItemCount(int count) {
-    return 'Элементов: $count';
-  }
-
-  @override
-  String get teacherFilter => 'Учитель';
-
-  @override
-  String get allTeachers => 'Все учителя';
-
-  @override
   String get noClass => 'Без класса';
-
-  @override
-  String get reviewExport => 'Открыть экспорт для проверки';
 
   @override
   String get noExportsToSend =>
@@ -2484,9 +2478,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get videoPrivateShareHint =>
       'Чтобы показать это видео, выберите конфиденциальность YouTube «по ссылке» или «открытое».';
-
-  @override
-  String get navContent => 'Контент';
 
   @override
   String get contentProvider => 'Платформа';

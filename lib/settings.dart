@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'downloads.dart';
+import 'logs.dart';
 import 'main.dart';
 import 'platform.dart';
 import 'prefs.dart';
@@ -372,7 +374,7 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
               title: Text(Privacy.userLabel(l10n, u)),
               subtitle: Text(
-                '@${Privacy.user(l10n, u.id, u.username)}${u.studentId.isNotEmpty ? '  ·  ${Privacy.text(l10n, u.studentId)}' : ''}  ·  ${u.role}',
+                '@${Privacy.user(l10n, u.id, u.username)}${u.studentId.isNotEmpty ? '  ·  ${Privacy.text(l10n, u.studentId)}' : ''}  ·  ${roleLabel(l10n, u.role)}',
               ),
               trailing: tight
                   ? null
@@ -401,6 +403,17 @@ class _SettingsPageState extends State<SettingsPage> {
                 context,
               ).push(MaterialPageRoute(builder: (_) => const SessionsPage())),
             ),
+            if (!isNativeApp && Api.i.pages.value.downloads)
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.download_outlined, size: 18),
+                title: Text(l10n.navDownloads),
+                trailing: const Icon(Icons.chevron_right, size: 18),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const DownloadsPage()),
+                ),
+              ),
             section(l10n.accounts),
             const YouTubeSettingsTile(),
             section(l10n.preferencesSection),
@@ -684,6 +697,17 @@ class _SettingsPageState extends State<SettingsPage> {
                 value: _server!.serverLogs,
                 onChanged: _saveServerLogs,
               ),
+              if (_server!.serverLogs && _server!.pages.logs)
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.terminal_outlined, size: 18),
+                  title: Text(l10n.navLogs),
+                  trailing: const Icon(Icons.chevron_right, size: 18),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const ServerLogsPage()),
+                  ),
+                ),
               section(l10n.pagesSection, l10n.pagesSectionHint),
               _pageSwitch(
                 l10n.homeEnabled,
@@ -721,13 +745,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 subtitle: Text(l10n.videosEnabledHint),
                 value: _server!.videosEnabled,
                 onChanged: _saveVideosEnabled,
-              ),
-              _pageSwitch(
-                l10n.reviewEnabled,
-                l10n.reviewEnabledHint,
-                Icons.fact_check_outlined,
-                'review',
-                _server!.pages.review,
               ),
               _pageSwitch(
                 l10n.logsPageEnabled,

@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:typed_data';
 
 import 'package:wfm/api.dart';
+import 'package:wfm/logs.dart';
 import 'package:wfm/main.dart';
 import 'package:wfm/platform.dart';
 import 'package:wfm/prefs.dart';
@@ -567,7 +568,7 @@ void main() {
         'GET *': (_) => [],
       },
     );
-    t.view.physicalSize = const Size(800, 1400);
+    t.view.physicalSize = const Size(800, 1500);
     t.view.devicePixelRatio = 1.0;
     addTearDown(t.view.reset);
     await goSettings(t);
@@ -617,7 +618,7 @@ void main() {
         'GET *': (_) => [],
       },
     );
-    t.view.physicalSize = const Size(800, 1400);
+    t.view.physicalSize = const Size(800, 1500);
     t.view.devicePixelRatio = 1.0;
     addTearDown(t.view.reset);
     await goSettings(t);
@@ -687,6 +688,28 @@ void main() {
     await settle(t);
     expect(body, contains('"serverLogs":false'));
     expect(t.widget<SwitchListTile>(tile).value, isFalse);
+  });
+
+  testWidgets('owner opens server logs from settings', (t) async {
+    installApi(
+      extra: {
+        'GET /api/logs': (_) => {'entries': <dynamic>[]},
+        'GET *': (_) => [],
+      },
+    );
+    t.view.physicalSize = const Size(800, 1800);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.reset);
+    await goSettings(t);
+    final tile = find.ancestor(
+      of: find.byIcon(Icons.terminal_outlined),
+      matching: find.byType(ListTile),
+    );
+    await scrollTo(t, tile);
+    await t.tap(tile);
+    await settle(t);
+    expect(find.byType(ServerLogsPage), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
   });
 
   testWidgets('owner disables and re-enables the videos tab', (t) async {
@@ -789,7 +812,6 @@ void main() {
     await turnOff('Shared tab', 'shared', 'Shared with me');
     await turnOff('Announcements tab', 'announcements', 'Announcements');
     await turnOff('Manage tab', 'manage', 'Manage');
-    await turnOff('For review tab', 'review', 'For review');
     await turnOff('Server logs tab', 'logs', null);
     await turnOff('Downloads tab', 'downloads', null);
     expect(Api.i.pages.value.logs, isFalse);
@@ -1442,31 +1464,37 @@ void main() {
   });
 
   testWidgets('auto-share cancel and failed remove', (t) async {
-    installApi(extra: {
-      'GET /api/auto-shares': (_) => [
-            {
-              'id': 'a1',
-              'inviteeId': 'u2',
-              'inviteeUsername': 'bob',
-              'inviteeName': '',
-              'level': 'view',
-              'status': 'pending',
-              'createdAt': 1
-            }
-          ],
-      'GET /api/share-targets': (_) => [],
-      'GET /api/classes': (_) => [],
-      'DELETE /api/auto-shares/a1': (_) =>
-          http.Response('{"error":"nope"}', 400),
-    });
+    installApi(
+      extra: {
+        'GET /api/auto-shares': (_) => [
+              {
+                'id': 'a1',
+                'inviteeId': 'u2',
+                'inviteeUsername': 'bob',
+                'inviteeName': '',
+                'level': 'view',
+                'status': 'pending',
+                'createdAt': 1,
+              },
+            ],
+        'GET /api/share-targets': (_) => [],
+        'GET /api/classes': (_) => [],
+        'DELETE /api/auto-shares/a1': (_) =>
+            http.Response('{"error":"nope"}', 400),
+      },
+    );
     await t.binding.setSurfaceSize(const Size(1000, 1400));
     addTearDown(() => t.binding.setSurfaceSize(null));
     await goSettings(t);
     await scrollTo(t, find.text('Add auto-share'));
     await t.tap(find.text('Add auto-share'));
     await settle(t);
-    await t.tap(find.descendant(
-        of: find.byType(AlertDialog), matching: find.text('Cancel')));
+    await t.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Cancel'),
+      ),
+    );
     await settle(t);
     expect(find.byType(AlertDialog), findsNothing);
     final list = t.state<ScrollableState>(

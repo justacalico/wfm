@@ -116,6 +116,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
   String _folderId = '';
   int _view = 0;
   int _sort = 0;
+  bool _needsReview = false;
   final _query = TextEditingController();
 
   void _setFolder(String id) {
@@ -853,9 +854,13 @@ class _ProjectsPageState extends State<ProjectsPage> {
     final known = {for (final f in _folders) f.id};
     final filtered = [
       for (final p in items ?? <Project>[])
-        if ((open != null
-                ? p.folderId == open.id
-                : !known.contains(p.folderId)) &&
+        if ((_needsReview ||
+                (open != null
+                    ? p.folderId == open.id
+                    : !known.contains(p.folderId))) &&
+            (!_needsReview ||
+                p.status == 'submitted' ||
+                p.finalState == 'final') &&
             (q.isEmpty ||
                 p.name.toLowerCase().contains(q) ||
                 Privacy.projectLabel(l10n, p).toLowerCase().contains(q)))
@@ -873,30 +878,18 @@ class _ProjectsPageState extends State<ProjectsPage> {
     final current = open?.id ?? '';
     final folders = [
       for (final f in _folders)
-        if (f.parentId == current &&
+        if (!_needsReview &&
+            f.parentId == current &&
             (q.isEmpty || f.name.toLowerCase().contains(q)))
           f,
     ];
     return Scaffold(
       appBar: tight ? null : AppBar(title: Text(l10n.projects)),
-      floatingActionButton: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          FloatingActionButton.extended(
-            heroTag: 'new-folder',
-            onPressed: _newFolder,
-            icon: const Icon(Icons.create_new_folder_outlined),
-            label: Text(l10n.newFolder),
-          ),
-          const SizedBox(height: 12),
-          FloatingActionButton.extended(
-            heroTag: 'new-project',
-            onPressed: _create,
-            icon: const Icon(Icons.add),
-            label: Text(l10n.newProject),
-          ),
-        ],
+      floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'new-project',
+        onPressed: _create,
+        icon: const Icon(Icons.add),
+        label: Text(l10n.newProject),
       ),
       body: items == null
           ? const Center(child: CircularProgressIndicator())
@@ -916,6 +909,11 @@ class _ProjectsPageState extends State<ProjectsPage> {
                           border: const OutlineInputBorder(),
                         ),
                       ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.create_new_folder_outlined),
+                      tooltip: l10n.newFolder,
+                      onPressed: _newFolder,
                     ),
                     PopupMenuButton<int>(
                       icon: const Icon(Icons.sort),
@@ -937,8 +935,20 @@ class _ProjectsPageState extends State<ProjectsPage> {
                     ),
                   ],
                 ),
+                if (Api.i.user?.isStaff ?? false)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: FilterChip(
+                        selected: _needsReview,
+                        label: Text(l10n.needsReview),
+                        onSelected: (v) => setState(() => _needsReview = v),
+                      ),
+                    ),
+                  ),
                 const SizedBox(height: 8),
-                if (open != null) _folderHeader(l10n, open),
+                if (open != null && !_needsReview) _folderHeader(l10n, open),
                 const SizedBox(height: 8),
                 if (items.isEmpty && _folders.isEmpty)
                   Padding(
@@ -950,9 +960,11 @@ class _ProjectsPageState extends State<ProjectsPage> {
                     padding: const EdgeInsets.symmetric(vertical: 60),
                     child: Center(
                       child: Text(
-                        open != null
-                            ? l10n.emptyFolder
-                            : l10n.noMatchingProjects,
+                        _needsReview
+                            ? l10n.noReviewItems
+                            : open != null
+                                ? l10n.emptyFolder
+                                : l10n.noMatchingProjects,
                       ),
                     ),
                   )
@@ -1341,6 +1353,20 @@ class _ProjectPageState extends State<ProjectPage> {
     }
   }
 
+  Future<void> _reviewFinalCut(String status) async {
+    try {
+      final st = await Api.i.reviewFinalCut(_p.id, status);
+      setState(
+        () => _p = _p.copyWith(
+          finalState: st,
+          finalExportPath: st.isEmpty ? '' : _p.finalExportPath,
+        ),
+      );
+    } catch (e) {
+      if (mounted) snack(context, e);
+    }
+  }
+
   void _close() {
     if (widget.onBack != null) {
       widget.onBack!();
@@ -1572,6 +1598,20 @@ class _ProjectPageState extends State<ProjectPage> {
                   icon: const Icon(Icons.undo_outlined, size: 20),
                   tooltip: l10n.returnToDraft,
                   onPressed: () => _review('draft'),
+                ),
+              ],
+              if (!_p.mine &&
+                  _p.finalState == 'final' &&
+                  (Api.i.user?.isStaff ?? false)) ...[
+                IconButton(
+                  icon: const Icon(Icons.done_all_outlined, size: 20),
+                  tooltip: l10n.approveFinalCut,
+                  onPressed: () => _reviewFinalCut('approved'),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.undo_outlined, size: 20),
+                  tooltip: l10n.returnToDraft,
+                  onPressed: () => _reviewFinalCut('draft'),
                 ),
               ],
               if (_p.mine)

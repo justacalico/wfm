@@ -7,7 +7,10 @@ import 'helpers.dart';
 
 void main() {
   Future<void> pump(WidgetTester t) async {
-    await t.pumpWidget(testApp(const Scaffold(body: DownloadsPage())));
+    t.view.physicalSize = const Size(900, 1200);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(testApp(const DownloadsPage()));
     await settle(t);
   }
 

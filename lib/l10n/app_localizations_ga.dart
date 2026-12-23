@@ -616,13 +616,6 @@ class AppLocalizationsGa extends AppLocalizations {
       'Taispeáin bainistíocht cuntas agus freastalaí.';
 
   @override
-  String get reviewEnabled => 'Cluaisín athbhreithnithe';
-
-  @override
-  String get reviewEnabledHint =>
-      'Taispeáin scuaine athbhreithnithe na foirne.';
-
-  @override
   String get logsPageEnabled => 'Cluaisín logaí';
 
   @override
@@ -2387,13 +2380,28 @@ class AppLocalizationsGa extends AppLocalizations {
   String get instagram => 'Instagram';
 
   @override
-  String get navForReview => 'Le hathbhreithniú';
+  String get roleStudent => 'Dalta';
 
   @override
-  String get turnedIn => 'Tugtha isteach';
+  String get roleModerator => 'Modhnóir';
 
   @override
-  String get finalCuts => 'Gearradh deiridh';
+  String get roleTeacher => 'Múinteoir';
+
+  @override
+  String get roleAdministrator => 'Riarthóir';
+
+  @override
+  String get roleOwner => 'Úinéir';
+
+  @override
+  String get needsReview => 'Athbhreithniú ag teastáil';
+
+  @override
+  String get approveFinalCut => 'Ceadaigh an gearradh deiridh';
+
+  @override
+  String get navPublishing => 'Foilstiú';
 
   @override
   String get finalCut => 'Gearradh deiridh';
@@ -2421,21 +2429,7 @@ class AppLocalizationsGa extends AppLocalizations {
   String get noReviewItems => 'Níl aon rud ag fanacht le hathbhreithniú';
 
   @override
-  String reviewItemCount(int count) {
-    return '$count mír';
-  }
-
-  @override
-  String get teacherFilter => 'Múinteoir';
-
-  @override
-  String get allTeachers => 'Gach múinteoir';
-
-  @override
   String get noClass => 'Gan rang';
-
-  @override
-  String get reviewExport => 'Oscail onnmhairiú an athbhreithnithe';
 
   @override
   String get noExportsToSend =>
@@ -2501,9 +2495,6 @@ class AppLocalizationsGa extends AppLocalizations {
   @override
   String get videoPrivateShareHint =>
       'Roghnaigh príobháideachas YouTube neamhliostaithe nó poiblí chun an físeán seo a thaispeáint.';
-
-  @override
-  String get navContent => 'Inneachar';
 
   @override
   String get contentProvider => 'Soláthraí';

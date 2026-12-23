@@ -999,7 +999,7 @@ void main() {
       });
       await pump(t, const ProjectsPage());
       await openFolder(t, 'Class A');
-      await t.tap(find.widgetWithText(FloatingActionButton, 'New folder'));
+      await t.tap(find.byTooltip('New folder'));
       await settle(t);
       await t.enterText(find.byType(TextField).last, 'Media');
       await t.tap(find.text('OK'));
@@ -1081,12 +1081,12 @@ void main() {
       });
       await pump(t, const ProjectsPage());
       expect(find.text('Class A'), findsNothing);
-      await t.tap(find.text('New folder'));
+      await t.tap(find.byTooltip('New folder'));
       await settle(t);
       await t.tap(find.text('Cancel'));
       await settle(t);
       expect(calls, isEmpty);
-      await t.tap(find.text('New folder'));
+      await t.tap(find.byTooltip('New folder'));
       await settle(t);
       await t.enterText(find.byType(TextField).last, 'Class A');
       await t.tap(find.text('OK'));
@@ -1382,11 +1382,9 @@ void main() {
         },
       });
       await pump(t, const ProjectsPage());
-      expect(find.widgetWithText(FloatingActionButton, 'New folder'),
-          findsOneWidget);
+      expect(find.byTooltip('New folder'), findsOneWidget);
       await openFolder(t, 'Class A');
-      expect(find.widgetWithText(FloatingActionButton, 'New folder'),
-          findsOneWidget);
+      expect(find.byTooltip('New folder'), findsOneWidget);
       await t.tap(find.widgetWithText(FloatingActionButton, 'New project'));
       await settle(t);
       await t.enterText(find.byType(TextField).last, 'x');
@@ -1407,7 +1405,7 @@ void main() {
         'DELETE *': (_) => http.Response('{"error":"nope"}', 500),
       });
       await pump(t, const ProjectsPage());
-      await t.tap(find.text('New folder'));
+      await t.tap(find.byTooltip('New folder'));
       await settle(t);
       await t.enterText(find.byType(TextField).last, 'x');
       await t.tap(find.text('OK'));

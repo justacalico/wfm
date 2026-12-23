@@ -607,12 +607,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get manageEnabledHint => 'Show account and server management.';
 
   @override
-  String get reviewEnabled => 'For review tab';
-
-  @override
-  String get reviewEnabledHint => 'Show the review queue for staff.';
-
-  @override
   String get logsPageEnabled => 'Server logs tab';
 
   @override
@@ -2360,13 +2354,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get instagram => 'Instagram';
 
   @override
-  String get navForReview => 'For review';
+  String get roleStudent => 'Student';
 
   @override
-  String get turnedIn => 'Turned in';
+  String get roleModerator => 'Moderator';
 
   @override
-  String get finalCuts => 'Final cuts';
+  String get roleTeacher => 'Teacher';
+
+  @override
+  String get roleAdministrator => 'Administrator';
+
+  @override
+  String get roleOwner => 'Owner';
+
+  @override
+  String get needsReview => 'Needs review';
+
+  @override
+  String get approveFinalCut => 'Approve final cut';
+
+  @override
+  String get navPublishing => 'Publishing';
 
   @override
   String get finalCut => 'Final cut';
@@ -2394,21 +2403,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noReviewItems => 'Nothing waiting for review';
 
   @override
-  String reviewItemCount(int count) {
-    return '$count items';
-  }
-
-  @override
-  String get teacherFilter => 'Teacher';
-
-  @override
-  String get allTeachers => 'All teachers';
-
-  @override
   String get noClass => 'No class';
-
-  @override
-  String get reviewExport => 'Open review export';
 
   @override
   String get noExportsToSend => 'No exports yet. Render the project first.';
@@ -2472,9 +2467,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get videoPrivateShareHint =>
       'Choose unlisted or public YouTube privacy to show this video.';
-
-  @override
-  String get navContent => 'Content';
 
   @override
   String get contentProvider => 'Provider';
@@ -2615,12 +2607,6 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get manageEnabledHint => 'Show account and server management.';
-
-  @override
-  String get reviewEnabled => 'For review tab';
-
-  @override
-  String get reviewEnabledHint => 'Show the review queue for staff.';
 
   @override
   String get logsPageEnabled => 'Server logs tab';
@@ -3871,13 +3857,28 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
   String get instagram => 'Instagram';
 
   @override
-  String get navForReview => 'For review';
+  String get roleStudent => 'Student';
 
   @override
-  String get turnedIn => 'Turned in';
+  String get roleModerator => 'Moderator';
 
   @override
-  String get finalCuts => 'Final cuts';
+  String get roleTeacher => 'Teacher';
+
+  @override
+  String get roleAdministrator => 'Administrator';
+
+  @override
+  String get roleOwner => 'Owner';
+
+  @override
+  String get needsReview => 'Needs review';
+
+  @override
+  String get approveFinalCut => 'Approve final cut';
+
+  @override
+  String get navPublishing => 'Publishing';
 
   @override
   String get finalCut => 'Final cut';
@@ -3905,21 +3906,7 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
   String get noReviewItems => 'Nothing waiting for review';
 
   @override
-  String reviewItemCount(int count) {
-    return '$count items';
-  }
-
-  @override
-  String get teacherFilter => 'Teacher';
-
-  @override
-  String get allTeachers => 'All teachers';
-
-  @override
   String get noClass => 'No class';
-
-  @override
-  String get reviewExport => 'Open review export';
 
   @override
   String get noExportsToSend => 'No exports yet. Render the project first.';
@@ -3983,9 +3970,6 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
   @override
   String get videoPrivateShareHint =>
       'Choose unlisted or public YouTube privacy to show this video.';
-
-  @override
-  String get navContent => 'Content';
 
   @override
   String get contentProvider => 'Provider';

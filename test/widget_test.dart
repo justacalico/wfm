@@ -9,13 +9,11 @@ import 'package:wfm/announcements.dart';
 import 'package:wfm/api.dart';
 import 'package:wfm/downloads.dart';
 import 'package:wfm/l10n/app_localizations.dart';
-import 'package:wfm/logs.dart';
 import 'package:wfm/main.dart';
 import 'package:wfm/manage.dart';
 import 'package:wfm/notifications.dart';
 import 'package:wfm/platform.dart';
 import 'package:wfm/projects.dart';
-import 'package:wfm/review.dart';
 import 'package:wfm/settings.dart';
 import 'package:wfm/shared.dart';
 import 'package:wfm/videos.dart';
@@ -269,7 +267,9 @@ void main() {
     expect(find.byType(LoginPage), findsOneWidget);
   });
 
-  testWidgets('native shell hides downloads nav', (t) async {
+  testWidgets('native shell keeps downloads out of navigation and settings', (
+    t,
+  ) async {
     installApi(extra: {'GET *': (_) => []});
     await pumpWfm(t);
     expect(find.byType(Shell), findsOneWidget);
@@ -311,7 +311,6 @@ void main() {
       'announcements': false,
       'manage': false,
       'videos': false,
-      'review': false,
       'logs': false,
       'downloads': false,
     };
@@ -336,9 +335,6 @@ void main() {
       'Announcements',
       'Manage',
       'Videos',
-      'For review',
-      'Server logs',
-      'Downloads',
     ]) {
       expect(find.widgetWithText(ListTile, label), findsNothing);
     }
@@ -365,12 +361,9 @@ void main() {
     expect(find.byType(ManagePage), findsOneWidget);
     await tapNav(t, 'Videos');
     expect(find.byType(VideosPage), findsOneWidget);
-    await tapNav(t, 'For review');
-    expect(find.byType(ReviewPage), findsOneWidget);
-    await tapNav(t, 'Server logs');
-    expect(find.byType(ServerLogsPage), findsOneWidget);
-    await tapNav(t, 'Downloads');
-    expect(find.byType(DownloadsPage), findsOneWidget);
+    for (final label in ['For review', 'Server logs', 'Downloads']) {
+      expect(find.widgetWithText(ListTile, label), findsNothing);
+    }
     await tapNav(t, 'Notifications');
     expect(find.byType(NotificationsPage), findsOneWidget);
     await tapNav(t, 'Settings');
@@ -382,7 +375,7 @@ void main() {
     expect(find.widgetWithText(ListTile, 'Home'), findsNothing);
   });
 
-  testWidgets('web shell shows downloads nav', (t) async {
+  testWidgets('web shell opens downloads from settings', (t) async {
     isNativeAppForTesting = false;
     addTearDown(() => isNativeAppForTesting = null);
     installApi(
@@ -393,7 +386,10 @@ void main() {
     );
     await pumpWfm(t);
     expect(find.byType(Shell), findsOneWidget);
-    await tapNav(t, 'Downloads');
+    expect(find.widgetWithText(ListTile, 'Downloads'), findsNothing);
+    await tapNav(t, 'Settings');
+    await t.tap(find.widgetWithText(ListTile, 'Downloads'));
+    await settle(t);
     expect(find.byType(DownloadsPage), findsOneWidget);
   });
 
@@ -441,8 +437,23 @@ void main() {
               assignment('a6', 'Draft', due: now + 1800),
               assignment('a7', 'Notes', created: 2),
             ],
+        'GET /api/notifications': (_) => {
+              'list': [
+                {
+                  'id': 'n1',
+                  'kind': 'reply',
+                  'payload': {'from': 'bob', 'projectName': 'Short Film'},
+                  'createdAt': 1,
+                  'readAt': 0,
+                }
+              ],
+              'unread': 1,
+            },
       },
     );
+    t.view.physicalSize = const Size(900, 1600);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.reset);
     await pumpWfm(t);
     expect(find.text('Assigned to you'), findsOneWidget);
     expect(find.text('Quiz'), findsOneWidget);
@@ -458,6 +469,10 @@ void main() {
       find.ancestor(of: find.text('Quiz'), matching: find.byType(ListTile)),
     );
     expect(locked.onTap, isNull);
+    await t.tap(find.text('bob replied to you in Short Film'));
+    await settle(t);
+    expect(find.byType(NotificationsPage), findsOneWidget);
+    await tapNav(t, 'Home');
     await t.tap(find.text('Report'));
     await settle(t);
     expect(find.byType(ProjectPage), findsOneWidget);

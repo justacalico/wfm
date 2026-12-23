@@ -13,6 +13,7 @@ import 'package:wfm/projects.dart';
 import 'package:wfm/theme.dart';
 import 'package:wfm/uploads.dart';
 import 'package:wfm/videos.dart';
+
 import 'helpers.dart';
 
 class _TolerantComparator extends LocalFileComparator {
@@ -21,7 +22,9 @@ class _TolerantComparator extends LocalFileComparator {
   @override
   Future<bool> compare(Uint8List imageBytes, Uri golden) async {
     final result = await GoldenFileComparator.compareLists(
-        imageBytes, await getGoldenBytes(golden));
+      imageBytes,
+      await getGoldenBytes(golden),
+    );
     if (!result.passed && result.diffPercent < 0.005) {
       debugPrint('golden $golden diff ${result.diffPercent} tolerated');
       return true;
@@ -39,10 +42,15 @@ void main() {
     openEditorForTesting = null;
     pickFilesForTesting = null;
     videoThumbnailForTesting = (_) => const ColoredBox(
-        color: Color(0xFF263238),
-        child: Center(
-            child: Icon(Icons.smart_display_outlined,
-                color: Colors.white70, size: 42)));
+          color: Color(0xFF263238),
+          child: Center(
+            child: Icon(
+              Icons.smart_display_outlined,
+              color: Colors.white70,
+              size: 42,
+            ),
+          ),
+        );
     addTearDown(() => videoThumbnailForTesting = null);
     final support = Directory.systemTemp.createTempSync('wfm-golden-support');
     appSupportForTesting = support.path;
@@ -59,7 +67,9 @@ void main() {
 
   Future<void> snap(WidgetTester t, String name) async {
     await expectLater(
-        find.byType(MaterialApp), matchesGoldenFile('goldens/$name.png'));
+      find.byType(MaterialApp),
+      matchesGoldenFile('goldens/$name.png'),
+    );
   }
 
   Future<void> tapNav(WidgetTester t, String label) =>
@@ -184,7 +194,7 @@ void main() {
 
   final shellData = <String, dynamic>{
     'GET /api/folders': (_) => [
-          {'id': 'f1', 'name': 'Class work'}
+          {'id': 'f1', 'name': 'Class work'},
         ],
     'GET /api/assignments': (_) => [
           {
@@ -199,7 +209,7 @@ void main() {
               'projectId': 'p1',
               'assignmentId': 'a1',
               'studentId': 'u1',
-              'submissions': 1
+              'submissions': 1,
             },
           },
         ],
@@ -309,7 +319,7 @@ void main() {
               ],
             },
             {'id': 'film', 'title': 'Film', 'done': false, 'children': []},
-          ]
+          ],
         },
     'GET /api/me/progress-template': (_) => {'items': []},
     'GET /api/projects/p1/comments': (_) => [
@@ -354,7 +364,7 @@ void main() {
             'category': 'Playback',
             'menu': ['Playback'],
             'shortcuts': [
-              {'keys': 'Space'}
+              {'keys': 'Space'},
             ],
           },
           {
@@ -364,7 +374,7 @@ void main() {
             'menu': ['Edit', 'Clip'],
             'shortcuts': [
               {'keys': 'S'},
-              {'keys': 'B', 'panel': 'Timeline'}
+              {'keys': 'B', 'panel': 'Timeline'},
             ],
           },
           {
@@ -373,12 +383,12 @@ void main() {
             'category': 'File',
             'menu': ['File'],
             'shortcuts': [
-              {'keys': 'Cmd+S'}
+              {'keys': 'Cmd+S'},
             ],
           },
         ],
     'GET /api/shortcuts': (_) => {
-          'bindings': {'play': 'P'}
+          'bindings': {'play': 'P'},
         },
     'GET /api/auto-shares': (_) => [
           {
@@ -435,46 +445,59 @@ void main() {
   };
 
   Future<void> tour(WidgetTester t, String dir) async {
-    Api.i = Api(FakeClient({
-      'GET /api/setup': (_) => {'needsSetup': true},
-    }));
+    Api.i = Api(
+      FakeClient({
+        'GET /api/setup': (_) => {'needsSetup': true},
+      }),
+    );
     await pumpWfm(t);
     await snap(t, '$dir/setup');
     await t.pumpWidget(const SizedBox());
 
-    Api.i = Api(FakeClient({
-      'GET /api/setup': (_) => {'needsSetup': false},
-      'GET /api/me': (_) => http.Response('{"error":"x"}', 401),
-    }));
+    Api.i = Api(
+      FakeClient({
+        'GET /api/setup': (_) => {'needsSetup': false},
+        'GET /api/me': (_) => http.Response('{"error":"x"}', 401),
+      }),
+    );
     await pumpWfm(t);
     await snap(t, '$dir/login');
     await t.pumpWidget(const SizedBox());
 
-    Api.i = Api(FakeClient({
-      'GET /api/setup': (_) => http.Response('{"error":"down"}', 500),
-    }));
+    Api.i = Api(
+      FakeClient({
+        'GET /api/setup': (_) => http.Response('{"error":"down"}', 500),
+      }),
+    );
     await pumpWfm(t);
     await snap(t, '$dir/gate_error');
     await t.pumpWidget(const SizedBox());
 
-    Api.i = Api(FakeClient({
-      'GET /api/invites/abc': (_) =>
-          {'role': 'student', 'username': '', 'name': ''},
-    }));
+    Api.i = Api(
+      FakeClient({
+        'GET /api/invites/abc': (_) => {
+              'role': 'student',
+              'username': '',
+              'name': '',
+            },
+      }),
+    );
     await pumpWfm(t, uri: Uri.parse('/invite/abc'));
     await snap(t, '$dir/invite');
     await t.pumpWidget(const SizedBox());
 
-    Api.i = Api(FakeClient({
-      'GET /api/link/tok': (_) => {
-            'name': 'Short Film exports',
-            'scope': 'renders',
-            'files': [
-              {'path': 'final.mp4', 'size': 2048},
-              {'path': 'scene2.mp4', 'size': 4096},
-            ],
-          },
-    }));
+    Api.i = Api(
+      FakeClient({
+        'GET /api/link/tok': (_) => {
+              'name': 'Short Film exports',
+              'scope': 'renders',
+              'files': [
+                {'path': 'final.mp4', 'size': 2048},
+                {'path': 'scene2.mp4', 'size': 4096},
+              ],
+            },
+      }),
+    );
     await pumpWfm(t, uri: Uri.parse('/link/tok'));
     await snap(t, '$dir/link');
     await t.pumpWidget(const SizedBox());
@@ -510,11 +533,9 @@ void main() {
     await snap(t, '$dir/notifications');
     await tapNav(t, 'Videos');
     await snap(t, '$dir/videos_browse');
-    await tapNav(t, 'Content');
+    await tapNav(t, 'Publishing');
     await snap(t, '$dir/content');
 
-    await tapNav(t, 'For review');
-    await snap(t, '$dir/review');
     await tapNav(t, 'Manage');
     await snap(t, '$dir/manage_accounts');
     await t.tap(find.text('Activity'));
@@ -555,8 +576,10 @@ void main() {
     ('oled', AppTheme.oled),
   ]) {
     testWidgets('$dir pages', (t) async {
-      SharedPreferences.setMockInitialValues(
-          {'server': 'http://test', 'theme': theme.index});
+      SharedPreferences.setMockInitialValues({
+        'server': 'http://test',
+        'theme': theme.index,
+      });
       await tour(t, dir);
     });
   }
@@ -570,39 +593,53 @@ void main() {
       ('dark', AppTheme.dark),
       ('oled', AppTheme.oled),
     ]) {
-      SharedPreferences.setMockInitialValues(
-          {'server': 'http://test', 'theme': theme.index});
-      installApi(extra: {
-        ...shellData,
-        'GET /api/downloads': (_) => {
-              'tag': 'v0.54.1',
-              'url': 'https://rel',
-              'assets': [
-                {'name': 'wfm-desktop-0.54.1-linux-x86_64.tar.gz', 'url': 'u1'},
-                {'name': 'wfm-desktop-0.54.1-linux-x86_64.rpm', 'url': 'u2'},
-                {'name': 'wfm-desktop-0.54.1-linux-x86_64.deb', 'url': 'u3'},
-                {
-                  'name': 'wfm-desktop-0.54.1-linux-aarch64.tar.gz',
-                  'url': 'u4'
-                },
-                {'name': 'wfm-desktop-0.54.1-linux-aarch64.rpm', 'url': 'u5'},
-                {'name': 'wfm-desktop-0.54.1-linux-aarch64.deb', 'url': 'u6'},
-                {'name': 'wfm-desktop-0.54.1-macos-arm64.tar.gz', 'url': 'u7'},
-                {'name': 'wfm-desktop-0.54.1-windows-x64.zip', 'url': 'u8'},
-                {
-                  'name': 'wfm-desktop-0.54.1-windows-x64-setup.exe',
-                  'url': 'u9'
-                },
-                {'name': 'wfm-0.54.1-android.apk', 'url': 'u10'},
-                {'name': 'wfm-0.54.1-android.aab', 'url': 'u11'},
-                {'name': 'wfm-0.54.1-ios-unsigned.ipa', 'url': 'u12'},
-                {'name': 'wfm-0.54.1-web.zip', 'url': 'u13'},
-              ]
-            },
+      SharedPreferences.setMockInitialValues({
+        'server': 'http://test',
+        'theme': theme.index,
       });
+      installApi(
+        extra: {
+          ...shellData,
+          'GET /api/downloads': (_) => {
+                'tag': 'v0.54.1',
+                'url': 'https://rel',
+                'assets': [
+                  {
+                    'name': 'wfm-desktop-0.54.1-linux-x86_64.tar.gz',
+                    'url': 'u1'
+                  },
+                  {'name': 'wfm-desktop-0.54.1-linux-x86_64.rpm', 'url': 'u2'},
+                  {'name': 'wfm-desktop-0.54.1-linux-x86_64.deb', 'url': 'u3'},
+                  {
+                    'name': 'wfm-desktop-0.54.1-linux-aarch64.tar.gz',
+                    'url': 'u4'
+                  },
+                  {'name': 'wfm-desktop-0.54.1-linux-aarch64.rpm', 'url': 'u5'},
+                  {'name': 'wfm-desktop-0.54.1-linux-aarch64.deb', 'url': 'u6'},
+                  {
+                    'name': 'wfm-desktop-0.54.1-macos-arm64.tar.gz',
+                    'url': 'u7'
+                  },
+                  {'name': 'wfm-desktop-0.54.1-windows-x64.zip', 'url': 'u8'},
+                  {
+                    'name': 'wfm-desktop-0.54.1-windows-x64-setup.exe',
+                    'url': 'u9'
+                  },
+                  {'name': 'wfm-0.54.1-android.apk', 'url': 'u10'},
+                  {'name': 'wfm-0.54.1-android.aab', 'url': 'u11'},
+                  {'name': 'wfm-0.54.1-ios-unsigned.ipa', 'url': 'u12'},
+                  {'name': 'wfm-0.54.1-web.zip', 'url': 'u13'},
+                ],
+              },
+        },
+      );
       await pumpWfm(t);
-      await tapNav(t, 'Downloads');
+      await tapNav(t, 'Settings');
+      await t.tap(find.widgetWithText(ListTile, 'Downloads'));
+      await settle(t);
       await snap(t, '$dir/downloads');
+      await t.pageBack();
+      await settle(t);
       await tapNav(t, 'Projects');
       await t.tap(find.text('Edit'));
       await settle(t);
@@ -619,8 +656,10 @@ void main() {
 
   testWidgets('locale and narrow variants', (t) async {
     installApi(extra: shellData);
-    SharedPreferences.setMockInitialValues(
-        {'server': 'http://test', 'locale': 'zh'});
+    SharedPreferences.setMockInitialValues({
+      'server': 'http://test',
+      'locale': 'zh',
+    });
     await pumpWfm(t);
     await snap(t, 'light/home_zh');
     await t.pumpWidget(const SizedBox());
@@ -633,8 +672,13 @@ void main() {
     await snap(t, 'light/home_narrow');
     await t.pumpWidget(const SizedBox());
   });
-  UploadJob goldenUpload(String name, int total, int state,
-      {int sent = 0, Object? error}) {
+  UploadJob goldenUpload(
+    String name,
+    int total,
+    int state, {
+    int sent = 0,
+    Object? error,
+  }) {
     final j = UploadJob('p1', name, total, (p) async {});
     j.sent = sent;
     j.state = state;
@@ -672,13 +716,15 @@ void main() {
       'displayName': 'Short Film',
       'createdAt': 1700000000,
     });
-    await t.pumpWidget(MaterialApp(
-      debugShowCheckedModeBanner: false,
-      supportedLocales: appLocales,
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
-      theme: uploadTheme(theme),
-      home: Scaffold(body: FilesTab(project: project)),
-    ));
+    await t.pumpWidget(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        supportedLocales: appLocales,
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        theme: uploadTheme(theme),
+        home: Scaffold(body: FilesTab(project: project)),
+      ),
+    );
     await settle(t);
     await t.tap(find.text('23 of 70 uploaded'));
     await settle(t);

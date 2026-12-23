@@ -154,7 +154,17 @@ class _DownloadsPageState extends State<DownloadsPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    if (_err.isNotEmpty) return errorView(context, _err, _load);
+    final body = _err.isNotEmpty
+        ? errorView(context, _err, _load)
+        : _downloadsBody(context);
+    return Scaffold(
+      appBar: AppBar(title: Text(l10n.navDownloads)),
+      body: body,
+    );
+  }
+
+  Widget _downloadsBody(BuildContext context) {
+    final l10n = context.l10n;
     final rel = _rel;
     if (rel == null) {
       return const Center(child: CircularProgressIndicator());
@@ -176,8 +186,6 @@ class _DownloadsPageState extends State<DownloadsPage> {
     final android = mobileBuilds('android');
     final ios = mobileBuilds('ios');
     return ListView(padding: const EdgeInsets.all(24), children: [
-      Text(l10n.navDownloads, style: Theme.of(context).textTheme.headlineSmall),
-      const SizedBox(height: 8),
       Text(l10n.downloadsIntro(rel.tag),
           style: Theme.of(context).textTheme.bodyMedium),
       if (rel.desktopBuildsPending) ...[

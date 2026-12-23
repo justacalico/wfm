@@ -547,7 +547,6 @@ void main() {
           'announcements': false,
           'manage': false,
           'videos': false,
-          'review': false,
           'logs': false,
           'downloads': false,
         },
@@ -557,7 +556,6 @@ void main() {
       expect(pagesOff.pages.announcements, isFalse);
       expect(pagesOff.pages.manage, isFalse);
       expect(pagesOff.pages.videos, isFalse);
-      expect(pagesOff.pages.review, isFalse);
       expect(pagesOff.pages.logs, isFalse);
       expect(pagesOff.pages.downloads, isFalse);
       var flags = const PageFlags();
@@ -567,7 +565,6 @@ void main() {
         'announcements',
         'manage',
         'videos',
-        'review',
         'logs',
         'downloads',
       ]) {
@@ -1717,38 +1714,6 @@ void main() {
             'ok': true,
             'finalState': 'approved',
           },
-          'GET /api/review/turned-in': [
-            {
-              'assignmentId': 'a1',
-              'assignmentName': 'Assignment',
-              'projectId': 'p1',
-              'projectName': 'Project',
-              'studentId': 'u2',
-              'studentUsername': 'bob',
-              'studentName': 'Bob',
-              'classId': 'c1',
-              'className': 'Class',
-              'classUnmanaged': true,
-              'teacherId': 't1',
-              'teacherName': 'Teacher',
-              'status': 'submitted',
-              'submittedAt': 2,
-              'submissions': 3,
-              'late': true,
-              'exportPath': 'Exports/final.mp4',
-            },
-          ],
-          'GET /api/review/final-cuts': [
-            {
-              'projectId': 'p2',
-              'projectName': 'Final',
-              'studentId': 'u2',
-              'studentUsername': 'bob',
-              'finalState': 'final',
-              'finalAt': 4,
-              'exportPath': 'Exports/final.mp4',
-            },
-          ],
         }),
       );
       final cs = await api.comments('p1');
@@ -1776,16 +1741,6 @@ void main() {
         'final',
       );
       expect(await api.reviewFinalCut('p1', 'approved'), 'approved');
-      final turned = await api.turnedInReview();
-      expect(turned.single.assignmentName, 'Assignment');
-      expect(turned.single.studentLabel, 'Bob');
-      expect(turned.single.classUnmanaged, isTrue);
-      expect(turned.single.late, isTrue);
-      expect(turned.single.fileName, 'final.mp4');
-      final finals = await api.finalCutReview();
-      expect(finals.single.projectName, 'Final');
-      expect(finals.single.finalState, 'final');
-      expect(finals.single.studentLabel, 'bob');
       expect(await api.reviewProject('p1', 'reviewed'), 'reviewed');
       expect(
         jsonDecode(utf8.decode(lastRequest!.bodyBytes))['status'],

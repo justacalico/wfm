@@ -46,6 +46,15 @@ String fmtIn(AppLocalizations l10n, int ts) {
   return l10n.inDays(d.inDays);
 }
 
+String roleLabel(AppLocalizations l10n, String role) => switch (role) {
+      'student' => l10n.roleStudent,
+      'mod' => l10n.roleModerator,
+      'teacher' => l10n.roleTeacher,
+      'admin' => l10n.roleAdministrator,
+      'owner' => l10n.roleOwner,
+      _ => role,
+    };
+
 bool validUsername(String s) =>
     s.length >= 2 &&
     s.length <= 32 &&
