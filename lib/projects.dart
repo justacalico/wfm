@@ -287,15 +287,19 @@ class _ProjectsPageState extends State<ProjectsPage> {
     await _place(p, fid);
   }
 
-  Future<void> _moveFolder(Folder f) async {
-    final fid = await _pickFolder(context.l10n.moveToFolder, moving: f);
-    if (fid == null || fid == f.parentId || !mounted) return;
+  Future<void> _moveFolderTo(Folder f, String parentId) async {
     try {
-      await Api.i.moveFolder(f.id, fid);
+      await Api.i.moveFolder(f.id, parentId);
       _load();
     } catch (e) {
       if (mounted) snack(context, e);
     }
+  }
+
+  Future<void> _moveFolder(Folder f) async {
+    final fid = await _pickFolder(context.l10n.moveToFolder, moving: f);
+    if (fid == null || fid == f.parentId || !mounted) return;
+    await _moveFolderTo(f, fid);
   }
 
   Future<void> _place(Project p, String fid) async {
@@ -959,7 +963,52 @@ class _ProjectsPageState extends State<ProjectsPage> {
     );
   }
 
+  Widget _crumbTarget(String folderId, String label) {
+    return DragTarget<Project>(
+      key: Key('crumb-${folderId.isEmpty ? 'root' : folderId}'),
+      onWillAcceptWithDetails: (d) => d.data.folderId != folderId,
+      onAcceptWithDetails: (d) => unawaited(_place(d.data, folderId)),
+      builder: (context, projects, _) {
+        return DragTarget<Folder>(
+          onWillAcceptWithDetails: (d) =>
+              d.data.parentId != folderId && d.data.id != folderId,
+          onAcceptWithDetails: (d) =>
+              unawaited(_moveFolderTo(d.data, folderId)),
+          builder: (context, folders, _) {
+            final hot = projects.isNotEmpty || folders.isNotEmpty;
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+              decoration: BoxDecoration(
+                color: hot
+                    ? Theme.of(context).colorScheme.secondaryContainer
+                    : null,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.titleSmall,
+                maxLines: 1,
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  List<(String, String)> _folderCrumbs(AppLocalizations l10n, Folder f) {
+    final byId = {for (final x in _folders) x.id: x};
+    final parts = <(String, String)>[];
+    Folder? cur = f;
+    while (cur != null) {
+      parts.insert(0, (cur.id, cur.name));
+      cur = byId[cur.parentId];
+    }
+    return [('', l10n.projects), ...parts];
+  }
+
   Widget _folderHeader(AppLocalizations l10n, Folder f) {
+    final crumbs = _folderCrumbs(l10n, f);
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Row(
@@ -972,26 +1021,26 @@ class _ProjectsPageState extends State<ProjectsPage> {
           const Icon(Icons.folder_outlined, size: 20),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(
-              _folderPath(f),
-              style: Theme.of(context).textTheme.titleSmall,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (var i = 0; i < crumbs.length; i++) ...[
+                    if (i > 0)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 2),
+                        child: Icon(Icons.chevron_right, size: 15),
+                      ),
+                    _crumbTarget(crumbs[i].$1, crumbs[i].$2),
+                  ],
+                ],
+              ),
             ),
           ),
           _folderMenu(f),
         ],
       ),
     );
-  }
-
-  String _folderPath(Folder f) {
-    final byId = {for (final x in _folders) x.id: x};
-    final parts = <String>[];
-    Folder? cur = f;
-    while (cur != null) {
-      parts.insert(0, cur.name);
-      cur = byId[cur.parentId];
-    }
-    return parts.join(' / ');
   }
 
   Widget _folderMenu(Folder f) {
@@ -2427,10 +2476,7 @@ class _FilesTabState extends State<FilesTab> {
             else
               PopupMenuItem(value: 'download', child: Text(l10n.download)),
             if (uploadable)
-              PopupMenuItem(
-                value: 'upload',
-                child: Text(l10n.upload),
-              ),
+              PopupMenuItem(value: 'upload', child: Text(l10n.upload)),
             if (uploadable && youTubeUpload != null) ...[
               PopupMenuItem(
                 value: 'youtube-edit',
@@ -3316,15 +3362,16 @@ class _RenderDialogState extends State<RenderDialog> {
                               children: [
                                 Expanded(
                                   child: _drop<String>(
-                                      l10n.outputFormat,
-                                      _format,
-                                      [
-                                        for (final e in _formats.entries)
-                                          (e.key, e.value),
-                                      ],
-                                      (v) =>
-                                          setState(() => _format = v ?? 'h264'),
-                                      unavailableFormats),
+                                    l10n.outputFormat,
+                                    _format,
+                                    [
+                                      for (final e in _formats.entries)
+                                        (e.key, e.value),
+                                    ],
+                                    (v) =>
+                                        setState(() => _format = v ?? 'h264'),
+                                    unavailableFormats,
+                                  ),
                                 ),
                                 const SizedBox(width: 8),
                                 Expanded(
