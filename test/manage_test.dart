@@ -322,7 +322,7 @@ void main() {
       await t.enterText(find.byType(TextField).at(2), 'password1');
       await t.tap(find.byType(DropdownButtonFormField<String>));
       await settle(t);
-      await t.tap(find.text('teacher').last);
+      await t.tap(find.text('Teacher').last);
       await settle(t);
       await t.enterText(find.byType(TextField).at(3), 'S77');
       await t.enterText(find.byType(TextField).at(4), 'note');
@@ -492,7 +492,7 @@ void main() {
       await t.enterText(find.byType(TextField).at(1), 'ada2');
       await t.tap(find.byType(DropdownButtonFormField<String>));
       await settle(t);
-      await t.tap(find.text('mod').last);
+      await t.tap(find.text('Moderator').last);
       await settle(t);
       await t.enterText(find.byType(TextField).at(2), 'S99');
       await t.enterText(find.byType(TextField).at(3), 'hi');
@@ -672,7 +672,7 @@ void main() {
 
       await t.tap(find.text('Unmanaged'));
       await settle(t);
-      expect(find.text('stu · student'), findsOneWidget);
+      expect(find.text('stu · Student'), findsOneWidget);
       await t.tap(find.byIcon(Icons.drive_file_move_outline).first);
       await settle(t);
       await t.tap(find.widgetWithText(PopupMenuItem<String>, 'Period 1'));
@@ -681,7 +681,7 @@ void main() {
 
       await t.tap(find.text('Period 1'));
       await settle(t);
-      expect(find.text('stu2 · student'), findsOneWidget);
+      expect(find.text('stu2 · Student'), findsOneWidget);
       await t.tap(find.text('Rename'));
       await settle(t);
       await t.tap(find.text('OK'));
@@ -708,9 +708,9 @@ void main() {
 
       await t.tap(find.text('Foreign'));
       await settle(t);
-      expect(find.text('far · student'), findsOneWidget);
+      expect(find.text('far · Student'), findsOneWidget);
       final foreign = find.ancestor(
-          of: find.text('far · student'), matching: find.byType(ExpansionTile));
+          of: find.text('far · Student'), matching: find.byType(ExpansionTile));
       expect(
           find.descendant(
               of: foreign,

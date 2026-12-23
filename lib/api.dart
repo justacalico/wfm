@@ -717,48 +717,6 @@ class Submission {
         late = j['late'] ?? false;
 }
 
-class ReviewItem {
-  final String assignmentId,
-      assignmentName,
-      projectId,
-      projectName,
-      studentId,
-      studentUsername,
-      studentName,
-      classId,
-      className,
-      teacherId,
-      teacherName,
-      status,
-      finalState,
-      exportPath;
-  final bool classUnmanaged, late;
-  final int submittedAt, submissions, finalAt;
-  ReviewItem.fromJson(Map<String, dynamic> j)
-      : assignmentId = j['assignmentId'] ?? '',
-        assignmentName = j['assignmentName'] ?? '',
-        projectId = j['projectId'] ?? '',
-        projectName = j['projectName'] ?? '',
-        studentId = j['studentId'] ?? '',
-        studentUsername = j['studentUsername'] ?? '',
-        studentName = j['studentName'] ?? '',
-        classId = j['classId'] ?? '',
-        className = j['className'] ?? '',
-        classUnmanaged = j['classUnmanaged'] == true,
-        teacherId = j['teacherId'] ?? '',
-        teacherName = j['teacherName'] ?? '',
-        status = j['status'] ?? '',
-        finalState = j['finalState'] ?? '',
-        exportPath = j['exportPath'] ?? '',
-        late = j['late'] == true,
-        submittedAt = j['submittedAt'] ?? 0,
-        submissions = j['submissions'] ?? 0,
-        finalAt = j['finalAt'] ?? 0;
-  String get studentLabel =>
-      studentName.isEmpty ? studentUsername : studentName;
-  String get fileName => exportPath.split('/').last;
-}
-
 class AssignmentInfo {
   final Assignment assignment;
   final AssignmentCopy? copy;
@@ -841,7 +799,6 @@ class PageFlags {
   final bool announcements;
   final bool manage;
   final bool videos;
-  final bool review;
   final bool logs;
   final bool downloads;
   const PageFlags({
@@ -850,7 +807,6 @@ class PageFlags {
     this.announcements = true,
     this.manage = true,
     this.videos = true,
-    this.review = true,
     this.logs = true,
     this.downloads = true,
   });
@@ -865,7 +821,6 @@ class PageFlags {
       announcements: on('announcements'),
       manage: on('manage'),
       videos: on('videos'),
-      review: on('review'),
       logs: on('logs'),
       downloads: on('downloads'),
     );
@@ -877,7 +832,6 @@ class PageFlags {
         announcements: key == 'announcements' ? value : announcements,
         manage: key == 'manage' ? value : manage,
         videos: key == 'videos' ? value : videos,
-        review: key == 'review' ? value : review,
         logs: key == 'logs' ? value : logs,
         downloads: key == 'downloads' ? value : downloads,
       );
@@ -1499,16 +1453,6 @@ class Api {
       '${(await post('/projects/$id/final-cut/review', {
                 'status': status
               }))['finalState'] ?? ''}';
-
-  Future<List<ReviewItem>> turnedInReview() async => [
-        for (final e in (await get('/review/turned-in')) as List)
-          ReviewItem.fromJson(e),
-      ];
-
-  Future<List<ReviewItem>> finalCutReview() async => [
-        for (final e in (await get('/review/final-cuts')) as List)
-          ReviewItem.fromJson(e),
-      ];
 
   Future<void> setSubmitAllowed(String id, bool allowed) =>
       post('/projects/$id/submit-allowed', {'allowed': allowed});

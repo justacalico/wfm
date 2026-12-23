@@ -602,12 +602,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get manageEnabledHint => '显示账号和服务器管理。';
 
   @override
-  String get reviewEnabled => '待审核标签页';
-
-  @override
-  String get reviewEnabledHint => '显示教职工的审核队列。';
-
-  @override
   String get logsPageEnabled => '服务器日志标签页';
 
   @override
@@ -2309,13 +2303,28 @@ class AppLocalizationsZh extends AppLocalizations {
   String get instagram => 'Instagram';
 
   @override
-  String get navForReview => '待审核';
+  String get roleStudent => '学生';
 
   @override
-  String get turnedIn => '已提交';
+  String get roleModerator => '协管员';
 
   @override
-  String get finalCuts => '最终定稿';
+  String get roleTeacher => '教师';
+
+  @override
+  String get roleAdministrator => '管理员';
+
+  @override
+  String get roleOwner => '所有者';
+
+  @override
+  String get needsReview => '待审核';
+
+  @override
+  String get approveFinalCut => '批准最终定稿';
+
+  @override
+  String get navPublishing => '发布';
 
   @override
   String get finalCut => '最终定稿';
@@ -2343,21 +2352,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get noReviewItems => '没有待审核内容';
 
   @override
-  String reviewItemCount(int count) {
-    return '$count 个项目';
-  }
-
-  @override
-  String get teacherFilter => '教师';
-
-  @override
-  String get allTeachers => '所有教师';
-
-  @override
   String get noClass => '无班级';
-
-  @override
-  String get reviewExport => '打开审核导出';
 
   @override
   String get noExportsToSend => '还没有导出。请先渲染项目。';
@@ -2418,9 +2413,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get videoPrivateShareHint => '要显示此视频，请选择不公开列出或公开的 YouTube 隐私设置。';
-
-  @override
-  String get navContent => '内容';
 
   @override
   String get contentProvider => '提供商';

@@ -24,6 +24,15 @@ void main() {
     expect(fmtBytes(2 * 1024 * 1024 * 1024 * 1024 * 1024), '2048.0 TB');
   });
 
+  test('role labels are human readable', () {
+    expect(roleLabel(l10n, 'student'), 'Student');
+    expect(roleLabel(l10n, 'mod'), 'Moderator');
+    expect(roleLabel(l10n, 'teacher'), 'Teacher');
+    expect(roleLabel(l10n, 'admin'), 'Administrator');
+    expect(roleLabel(l10n, 'owner'), 'Owner');
+    expect(roleLabel(l10n, 'custom'), 'custom');
+  });
+
   test('fmtTime', () {
     expect(fmtTime(l10n, 0), l10n.never);
     expect(fmtTime(l10n, -5), l10n.never);

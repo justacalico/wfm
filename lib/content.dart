@@ -517,7 +517,7 @@ class _ContentPageState extends State<ContentPage> {
     final l10n = context.l10n;
     final tight = MediaQuery.sizeOf(context).width < 720;
     return Scaffold(
-      appBar: tight ? null : AppBar(title: Text(l10n.navContent)),
+      appBar: tight ? null : AppBar(title: Text(l10n.navPublishing)),
       body: Column(
         children: [
           _filters(l10n),

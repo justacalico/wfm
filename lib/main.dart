@@ -8,19 +8,16 @@ import 'announcements.dart';
 import 'api.dart';
 import 'connect.dart';
 import 'content.dart';
-import 'downloads.dart';
 import 'l10n/app_localizations.dart';
 import 'notifications.dart';
 import 'platform.dart';
 import 'prefs.dart';
 import 'privacy.dart';
 import 'render_queue.dart';
-import 'review.dart';
 import 'projects.dart';
 import 'shared.dart';
 import 'invite.dart';
 import 'link.dart';
-import 'logs.dart';
 import 'manage.dart';
 import 'settings.dart';
 import 'theme.dart';
@@ -839,9 +836,6 @@ enum ShellPage {
   manage,
   videos,
   content,
-  review,
-  logs,
-  downloads,
   settings,
 }
 
@@ -939,10 +933,6 @@ class ShellState extends State<Shell> {
       ShellPage.manage => flags.manage && _showManage,
       ShellPage.videos => videos,
       ShellPage.content => true,
-      ShellPage.review => flags.review && (Api.i.user?.isStaff ?? false),
-      ShellPage.logs =>
-        flags.logs && Api.i.user?.role == 'owner' && !Privacy.enabled,
-      ShellPage.downloads => flags.downloads && !isNativeApp,
       ShellPage.settings => true,
     };
   }
@@ -959,9 +949,6 @@ class ShellState extends State<Shell> {
         ShellPage.manage => ManagePage(),
         ShellPage.videos => VideosPage(),
         ShellPage.content => ContentPage(),
-        ShellPage.review => ReviewPage(),
-        ShellPage.logs => ServerLogsPage(),
-        ShellPage.downloads => DownloadsPage(),
         ShellPage.settings => SettingsPage(),
       };
 
@@ -994,19 +981,7 @@ class ShellState extends State<Shell> {
               ShellPage.videos, Icons.smart_display_outlined, l10n.navVideos),
         if (_shown(ShellPage.content))
           _NavEntry(
-              ShellPage.content, Icons.video_library_outlined, l10n.navContent),
-        if (_shown(ShellPage.review))
-          _NavEntry(
-              ShellPage.review, Icons.fact_check_outlined, l10n.navForReview),
-        if (_shown(ShellPage.logs))
-          _NavEntry(ShellPage.logs, Icons.article_outlined, l10n.navLogs),
-        if (_shown(ShellPage.downloads))
-          _NavEntry(
-            ShellPage.downloads,
-            Icons.download_outlined,
-            l10n.navDownloads,
-            pinned: true,
-          ),
+              ShellPage.content, Icons.publish_outlined, l10n.navPublishing),
         _NavEntry(
           ShellPage.settings,
           Icons.settings_outlined,
@@ -1172,7 +1147,10 @@ class ShellState extends State<Shell> {
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              subtitle: Text(u.role, style: const TextStyle(fontSize: 11)),
+              subtitle: Text(
+                roleLabel(l10n, u.role),
+                style: const TextStyle(fontSize: 11),
+              ),
               trailing: IconButton(
                 icon: const Icon(Icons.logout, size: 18),
                 tooltip: l10n.logout,

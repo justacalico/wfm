@@ -1196,18 +1196,6 @@ abstract class AppLocalizations {
   /// **'Show account and server management.'**
   String get manageEnabledHint;
 
-  /// No description provided for @reviewEnabled.
-  ///
-  /// In en, this message translates to:
-  /// **'For review tab'**
-  String get reviewEnabled;
-
-  /// No description provided for @reviewEnabledHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Show the review queue for staff.'**
-  String get reviewEnabledHint;
-
   /// No description provided for @logsPageEnabled.
   ///
   /// In en, this message translates to:
@@ -4244,23 +4232,53 @@ abstract class AppLocalizations {
   /// **'Instagram'**
   String get instagram;
 
-  /// No description provided for @navForReview.
+  /// No description provided for @roleStudent.
   ///
   /// In en, this message translates to:
-  /// **'For review'**
-  String get navForReview;
+  /// **'Student'**
+  String get roleStudent;
 
-  /// No description provided for @turnedIn.
+  /// No description provided for @roleModerator.
   ///
   /// In en, this message translates to:
-  /// **'Turned in'**
-  String get turnedIn;
+  /// **'Moderator'**
+  String get roleModerator;
 
-  /// No description provided for @finalCuts.
+  /// No description provided for @roleTeacher.
   ///
   /// In en, this message translates to:
-  /// **'Final cuts'**
-  String get finalCuts;
+  /// **'Teacher'**
+  String get roleTeacher;
+
+  /// No description provided for @roleAdministrator.
+  ///
+  /// In en, this message translates to:
+  /// **'Administrator'**
+  String get roleAdministrator;
+
+  /// No description provided for @roleOwner.
+  ///
+  /// In en, this message translates to:
+  /// **'Owner'**
+  String get roleOwner;
+
+  /// No description provided for @needsReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs review'**
+  String get needsReview;
+
+  /// No description provided for @approveFinalCut.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve final cut'**
+  String get approveFinalCut;
+
+  /// No description provided for @navPublishing.
+  ///
+  /// In en, this message translates to:
+  /// **'Publishing'**
+  String get navPublishing;
 
   /// No description provided for @finalCut.
   ///
@@ -4304,35 +4322,11 @@ abstract class AppLocalizations {
   /// **'Nothing waiting for review'**
   String get noReviewItems;
 
-  /// No description provided for @reviewItemCount.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} items'**
-  String reviewItemCount(int count);
-
-  /// No description provided for @teacherFilter.
-  ///
-  /// In en, this message translates to:
-  /// **'Teacher'**
-  String get teacherFilter;
-
-  /// No description provided for @allTeachers.
-  ///
-  /// In en, this message translates to:
-  /// **'All teachers'**
-  String get allTeachers;
-
   /// No description provided for @noClass.
   ///
   /// In en, this message translates to:
   /// **'No class'**
   String get noClass;
-
-  /// No description provided for @reviewExport.
-  ///
-  /// In en, this message translates to:
-  /// **'Open review export'**
-  String get reviewExport;
 
   /// No description provided for @noExportsToSend.
   ///
@@ -4441,12 +4435,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Choose unlisted or public YouTube privacy to show this video.'**
   String get videoPrivateShareHint;
-
-  /// No description provided for @navContent.
-  ///
-  /// In en, this message translates to:
-  /// **'Content'**
-  String get navContent;
 
   /// No description provided for @contentProvider.
   ///

@@ -198,7 +198,7 @@ void main() {
     await t.tap(find.byType(FloatingActionButton));
     await settle(t);
     expect(find.byType(AlertDialog), findsOneWidget);
-    expect(find.text('teacher'), findsWidgets);
+    expect(find.text('Teacher'), findsWidgets);
     await t.tap(find.text('Cancel'));
     await settle(t);
     await t.pumpWidget(const SizedBox());

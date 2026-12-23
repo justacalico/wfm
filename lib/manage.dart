@@ -317,7 +317,7 @@ class _AccountsTabState extends State<AccountsTab> {
                           return ListTile(
                             leading: const Icon(Icons.link),
                             title: Text(
-                              '${inv.role}${inv.presetUsername.isNotEmpty ? "  ·  ${Privacy.user(l10n, 'invite-${inv.id}', inv.presetUsername)}" : ""}',
+                              '${roleLabel(l10n, inv.role)}${inv.presetUsername.isNotEmpty ? "  ·  ${Privacy.user(l10n, 'invite-${inv.id}', inv.presetUsername)}" : ""}',
                             ),
                             subtitle: Text(
                               '$status  ·  ${fmtTime(l10n, inv.expiresAt)}',
@@ -409,7 +409,7 @@ class _AccountsTabState extends State<AccountsTab> {
                             children: [
                               Flexible(
                                 child: Text(
-                                  '$shown  ·  ${u.role}',
+                                  '$shown  ·  ${roleLabel(l10n, u.role)}',
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
@@ -678,7 +678,7 @@ class _ClassesTabState extends State<ClassesTab> {
                                 dense: true,
                                 title: Text(Privacy.userLabel(l10n, u)),
                                 subtitle: Text(
-                                  '${Privacy.user(l10n, u.id, u.username)} · ${u.role}',
+                                  '${Privacy.user(l10n, u.id, u.username)} · ${roleLabel(l10n, u.role)}',
                                 ),
                                 trailing: _canManage(c)
                                     ? PopupMenuButton<String>(
@@ -1181,7 +1181,7 @@ class _AccountDialogState extends State<_AccountDialog> {
                 decoration: dec(l10n.role),
                 items: [
                   for (final r in _roles)
-                    DropdownMenuItem(value: r, child: Text(r)),
+                    DropdownMenuItem(value: r, child: Text(roleLabel(l10n, r))),
                 ],
                 onChanged: (v) => setState(() => _role = v!),
               ),

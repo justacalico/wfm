@@ -6,7 +6,7 @@ import 'helpers.dart';
 
 void main() {
   Future<void> pump(WidgetTester t) async {
-    await t.pumpWidget(testApp(const Scaffold(body: ServerLogsPage())));
+    await t.pumpWidget(testApp(const ServerLogsPage()));
     await settle(t);
   }
 
