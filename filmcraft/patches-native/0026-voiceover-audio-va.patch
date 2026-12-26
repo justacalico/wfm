@@ -1,0 +1,97 @@
+diff --git a/crates/engine/src/voiceover.rs b/crates/engine/src/voiceover.rs
+index 89f3c5a..d1a2f2b 100644
+--- a/crates/engine/src/voiceover.rs
++++ b/crates/engine/src/voiceover.rs
+@@ -404,6 +404,13 @@ fn sync(s: &mut Session, p: &Value) -> Result<Value> {
+ 
+ /// Directory recordings are written to.
+ fn record_dir(s: &Session, p: &Value) -> Result<String> {
++    if str_p(p, "dir").is_none()
++        && crate::project_tools::trusted_scratch(s.project.settings.scratch.captured.as_deref(), s.path.as_deref(), &s.prefs.auto_save.scratch_folders)
++            .is_none()
++        && let Some(d) = s.path.as_deref().and_then(|x| std::path::Path::new(x).parent()).filter(|d| !d.as_os_str().is_empty())
++    {
++        return Ok(d.join("Audio").join("VA").to_string_lossy().into_owned());
++    }
+     media_dir(s, p, "Voice-over Recordings")
+ }
+ 
+@@ -511,12 +518,16 @@ fn stop(s: &mut Session, p: &Value) -> Result<Value> {
+     s.services.write_file(&path, &bytes).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
+     // import + place as one undo step
+     let n0 = s.history.undo.len();
+-    let item = crate::commands::import_bytes(s, &path, bytes.into(), None)?;
++    let folder = ["Audio".to_string(), "VA".to_string()];
++    let item_path = s.services.stage_import(&path, &folder).map_err(|e| EngineError::Other(format!("{path}: {e}")))?;
++    let item_name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.clone());
++    let item = crate::commands::import_bytes(s, &item_path, bytes.into(), None)?;
+     let dur = Tick::from_units(sample_count as i64, sr);
+     let at = rec.record_start;
+     let track = rec.track;
+     let rate = s.project.sequence(rec.seq).map(|q| q.settings.frame_rate).unwrap_or_default();
+     let clip = s.edit("Record Voice-over", |pr, _| {
++        pr.item_mut(item).ok_or_else(|| EngineError::Other("recording import missing".into()))?.name = item_name;
+         let mut it = pr
+             .make_track_item(item, TrackKind::Audio, at, TimeRange::new(Tick::ZERO, dur), rate)
+             .ok_or(EngineError::Other("recording not importable".into()))?;
+diff --git a/crates/engine/src/voiceover_tests.rs b/crates/engine/src/voiceover_tests.rs
+index 81a443a..6e077f5 100644
+--- a/crates/engine/src/voiceover_tests.rs
++++ b/crates/engine/src/voiceover_tests.rs
+@@ -28,6 +28,56 @@ fn demo() -> (Session, String, usize) {
+     (s, format!("A{n}"), n - 1)
+ }
+ 
++struct WfmFs {
++    root: std::path::PathBuf,
++    folders: std::sync::Mutex<Vec<Vec<String>>>,
++}
++
++impl Services for WfmFs {
++    fn read_file(&self, path: &str) -> std::io::Result<Vec<u8>> {
++        FsServices.read_file(path)
++    }
++
++    fn write_file(&self, path: &str, data: &[u8]) -> std::io::Result<()> {
++        FsServices.write_file(path, data)
++    }
++
++    fn file_size(&self, path: &str) -> std::io::Result<u64> {
++        FsServices.file_size(path)
++    }
++
++    fn stage_import(&self, path: &str, folder: &[String]) -> std::io::Result<String> {
++        self.folders.lock().unwrap().push(folder.to_vec());
++        let rel = std::path::Path::new(path).strip_prefix(&self.root).map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, path.to_string()))?;
++        Ok(format!("/files/{}", rel.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "_")))
++    }
++}
++
++#[test]
++fn wfm_voiceover_lands_in_audio_va_with_a_portable_reference() {
++    let root = std::path::PathBuf::from(tmp("wfm-audio-va"));
++    std::fs::create_dir_all(&root).unwrap();
++    let (mut s, rt, _) = demo();
++    let services = std::sync::Arc::new(WfmFs { root: root.clone(), folders: std::sync::Mutex::new(Vec::new()) });
++    s.services = services.clone();
++    let project = root.join("project.fcproj").to_string_lossy().into_owned();
++    s.execute("file.saveAs", json!({"path": project})).unwrap();
++    s.execute("audio.voiceover.start", json!({"track": rt, "time": 0, "preroll": 0})).unwrap();
++    let v = s.execute("audio.voiceover.stop", json!({"time": sec(1.0)})).unwrap();
++    let path = v["path"].as_str().unwrap();
++    let dir = root.join("Audio").join("VA");
++    assert_eq!(std::path::Path::new(path).parent(), Some(dir.as_path()), "{path}");
++    assert!(std::path::Path::new(path).exists());
++    let folders = services.folders.lock().unwrap().clone();
++    assert_eq!(folders, vec![vec!["Audio".to_string(), "VA".to_string()]]);
++    let item = s.project.item(filmcraft_project::ItemId(v["item"].as_u64().unwrap())).unwrap();
++    assert_eq!(item.name, "Voice-over 1.wav");
++    let media = item.as_media().unwrap();
++    let filmcraft_project::MediaRef::File { path: stored } = &media.media else { panic!("voice-over item is not a file") };
++    assert_eq!(stored, "/files/Audio_VA_Voice-over 1.wav");
++    let _ = std::fs::remove_dir_all(root);
++}
++
+ fn mix(s: &Session, start: i64, n: usize) -> Vec<Vec<f32>> {
+     let provider = s.media.provider(s.project.clone(), s.services.clone());
+     filmcraft_render::audio::mix_sequence(&s.project, s.active_sequence().unwrap(), start, n, &provider).channels
