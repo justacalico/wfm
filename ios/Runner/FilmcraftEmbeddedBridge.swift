@@ -74,10 +74,15 @@ final class FilmcraftEmbeddedBridge: NSObject, FlutterPlugin {
 
   private func configureAudioSession() {
     let session = AVAudioSession.sharedInstance()
+    #if compiler(>=6.2)
+    let bluetooth: AVAudioSession.CategoryOptions = .allowBluetoothHFP
+    #else
+    let bluetooth: AVAudioSession.CategoryOptions = .allowBluetooth
+    #endif
     try? session.setCategory(
       .playAndRecord,
       mode: .default,
-      options: [.allowBluetoothHFP, .defaultToSpeaker, .mixWithOthers]
+      options: [bluetooth, .allowBluetoothA2DP, .allowAirPlay, .defaultToSpeaker, .mixWithOthers]
     )
     try? session.setActive(true)
   }
