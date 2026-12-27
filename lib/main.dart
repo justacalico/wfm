@@ -63,6 +63,7 @@ class WfmAppState extends State<WfmApp> {
   @override
   void initState() {
     super.initState();
+    if (isIos) unawaited(detectIosDeviceType());
     // A real sign-out (401 while logged in) returns to the gate from one
     // place instead of letting every Api.i.user! unwrap crash mid-build.
     Api.i.onSignedOut = () {

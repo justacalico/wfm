@@ -32,6 +32,11 @@ bool? isDesktopForTesting;
 bool? isMobileForTesting;
 bool? isIosForTesting;
 bool get isIos => false;
+bool? isIpadForTesting;
+
+bool isIpad(BuildContext context) => false;
+Future<void> detectIosDeviceType() async {}
+void resetIosDeviceTypeForTesting() {}
 
 Future<void> initNativeWindow() async {}
 Future<bool> windowIsMaximized() async => false;

@@ -11,6 +11,25 @@ private func wfmFilmcraftStop() -> Int32
 @_silgen_name("wfm_filmcraft_is_open")
 private func wfmFilmcraftIsOpen() -> Int32
 
+final class DeviceBridge: NSObject, FlutterPlugin {
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: "wfm/device",
+      binaryMessenger: registrar.messenger()
+    )
+    registrar.addMethodCallDelegate(DeviceBridge(), channel: channel)
+  }
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    switch call.method {
+    case "isPad":
+      result(UIDevice.current.userInterfaceIdiom == .pad)
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+}
+
 final class FilmcraftEmbeddedBridge: NSObject, FlutterPlugin {
   private var hostWindow: UIWindow?
 
@@ -20,6 +39,7 @@ final class FilmcraftEmbeddedBridge: NSObject, FlutterPlugin {
       binaryMessenger: registrar.messenger()
     )
     registrar.addMethodCallDelegate(FilmcraftEmbeddedBridge(), channel: channel)
+    DeviceBridge.register(with: registrar)
   }
 
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {

@@ -6,7 +6,7 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart' as fp;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'
-    show Clipboard, ClipboardData, MissingPluginException;
+    show Clipboard, ClipboardData, MethodChannel, MissingPluginException;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -50,6 +50,30 @@ bool? isDesktopForTesting;
 bool? isMobileForTesting;
 bool? isIosForTesting;
 bool get isIos => isIosForTesting ?? Platform.isIOS;
+bool? isIpadForTesting;
+bool? _isIpadNative;
+
+bool isIpad(BuildContext context) {
+  final test = isIpadForTesting;
+  if (test != null) return test;
+  final native = _isIpadNative;
+  if (native != null) return native;
+  return MediaQuery.sizeOf(context).shortestSide >= 600;
+}
+
+Future<void> detectIosDeviceType() async {
+  if (!isIos) return;
+  try {
+    final pad = await const MethodChannel(
+      'wfm/device',
+    ).invokeMethod<bool>('isPad');
+    if (pad != null) _isIpadNative = pad;
+  } catch (_) {}
+}
+
+void resetIosDeviceTypeForTesting() {
+  _isIpadNative = null;
+}
 
 Future<void> Function()? initNativeWindowForTesting;
 Future<bool> Function()? windowIsMaximizedForTesting;
@@ -223,8 +247,7 @@ bool get picksFromPhotoLibrary =>
 
 bool nativeFilmcraftEnabled(BuildContext context) {
   if (!isIos) return false;
-  final tablet = MediaQuery.sizeOf(context).shortestSide >= 600;
-  final key = tablet ? 'nativeFilmcraftIpadOS' : 'nativeFilmcraftIOS';
+  final key = isIpad(context) ? 'nativeFilmcraftIpadOS' : 'nativeFilmcraftIOS';
   return Prefs.i.getBool(key) ?? false;
 }
 

@@ -37,7 +37,10 @@ Future<void> _openCraft(
   String url, {
   String? projectName,
 }) async {
-  if (isMobile) return;
+  if (isMobile &&
+      (!url.contains('/filmcraft/') || !nativeFilmcraftEnabled(context))) {
+    return;
+  }
   if (url.contains('/filmcraft/') && !url.contains('render=')) {
     final pid = Uri.parse(url).queryParameters['project'] ?? '';
     if (pid.isNotEmpty) {
@@ -500,26 +503,31 @@ class _ProjectsPageState extends State<ProjectsPage> {
     Project p, {
     bool expand = false,
   }) {
-    if (isMobile) return const SizedBox.shrink();
     if (!p.editable) {
+      if (isMobile) return const SizedBox.shrink();
       return Text(l10n.readOnly, style: Theme.of(c).textTheme.labelSmall);
+    }
+    if (isMobile && !nativeFilmcraftEnabled(c)) {
+      return const SizedBox.shrink();
     }
     final theme = _theme(c);
     final buttons = [
-      _openAction(
-        c,
-        Icons.edit_note,
-        l10n.openScript,
-        Api.i.scriptUrl(p.id, theme: theme),
-        Privacy.projectLabel(l10n, p),
-      ),
-      _openAction(
-        c,
-        Icons.view_carousel_outlined,
-        l10n.openBoards,
-        Api.i.deckUrl(p.id, theme: theme),
-        Privacy.projectLabel(l10n, p),
-      ),
+      if (!isMobile) ...[
+        _openAction(
+          c,
+          Icons.edit_note,
+          l10n.openScript,
+          Api.i.scriptUrl(p.id, theme: theme),
+          Privacy.projectLabel(l10n, p),
+        ),
+        _openAction(
+          c,
+          Icons.view_carousel_outlined,
+          l10n.openBoards,
+          Api.i.deckUrl(p.id, theme: theme),
+          Privacy.projectLabel(l10n, p),
+        ),
+      ],
       _openAction(
         c,
         Icons.edit_outlined,
@@ -1511,7 +1519,8 @@ class _ProjectPageState extends State<ProjectPage> {
                     ),
                   ),
                 ),
-              if (_p.editable && !isMobile) ...[
+              if (_p.editable &&
+                  (!isMobile || nativeFilmcraftEnabled(context))) ...[
                 if (tight)
                   IconButton(
                     icon: const Icon(Icons.movie_edit, size: 20),
@@ -1528,7 +1537,7 @@ class _ProjectPageState extends State<ProjectPage> {
                   ),
                   const SizedBox(width: 8),
                 ],
-                if (!tight) ...[
+                if (!isMobile && !tight) ...[
                   IconButton(
                     icon: const Icon(Icons.edit_note, size: 20),
                     tooltip: l10n.openScript,
