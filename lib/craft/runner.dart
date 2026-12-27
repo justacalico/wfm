@@ -220,6 +220,8 @@ class CraftRunner {
     String? projectName,
     bool pullMedia = true,
     CraftLog? log,
+    CraftSpawn? spawn,
+    bool exeRequired = true,
   }) async {
     final key = '$craft:$projectId';
     final log0 = log ?? CraftLog(key);
@@ -238,7 +240,9 @@ class CraftRunner {
           status: status,
           dataDir: dataDir,
           projectName: projectName,
-          pullMedia: pullMedia);
+          pullMedia: pullMedia,
+          spawn: spawn,
+          exeRequired: exeRequired);
     } finally {
       _pending.remove(key);
     }
@@ -257,8 +261,10 @@ class CraftRunner {
     String? dataDir,
     String? projectName,
     bool pullMedia = true,
+    CraftSpawn? spawn,
+    bool exeRequired = true,
   }) async {
-    if (!File(exe).existsSync()) {
+    if (exeRequired && !File(exe).existsSync()) {
       log.add('editor binary missing: $exe');
       throw CraftOpenException('missing');
     }
@@ -361,7 +367,8 @@ class CraftRunner {
             p.join(dataDir ?? p.join(checkoutDir.path, '.wfm'), 'ai-control');
       }
       final remoteToken = pullMedia ? '' : await api.mediaToken(projectId);
-      proc = await _spawn(
+      final spawn0 = spawn ?? _spawn;
+      proc = await spawn0(
           exe,
           [
             doc.path,

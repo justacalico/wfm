@@ -30,6 +30,8 @@ bool get isMobile => false;
 bool? isNativeAppForTesting;
 bool? isDesktopForTesting;
 bool? isMobileForTesting;
+bool? isIosForTesting;
+bool get isIos => false;
 
 Future<void> initNativeWindow() async {}
 Future<bool> windowIsMaximized() async => false;
@@ -43,6 +45,8 @@ Future<List<PickedFile>> Function()? pickFilesForTesting;
 bool? picksFromPhotoLibraryForTesting;
 bool? lastPickPhotosForTesting;
 bool get picksFromPhotoLibrary => picksFromPhotoLibraryForTesting ?? false;
+
+bool nativeFilmcraftEnabled(BuildContext context) => false;
 
 Future<void> openExternal(String url) async {
   final f = openExternalForTesting;
