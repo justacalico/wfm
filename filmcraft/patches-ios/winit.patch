@@ -1,0 +1,119 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 72be2b0e..7d7a6638 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -210,6 +210,7 @@ features = [
+     "UIPinchGestureRecognizer",
+     "UIResponder",
+     "UIRotationGestureRecognizer",
++    "UIScene",
+     "UIScreen",
+     "UIScreenMode",
+     "UITapGestureRecognizer",
+@@ -218,6 +219,7 @@ features = [
+     "UIView",
+     "UIViewController",
+     "UIWindow",
++    "UIWindowScene",
+ ]
+ 
+ [target.'cfg(target_os = "windows")'.dependencies]
+diff --git a/src/event_loop.rs b/src/event_loop.rs
+index 233374be..a61c11a7 100644
+--- a/src/event_loop.rs
++++ b/src/event_loop.rs
+@@ -265,6 +265,16 @@ impl<T> EventLoop<T> {
+         self.event_loop.run(|event, event_loop| dispatch_event_for_app(app, event_loop, event))
+     }
+ 
++    /// Run the application inside an iOS host process whose `UIApplicationMain` is already
++    /// running, returning after the handler has been registered.
++    ///
++    /// The host run loop continues to own the process. winit's observers and source are driven by
++    /// that same run loop, so the host UI and this application can coexist.
++    #[cfg(target_os = "ios")]
++    pub fn run_embedded_app<A: ApplicationHandler<T>>(self, app: &mut A) -> Result<(), EventLoopError> {
++        self.event_loop.run_embedded(|event, event_loop| dispatch_event_for_app(app, event_loop, event))
++    }
++
+     /// Creates an [`EventLoopProxy`] that can be used to dispatch user events
+     /// to the main event loop, possibly from another thread.
+     pub fn create_proxy(&self) -> EventLoopProxy<T> {
+diff --git a/src/platform_impl/ios/event_loop.rs b/src/platform_impl/ios/event_loop.rs
+index a093b7b5..ee287d42 100644
+--- a/src/platform_impl/ios/event_loop.rs
++++ b/src/platform_impl/ios/event_loop.rs
+@@ -315,6 +315,36 @@ impl<T: 'static> EventLoop<T> {
+         unreachable!()
+     }
+ 
++    /// Register `handler` with the main run loop of an application that is already running.
++    ///
++    /// iOS applications embedding winit (rather than launching through it) have already called
++    /// `UIApplicationMain`, so [`run`](Self::run) can never be used. The platform event delivery is
++    /// run-loop driven here, though: registering the handler and performing the launch transition
++    /// is enough for the application's existing run loop to drive winit cooperatively.
++    pub fn run_embedded<F>(self, handler: F) -> Result<(), EventLoopError>
++    where
++        F: FnMut(Event<T>, &RootActiveEventLoop),
++    {
++        // The event loop is the process-wide iOS singleton. Keep its observers, sender-side state
++        // and run-loop source alive for the rest of the process while moving the receiving half
++        // into the registered handler.
++        let this = std::mem::ManuallyDrop::new(self);
++        let receiver = unsafe { ptr::read(&this.receiver) };
++        let window_target = unsafe { ptr::read(&this.window_target) };
++
++        let handler = map_user_event(handler, receiver);
++        let handler = unsafe {
++            std::mem::transmute::<
++                Box<dyn FnMut(Event<HandlePendingUserEvents>, &RootActiveEventLoop)>,
++                Box<dyn FnMut(Event<HandlePendingUserEvents>, &RootActiveEventLoop)>,
++            >(Box::new(handler))
++        };
++        let handler = EventLoopHandler { handler, event_loop: window_target };
++        app_state::will_launch(this.mtm, handler);
++        app_state::did_finish_launching(this.mtm);
++        Ok(())
++    }
++
+     pub fn create_proxy(&self) -> EventLoopProxy<T> {
+         EventLoopProxy::new(self.sender.clone())
+     }
+diff --git a/src/platform_impl/ios/window.rs b/src/platform_impl/ios/window.rs
+index a386ecaa..c3c99004 100644
+--- a/src/platform_impl/ios/window.rs
++++ b/src/platform_impl/ios/window.rs
+@@ -10,7 +10,7 @@ use objc2_foundation::{
+ };
+ use objc2_ui_kit::{
+     UIApplication, UICoordinateSpace, UIResponder, UIScreen, UIScreenOverscanCompensation,
+-    UIViewController, UIWindow,
++    UIViewController, UIWindow, UIWindowScene,
+ };
+ use tracing::{debug, warn};
+ 
+@@ -80,7 +80,22 @@ impl WinitUIWindow {
+         frame: CGRect,
+         view_controller: &UIViewController,
+     ) -> Retained<Self> {
+-        let this: Retained<Self> = unsafe { msg_send_id![mtm.alloc(), initWithFrame: frame] };
++        let scene = unsafe { UIApplication::sharedApplication(mtm).connectedScenes().anyObject() }
++            .and_then(|scene| {
++                if scene.is_kind_of::<UIWindowScene>() {
++                    Some(unsafe { Retained::cast::<UIWindowScene>(scene) })
++                } else {
++                    None
++                }
++            });
++        let with_scene = scene.is_some();
++        let this: Retained<Self> = match scene {
++            Some(scene) => unsafe { msg_send_id![mtm.alloc(), initWithWindowScene: &*scene] },
++            None => unsafe { msg_send_id![mtm.alloc(), initWithFrame: frame] },
++        };
++        if with_scene {
++            this.setFrame(frame);
++        }
+ 
+         this.setRootViewController(Some(view_controller));
+ 

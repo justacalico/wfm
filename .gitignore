@@ -43,6 +43,8 @@ app.*.map.json
 .widget_preview/
 target/
 filmcraft/dist/
+filmcraft/ios/lib/
+.cache/filmcraft-ios/
 filmcraft/filmcraft-cli
 scriptcraft/dist/
 deckcraft/dist/

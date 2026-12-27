@@ -1,0 +1,203 @@
+diff --git a/crates/eframe/src/lib.rs b/crates/eframe/src/lib.rs
+index 7fd9f3a9..a08a11d2 100644
+--- a/crates/eframe/src/lib.rs
++++ b/crates/eframe/src/lib.rs
+@@ -211,6 +211,9 @@ pub use native::macos::WindowChromeMetrics;
+ #[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
+ pub use native::run::EframeWinitApplication;
+ 
++#[cfg(all(not(target_arch = "wasm32"), feature = "wgpu_no_default_features"))]
++pub use native::run::create_wgpu_with_proxy;
++
+ #[cfg(not(target_arch = "wasm32"))]
+ #[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
+ pub use native::viewport_hooks::ViewportHooks;
+@@ -424,6 +427,29 @@ pub fn create_native<'a>(
+     }
+ }
+ 
++/// Provides a proxy for a wgpu-native eframe application using an existing event-loop proxy.
++///
++/// This is for hosts that own and register their winit event loop themselves, notably an iOS
++/// application embedding eframe after `UIApplicationMain` has already started.
++#[cfg(not(target_arch = "wasm32"))]
++#[cfg(feature = "wgpu_no_default_features")]
++pub fn create_wgpu_native_with_proxy<'a>(
++    app_name: &str,
++    mut native_options: NativeOptions,
++    app_creator: AppCreator<'a>,
++    repaint_proxy: winit::event_loop::EventLoopProxy<UserEvent>,
++) -> EframeWinitApplication<'a> {
++    let renderer = init_native(app_name, &mut native_options);
++    debug_assert!(matches!(renderer, Renderer::Wgpu));
++    let (app, closed) = native::run::create_wgpu_with_proxy_close_state(
++        app_name,
++        native_options,
++        app_creator,
++        repaint_proxy,
++    );
++    EframeWinitApplication::with_close_state(app, closed)
++}
++
+ #[cfg(not(target_arch = "wasm32"))]
+ #[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
+ fn init_native(app_name: &str, native_options: &mut NativeOptions) -> Renderer {
+diff --git a/crates/eframe/src/native/run.rs b/crates/eframe/src/native/run.rs
+index e42b4582..05774082 100644
+--- a/crates/eframe/src/native/run.rs
++++ b/crates/eframe/src/native/run.rs
+@@ -1,9 +1,11 @@
+ use core::time::Duration;
++use std::cell::Cell;
++use std::rc::Rc;
+ use std::time::Instant;
+ 
+ use winit::{
+     application::ApplicationHandler,
+-    event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
++    event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
+     window::WindowId,
+ };
+ 
+@@ -95,16 +97,26 @@ struct WinitAppWrapper<T: WinitApp> {
+     winit_app: T,
+     return_result: Result<(), crate::Error>,
+     run_and_return: bool,
++    closed: Option<Rc<Cell<bool>>>,
+ }
+ 
+ impl<T: WinitApp> WinitAppWrapper<T> {
+     fn new(winit_app: T, run_and_return: bool) -> Self {
++        Self::with_close_state(winit_app, run_and_return, None)
++    }
++
++    fn with_close_state(
++        winit_app: T,
++        run_and_return: bool,
++        closed: Option<Rc<Cell<bool>>>,
++    ) -> Self {
+         Self {
+             windows_next_repaint_times: HashMap::default(),
+             windows_redraw_deadlines: HashMap::default(),
+             winit_app,
+             return_result: Ok(()),
+             run_and_return,
++            closed,
+         }
+     }
+ 
+@@ -170,6 +182,9 @@ impl<T: WinitApp> WinitAppWrapper<T> {
+             EventResult::CloseRequested => {
+                 // The windows need to be dropped whilst the event loop is running to allow for proper cleanup.
+                 self.winit_app.save_and_destroy();
++                if let Some(closed) = &self.closed {
++                    closed.set(true);
++                }
+                 event_result
+             }
+         });
+@@ -531,6 +546,33 @@ pub fn create_wgpu<'a>(
+     WinitAppWrapper::new(wgpu_eframe, true)
+ }
+ 
++#[cfg(feature = "wgpu_no_default_features")]
++/// Create a wgpu-backed application using an existing event-loop proxy.
++pub fn create_wgpu_with_proxy<'a>(
++    app_name: &str,
++    native_options: epi::NativeOptions,
++    app_creator: epi::AppCreator<'a>,
++    repaint_proxy: EventLoopProxy<UserEvent>,
++) -> impl ApplicationHandler<UserEvent> + 'a {
++    create_wgpu_with_proxy_close_state(app_name, native_options, app_creator, repaint_proxy).0
++}
++
++#[cfg(feature = "wgpu_no_default_features")]
++pub(crate) fn create_wgpu_with_proxy_close_state<'a>(
++    app_name: &str,
++    native_options: epi::NativeOptions,
++    app_creator: epi::AppCreator<'a>,
++    repaint_proxy: EventLoopProxy<UserEvent>,
++) -> (impl ApplicationHandler<UserEvent> + 'a, Rc<Cell<bool>>) {
++    use super::wgpu_integration::WgpuWinitApp;
++
++    let closed = Rc::new(Cell::new(false));
++    let wgpu_eframe =
++        WgpuWinitApp::with_proxy(repaint_proxy, app_name, native_options, None, app_creator);
++    let app = WinitAppWrapper::with_close_state(wgpu_eframe, true, Some(Rc::clone(&closed)));
++    (app, closed)
++}
++
+ // ----------------------------------------------------------------------------
+ 
+ /// A proxy to the eframe application that implements [`ApplicationHandler`].
+@@ -540,6 +582,7 @@ pub fn create_wgpu<'a>(
+ pub struct EframeWinitApplication<'a> {
+     wrapper: Box<dyn ApplicationHandler<UserEvent> + 'a>,
+     control_flow: ControlFlow,
++    closed: Option<Rc<Cell<bool>>>,
+ }
+ 
+ impl ApplicationHandler<UserEvent> for EframeWinitApplication<'_> {
+@@ -596,9 +639,26 @@ impl<'a> EframeWinitApplication<'a> {
+         Self {
+             wrapper: Box::new(app),
+             control_flow: ControlFlow::default(),
++            closed: None,
+         }
+     }
+ 
++    pub(crate) fn with_close_state<T: ApplicationHandler<UserEvent> + 'a>(
++        app: T,
++        closed: Rc<Cell<bool>>,
++    ) -> Self {
++        Self {
++            wrapper: Box::new(app),
++            control_flow: ControlFlow::default(),
++            closed: Some(closed),
++        }
++    }
++
++    /// Whether the root viewport has closed and its windows have been destroyed.
++    pub fn is_closed(&self) -> bool {
++        self.closed.as_ref().is_some_and(|closed| closed.get())
++    }
++
+     /// Pump the `EventLoop` to check for and dispatch pending events to this application.
+     ///
+     /// Returns either the exit code for the application or the final state of the [`ControlFlow`]
+diff --git a/crates/eframe/src/native/wgpu_integration.rs b/crates/eframe/src/native/wgpu_integration.rs
+index 2880c369..80ecc7ca 100644
+--- a/crates/eframe/src/native/wgpu_integration.rs
++++ b/crates/eframe/src/native/wgpu_integration.rs
+@@ -135,6 +135,22 @@ impl<'app> WgpuWinitApp<'app> {
+         native_options: NativeOptions,
+         egui_ctx: Option<egui::Context>,
+         app_creator: AppCreator<'app>,
++    ) -> Self {
++        Self::with_proxy(
++            event_loop.create_proxy(),
++            app_name,
++            native_options,
++            egui_ctx,
++            app_creator,
++        )
++    }
++
++    pub fn with_proxy(
++        repaint_proxy: winit::event_loop::EventLoopProxy<UserEvent>,
++        app_name: &str,
++        native_options: NativeOptions,
++        egui_ctx: Option<egui::Context>,
++        app_creator: AppCreator<'app>,
+     ) -> Self {
+         profiling::function_scope!();
+ 
+@@ -145,7 +161,7 @@ impl<'app> WgpuWinitApp<'app> {
+         );
+ 
+         Self {
+-            repaint_proxy: Arc::new(Mutex::new(event_loop.create_proxy())),
++            repaint_proxy: Arc::new(Mutex::new(repaint_proxy)),
+             app_name: app_name.to_owned(),
+             native_options,
+             running: None,

@@ -1,0 +1,93 @@
+import AVFoundation
+import Flutter
+import UIKit
+
+@_silgen_name("wfm_filmcraft_start")
+private func wfmFilmcraftStart() -> Int32
+
+@_silgen_name("wfm_filmcraft_stop")
+private func wfmFilmcraftStop() -> Int32
+
+@_silgen_name("wfm_filmcraft_is_open")
+private func wfmFilmcraftIsOpen() -> Int32
+
+final class FilmcraftEmbeddedBridge: NSObject, FlutterPlugin {
+  private var hostWindow: UIWindow?
+
+  static func register(with registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: "wfm/filmcraft",
+      binaryMessenger: registrar.messenger()
+    )
+    registrar.addMethodCallDelegate(FilmcraftEmbeddedBridge(), channel: channel)
+  }
+
+  func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    switch call.method {
+    case "start":
+      guard
+        let message = call.arguments as? [String: Any],
+        let env = message["env"] as? [String: String],
+        let args = message["args"] as? [String]
+      else {
+        result(false)
+        return
+      }
+      result(start(env: env, args: args))
+    case "stop":
+      result(wfmFilmcraftStop() != 0)
+    case "isOpen":
+      let open = wfmFilmcraftIsOpen() != 0
+      if !open {
+        restoreHostWindow()
+      }
+      result(open)
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private func start(env: [String: String], args: [String]) -> Bool {
+    let launch = ["env": env, "args": args]
+    guard JSONSerialization.isValidJSONObject(launch),
+      let data = try? JSONSerialization.data(withJSONObject: launch)
+    else {
+      return false
+    }
+    let path = NSTemporaryDirectory().appendingPathComponent("wfm-filmcraft-launch.json")
+    do {
+      try data.write(to: URL(fileURLWithPath: path), options: .atomic)
+    } catch {
+      return false
+    }
+    let currentHost = UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+      .flatMap { $0.windows }
+      .first { $0.isKey }
+    guard wfmFilmcraftStart() == 0 else {
+      return false
+    }
+    configureAudioSession()
+    hostWindow = currentHost
+    return true
+  }
+
+  private func configureAudioSession() {
+    let session = AVAudioSession.sharedInstance()
+    try? session.setCategory(
+      .playAndRecord,
+      mode: .default,
+      options: [.allowBluetoothHFP, .defaultToSpeaker, .mixWithOthers]
+    )
+    try? session.setActive(true)
+  }
+
+  private func restoreHostWindow() {
+    try? AVAudioSession.sharedInstance().setActive(
+      false,
+      options: .notifyOthersOnDeactivation
+    )
+    hostWindow?.makeKeyAndVisible()
+    hostWindow = nil
+  }
+}

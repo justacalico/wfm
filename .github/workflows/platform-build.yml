@@ -48,6 +48,18 @@ jobs:
         with:
           ref: ${{ inputs.sha }}
 
+      - uses: dtolnay/rust-toolchain@stable
+        if: matrix.target == 'ios'
+        with:
+          targets: aarch64-apple-ios
+
+      - name: Cache FilmCraft iOS build
+        if: matrix.target == 'ios'
+        uses: actions/cache@v4
+        with:
+          path: .cache/filmcraft-ios
+          key: filmcraft-ios-${{ hashFiles('filmcraft/VERSION', 'filmcraft/REVISION', 'filmcraft/patches/**', 'filmcraft/patches-native/**', 'filmcraft/patches-ios/**', 'scripts/build-filmcraft-ios.sh') }}
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -66,6 +78,10 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk artifacts/android-check.apk
           cp build/app/outputs/bundle/release/app-release.aab artifacts/android-check.aab
           ls -la artifacts/
+
+      - name: Build FilmCraft iOS library
+        if: matrix.target == 'ios'
+        run: bash scripts/build-filmcraft-ios.sh --device-only
 
       - name: Build iOS unsigned
         if: matrix.target == 'ios'
