@@ -38,7 +38,7 @@ jobs:
           - target: android
             os: ubuntu-latest
           - target: ios
-            os: macos-latest
+            os: macos-26-intel
     runs-on: ${{ matrix.os }}
     env:
       VERSION: ${{ inputs.version }}
@@ -59,7 +59,7 @@ jobs:
         id: filmcraft-ios-cache
         with:
           path: .cache/filmcraft-ios
-          key: filmcraft-ios-${{ hashFiles('filmcraft/VERSION', 'filmcraft/REVISION', 'filmcraft/patches/**', 'filmcraft/patches-native/**', 'filmcraft/patches-ios/**', 'scripts/build-filmcraft-ios.sh') }}
+          key: filmcraft-ios-${{ runner.arch }}-${{ hashFiles('filmcraft/VERSION', 'filmcraft/REVISION', 'filmcraft/patches/**', 'filmcraft/patches-native/**', 'filmcraft/patches-ios/**', 'scripts/build-filmcraft-ios.sh') }}
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -89,7 +89,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: .cache/filmcraft-ios
-          key: filmcraft-ios-${{ hashFiles('filmcraft/VERSION', 'filmcraft/REVISION', 'filmcraft/patches/**', 'filmcraft/patches-native/**', 'filmcraft/patches-ios/**', 'scripts/build-filmcraft-ios.sh') }}
+          key: filmcraft-ios-${{ runner.arch }}-${{ hashFiles('filmcraft/VERSION', 'filmcraft/REVISION', 'filmcraft/patches/**', 'filmcraft/patches-native/**', 'filmcraft/patches-ios/**', 'scripts/build-filmcraft-ios.sh') }}
 
       - name: Build iOS unsigned
         if: matrix.target == 'ios'
