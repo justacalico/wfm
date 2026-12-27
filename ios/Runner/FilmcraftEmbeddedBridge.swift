@@ -54,7 +54,9 @@ final class FilmcraftEmbeddedBridge: NSObject, FlutterPlugin {
     else {
       return false
     }
-    let path = NSTemporaryDirectory().appendingPathComponent("wfm-filmcraft-launch.json")
+    let temporaryDirectory = NSTemporaryDirectory()
+    let separator = temporaryDirectory.hasSuffix("/") ? "" : "/"
+    let path = temporaryDirectory + separator + "wfm-filmcraft-launch.json"
     do {
       try data.write(to: URL(fileURLWithPath: path), options: .atomic)
     } catch {
