@@ -206,10 +206,10 @@ index 6f9598e..144c46e 100644
              }
 diff --git a/apps/filmcraft/src/embedded.rs b/apps/filmcraft/src/embedded.rs
 new file mode 100644
-index 0000000..7d386c9
+index 0000000..3d3311a
 --- /dev/null
 +++ b/apps/filmcraft/src/embedded.rs
-@@ -0,0 +1,355 @@
+@@ -0,0 +1,358 @@
 +//! FilmCraft embedded in the WFM iOS application.
 +//!
 +//! The desktop shell spawns FilmCraft and hands the launch over in arguments and environment
@@ -223,8 +223,8 @@ index 0000000..7d386c9
 +use std::ffi::OsString;
 +use std::path::PathBuf;
 +use std::rc::Rc;
-+use std::sync::Arc;
 +use std::sync::atomic::AtomicBool;
++use std::sync::Arc;
 +use std::time::Instant;
 +
 +use eframe::UserEvent;
@@ -350,7 +350,8 @@ index 0000000..7d386c9
 +    }
 +
 +    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
-+        if self.state.borrow().stop_requested {
++        let stop = self.state.borrow().stop_requested;
++        if stop {
 +            self.close_current(event_loop);
 +            return;
 +        }
@@ -523,7 +524,9 @@ index 0000000..7d386c9
 +    crate::graphics::apply(&mut options, graphics.mode(), backend_override);
 +    let created = Arc::new(AtomicBool::new(false));
 +    let creator = crate::app_creator(launch, graphics.clone(), created);
-+    let runtime = RUNTIME.with(|slot| slot.borrow().as_ref().map(|r| EmbeddedRuntime { proxy: r.proxy.clone(), state: Rc::clone(&r.state) })).ok_or("the FilmCraft event loop is not installed")?;
++    let runtime = RUNTIME
++        .with(|slot| slot.borrow().as_ref().map(|r| EmbeddedRuntime { proxy: r.proxy.clone(), state: Rc::clone(&r.state) }))
++        .ok_or("the FilmCraft event loop is not installed")?;
 +    let app = eframe::create_wgpu_native_with_proxy("FilmCraft", options, creator, runtime.proxy.clone());
 +    {
 +        let mut state = runtime.state.borrow_mut();
