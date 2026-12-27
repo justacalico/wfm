@@ -48,9 +48,9 @@ final class FilmcraftEmbeddedBridge: NSObject, FlutterPlugin {
   }
 
   private func start(env: [String: String], args: [String]) -> Bool {
-    let launch = ["env": env, "args": args]
+    let launch: [String: Any] = ["env": env, "args": args]
     guard JSONSerialization.isValidJSONObject(launch),
-      let data = try? JSONSerialization.data(withJSONObject: launch)
+      let data = try? JSONSerialization.data(withJSONObject: launch, options: [])
     else {
       return false
     }
@@ -60,10 +60,8 @@ final class FilmcraftEmbeddedBridge: NSObject, FlutterPlugin {
     } catch {
       return false
     }
-    let currentHost = UIApplication.shared.connectedScenes
-      .compactMap { $0 as? UIWindowScene }
-      .flatMap { $0.windows }
-      .first { $0.isKey }
+    let windowScenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    let currentHost = windowScenes.flatMap { $0.windows }.first { $0.isKeyWindow }
     guard wfmFilmcraftStart() == 0 else {
       return false
     }
