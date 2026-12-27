@@ -206,7 +206,7 @@ index 6f9598e..144c46e 100644
              }
 diff --git a/apps/filmcraft/src/embedded.rs b/apps/filmcraft/src/embedded.rs
 new file mode 100644
-index 0000000..3d3311a
+index 0000000..a3cc173
 --- /dev/null
 +++ b/apps/filmcraft/src/embedded.rs
 @@ -0,0 +1,358 @@
@@ -223,8 +223,8 @@ index 0000000..3d3311a
 +use std::ffi::OsString;
 +use std::path::PathBuf;
 +use std::rc::Rc;
-+use std::sync::atomic::AtomicBool;
 +use std::sync::Arc;
++use std::sync::atomic::AtomicBool;
 +use std::time::Instant;
 +
 +use eframe::UserEvent;
