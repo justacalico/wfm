@@ -1563,6 +1563,39 @@ void main() {
     expect(find.text('Update check failed'), findsOneWidget);
   });
 
+  testWidgets('experimental native FilmCraft toggles persist', (t) async {
+    installApi(extra: {'GET *': (_) => []});
+    Prefs.i.resetForTesting();
+    isIosForTesting = true;
+    addTearDown(() => isIosForTesting = null);
+    await t.binding.setSurfaceSize(const Size(900, 1100));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await goSettings(t);
+    expect(find.text('Experimental', skipOffstage: false), findsOneWidget);
+
+    final ipad = find.widgetWithText(
+      SwitchListTile,
+      'Native FilmCraft for iPadOS',
+    );
+    await scrollTo(t, ipad);
+    await t.tap(ipad);
+    await settle(t);
+    expect(Prefs.i.getBool('nativeFilmcraftIpadOS'), isTrue);
+
+    final phone = find.widgetWithText(
+      SwitchListTile,
+      'Native FilmCraft for iOS',
+    );
+    await scrollTo(t, phone);
+    await t.tap(phone);
+    await settle(t);
+    expect(Prefs.i.getBool('nativeFilmcraftIOS'), isTrue);
+    await Prefs.i.settleForTesting();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool('nativeFilmcraftIpadOS'), isTrue);
+    expect(prefs.getBool('nativeFilmcraftIOS'), isTrue);
+  });
+
   testWidgets('editors external toggle persists the preference', (t) async {
     installApi(extra: {'GET *': (_) => []});
     await t.binding.setSurfaceSize(const Size(1000, 900));

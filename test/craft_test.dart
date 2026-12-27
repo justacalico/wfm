@@ -761,6 +761,31 @@ void main() {
       expect(runner.runs, isEmpty);
     });
 
+    test('open can use an embedded spawn without a binary', () async {
+      store.files['project.fcproj'] = utf8.encode('{}');
+      store.revs['project.fcproj'] = 1;
+      final embeddedProc = _Proc();
+      String? exe;
+      final run = await runner.open(
+        'filmcraft',
+        pid,
+        dir,
+        'embedded-filmcraft',
+        exeRequired: false,
+        spawn: (e, a, {workingDirectory, env}) async {
+          exe = e;
+          File(env!['WFM_READY_FILE']!).createSync(recursive: true);
+          return embeddedProc;
+        },
+        takeOver: (_) async => false,
+        lockLost: (_) {},
+      );
+      expect(exe, 'embedded-filmcraft');
+      embeddedProc.done.complete(0);
+      await run.done.future;
+      expect(runner.runs, isEmpty);
+    });
+
     test(
       'a push-requested marker uploads without waiting for the scanner',
       () async {

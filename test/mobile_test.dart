@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wfm/api.dart';
 import 'package:wfm/main.dart';
 import 'package:wfm/platform.dart';
+import 'package:wfm/prefs.dart';
 import 'package:wfm/projects.dart';
 import 'package:wfm/settings.dart';
 import 'helpers.dart';
@@ -25,12 +26,15 @@ void main() {
     openExternalForTesting = null;
     openEditorForTesting = null;
     pickFilesForTesting = null;
+    Prefs.i.resetForTesting();
   });
 
   tearDown(() {
     isNativeAppForTesting = null;
     isDesktopForTesting = null;
     isMobileForTesting = null;
+    isIosForTesting = null;
+    Prefs.i.resetForTesting();
   });
 
   Future<void> phone(WidgetTester t) async {
@@ -61,6 +65,37 @@ void main() {
     expect(isDesktop, isFalse);
     expect(isNativeApp, isMobile);
     isDesktopForTesting = null;
+  });
+
+  testWidgets('native FilmCraft preference follows the form factor', (
+    t,
+  ) async {
+    BuildContext? ctx;
+    Future<void> pumpSize(Size size) async {
+      await t.pumpWidget(testApp(MediaQuery(
+        data: MediaQueryData(size: size),
+        child: Builder(builder: (c) {
+          ctx = c;
+          return const SizedBox();
+        }),
+      )));
+    }
+
+    await pumpSize(const Size(800, 700));
+    expect(nativeFilmcraftEnabled(ctx!), isFalse);
+    isIosForTesting = true;
+    expect(nativeFilmcraftEnabled(ctx!), isFalse);
+    Prefs.i.set('nativeFilmcraftIpadOS', true);
+    expect(nativeFilmcraftEnabled(ctx!), isTrue);
+    Prefs.i.set('nativeFilmcraftIpadOS', false);
+    Prefs.i.set('nativeFilmcraftIOS', true);
+    expect(nativeFilmcraftEnabled(ctx!), isFalse);
+
+    await pumpSize(const Size(400, 800));
+    expect(nativeFilmcraftEnabled(ctx!), isTrue);
+    Prefs.i.set('nativeFilmcraftIOS', false);
+    Prefs.i.set('nativeFilmcraftIpadOS', true);
+    expect(nativeFilmcraftEnabled(ctx!), isFalse);
   });
 
   testWidgets('openEditor is a no-op on mobile', (t) async {

@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wfm/api.dart';
 import 'package:wfm/connect.dart';
+import 'package:wfm/craft/embedded.dart';
 import 'package:wfm/craft/log.dart';
 import 'package:wfm/craft/runner.dart';
 import 'package:wfm/craft/sync.dart';
@@ -16,6 +17,7 @@ import 'package:wfm/l10n/app_localizations_en.dart';
 import 'package:wfm/main.dart';
 import 'package:wfm/native_media_player.dart';
 import 'package:wfm/platform_io.dart';
+import 'package:wfm/prefs.dart';
 import 'package:wfm/updater.dart';
 import 'package:wfm/youtube_embed.dart';
 import 'package:window_manager/window_manager.dart';
@@ -70,6 +72,9 @@ void main() {
     isNativeAppForTesting = null;
     isDesktopForTesting = null;
     isMobileForTesting = null;
+    isIosForTesting = null;
+    embeddedFilmcraftSpawnForTesting = null;
+    Prefs.i.resetForTesting();
     resetPreloadsForTesting();
   });
 
@@ -721,6 +726,62 @@ void main() {
     expect(spawned, isNotNull);
     expect(spawned!.first, '${tmp.path}/wfm-filmcraft');
     expect(spawned![1], endsWith('project.fcproj'));
+    expect(find.byType(AlertDialog), findsNothing);
+    proc.done.complete(0);
+    for (var i = 0;
+        i < 50 && (craftRunnerForTesting?.runs.isNotEmpty ?? false);
+        i++) {
+      await drainIo(t, 1);
+    }
+    expect(craftRunnerForTesting!.runs, isEmpty);
+  });
+
+  testWidgets('filmcraft on iOS opens the embedded native editor', (t) async {
+    final proc = _Proc();
+    final api = installApi(extra: {
+      'POST /api/projects/p1/locks': (_) => {'acquired': true},
+      'POST /api/projects/p1/media-token': (_) => {'token': 'scoped'},
+      'GET /api/projects/p1/manifest': (_) => [
+            {
+              'name': 'project.fcproj',
+              'path': 'project.fcproj',
+              'type': 'file',
+              'rev': 'r1',
+              'size': 2,
+              'modified': 0
+            }
+          ],
+      'GET /api/projects/p1/download': (_) =>
+          http.Response.bytes('{}'.codeUnits, 200),
+    });
+    isMobileForTesting = true;
+    isIosForTesting = true;
+    Prefs.i.set('nativeFilmcraftIpadOS', true);
+    String? exe;
+    List<String>? args;
+    Map<String, String>? seenEnv;
+    embeddedFilmcraftSpawnForTesting = (e, a, {workingDirectory, env}) async {
+      exe = e;
+      args = a;
+      seenEnv = env;
+      File(env!['WFM_READY_FILE']!).createSync(recursive: true);
+      return proc;
+    };
+    craftRunnerForTesting = CraftRunner(api,
+        spawn: (e, a, {workingDirectory, env}) async =>
+            throw StateError('embedded spawn must win'),
+        readyTimeout: const Duration(milliseconds: 20));
+    await t.pumpWidget(launcher((ctx) =>
+        openEditor(ctx, api, '${api.baseUrl}/filmcraft/wfm.html?project=p1')));
+    await tapGo(t);
+    for (var i = 0; i < 50 && exe == null; i++) {
+      await drainIo(t, 1);
+    }
+    expect(exe, 'embedded-filmcraft');
+    expect(args![1], '--control');
+    expect(seenEnv!['FILMCRAFT_REMOTE_URL'], api.baseUrl);
+    expect(seenEnv!['FILMCRAFT_REMOTE_TOKEN'], 'scoped');
+    expect(seenEnv!['FILMCRAFT_REMOTE_PROJECT'], 'p1');
     expect(find.byType(AlertDialog), findsNothing);
     proc.done.complete(0);
     for (var i = 0;

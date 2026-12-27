@@ -255,6 +255,21 @@ void main() {
     expect(p.getBool('editorsExternal'), isTrue);
   });
 
+  test('settle waits for a newly scheduled flush', () async {
+    final bodies = <String>[];
+    installApi(extra: {
+      'PUT /api/me/preferences': (req) {
+        bodies.add(req.body);
+        return {'ok': true};
+      },
+    });
+    final done = Prefs.i.settleForTesting();
+    Prefs.i.set('theme', 1);
+    await done;
+    expect(Prefs.i.getInt('theme'), 1);
+    expect(bodies, hasLength(1));
+  });
+
   test('settle waits while a flush is still in flight', () async {
     final gate = Completer<void>();
     installApi(extra: {
