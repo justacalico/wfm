@@ -53,9 +53,10 @@ jobs:
         with:
           targets: aarch64-apple-ios
 
-      - name: Cache FilmCraft iOS build
+      - name: Restore FilmCraft iOS build cache
         if: matrix.target == 'ios'
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
+        id: filmcraft-ios-cache
         with:
           path: .cache/filmcraft-ios
           key: filmcraft-ios-${{ hashFiles('filmcraft/VERSION', 'filmcraft/REVISION', 'filmcraft/patches/**', 'filmcraft/patches-native/**', 'filmcraft/patches-ios/**', 'scripts/build-filmcraft-ios.sh') }}
@@ -82,6 +83,13 @@ jobs:
       - name: Build FilmCraft iOS library
         if: matrix.target == 'ios'
         run: bash scripts/build-filmcraft-ios.sh --device-only
+
+      - name: Save FilmCraft iOS build cache
+        if: matrix.target == 'ios' && steps.filmcraft-ios-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/filmcraft-ios
+          key: filmcraft-ios-${{ hashFiles('filmcraft/VERSION', 'filmcraft/REVISION', 'filmcraft/patches/**', 'filmcraft/patches-native/**', 'filmcraft/patches-ios/**', 'scripts/build-filmcraft-ios.sh') }}
 
       - name: Build iOS unsigned
         if: matrix.target == 'ios'
