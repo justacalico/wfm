@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.103.3 - 2026-12-27
+#### Bug Fixes
+- (**filmcraft**) 修复配音同步路径 - (1c594fb) - calico
+
+- - -
+
 ## v0.103.2 - 2026-12-23
 #### Bug Fixes
 - 支持拖动项目到文件夹路径上级位置 - (bab87f8) - 珍惜
