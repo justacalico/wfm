@@ -676,5 +676,10 @@
   "contentExternal": "Uploaded outside WFM",
   "viewOnPlatform": "View on platform",
   "reupload": "Reupload",
+  "experimentalSection": "Experimental",
+  "nativeFilmcraftIpadOS": "Native FilmCraft for iPadOS",
+  "nativeFilmcraftIpadOSHint": "Use the built-in native editor on iPad. Reopen the editor after changing this.",
+  "nativeFilmcraftIOS": "Native FilmCraft for iOS",
+  "nativeFilmcraftIOSHint": "Use the built-in native editor on iPhone. This layout is experimental.",
   "reuploadVideo": "Reupload video"
 }

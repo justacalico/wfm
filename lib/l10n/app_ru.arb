@@ -1167,5 +1167,10 @@
   "contentExternal": "Загружено вне WFM",
   "viewOnPlatform": "Открыть на платформе",
   "reupload": "Повторно загрузить",
+  "experimentalSection": "Экспериментальные функции",
+  "nativeFilmcraftIpadOS": "Нативный FilmCraft для iPadOS",
+  "nativeFilmcraftIpadOSHint": "Использовать встроенный нативный редактор на iPad. После изменения откройте редактор заново.",
+  "nativeFilmcraftIOS": "Нативный FilmCraft для iOS",
+  "nativeFilmcraftIOSHint": "Использовать встроенный нативный редактор на iPhone. Эта раскладка экспериментальная.",
   "reuploadVideo": "Повторная загрузка видео"
 }

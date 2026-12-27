@@ -19,6 +19,8 @@ class Prefs {
     'localAutoClear',
     'localAutoClearDays',
     'clientRenderLowImpact',
+    'nativeFilmcraftIpadOS',
+    'nativeFilmcraftIOS',
   };
 
   final _pending = <String, Object?>{};
@@ -209,9 +211,15 @@ class Prefs {
 
   @visibleForTesting
   Future<void> settleForTesting() async {
-    await Future.delayed(Duration.zero);
+    await Future.value();
     while (_scheduled || _inFlight != null) {
-      await Future.delayed(Duration.zero);
+      final inFlight = _inFlight;
+      if (inFlight == null) {
+        await Future.value();
+      } else {
+        await inFlight;
+        await Future.value();
+      }
     }
     await _persisting;
   }
