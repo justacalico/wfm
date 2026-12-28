@@ -43,7 +43,7 @@ index 7fd9f3a9..3ad954e9 100644
  #[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
  fn init_native(app_name: &str, native_options: &mut NativeOptions) -> Renderer {
 diff --git a/crates/eframe/src/native/run.rs b/crates/eframe/src/native/run.rs
-index e42b4582..36c3c616 100644
+index e42b4582..77964b94 100644
 --- a/crates/eframe/src/native/run.rs
 +++ b/crates/eframe/src/native/run.rs
 @@ -1,9 +1,11 @@
@@ -59,10 +59,12 @@ index e42b4582..36c3c616 100644
      window::WindowId,
  };
  
-@@ -95,16 +97,29 @@ struct WinitAppWrapper<T: WinitApp> {
+@@ -95,16 +97,33 @@ struct WinitAppWrapper<T: WinitApp> {
      winit_app: T,
      return_result: Result<(), crate::Error>,
      run_and_return: bool,
++    #[cfg(target_os = "ios")]
++    redraw_cycle: bool,
 +    closed: Option<Rc<Cell<bool>>>,
 +    start_error: Option<Rc<RefCell<Option<String>>>>,
  }
@@ -84,12 +86,14 @@ index e42b4582..36c3c616 100644
              winit_app,
              return_result: Ok(()),
              run_and_return,
++            #[cfg(target_os = "ios")]
++            redraw_cycle: false,
 +            closed,
 +            start_error,
          }
      }
  
-@@ -170,12 +185,20 @@ impl<T: WinitApp> WinitAppWrapper<T> {
+@@ -170,12 +189,20 @@ impl<T: WinitApp> WinitAppWrapper<T> {
              EventResult::CloseRequested => {
                  // The windows need to be dropped whilst the event loop is running to allow for proper cleanup.
                  self.winit_app.save_and_destroy();
@@ -110,7 +114,45 @@ index e42b4582..36c3c616 100644
              exit = true;
              self.return_result = Err(err);
          }
-@@ -531,6 +554,43 @@ pub fn create_wgpu<'a>(
+@@ -213,6 +240,13 @@ impl<T: WinitApp> WinitAppWrapper<T> {
+                     return true; // not yet ready
+                 }
+ 
++                // winit's iOS state machine panics when a redraw is queued before the
++                // current redraw batch has finished.
++                #[cfg(target_os = "ios")]
++                if self.redraw_cycle {
++                    return true;
++                }
++
+                 if let Some(window) = self.winit_app.window(*window_id) {
+                     // On Windows, invisible windows don't receive RedrawRequested
+                     // events, so pending viewport commands (e.g. Visible(true)) would
+@@ -399,6 +433,11 @@ impl<T: WinitApp> ApplicationHandler<UserEvent> for WinitAppWrapper<T> {
+     }
+ 
+     fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: winit::event::StartCause) {
++        #[cfg(target_os = "ios")]
++        {
++            self.redraw_cycle = false;
++        }
++
+         if let winit::event::StartCause::ResumeTimeReached { .. } = cause {
+             log::trace!("Woke up to check next_repaint_time");
+         }
+@@ -414,6 +453,11 @@ impl<T: WinitApp> ApplicationHandler<UserEvent> for WinitAppWrapper<T> {
+     ) {
+         profiling::function_scope!(egui_winit::short_window_event_description(&event));
+ 
++        #[cfg(target_os = "ios")]
++        if matches!(&event, winit::event::WindowEvent::RedrawRequested) {
++            self.redraw_cycle = true;
++        }
++
+         // Nb: Make sure this guard is dropped after this function returns.
+         event_loop_context::with_event_loop_context(event_loop, move || {
+             let event_result = match event {
+@@ -531,6 +575,43 @@ pub fn create_wgpu<'a>(
      WinitAppWrapper::new(wgpu_eframe, true)
  }
  
@@ -154,7 +196,7 @@ index e42b4582..36c3c616 100644
  // ----------------------------------------------------------------------------
  
  /// A proxy to the eframe application that implements [`ApplicationHandler`].
-@@ -540,6 +600,8 @@ pub fn create_wgpu<'a>(
+@@ -540,6 +621,8 @@ pub fn create_wgpu<'a>(
  pub struct EframeWinitApplication<'a> {
      wrapper: Box<dyn ApplicationHandler<UserEvent> + 'a>,
      control_flow: ControlFlow,
@@ -163,15 +205,15 @@ index e42b4582..36c3c616 100644
  }
  
  impl ApplicationHandler<UserEvent> for EframeWinitApplication<'_> {
-@@ -596,9 +658,36 @@ impl<'a> EframeWinitApplication<'a> {
+@@ -596,9 +679,36 @@ impl<'a> EframeWinitApplication<'a> {
          Self {
              wrapper: Box::new(app),
              control_flow: ControlFlow::default(),
 +            closed: None,
 +            start_error: None,
-         }
-     }
- 
++        }
++    }
++
 +    pub(crate) fn with_close_state<T: ApplicationHandler<UserEvent> + 'a>(
 +        app: T,
 +        closed: Rc<Cell<bool>>,
@@ -182,9 +224,9 @@ index e42b4582..36c3c616 100644
 +            control_flow: ControlFlow::default(),
 +            closed: Some(closed),
 +            start_error: Some(start_error),
-+        }
-+    }
-+
+         }
+     }
+ 
 +    /// Whether the root viewport has closed and its windows have been destroyed.
 +    pub fn is_closed(&self) -> bool {
 +        self.closed.as_ref().is_some_and(|closed| closed.get())
