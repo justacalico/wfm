@@ -251,3 +251,31 @@ index 2880c369..ddc201ec 100644
  
      let window = egui_winit::create_window(egui_ctx, event_loop, &viewport_builder)?;
      epi_integration::apply_window_settings(&window, window_settings);
+diff --git a/crates/egui-wgpu/src/setup.rs b/crates/egui-wgpu/src/setup.rs
+index 3c9ceae5..064562a1 100644
+--- a/crates/egui-wgpu/src/setup.rs
++++ b/crates/egui-wgpu/src/setup.rs
+@@ -264,14 +264,17 @@ impl WgpuSetupCreateNew {
+                     wgpu::Limits::default()
+                 };
+ 
++                let required_limits = wgpu::Limits {
++                    // When using a depth buffer, we have to be able to create a texture
++                    // large enough for the entire surface, and we want to support 4k+ displays.
++                    max_texture_dimension_2d: 8192,
++                    ..base_limits
++                }
++                .or_worse_values_from(&adapter.limits());
++
+                 wgpu::DeviceDescriptor {
+                     label: Some("egui wgpu device"),
+-                    required_limits: wgpu::Limits {
+-                        // When using a depth buffer, we have to be able to create a texture
+-                        // large enough for the entire surface, and we want to support 4k+ displays.
+-                        max_texture_dimension_2d: 8192,
+-                        ..base_limits
+-                    },
++                    required_limits,
+                     ..Default::default()
+                 }
+             }),
