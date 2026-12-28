@@ -1392,9 +1392,19 @@ void main() {
         }),
       )..baseUrl = 'http://test';
       final stuck = _Proc();
+      File('${dir.path}/.wfm/editor-error')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('stale');
+      final embeddedState = File('${dir.path}/.wfm/editor-state')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('stale');
+      final openLog = CraftLog('filmcraft:p1');
       final r2 = CraftRunner(
         api2,
-        spawn: (e, a, {workingDirectory, env}) async => stuck,
+        spawn: (e, a, {workingDirectory, env}) async {
+          embeddedState.writeAsStringSync('wake-sent');
+          return stuck;
+        },
         readyTimeout: const Duration(milliseconds: 50),
       );
       await expectLater(
@@ -1405,6 +1415,7 @@ void main() {
           exe.path,
           takeOver: (_) async => false,
           lockLost: (_) {},
+          log: openLog,
         ),
         throwsStateError,
       );
@@ -1412,6 +1423,62 @@ void main() {
       expect(stuck.killed, isTrue);
       expect(releases, 1);
       expect(r2.runs, isEmpty);
+      expect(openLog.lines.any((l) => l.contains('embedded error:')), isFalse);
+      expect(openLog.lines.any((l) => l.contains('embedded state: wake-sent')),
+          isTrue);
+    });
+
+    test('an embedded editor error fails startup early', () async {
+      var releases = 0;
+      final api2 = Api(
+        FakeClient({
+          'POST /api/projects/p1/media-token': (_) => {'token': 'scoped'},
+          'POST /api/projects/p1/locks': (_) => {'acquired': true},
+          'DELETE /api/projects/p1/locks': (_) {
+            releases++;
+            return {'ok': true};
+          },
+          'GET /api/projects/p1/manifest': (_) => [],
+        }),
+      )..baseUrl = 'http://test';
+      final stuck = _Proc();
+      final embeddedError = File('${dir.path}/.wfm/editor-error');
+      final embeddedState = File('${dir.path}/.wfm/editor-state');
+      final openLog = CraftLog('filmcraft:p1');
+      final r2 = CraftRunner(
+        api2,
+        spawn: (e, a, {workingDirectory, env}) async {
+          embeddedError.writeAsStringSync('metal unavailable');
+          embeddedState.writeAsStringSync('app-created');
+          return stuck;
+        },
+        readyTimeout: const Duration(seconds: 5),
+      );
+      await expectLater(
+        r2.open(
+          'filmcraft',
+          pid,
+          dir,
+          exe.path,
+          takeOver: (_) async => false,
+          lockLost: (_) {},
+          log: openLog,
+        ),
+        throwsA(predicate((e) =>
+            e is StateError &&
+            e.message == 'embedded editor failed during startup')),
+      );
+      await stuck.done.future.timeout(const Duration(seconds: 5));
+      expect(stuck.killed, isTrue);
+      expect(releases, 1);
+      expect(r2.runs, isEmpty);
+      expect(
+          openLog.lines
+              .any((l) => l.contains('embedded error: metal unavailable')),
+          isTrue);
+      expect(
+          openLog.lines.any((l) => l.contains('embedded state: app-created')),
+          isTrue);
     });
 
     test('an editor that readies after spawn still opens', () async {

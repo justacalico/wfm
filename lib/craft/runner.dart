@@ -354,7 +354,13 @@ class CraftRunner {
       log.add(
           'spawn $exe "${doc.path}"${dataDir == null ? '' : ' dataDir=$dataDir'}');
       final readyFile = File(p.join(checkoutDir.path, '.wfm', 'editor-ready'));
-      if (readyFile.existsSync()) await readyFile.delete();
+      final embeddedError =
+          File(p.join(checkoutDir.path, '.wfm', 'editor-error'));
+      final embeddedState =
+          File(p.join(checkoutDir.path, '.wfm', 'editor-state'));
+      for (final f in [readyFile, embeddedError, embeddedState]) {
+        if (f.existsSync()) await f.delete();
+      }
       var controlPort = 0;
       var controlToken = '';
       var aiControlFile = '';
@@ -408,6 +414,8 @@ class CraftRunner {
           if (gate.isCompleted) return;
           if (readyFile.existsSync()) {
             gate.complete('ready');
+          } else if (embeddedError.existsSync()) {
+            gate.complete('embedded-error');
           } else if (!proc.alive) {
             gate.complete('dead');
           }
@@ -428,9 +436,20 @@ class CraftRunner {
         log.add(up == 'timeout'
             ? 'editor did not open in ${readyTimeout.inSeconds}s'
             : 'editor exited during startup ($up)');
-        if (up == 'timeout') {
+        for (final diagnostic in [
+          (embeddedError, 'embedded error'),
+          (embeddedState, 'embedded state'),
+        ]) {
+          final file = diagnostic.$1;
+          if (!file.existsSync()) continue;
+          final text = (await file.readAsString()).trim();
+          if (text.isNotEmpty) log.add('${diagnostic.$2}: $text');
+        }
+        if (up == 'timeout' || up == 'embedded-error') {
           proc.kill();
-          throw StateError('editor did not open in ${readyTimeout.inSeconds}s');
+          throw StateError(up == 'timeout'
+              ? 'editor did not open in ${readyTimeout.inSeconds}s'
+              : 'embedded editor failed during startup');
         }
         throw CraftOpenException('exited');
       }

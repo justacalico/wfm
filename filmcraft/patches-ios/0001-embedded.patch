@@ -1,5 +1,5 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index d23b744..05c1316 100644
+index d23b7446..05c13168 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -1906,6 +1906,7 @@ dependencies = [
@@ -39,7 +39,7 @@ index d23b744..05c1316 100644
  version = "0.20.1"
 diff --git a/apps/filmcraft-ios/Cargo.toml b/apps/filmcraft-ios/Cargo.toml
 new file mode 100644
-index 0000000..7ab13d3
+index 00000000..7ab13d3b
 --- /dev/null
 +++ b/apps/filmcraft-ios/Cargo.toml
 @@ -0,0 +1,24 @@
@@ -69,7 +69,7 @@ index 0000000..7ab13d3
 +filmcraft = { path = "../filmcraft" }
 diff --git a/apps/filmcraft-ios/src/lib.rs b/apps/filmcraft-ios/src/lib.rs
 new file mode 100644
-index 0000000..91140f0
+index 00000000..91140f0c
 --- /dev/null
 +++ b/apps/filmcraft-ios/src/lib.rs
 @@ -0,0 +1,57 @@
@@ -130,8 +130,163 @@ index 0000000..91140f0
 +pub extern "C" fn wfm_filmcraft_is_open() -> i32 {
 +    guarded(open_inner)
 +}
+diff --git a/apps/filmcraft-web/src/range_fetch.rs b/apps/filmcraft-web/src/range_fetch.rs
+new file mode 100644
+index 00000000..0ffd62c4
+--- /dev/null
++++ b/apps/filmcraft-web/src/range_fetch.rs
+@@ -0,0 +1,67 @@
++//! Remote-media fetch policy (pure, so it is tested natively in `tests/it/range_fetch.rs`;
++//! the fetches themselves live in [`crate::fs`]).
++//!
++//! The playhead's window is fetched first. A phone MOV stores its index (`moov`) at
++//! the end, so the tail is requested first, then the bytes under the playhead.
++//! Anything else waits until those reads are idle.
++
++/// Milliseconds one ranged fetch may take before it is aborted.
++pub const TIMEOUT_MS: i32 = 12_000;
++
++/// Delays (ms) slept before each retry of a failed ranged fetch.
++pub const RETRY_DELAYS_MS: [i32; 2] = [200, 800];
++
++/// Bytes per remote range. One megabyte is enough of a GOP to paint and short
++/// enough that the first picture does not wait on a multi-megabyte round trip.
++pub const REMOTE_CHUNK: u64 = 1 << 20;
++
++/// Chunks kept queued ahead of a read. 16 MiB is a couple of seconds of heavy
++/// 4K, which is the buffer playback holds so decode never waits.
++pub const REMOTE_AHEAD: u64 = 16;
++
++/// Range reads in flight at once. Browsers allow six connections to a host.
++pub const REMOTE_PARALLEL: usize = 6;
++
++/// A file at or under this is fetched in full as soon as it is registered.
++/// Larger takes only warm the tail and a short window; the playhead pulls the rest.
++pub const WARM_WHOLE_MAX: u64 = 16 << 20;
++
++/// The bytes of `body` holding chunk `[a, b)`: the body itself when the answer is exactly the
++/// range asked for (`206`, or `200` from a host honoring the `start`/`end` params), or the
++/// `[a, b)` slice of a whole-file answer (a browser or proxy dropped the range). `Err` when the
++/// body cannot hold the chunk at all.
++pub fn chunk_bytes(body: Vec<u8>, a: u64, b: u64) -> Result<Vec<u8>, String> {
++    let want = b.saturating_sub(a) as usize;
++    if body.len() == want {
++        return Ok(body);
++    }
++    let (a, b) = (a as usize, b as usize);
++    if b <= body.len() {
++        return Ok(body[a..b].to_vec());
++    }
++    Err(format!("{} bytes cannot hold [{a}..{b})", body.len()))
++}
++
++/// Chunk indexes to fetch the moment a remote file is registered.
++/// The last chunk is first (the `moov` of a non-faststart MOV), then chunk 0, then
++/// the body. `whole_max` files are listed completely. Anything bigger gets the tail
++/// plus `ahead` chunks from the start.
++pub fn warm_order(size: u64, chunk: u64, whole_max: u64, ahead: u64) -> Vec<u64> {
++    if size == 0 || chunk == 0 {
++        return Vec::new();
++    }
++    let n = size.div_ceil(chunk);
++    let mut out = Vec::new();
++    let mut push = |i: u64| {
++        if i < n && !out.contains(&i) {
++            out.push(i);
++        }
++    };
++    push(n - 1);
++    push(0);
++    let last = if size <= whole_max { n } else { ahead.min(n) };
++    for i in 0..last {
++        push(i);
++    }
++    out
++}
+diff --git a/apps/filmcraft-web/tests/it/range_fetch.rs b/apps/filmcraft-web/tests/it/range_fetch.rs
+new file mode 100644
+index 00000000..da3cd012
+--- /dev/null
++++ b/apps/filmcraft-web/tests/it/range_fetch.rs
+@@ -0,0 +1,76 @@
++//! Tests for [`range_fetch`]: carving a chunk out of the answer and the bounded retry policy.
++
++#[path = "../../src/range_fetch.rs"]
++mod rules;
++
++use rules::{chunk_bytes, warm_order, REMOTE_AHEAD, REMOTE_CHUNK, REMOTE_PARALLEL, RETRY_DELAYS_MS, TIMEOUT_MS, WARM_WHOLE_MAX};
++
++#[test]
++fn an_exact_chunk_answer_is_used_as_is() {
++    let body: Vec<u8> = (0..16).collect();
++    assert_eq!(chunk_bytes(body.clone(), 0, 16), Ok(body));
++    let tail: Vec<u8> = (0..7).collect();
++    assert_eq!(chunk_bytes(tail.clone(), 9, 16), Ok(tail), "a tail chunk is shorter");
++}
++
++#[test]
++fn a_whole_file_answer_is_sliced() {
++    let body: Vec<u8> = (0..64).collect();
++    assert_eq!(chunk_bytes(body, 8, 16), Ok((8..16).collect()));
++}
++
++#[test]
++fn a_body_too_short_for_the_chunk_fails() {
++    assert!(chunk_bytes(vec![0; 10], 8, 16).is_err());
++    assert!(chunk_bytes(Vec::new(), 0, 16).is_err());
++}
++
++#[test]
++fn an_eighty_meg_clip_warms_the_tail_then_a_short_window() {
++    let size = 80 << 20;
++    let order = warm_order(size, REMOTE_CHUNK, WARM_WHOLE_MAX, REMOTE_AHEAD);
++    let n = size.div_ceil(REMOTE_CHUNK);
++    assert!(n > REMOTE_AHEAD + 1);
++    assert_eq!(order.first().copied(), Some(n - 1), "moov sits at the end of a camera MOV");
++    assert_eq!(order.get(1).copied(), Some(0));
++    assert!(order.len() < n as usize, "the rest of the take waits for the playhead");
++    assert!(order.len() as u64 <= REMOTE_AHEAD + 1);
++    let mut sorted = order.clone();
++    sorted.sort_unstable();
++    sorted.dedup();
++    assert_eq!(sorted.len(), order.len(), "no chunk is requested twice");
++}
++
++#[test]
++fn a_long_take_warms_the_tail_and_a_playback_window_only() {
++    let size = WARM_WHOLE_MAX + REMOTE_CHUNK * (REMOTE_AHEAD + 2);
++    let order = warm_order(size, REMOTE_CHUNK, WARM_WHOLE_MAX, REMOTE_AHEAD);
++    let n = size.div_ceil(REMOTE_CHUNK);
++    assert_eq!(order.first().copied(), Some(n - 1));
++    assert_eq!(order.get(1).copied(), Some(0));
++    assert!(order.len() < n as usize);
++    assert!(order.len() as u64 <= REMOTE_AHEAD + 1);
++}
++
++#[test]
++fn empty_and_tiny_files_have_a_sane_warm_order() {
++    assert!(warm_order(0, REMOTE_CHUNK, WARM_WHOLE_MAX, REMOTE_AHEAD).is_empty());
++    assert_eq!(warm_order(10, REMOTE_CHUNK, WARM_WHOLE_MAX, REMOTE_AHEAD), vec![0]);
++    assert_eq!(warm_order(REMOTE_CHUNK + 1, REMOTE_CHUNK, WARM_WHOLE_MAX, REMOTE_AHEAD), vec![1, 0]);
++}
++
++#[test]
++fn six_ranges_is_what_one_browser_host_allows() {
++    assert_eq!(REMOTE_PARALLEL, 6);
++}
++
++#[test]
++fn retries_back_off_and_still_fail_bounded() {
++    assert!(RETRY_DELAYS_MS.iter().all(|d| *d > 0));
++    assert!(
++        RETRY_DELAYS_MS.windows(2).all(|w| w[1] > w[0]),
++        "each retry waits longer than the last"
++    );
++    let worst = RETRY_DELAYS_MS.iter().sum::<i32>() + TIMEOUT_MS * (RETRY_DELAYS_MS.len() as i32 + 1);
++    assert!(worst < 3 * 60_000, "a dead server fails a chunk inside three minutes, not forever");
++}
 diff --git a/apps/filmcraft/Cargo.toml b/apps/filmcraft/Cargo.toml
-index 65c5893..5207567 100644
+index 65c58939..5207567d 100644
 --- a/apps/filmcraft/Cargo.toml
 +++ b/apps/filmcraft/Cargo.toml
 @@ -28,19 +28,16 @@ filmcraft-gpu = { workspace = true }
@@ -183,7 +338,7 @@ index 65c5893..5207567 100644
  [target.'cfg(target_os = "linux")'.dependencies]
  # Settings ▸ Appearance ▸ Sync with system: the XDG desktop portal's colour scheme. The zbus the
 diff --git a/apps/filmcraft/src/control_server.rs b/apps/filmcraft/src/control_server.rs
-index 6f9598e..144c46e 100644
+index 6f9598ee..144c46e1 100644
 --- a/apps/filmcraft/src/control_server.rs
 +++ b/apps/filmcraft/src/control_server.rs
 @@ -65,7 +65,7 @@ impl DisabledWhy {
@@ -204,12 +359,31 @@ index 6f9598e..144c46e 100644
              if !filmcraft_ui_egui::wfm_ai::enabled_at(std::path::Path::new(&path)) {
                  return Some(json!({"ok": false, "error": "AI control is disabled for this project"}));
              }
+diff --git a/apps/filmcraft/src/control_server/tests.rs b/apps/filmcraft/src/control_server/tests.rs
+index f80e0941..7ddd6164 100644
+--- a/apps/filmcraft/src/control_server/tests.rs
++++ b/apps/filmcraft/src/control_server/tests.rs
+@@ -320,8 +320,12 @@ fn unauthenticated_save_as_closes_before_any_command_runs() {
+ 
+ #[test]
+ fn authentication_is_required_on_every_request() {
+-    let input =
+-        format!("{}\n{}\n{}\n", json!({"wfmToken": TOKEN, "method": "ui.inspect"}), json!({"method": "app.quit"}), json!({"wfmToken": TOKEN, "method": "app.quit"}));
++    let input = format!(
++        "{}\n{}\n{}\n",
++        json!({"wfmToken": TOKEN, "method": "ui.inspect"}),
++        json!({"method": "app.quit"}),
++        json!({"wfmToken": TOKEN, "method": "app.quit"})
++    );
+     let (replies, calls) = run(input.as_bytes());
+     assert_eq!(calls, ["ui.inspect"]);
+     assert_eq!(replies.len(), 2);
 diff --git a/apps/filmcraft/src/embedded.rs b/apps/filmcraft/src/embedded.rs
 new file mode 100644
-index 0000000..a3cc173
+index 00000000..1dc3f86c
 --- /dev/null
 +++ b/apps/filmcraft/src/embedded.rs
-@@ -0,0 +1,358 @@
+@@ -0,0 +1,413 @@
 +//! FilmCraft embedded in the WFM iOS application.
 +//!
 +//! The desktop shell spawns FilmCraft and hands the launch over in arguments and environment
@@ -248,11 +422,20 @@ index 0000000..a3cc173
 +    window_id: Option<WindowId>,
 +    pending_resume: bool,
 +    stop_requested: bool,
++    stage: Option<&'static str>,
 +}
 +
 +impl SessionState {
 +    fn new() -> Self {
-+        Self { app: None, graphics: None, window_id: None, pending_resume: false, stop_requested: false }
++        Self { app: None, graphics: None, window_id: None, pending_resume: false, stop_requested: false, stage: None }
++    }
++
++    fn note_stage(&mut self, stage: &'static str) {
++        if self.stage == Some(stage) {
++            return;
++        }
++        self.stage = Some(stage);
++        write_editor_state(stage);
 +    }
 +}
 +
@@ -294,12 +477,17 @@ index 0000000..a3cc173
 +        state.window_id = None;
 +        state.pending_resume = false;
 +        state.stop_requested = false;
++        state.stage = None;
 +    }
 +
 +    fn finish_if_closed(&self) {
 +        let mut state = self.state.borrow_mut();
-+        if !state.app.as_ref().is_some_and(|app| app.is_closed()) {
++        let startup_error = state.app.as_ref().and_then(|app| app.startup_error());
++        if !state.app.as_ref().is_some_and(|app| app.is_closed()) && startup_error.is_none() {
 +            return;
++        }
++        if let Some(error) = startup_error {
++            write_editor_error(&error);
 +        }
 +        if let Some(graphics) = state.graphics.take() {
 +            graphics.finish();
@@ -308,12 +496,14 @@ index 0000000..a3cc173
 +        state.window_id = None;
 +        state.pending_resume = false;
 +        state.stop_requested = false;
++        state.stage = None;
 +    }
 +}
 +
 +impl ApplicationHandler<UserEvent> for EmbeddedHost {
 +    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
 +        let mut state = self.state.borrow_mut();
++        state.note_stage("resumed");
 +        state.pending_resume = false;
 +        if let Some(app) = state.app.as_mut() {
 +            app.resumed(event_loop);
@@ -325,6 +515,9 @@ index 0000000..a3cc173
 +    fn window_event(&mut self, event_loop: &ActiveEventLoop, window_id: WindowId, event: WindowEvent) {
 +        let destroyed = matches!(event, WindowEvent::Destroyed);
 +        let mut state = self.state.borrow_mut();
++        if state.window_id.is_none() {
++            state.note_stage("window-event");
++        }
 +        state.window_id = Some(window_id);
 +        if let Some(app) = state.app.as_mut() {
 +            app.window_event(event_loop, window_id, event);
@@ -337,12 +530,14 @@ index 0000000..a3cc173
 +            state.window_id = None;
 +            state.pending_resume = false;
 +            state.stop_requested = false;
++            state.stage = None;
 +        }
 +        drop(state);
 +        self.finish_if_closed();
 +    }
 +
 +    fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: StartCause) {
++        self.state.borrow_mut().note_stage("new-events");
 +        if let Some(app) = self.state.borrow_mut().app.as_mut() {
 +            app.new_events(event_loop, cause);
 +        }
@@ -350,6 +545,7 @@ index 0000000..a3cc173
 +    }
 +
 +    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
++        self.state.borrow_mut().note_stage("user-event");
 +        let stop = self.state.borrow().stop_requested;
 +        if stop {
 +            self.close_current(event_loop);
@@ -370,6 +566,7 @@ index 0000000..a3cc173
 +    }
 +
 +    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
++        self.state.borrow_mut().note_stage("about-to-wait");
 +        if let Some(app) = self.state.borrow_mut().app.as_mut() {
 +            app.about_to_wait(event_loop);
 +        }
@@ -408,6 +605,29 @@ index 0000000..a3cc173
 +
 +fn write_error(message: &str) {
 +    let _ = std::fs::write(error_path(), message);
++}
++
++fn editor_file(name: &str) -> Option<PathBuf> {
++    filmcraft_ui_egui::wfm_host::ready_file().and_then(|f| f.parent().map(|d| d.join(name)))
++}
++
++fn write_editor_error(message: &str) {
++    if let Some(path) = editor_file("editor-error") {
++        if let Some(d) = path.parent() {
++            let _ = std::fs::create_dir_all(d);
++        }
++        let _ = std::fs::write(path, message);
++    }
++}
++
++fn write_editor_state(stage: &str) {
++    if let Some(path) = editor_file("editor-state") {
++        if let Some(d) = path.parent() {
++            let _ = std::fs::create_dir_all(d);
++        }
++        let previous = std::fs::read_to_string(&path).unwrap_or_default();
++        let _ = std::fs::write(path, format!("{previous}{stage}\n"));
++    }
 +}
 +
 +fn read_launch() -> Result<(Launch, WfmHostConfig), String> {
@@ -497,7 +717,9 @@ index 0000000..a3cc173
 +fn start_inner() -> Result<(), String> {
 +    let (mut launch, host) = read_launch()?;
 +    filmcraft_ui_egui::wfm_host::set_wfm_host_config(host);
++    write_editor_state("launch-read");
 +    let runtime = ensure_runtime()?;
++    write_editor_state("runtime-installed");
 +    if runtime.state.borrow().app.is_some() {
 +        return Err("FilmCraft is already open".into());
 +    }
@@ -535,8 +757,11 @@ index 0000000..a3cc173
 +        state.pending_resume = true;
 +        state.stop_requested = false;
 +        state.window_id = None;
++        state.note_stage("app-created");
 +    }
-+    wake(&runtime)
++    wake(&runtime)?;
++    write_editor_state("wake-sent");
++    Ok(())
 +}
 +
 +pub fn start() -> Result<(), String> {
@@ -544,8 +769,12 @@ index 0000000..a3cc173
 +    if let Err(e) = &result {
 +        log::error!("embedded FilmCraft start failed: {e}");
 +        write_error(e);
++        write_editor_error(e);
 +    } else {
 +        let _ = std::fs::remove_file(error_path());
++        if let Some(path) = editor_file("editor-error") {
++            let _ = std::fs::remove_file(path);
++        }
 +    }
 +    result
 +}
@@ -569,7 +798,7 @@ index 0000000..a3cc173
 +    RUNTIME.with(|slot| slot.borrow().as_ref().is_some_and(|runtime| runtime.state.borrow().app.is_some()))
 +}
 diff --git a/apps/filmcraft/src/graphics.rs b/apps/filmcraft/src/graphics.rs
-index 22115ff..3dc4df9 100644
+index 22115ff9..3dc4df9c 100644
 --- a/apps/filmcraft/src/graphics.rs
 +++ b/apps/filmcraft/src/graphics.rs
 @@ -119,7 +119,7 @@ impl Mode {
@@ -582,53 +811,1799 @@ index 22115ff..3dc4df9 100644
  } else {
      &[Mode::Default, Mode::LowPower, Mode::Software]
 diff --git a/apps/filmcraft/src/lazy_remote.rs b/apps/filmcraft/src/lazy_remote.rs
-index 23a70b3..a9092db 100644
---- a/apps/filmcraft/src/lazy_remote.rs
+new file mode 100644
+index 00000000..c81fec33
+--- /dev/null
 +++ b/apps/filmcraft/src/lazy_remote.rs
-@@ -1051,11 +1051,7 @@ fn stage_worker(root: PathBuf, staged: Arc<std::sync::RwLock<HashMap<String, Pat
- 
- /// Shell env set → lazy services; unset → `None` and the app stays offline.
- pub fn from_env() -> Option<LazyServices> {
--    let base = std::env::var("FILMCRAFT_REMOTE_URL").ok().filter(|s| !s.is_empty())?;
--    let token = std::env::var("FILMCRAFT_REMOTE_TOKEN").ok().filter(|s| !s.is_empty())?;
--    let pid = std::env::var("FILMCRAFT_REMOTE_PROJECT").ok().filter(|s| !s.is_empty())?;
--    let root = std::env::var("FILMCRAFT_REMOTE_ROOT").ok().filter(|s| !s.is_empty())?;
--    let root = PathBuf::from(root);
+@@ -0,0 +1,1782 @@
++//! Lazy media over HTTP for the WFM desktop shell. When the shell opens a
++//! project it pulls only the document; clips stay on the server until the
++//! engine reads them. The shell signals this mode with
++//! `FILMCRAFT_REMOTE_URL`, `FILMCRAFT_REMOTE_TOKEN`,
++//! `FILMCRAFT_REMOTE_PROJECT` and `FILMCRAFT_REMOTE_ROOT`; unset, the app
++//! keeps plain filesystem services.
++
++use std::collections::{HashMap, HashSet, VecDeque};
++use std::ffi::OsStr;
++use std::io;
++use std::path::{Path, PathBuf};
++use std::sync::{Arc, Condvar, Mutex};
++
++use filmcraft_engine::{FsServices, Services};
++use filmcraft_media::reader::ByteReader;
++use filmcraft_media::sequence::FrameLoader;
++
++const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
++const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
++/// One range. Small enough that the first picture is one short fetch, large
++/// enough that a worker still moves real data. A change invalidates on-disk
++/// chunk maps; [`CHUNK_GEN`] drops caches written at another size.
++const READ_AHEAD: u64 = 1024 * 1024;
++const CHUNK_GEN: &[u8] = b"2";
++
++struct Remote {
++    agent: ureq::Agent,
++    url: String,
++    token: String,
++    root: PathBuf,
++}
++
++fn agent() -> ureq::Agent {
++    let provider = Arc::new(rustls_rustcrypto::provider());
++    ureq::Agent::config_builder()
++        .tls_config(
++            ureq::tls::TlsConfig::builder()
++                .provider(ureq::tls::TlsProvider::Rustls)
++                .root_certs(ureq::tls::RootCerts::PlatformVerifier)
++                .unversioned_rustls_crypto_provider(provider)
++                .build(),
++        )
++        .timeout_connect(Some(CONNECT_TIMEOUT))
++        .timeout_global(Some(REQUEST_TIMEOUT))
++        .max_idle_connections(32)
++        .max_idle_connections_per_host(16)
++        .build()
++        .into()
++}
++
++fn pct_encode(s: &str) -> String {
++    let mut out = String::with_capacity(s.len());
++    for b in s.as_bytes() {
++        match *b {
++            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b'/' => out.push(*b as char),
++            _ => out.push_str(&format!("%{b:02X}")),
++        }
++    }
++    out
++}
++
++impl Remote {
++    /// The download URL of a project-relative path (`Raw/A-Roll/clip.wav`).
++    fn url_for(&self, rel: &str) -> String {
++        format!("{}?path={}", self.url, pct_encode(rel))
++    }
++
++    fn get_range(&self, url: &str, offset: u64, len: usize) -> io::Result<Vec<u8>> {
++        if len == 0 {
++            return Ok(Vec::new());
++        }
++        let end = offset + len as u64 - 1;
++        let sep = if url.contains('?') { '&' } else { '?' };
++        let url = format!("{url}{sep}start={offset}&end={end}");
++        let mut resp = self
++            .agent
++            .get(&url)
++            .header("Authorization", &format!("Bearer {}", self.token))
++            .header("Range", &format!("bytes={offset}-{end}"))
++            .call()
++            .map_err(|e| io::Error::new(io::ErrorKind::Other, e.to_string()))?;
++        let buf = resp.body_mut().read_to_vec().map_err(|e| io::Error::new(io::ErrorKind::Other, e.to_string()))?;
++        Ok(ranged_bytes(buf, offset, len))
++    }
++
++    fn get_all(&self, url: &str) -> io::Result<Vec<u8>> {
++        let mut resp = self
++            .agent
++            .get(url)
++            .header("Authorization", &format!("Bearer {}", self.token))
++            .call()
++            .map_err(|e| io::Error::new(io::ErrorKind::Other, e.to_string()))?;
++        resp.body_mut().read_to_vec().map_err(|e| io::Error::new(io::ErrorKind::Other, e.to_string()))
++    }
++
++    /// Total size from the `Content-Range` header of a one-byte probe.
++    fn len(&self, url: &str) -> io::Result<u64> {
++        let resp = self
++            .agent
++            .get(url)
++            .header("Authorization", &format!("Bearer {}", self.token))
++            .header("Range", "bytes=0-0")
++            .call()
++            .map_err(|e| io::Error::new(io::ErrorKind::Other, e.to_string()))?;
++        let cr = resp.headers().get("content-range").and_then(|v| v.to_str().ok()).unwrap_or_default();
++        let total = cr.rsplit('/').next().unwrap_or_default();
++        total.parse::<u64>().map_err(|_| io::Error::new(io::ErrorKind::Other, format!("bad content-range: {cr}")))
++    }
++}
++
++/// `.wfm/chunks/<safe>`: the piecemeal copy of a media file the server holds.
++/// The sparse `*.bin` keeps fetched bytes; `*.map` is a bitmap, one bit per
++/// [`READ_AHEAD`] chunk. Both sit under `.wfm`, invisible to the checkout scan.
++fn chunk_paths(root: &Path, rel: &str) -> (PathBuf, PathBuf) {
++    let name = files_name(rel);
++    let dir = root.join(".wfm").join("chunks");
++    (dir.join(format!("{name}.bin")), dir.join(format!("{name}.map")))
++}
++
++/// The staged copy's progress bitmap, `.wfm/stage/<safe>.map`, one bit per
++/// [`READ_AHEAD`] chunk of the destination file: restart resumes instead of
++/// starting a large copy over, and the UI shades what's still owed.
++fn stage_map_path(root: &Path, rel: &str) -> PathBuf {
++    root.join(".wfm").join("stage").join(format!("{}.map", files_name(rel)))
++}
++
++struct ChunkStore {
++    bin: std::fs::File,
++    bin_path: PathBuf,
++    map: Vec<u8>,
++    map_path: PathBuf,
++    size: u64,
++}
++
++impl ChunkStore {
++    fn open(root: &Path, rel: &str, size: u64) -> io::Result<Self> {
++        let (bin_path, map_path) = chunk_paths(root, rel);
++        if let Some(dir) = bin_path.parent() {
++            std::fs::create_dir_all(dir)?;
++        }
++        let gen_path = map_path.with_extension("gen");
++        if std::fs::read(&gen_path).ok().as_deref() != Some(CHUNK_GEN) {
++            let _ = std::fs::remove_file(&bin_path);
++            let _ = std::fs::remove_file(&map_path);
++            if let Some(dir) = bin_path.parent() {
++                std::fs::create_dir_all(dir)?;
++            }
++            std::fs::write(&gen_path, CHUNK_GEN)?;
++        }
++        let map_bytes = size.div_ceil(READ_AHEAD).div_ceil(8) as usize;
++        let mut map = std::fs::read(&map_path).unwrap_or_default();
++        map.resize(map_bytes, 0);
++        map.truncate(map_bytes);
++        let bin = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(&bin_path)?;
++        bin.set_len(size)?;
++        Ok(Self { bin, bin_path, map, map_path, size })
++    }
++
++    fn has(&self, i: u64) -> bool {
++        self.map.get((i / 8) as usize).is_some_and(|b| b & (1 << (i % 8)) != 0)
++    }
++
++    /// Store a full aligned chunk and mark it present.
++    fn put(&mut self, i: u64, data: &[u8]) -> io::Result<()> {
++        use io::Seek;
++        use io::Write;
++        self.bin.seek(io::SeekFrom::Start(i * READ_AHEAD))?;
++        self.bin.write_all(data)?;
++        if let Some(b) = self.map.get_mut((i / 8) as usize) {
++            *b |= 1 << (i % 8);
++        }
++        write_map_atomic(&self.map_path, &self.map)
++    }
++}
++
++/// Replace `path` whole. A reader never sees a truncated map, which the
++/// timeline would draw as 0% for one frame.
++fn write_map_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
++    let tmp = path.with_extension("map.writing");
++    std::fs::write(&tmp, bytes)?;
++    std::fs::rename(&tmp, path)
++}
++
++/// Contiguous byte ranges a chunk bitmap marks, clipped to `size`.
++fn ranges_from_map(map: &[u8], size: u64) -> Vec<(u64, u64)> {
++    let mut out = Vec::new();
++    let mut i = 0u64;
++    while i * READ_AHEAD < size {
++        let have = map.get((i / 8) as usize).is_some_and(|b| b & (1 << (i % 8)) != 0);
++        if have {
++            let b0 = i * READ_AHEAD;
++            let mut e = i;
++            while (e + 1) * READ_AHEAD < size && map.get(((e + 1) / 8) as usize).is_some_and(|b| b & (1 << ((e + 1) % 8)) != 0) {
++                e += 1;
++            }
++            out.push((b0, ((e + 1) * READ_AHEAD).min(size)));
++            i = e + 1;
++        } else {
++            i += 1;
++        }
++    }
++    out
++}
++
++/// Parallel range workers per open file. Eight threads are waiting, but only
++/// [`PUMP_HIGH_PARALLEL`] of them fetch playhead chunks at once: a slow link
++/// that shares one pipe across eight requests finishes none of them until the
++/// whole burst is in, and the playhead then sits on a hole.
++const PUMP_WORKERS: usize = 8;
++/// Playhead ranges in flight. Two is the pair decode needs first (the `moov`
++/// chunk and the chunk under the playhead). They share the link and finish
++/// together, then the next pair starts, so the downloaded prefix stays solid.
++const PUMP_HIGH_PARALLEL: usize = 2;
++/// Chunks kept queued ahead of a read (48 * 1 MiB). Heavy 4K at ~120 Mbps
++/// eats 16 MiB in about a second, so the runway has to be longer than that.
++const PUMP_WINDOW: u64 = 8;
++/// Background ranges this close to the playhead outrank a scatter further along
++/// the file. A waveform or filmstrip probe must not spend the link while the
++/// next seconds of the playhead are still missing.
++const PUMP_NEAR: u64 = 16;
++/// Background fills run only while nothing for the playhead is queued or in
++/// flight, and then on this many workers.
++const PUMP_LOW_PARALLEL: usize = 4;
++/// Files at or under this are queued whole when the reader opens. Anything
++/// larger primes the container ends only; the rest waits for the playhead.
++const PUMP_WHOLE_MAX: u64 = 16 << 20;
++const PUMP_WAIT: std::time::Duration = std::time::Duration::from_secs(45);
++const FAILED_RETRY_AFTER: std::time::Duration = std::time::Duration::from_secs(10);
++
++/// `body` is either the exact range or a whole-file answer that ignored `Range`.
++fn ranged_bytes(mut body: Vec<u8>, offset: u64, len: usize) -> Vec<u8> {
++    if body.len() == len || len == 0 {
++        return body;
++    }
++    let start = offset as usize;
++    let end = start.saturating_add(len);
++    if end <= body.len() {
++        return body[start..end].to_vec();
++    }
++    if body.len() > len {
++        body.truncate(len);
++    }
++    body
++}
++
++/// Download order for a file of `n` chunks. Tail first, so a camera MOV's `moov`
++/// arrives before the picture, then the front, then either the whole file or one window.
++fn prime_order(n: u64, whole: bool, window: u64) -> Vec<u64> {
++    if n == 0 {
++        return Vec::new();
++    }
++    let mut out = Vec::new();
++    let mut push = |i: u64| {
++        if i < n && !out.contains(&i) {
++            out.push(i);
++        }
++    };
++    push(n - 1);
++    push(0);
++    let last = if whole { n } else { window.min(n) };
++    for i in 0..last {
++        push(i);
++    }
++    out
++}
++
++struct PumpState {
++    high: VecDeque<u64>,
++    low: VecDeque<u64>,
++    seen: HashSet<u64>,
++    ready: HashSet<u64>,
++    inflight: usize,
++    low_inflight: usize,
++    anchor: u64,
++    failed: HashMap<u64, (String, std::time::Instant)>,
++}
++
++struct PumpJob {
++    ci: u64,
++    low: bool,
++}
++
++fn near_anchor(anchor: u64, ci: u64) -> bool {
++    ci + 1 >= anchor && ci < anchor.saturating_add(PUMP_NEAR)
++}
++
++/// Next range a worker should fetch. Playhead work is capped so the earliest
++/// chunks complete before the rest of the window starts. Background work waits
++/// until that queue is empty and nothing from it is still in flight. A queued
++/// chunk far from the playhead is left for [`claim_far`].
++fn claim_job(g: &mut PumpState) -> Option<PumpJob> {
++    let high_inflight = g.inflight.saturating_sub(g.low_inflight);
++    if high_inflight < PUMP_HIGH_PARALLEL {
++        if let Some(ci) = g.high.pop_front() {
++            g.inflight += 1;
++            return Some(PumpJob { ci, low: false });
++        }
++    }
++    if high_inflight == 0 && g.high.is_empty() && g.low_inflight < PUMP_LOW_PARALLEL {
++        if let Some(pos) = g.low.iter().position(|ci| near_anchor(g.anchor, *ci)) {
++            let ci = g.low.remove(pos).unwrap();
++            g.inflight += 1;
++            g.low_inflight += 1;
++            return Some(PumpJob { ci, low: true });
++        }
++    }
++    None
++}
++
++fn claim_far(g: &mut PumpState) -> Option<PumpJob> {
++    let high_inflight = g.inflight.saturating_sub(g.low_inflight);
++    if high_inflight != 0 || !g.high.is_empty() || g.low_inflight >= PUMP_LOW_PARALLEL {
++        return None;
++    }
++    let pos = g.low.iter().enumerate().min_by_key(|(_, ci)| **ci).map(|(i, _)| i)?;
++    let ci = g.low.remove(pos).unwrap();
++    g.inflight += 1;
++    g.low_inflight += 1;
++    Some(PumpJob { ci, low: true })
++}
++
++struct MediaPump {
++    remote: Arc<Remote>,
++    url: String,
++    len: u64,
++    store: Arc<Mutex<ChunkStore>>,
++    cv: Condvar,
++    state: Mutex<PumpState>,
++}
++
++impl MediaPump {
++    fn start(remote: Arc<Remote>, url: String, len: u64, store: Arc<Mutex<ChunkStore>>) -> Arc<Self> {
++        let pump = Arc::new(Self {
++            remote,
++            url,
++            len,
++            store,
++            cv: Condvar::new(),
++            state: Mutex::new(PumpState {
++                high: VecDeque::new(),
++                low: VecDeque::new(),
++                seen: HashSet::new(),
++                ready: HashSet::new(),
++                inflight: 0,
++                low_inflight: 0,
++                anchor: 0,
++                failed: HashMap::new(),
++            }),
++        });
++        pump.prime();
++        for _ in 0..PUMP_WORKERS {
++            let worker = Arc::clone(&pump);
++            let _ = std::thread::Builder::new().name("wfm-media".into()).spawn(move || worker.run());
++        }
++        pump
++    }
++
++    fn nchunks(&self) -> u64 {
++        if self.len == 0 { 0 } else { self.len.div_ceil(READ_AHEAD) }
++    }
++
++    fn prime(&self) {
++        let order = prime_order(self.nchunks(), self.len <= PUMP_WHOLE_MAX, 3u64.min(PUMP_WINDOW));
++        for ci in order.into_iter().rev() {
++            self.push(ci, true, true);
++        }
++    }
++
++    /// Drop queued playhead work that is nowhere near `ci`. The tail chunk and
++    /// chunk 0 stay: a camera file's `moov` is at one of those two places, and
++    /// decode cannot start without it. In-flight requests are left to finish.
++    fn focus(&self, ci: u64) {
++        let n = self.nchunks();
++        if n == 0 {
++            return;
++        }
++        let end = ci.saturating_add(PUMP_WINDOW).min(n);
++        let start = ci.saturating_sub(1);
++        let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
++        g.anchor = ci;
++        let mut keep = VecDeque::new();
++        while let Some(x) = g.high.pop_front() {
++            let pin = x == 0 || x + 1 == n;
++            if pin || (x >= start && x < end) {
++                keep.push_back(x);
++            } else {
++                g.low.push_back(x);
++            }
++        }
++        g.high = keep;
++        self.cv.notify_all();
++    }
++
++    /// Queue one hole. The playhead's neighborhood comes first. Filling from
++    /// the start of the file, or a scattered probe, waits until that
++    /// neighborhood is already on disk or in flight.
++    fn seed_gap(&self) -> bool {
++        let n = self.nchunks();
++        if n == 0 {
++            return false;
++        }
++        let present: Vec<bool> = {
++            let st = self.store.lock().unwrap_or_else(|e| e.into_inner());
++            (0..n).map(|i| st.has(i)).collect()
++        };
++        let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
++        let anchor = g.anchor.min(n.saturating_sub(1));
++        let near_end = anchor.saturating_add(PUMP_NEAR).min(n);
++        let pick = {
++            let open = |i: u64| !present[i as usize] && !g.seen.contains(&i) && !g.ready.contains(&i) && !g.failed.contains_key(&i);
++            let near_open = (anchor..near_end).any(|i| !present[i as usize] && !g.ready.contains(&i) && !g.failed.contains_key(&i));
++            (anchor..near_end).find(|i| open(*i)).or_else(|| if near_open { None } else { (0..n).find(|i| open(*i)) })
++        };
++        let Some(i) = pick else {
++            return false;
++        };
++        g.seen.insert(i);
++        g.low.push_front(i);
++        self.cv.notify_all();
++        true
++    }
++
++    fn near_pending(&self) -> bool {
++        let n = self.nchunks();
++        if n == 0 {
++            return false;
++        }
++        let present: Vec<bool> = {
++            let st = self.store.lock().unwrap_or_else(|e| e.into_inner());
++            (0..n).map(|i| st.has(i)).collect()
++        };
++        let g = self.state.lock().unwrap_or_else(|e| e.into_inner());
++        let anchor = g.anchor.min(n.saturating_sub(1));
++        let near_end = anchor.saturating_add(PUMP_NEAR).min(n);
++        (anchor..near_end).any(|i| !present[i as usize] && !g.ready.contains(&i) && !g.failed.contains_key(&i))
++    }
++
++    /// `urgent` jumps the playback queue. A background caller (waveform peaks)
++    /// passes false so the chunk waits on `low` and cannot crowd out the playhead.
++    fn push(&self, ci: u64, front: bool, urgent: bool) {
++        if ci >= self.nchunks() {
++            return;
++        }
++        let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
++        if let Some((_, at)) = g.failed.get(&ci) {
++            if at.elapsed() < FAILED_RETRY_AFTER {
++                self.cv.notify_all();
++                return;
++            }
++            g.failed.remove(&ci);
++            g.seen.remove(&ci);
++        }
++        if let Some(pos) = g.high.iter().position(|x| *x == ci) {
++            if front && urgent {
++                g.high.remove(pos);
++                g.high.push_front(ci);
++            }
++            self.cv.notify_all();
++            return;
++        }
++        if let Some(pos) = g.low.iter().position(|x| *x == ci) {
++            if urgent {
++                g.low.remove(pos);
++                if front {
++                    g.high.push_front(ci);
++                } else {
++                    g.high.push_back(ci);
++                }
++            }
++            self.cv.notify_all();
++            return;
++        }
++        if g.seen.contains(&ci) {
++            self.cv.notify_all();
++            return;
++        }
++        g.seen.insert(ci);
++        if urgent {
++            if front {
++                g.high.push_front(ci);
++            } else {
++                g.high.push_back(ci);
++            }
++        } else {
++            g.low.push_back(ci);
++        }
++        self.cv.notify_all();
++    }
++
++    #[cfg(test)]
++    fn queued(&self) -> (Vec<u64>, Vec<u64>) {
++        let g = self.state.lock().unwrap_or_else(|e| e.into_inner());
++        (g.high.iter().copied().collect(), g.low.iter().copied().collect())
++    }
++
++    fn note_window(&self, ci: u64) {
++        if ci > 0 {
++            self.focus(ci - 1);
++        }
++        let end = (ci.saturating_add(PUMP_WINDOW)).min(self.nchunks());
++        for i in ci..end {
++            self.push(i, false, true);
++        }
++    }
++
++    fn has(&self, ci: u64) -> bool {
++        self.store.lock().unwrap_or_else(|e| e.into_inner()).has(ci)
++    }
++
++    /// True when the chunk is already on disk. Marks it ready so a later read
++    /// does not wait for a worker that is busy downloading something else.
++    fn mark_ready_if_cached(&self, ci: u64) -> bool {
++        {
++            let g = self.state.lock().unwrap_or_else(|e| e.into_inner());
++            if g.ready.contains(&ci) {
++                return true;
++            }
++        }
++        if !self.has(ci) {
++            return false;
++        }
++        let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
++        g.ready.insert(ci);
++        g.seen.insert(ci);
++        if let Some(pos) = g.high.iter().position(|x| *x == ci) {
++            g.high.remove(pos);
++        }
++        if let Some(pos) = g.low.iter().position(|x| *x == ci) {
++            g.low.remove(pos);
++        }
++        true
++    }
++
++    fn ensure(&self, ci: u64) -> io::Result<()> {
++        if self.mark_ready_if_cached(ci) {
++            self.note_window(ci.saturating_add(1));
++            return Ok(());
++        }
++        self.focus(ci);
++        self.push(ci, true, true);
++        self.note_window(ci.saturating_add(1));
++        self.wait_ready(ci)?;
++        self.note_window(ci.saturating_add(1));
++        Ok(())
++    }
++
++    /// Wait for `ci` without moving the playhead. A fingerprint or a container
++    /// open during import needs the head and the tail, and must not steal the
++    /// download away from whatever is playing.
++    fn fetch(&self, ci: u64) -> io::Result<()> {
++        if self.mark_ready_if_cached(ci) {
++            return Ok(());
++        }
++        self.push(ci, true, true);
++        self.wait_ready(ci)
++    }
++
++    fn wait_ready(&self, ci: u64) -> io::Result<()> {
++        let deadline = std::time::Instant::now() + PUMP_WAIT;
++        let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
++        loop {
++            if g.ready.contains(&ci) {
++                return Ok(());
++            }
++            if let Some((e, _)) = g.failed.get(&ci) {
++                return Err(io::Error::other(e.clone()));
++            }
++            let now = std::time::Instant::now();
++            if now >= deadline {
++                return Err(io::Error::new(io::ErrorKind::TimedOut, format!("media chunk {ci} timed out")));
++            }
++            let (ng, _) = self.cv.wait_timeout(g, deadline - now).unwrap_or_else(|e| e.into_inner());
++            g = ng;
++        }
++    }
++
++    fn run(self: Arc<Self>) {
++        loop {
++            let job = {
++                let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
++                loop {
++                    if let Some(job) = claim_job(&mut g) {
++                        break job;
++                    }
++                    let high_inflight = g.inflight.saturating_sub(g.low_inflight);
++                    if high_inflight == 0 && g.high.is_empty() && g.inflight == 0 {
++                        drop(g);
++                        let seeded = self.seed_gap();
++                        let hold_far = !seeded && self.near_pending();
++                        g = self.state.lock().unwrap_or_else(|e| e.into_inner());
++                        if seeded {
++                            continue;
++                        }
++                        if !hold_far {
++                            if let Some(job) = claim_far(&mut g) {
++                                break job;
++                            }
++                        }
++                    }
++                    g = self.cv.wait(g).unwrap_or_else(|e| e.into_inner());
++                }
++            };
++            let ci = job.ci;
++            if self.has(ci) {
++                let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
++                g.inflight = g.inflight.saturating_sub(1);
++                if job.low {
++                    g.low_inflight = g.low_inflight.saturating_sub(1);
++                }
++                g.ready.insert(ci);
++                self.cv.notify_all();
++                continue;
++            }
++            let cs = ci * READ_AHEAD;
++            let n = (READ_AHEAD as usize).min((self.len - cs) as usize);
++            let mut got: Option<Vec<u8>> = None;
++            let mut err = String::new();
++            for attempt in 0..3 {
++                match self.remote.get_range(&self.url, cs, n) {
++                    Ok(v) if v.len() >= n => {
++                        got = Some(v);
++                        break;
++                    }
++                    Ok(v) => err = format!("short read: {} of {n} bytes", v.len()),
++                    Err(e) => err = e.to_string(),
++                }
++                if attempt < 2 {
++                    std::thread::sleep(std::time::Duration::from_millis(200 * (attempt as u64 + 1)));
++                }
++            }
++            let stored = if let Some(v) = got { self.store.lock().unwrap_or_else(|e| e.into_inner()).put(ci, &v).is_ok() } else { false };
++            let mut g = self.state.lock().unwrap_or_else(|e| e.into_inner());
++            g.inflight = g.inflight.saturating_sub(1);
++            if job.low {
++                g.low_inflight = g.low_inflight.saturating_sub(1);
++            }
++            if stored {
++                g.ready.insert(ci);
++                g.failed.remove(&ci);
++            } else {
++                g.failed.insert(ci, (err, std::time::Instant::now()));
++            }
++            self.cv.notify_all();
++        }
++    }
++}
++
++/// A remote file whose bytes are filled by [`MediaPump`] and read from disk.
++struct ChunkedReader {
++    len: u64,
++    store: Arc<Mutex<ChunkStore>>,
++    pump: Arc<MediaPump>,
++    /// Own handle so a 4 MiB `put` on the store does not stall a decode read.
++    bin: std::fs::File,
++}
++
++fn read_exact_at(file: &std::fs::File, buf: &mut [u8], offset: u64) -> io::Result<()> {
++    #[cfg(unix)]
++    {
++        std::os::unix::fs::FileExt::read_exact_at(file, buf, offset)
++    }
++    #[cfg(windows)]
++    {
++        let (mut done, mut at) = (0usize, offset);
++        while let Some(rest) = buf.get_mut(done..).filter(|r| !r.is_empty()) {
++            match std::os::windows::fs::FileExt::seek_read(file, rest, at) {
++                Ok(0) => return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "short chunk")),
++                Ok(n) => {
++                    done += n;
++                    at += n as u64;
++                }
++                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
++                Err(e) => return Err(e),
++            }
++        }
++        Ok(())
++    }
++    #[cfg(not(any(unix, windows)))]
++    {
++        let _ = (file, buf, offset);
++        Err(io::Error::new(io::ErrorKind::Unsupported, "positional read"))
++    }
++}
++
++impl ByteReader for ChunkedReader {
++    fn len(&self) -> u64 {
++        self.len
++    }
++
++    fn read_at(&self, offset: u64, buf: &mut [u8]) -> io::Result<()> {
++        if buf.is_empty() {
++            return Ok(());
++        }
++        let end = offset.saturating_add(buf.len() as u64).min(self.len);
++        let defer = filmcraft_media::pending::deferring() || filmcraft_media::cancel::background();
++        let mut pos = offset;
++        while pos < end {
++            let ci = pos / READ_AHEAD;
++            let cs = ci * READ_AHEAD;
++            let ce = (cs + READ_AHEAD).min(self.len);
++            let b0 = pos;
++            let b1 = end.min(ce);
++            if defer {
++                if !self.pump.mark_ready_if_cached(ci) {
++                    self.pump.push(ci, false, false);
++                    return Err(filmcraft_media::pending::would_block());
++                }
++            } else if filmcraft_media::pending::quiet_reads() {
++                self.pump.fetch(ci)?;
++            } else {
++                self.pump.ensure(ci)?;
++            }
++            let piece = &mut buf[(b0 - offset) as usize..(b1 - offset) as usize];
++            if !self.pump.mark_ready_if_cached(ci) {
++                return Err(io::Error::other(format!("media chunk {ci} missing after fetch")));
++            }
++            if let Err(e) = read_exact_at(&self.bin, piece, b0) {
++                let have = self.store.lock().unwrap_or_else(|e| e.into_inner()).has(ci);
++                return Err(io::Error::other(format!("media chunk {ci} (cached {have}): {e}")));
++            }
++            pos = b1;
++        }
++        Ok(())
++    }
++}
++
++/// Where a media path's bytes come from: an HTTP range read on the server, or
++/// the local filesystem — including a `/files/` name whose project path a
++/// staged import already wrote into the checkout.
++enum Resolved {
++    Remote(String, String),
++    Local(PathBuf),
++}
++
++fn resolve(remote: &Remote, files: &HashMap<String, String>, staged: &HashMap<String, PathBuf>, path: &str) -> Resolved {
++    if Path::new(path).exists() {
++        return Resolved::Local(PathBuf::from(path));
++    }
++    if let Some(name) = files_ref(&remote.root, path) {
++        return match files.get(name) {
++            Some(rel) => resolved_rel(remote, staged, rel),
++            None => Resolved::Local(PathBuf::from(path)),
++        };
++    }
++    match Path::new(path).strip_prefix(&remote.root) {
++        Ok(rel) => resolved_rel(remote, staged, &rel.to_string_lossy().replace('\\', "/")),
++        Err(_) => Resolved::Local(PathBuf::from(path)),
++    }
++}
++
++/// The bytes for a project path: the source a stage copy still owes the
++/// checkout while the source survives, the file in the checkout once it
++/// landed, else an HTTP range read on the server.
++fn resolved_rel(remote: &Remote, staged: &HashMap<String, PathBuf>, rel: &str) -> Resolved {
++    if let Some(src) = staged.get(rel) {
++        if src.exists() {
++            return Resolved::Local(src.clone());
++        }
++        // the source left mid-copy: the dest is a sparse partial, not a file
++        if stage_map_path(&remote.root, rel).exists() {
++            return Resolved::Remote(rel.to_string(), remote.url_for(rel));
++        }
++    }
++    let local = remote.root.join(rel);
++    if local.exists() { Resolved::Local(local) } else { Resolved::Remote(rel.to_string(), remote.url_for(rel)) }
++}
++
++/// The `/files/` name `path` carries. Documents store the rooted form, but on
++/// Windows `doc_path` resolves it against the document's own root before the
++/// engine asks for the bytes: `C:\files\name` (or `\\host\share\files\name`)
++/// arrives instead of `/files/name`. The document sits at `root`, so only a
++/// prefix matching the checkout's is a `/files/` name. Anything else stays a
++/// plain path.
++fn files_ref<'a>(root: &Path, path: &'a str) -> Option<&'a str> {
++    if let Some(name) = path.strip_prefix("/files/") {
++        return Some(name);
++    }
++    use std::path::Component;
++    let mut comps = Path::new(path).components();
++    let prefix = match comps.next() {
++        Some(Component::Prefix(p)) => p,
++        _ => return None,
++    };
++    let root_prefix = match root.components().next() {
++        Some(Component::Prefix(p)) => p,
++        _ => return None,
++    };
++    if !prefix.as_os_str().eq_ignore_ascii_case(root_prefix.as_os_str()) {
++        return None;
++    }
++    if comps.next() != Some(Component::RootDir) || comps.next() != Some(Component::Normal(OsStr::new("files"))) {
++        return None;
++    }
++    match (comps.next(), comps.next()) {
++        (Some(Component::Normal(name)), None) => name.to_str(),
++        _ => None,
++    }
++}
++
++/// The `/files/` name a saved document uses for a project path (`/` and `\`
++/// become `_`), matching the name the web build registers for the same file.
++fn files_name(rel: &str) -> String {
++    rel.chars().map(|c| if c == '/' || c == '\\' { '_' } else { c }).collect()
++}
++
++/// What the shell writes to `<remote root>/.wfm/remote.json` for a lazy open:
++/// the server's folders (to rebuild as bins) and media paths.
++#[derive(Debug, Default)]
++struct RemoteIndex {
++    folders: Vec<String>,
++    media: Vec<String>,
++}
++
++fn remote_index(root: &Path) -> Option<RemoteIndex> {
++    let bytes = std::fs::read(root.join(".wfm").join("remote.json")).ok()?;
++    let v: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
++    let list = |key: &str| {
++        v.get(key).and_then(serde_json::Value::as_array).map(|a| a.iter().filter_map(|e| e.as_str().map(str::to_string)).collect()).unwrap_or_default()
++    };
++    Some(RemoteIndex { folders: list("folders"), media: list("media") })
++}
++
++/// The `/files/` names the index maps to project paths: the flattened path
++/// the web build registers, plus the bare basename documents may hold instead.
++fn index_files(ix: &RemoteIndex) -> HashMap<String, String> {
++    let mut files = HashMap::new();
++    for rel in &ix.media {
++        files.insert(files_name(rel), rel.clone());
++        if let Some(base) = rel.rsplit('/').next().filter(|b| *b != rel.as_str()) {
++            files.entry(base.to_string()).or_insert_with(|| rel.clone());
++        }
++    }
++    files
++}
++
++/// A save, import or landed stage copy: drop a marker the shell watches so
++/// the push starts now rather than on its next scan.
++fn push_marker(root: &Path) {
++    let mark = root.join(".wfm").join("push-requested");
++    let _ = std::fs::create_dir_all(mark.parent().unwrap_or(root));
++    let _ = std::fs::write(&mark, b"1");
++}
++
++/// Every file under the checkout also answers to its `/files/` name, so media
++/// staged by an import resolves even before the shell pushes it — the index
++/// only lists what the server had when the project opened. Entries already in
++/// the map are overwritten: the local copy is the newest.
++fn checkout_files(root: &Path, files: &mut HashMap<String, String>) {
++    let mut dirs = vec![root.to_path_buf()];
++    let mut visited = 0usize;
++    while let Some(dir) = dirs.pop() {
++        visited += 1;
++        if visited > 10_000 {
++            break;
++        }
++        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
++        for e in rd.flatten() {
++            let p = e.path();
++            if e.file_type().is_ok_and(|t| t.is_dir()) {
++                if e.file_name() != ".wfm" {
++                    dirs.push(p);
++                }
++            } else if let Ok(rel) = p.strip_prefix(root) {
++                let rel = rel.to_string_lossy().replace('\\', "/");
++                files.insert(files_name(&rel), rel.clone());
++                if let Some(base) = rel.rsplit('/').next().filter(|b| *b != rel.as_str()) {
++                    files.entry(base.to_string()).or_insert_with(|| rel.clone());
++                }
++            }
++        }
++    }
++}
++
++pub struct LazyServices {
++    inner: FsServices,
++    remote: Arc<Remote>,
++    files: Arc<std::sync::RwLock<HashMap<String, String>>>,
++    staged: Arc<std::sync::RwLock<HashMap<String, PathBuf>>>,
++    stage_queue: Arc<StageQueue>,
++    chunks: Arc<std::sync::RwLock<HashMap<String, Arc<std::sync::Mutex<ChunkStore>>>>>,
++    pumps: Arc<Mutex<HashMap<String, Arc<MediaPump>>>>,
++}
++
++/// Copies the stage worker still owes the checkout: `rel` (`Raw/clip.mov`) is
++/// the project path a `/files/` name maps to, its value the dropped file the
++/// bytes come from until the copy lands.
++#[derive(Default)]
++struct StageQueue {
++    queue: std::sync::Mutex<VecDeque<String>>,
++    wake: Condvar,
++}
++
++impl StageQueue {
++    fn push(&self, rel: String) {
++        self.queue.lock().unwrap_or_else(|e| e.into_inner()).push_back(rel);
++        self.wake.notify_one();
++    }
++
++    fn pop(&self) -> String {
++        let mut q = self.queue.lock().unwrap_or_else(|e| e.into_inner());
++        loop {
++            if let Some(rel) = q.pop_front() {
++                return rel;
++            }
++            q = self.wake.wait(q).unwrap_or_else(|e| e.into_inner());
++        }
++    }
++}
++
++/// `<root>/.wfm/staging.json`: the staged copies not yet landed, so a restart
++/// resumes them instead of losing the dropped file.
++fn staged_path(root: &Path) -> PathBuf {
++    root.join(".wfm").join("staging.json")
++}
++
++/// `staging.json` as `rel -> (source, size)`.
++fn staging_entries(root: &Path) -> HashMap<String, (PathBuf, u64)> {
++    let mut out = HashMap::new();
++    let Ok(bytes) = std::fs::read(staged_path(root)) else { return out };
++    let Ok(v) = serde_json::from_slice::<serde_json::Value>(&bytes) else { return out };
++    let Some(list) = v.get("staged").and_then(serde_json::Value::as_array) else { return out };
++    for e in list {
++        let Some(rel) = e.get("rel").and_then(serde_json::Value::as_str) else { continue };
++        let Some(src) = e.get("source").and_then(serde_json::Value::as_str) else { continue };
++        let size = e.get("size").and_then(serde_json::Value::as_u64).unwrap_or(0);
++        out.insert(rel.to_string(), (PathBuf::from(src), size));
++    }
++    out
++}
++
++fn save_staging(root: &Path, staged: &std::sync::RwLock<HashMap<String, PathBuf>>) {
++    let staged = staged.read().unwrap_or_else(|e| e.into_inner());
++    let list: Vec<serde_json::Value> = staged
++        .iter()
++        .map(|(rel, src)| {
++            let size = std::fs::metadata(src).map(|m| m.len()).unwrap_or(0);
++            serde_json::json!({"rel": rel, "source": src, "size": size})
++        })
++        .collect();
++    let tmp = staged_path(root).with_extension("json.tmp");
++    if std::fs::write(&tmp, serde_json::json!({"staged": list}).to_string()).is_ok() {
++        let _ = std::fs::rename(&tmp, staged_path(root));
++    }
++}
++
++/// One landed copy: the checkout gains the file, the `/files/` name then
++/// resolves to it, and the shell's push can carry it to the server.
++/// The staged copy, done a [`READ_AHEAD`] chunk at a time: the `.wfm/stage`
++/// bitmap marks landed chunks so a restart resumes, and `coverage` reads it to
++/// show the copy's progress on the clip. `Err` on any step leaves the partial
++/// dest for the next run to finish or discard.
++fn stage_copy(src: &Path, dest: &Path, root: &Path, rel: &str) -> io::Result<()> {
++    use io::{Read, Seek, Write};
++    let size = src.metadata()?.len();
++    let map_path = stage_map_path(root, rel);
++    if let Some(d) = map_path.parent() {
++        std::fs::create_dir_all(d)?;
++    }
++    let map_bytes = size.div_ceil(READ_AHEAD).div_ceil(8) as usize;
++    let gen_path = map_path.with_extension("gen");
++    let mut map = if std::fs::read(&gen_path).ok().as_deref() == Some(CHUNK_GEN) {
++        std::fs::read(&map_path).unwrap_or_default()
++    } else {
++        let _ = std::fs::write(&gen_path, CHUNK_GEN);
++        Vec::new()
++    };
++    map.resize(map_bytes, 0);
++    map.truncate(map_bytes);
++    let mut from = std::fs::File::open(src)?;
++    let mut to = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(dest)?;
++    to.set_len(size)?;
++    let chunk_count = size.div_ceil(READ_AHEAD);
++    for i in 0..chunk_count {
++        if map.get((i / 8) as usize).is_some_and(|b| b & (1 << (i % 8)) != 0) {
++            continue;
++        }
++        let off = i * READ_AHEAD;
++        let n = (READ_AHEAD as usize).min((size - off) as usize);
++        let mut data = vec![0u8; n];
++        from.seek(io::SeekFrom::Start(off))?;
++        from.read_exact(&mut data)?;
++        to.seek(io::SeekFrom::Start(off))?;
++        to.write_all(&data)?;
++        if let Some(b) = map.get_mut((i / 8) as usize) {
++            *b |= 1 << (i % 8);
++        }
++        write_map_atomic(&map_path, &map)?;
++    }
++    let _ = std::fs::remove_file(&map_path);
++    Ok(())
++}
++
++fn stage_worker(root: PathBuf, staged: Arc<std::sync::RwLock<HashMap<String, PathBuf>>>, queue: Arc<StageQueue>) {
++    loop {
++        let rel = queue.pop();
++        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
++            let job = staged.read().unwrap_or_else(|e| e.into_inner()).get(&rel).cloned();
++            let Some(src) = job else { return };
++            let dest = root.join(&rel);
++            let copied =
++                src.exists() && dest.parent().map(|d| std::fs::create_dir_all(d).is_ok()).unwrap_or(false) && stage_copy(&src, &dest, &root, &rel).is_ok();
++            if !copied && !dest.metadata().is_ok_and(|m| m.len() == src.metadata().map(|s| s.len()).unwrap_or(0)) {
++                let _ = std::fs::remove_file(&dest);
++            }
++            staged.write().unwrap_or_else(|e| e.into_inner()).remove(&rel);
++            save_staging(&root, &staged);
++            push_marker(&root);
++        }));
++    }
++}
++
++/// Shell env set → lazy services; unset → `None` and the app stays offline.
++pub fn from_env() -> Option<LazyServices> {
 +    let (base, token, pid, root) = filmcraft_ui_egui::wfm_host::remote_config()?;
-     let mut files = remote_index(&root).map(|ix| index_files(&ix)).unwrap_or_default();
-     checkout_files(&root, &mut files);
-     let mut staged = HashMap::new();
-@@ -1424,11 +1420,7 @@ fn generated_proxy(rel: &str) -> bool {
- /// startup: forced modes pin the monitor's Proxy/Raw choice. A failed fetch leaves the
- /// default, users choose.
- pub fn apply_policy(s: &mut filmcraft_engine::Session) {
--    let (Some(base), Some(token), Some(pid)) = (
--        std::env::var("FILMCRAFT_REMOTE_URL").ok().filter(|s| !s.is_empty()),
--        std::env::var("FILMCRAFT_REMOTE_TOKEN").ok().filter(|s| !s.is_empty()),
--        std::env::var("FILMCRAFT_REMOTE_PROJECT").ok().filter(|s| !s.is_empty()),
--    ) else {
++    let mut files = remote_index(&root).map(|ix| index_files(&ix)).unwrap_or_default();
++    checkout_files(&root, &mut files);
++    let mut staged = HashMap::new();
++    let queue = Arc::new(StageQueue::default());
++    for (rel, (src, size)) in staging_entries(&root) {
++        let dest_done = root.join(&rel).metadata().is_ok_and(|m| m.len() == size);
++        if src.exists() && !dest_done {
++            files.insert(files_name(&rel), rel.clone());
++            staged.insert(rel.clone(), src);
++            queue.push(rel);
++        } else if !dest_done && !src.exists() {
++            let _ = std::fs::remove_file(root.join(&rel));
++        }
++    }
++    let staged = Arc::new(std::sync::RwLock::new(staged));
++    {
++        let (root, staged, queue) = (root.clone(), staged.clone(), queue.clone());
++        std::thread::spawn(move || stage_worker(root, staged, queue));
++    }
++    Some(LazyServices {
++        inner: FsServices,
++        remote: Arc::new(Remote { agent: agent(), url: format!("{}/api/projects/{}/download", base.trim_end_matches('/'), pid), token, root }),
++        files: Arc::new(std::sync::RwLock::new(files)),
++        staged,
++        stage_queue: queue,
++        chunks: Arc::new(std::sync::RwLock::new(HashMap::new())),
++        pumps: Arc::new(Mutex::new(HashMap::new())),
++    })
++}
++
++fn import_folder(chain: &[String]) -> String {
++    let mut dirs: Vec<String> = chain.iter().map(|d| d.replace(['/', '\\', ':'], "-")).filter(|d| !d.is_empty()).collect();
++    match dirs.first().map(String::as_str) {
++        Some("Raw" | "Audio" | "Images" | "Exports") => {}
++        Some(_) => dirs.insert(0, "Raw".into()),
++        None => dirs.push("Raw".into()),
++    }
++    dirs.join("/")
++}
++
++/// `dir/name`, or `dir/name (2).ext` and so on when the first is taken — on
++/// disk or, `taken`, by an import whose copy has not landed yet.
++fn unique_name(dir: &Path, name: &str, taken: impl Fn(&Path) -> bool) -> PathBuf {
++    let (stem, ext) = match name.rsplit_once('.') {
++        Some((s, e)) if !s.is_empty() => (s.to_string(), format!(".{e}")),
++        _ => (name.to_string(), String::new()),
++    };
++    for n in 1..1000 {
++        let cand = if n == 1 { dir.join(name) } else { dir.join(format!("{stem} ({n}){ext}")) };
++        if !cand.exists() && !taken(&cand) {
++            return cand;
++        }
++    }
++    dir.join(name)
++}
++
++impl LazyServices {
++    fn resolved(&self, path: &str) -> Resolved {
++        let files = self.files.read().unwrap_or_else(|e| e.into_inner());
++        let staged = self.staged.read().unwrap_or_else(|e| e.into_inner());
++        resolve(&self.remote, &files, &staged, path)
++    }
++
++    /// The project-relative path a media path names, `/files/` name or
++    /// checkout path.
++    fn rel_of(&self, path: &str) -> Option<String> {
++        if let Some(name) = files_ref(&self.remote.root, path) {
++            let files = self.files.read().unwrap_or_else(|e| e.into_inner());
++            return files.get(name).cloned();
++        }
++        if !path.starts_with('/') {
++            return Some(path.to_string());
++        }
++        Path::new(path).strip_prefix(&self.remote.root).ok().map(|p| p.to_string_lossy().replace('\\', "/"))
++    }
++
++    fn open_remote(&self, rel: &str, url: &str, len: u64) -> io::Result<ChunkedReader> {
++        let store = self.chunk_store(rel, len)?;
++        let pump = {
++            let mut pumps = self.pumps.lock().unwrap_or_else(|e| e.into_inner());
++            if let Some(p) = pumps.get(rel) {
++                p.clone()
++            } else {
++                let p = MediaPump::start(self.remote.clone(), url.to_string(), len, Arc::clone(&store));
++                pumps.insert(rel.to_string(), Arc::clone(&p));
++                p
++            }
++        };
++        let bin_path = store.lock().unwrap_or_else(|e| e.into_inner()).bin_path.clone();
++        let bin = std::fs::OpenOptions::new().read(true).open(&bin_path)?;
++        Ok(ChunkedReader { len, store, pump, bin })
++    }
++
++    fn chunk_store(&self, rel: &str, len: u64) -> io::Result<Arc<std::sync::Mutex<ChunkStore>>> {
++        if let Some(s) = self.chunks.read().unwrap_or_else(|e| e.into_inner()).get(rel) {
++            return Ok(s.clone());
++        }
++        let mut w = self.chunks.write().unwrap_or_else(|e| e.into_inner());
++        if let Some(s) = w.get(rel) {
++            return Ok(s.clone());
++        }
++        let s = Arc::new(std::sync::Mutex::new(ChunkStore::open(&self.remote.root, rel, len)?));
++        w.insert(rel.to_string(), s.clone());
++        Ok(s)
++    }
++}
++
++impl Services for LazyServices {
++    fn read_file(&self, path: &str) -> io::Result<Vec<u8>> {
++        match self.resolved(path) {
++            Resolved::Remote(rel, url) => {
++                let data = self.remote.get_all(&url)?;
++                if let Ok(store) = self.chunk_store(&rel, data.len() as u64) {
++                    let mut st = store.lock().unwrap_or_else(|e| e.into_inner());
++                    for (i, piece) in data.chunks(READ_AHEAD as usize).enumerate() {
++                        let _ = st.put(i as u64, piece);
++                    }
++                }
++                Ok(data)
++            }
++            Resolved::Local(p) => self.inner.read_file(&p.to_string_lossy()),
++        }
++    }
++
++    fn write_file(&self, path: &str, data: &[u8]) -> io::Result<()> {
++        self.inner.write_file(path, data)
++    }
++
++    fn write_file_new(&self, path: &str, data: &[u8]) -> io::Result<()> {
++        self.inner.write_file_new(path, data)
++    }
++
++    fn file_size(&self, path: &str) -> io::Result<u64> {
++        match self.resolved(path) {
++            Resolved::Remote(_, url) => self.remote.len(&url),
++            Resolved::Local(p) => self.inner.file_size(&p.to_string_lossy()),
++        }
++    }
++
++    fn read_range(&self, path: &str, offset: u64, len: usize) -> io::Result<Vec<u8>> {
++        match self.resolved(path) {
++            Resolved::Remote(rel, url) if len > 0 => {
++                let clen = self.remote.len(&url)?;
++                let reader = self.open_remote(&rel, &url, clen)?;
++                let mut buf = vec![0u8; len];
++                reader.read_at(offset, &mut buf)?;
++                Ok(buf)
++            }
++            Resolved::Remote(..) => Ok(Vec::new()),
++            Resolved::Local(p) => self.inner.read_range(&p.to_string_lossy(), offset, len),
++        }
++    }
++
++    fn reader(&self, path: &str) -> Option<io::Result<filmcraft_media::SharedReader>> {
++        match self.resolved(path) {
++            Resolved::Remote(rel, url) => {
++                let len = match self.remote.len(&url) {
++                    Ok(l) => l,
++                    Err(e) => return Some(Err(e)),
++                };
++                match self.open_remote(&rel, &url, len) {
++                    Ok(reader) => Some(Ok(Arc::new(reader) as filmcraft_media::SharedReader)),
++                    Err(e) => Some(Err(e)),
++                }
++            }
++            Resolved::Local(p) => self.inner.reader(&p.to_string_lossy()),
++        }
++    }
++
++    /// What parts of the media are already on this machine. A file in the
++    /// checkout (or a dropped source still being staged: all of it is readable)
++    /// reports nothing; a remote file reports its `.wfm/chunks` map, a staged
++    /// copy in flight reports the chunks landed so far.
++    fn coverage(&self, path: &str) -> Option<filmcraft_engine::Coverage> {
++        let rel = self.rel_of(path)?;
++        if let Some(src) = self.staged.read().unwrap_or_else(|e| e.into_inner()).get(&rel) {
++            let size = src.metadata().map(|m| m.len()).ok()?;
++            let map = std::fs::read(stage_map_path(&self.remote.root, &rel)).unwrap_or_default();
++            return Some(filmcraft_engine::Coverage { size, ranges: ranges_from_map(&map, size) });
++        }
++        if self.remote.root.join(&rel).exists() {
++            let (bin, map) = chunk_paths(&self.remote.root, &rel);
++            let _ = std::fs::remove_file(bin);
++            let _ = std::fs::remove_file(map);
++            return None;
++        }
++        let mem = {
++            let chunks = self.chunks.read().unwrap_or_else(|e| e.into_inner());
++            chunks.get(&rel).map(|s| {
++                let st = s.lock().unwrap_or_else(|e| e.into_inner());
++                (st.map.clone(), st.size)
++            })
++        };
++        if let Some((map, size)) = mem.filter(|(_, size)| *size > 0) {
++            return Some(filmcraft_engine::Coverage { size, ranges: ranges_from_map(&map, size) });
++        }
++        let (bin_path, map_path) = chunk_paths(&self.remote.root, &rel);
++        let map = std::fs::read(&map_path).ok()?;
++        let size = std::fs::metadata(&bin_path).ok()?.len();
++        Some(filmcraft_engine::Coverage { size, ranges: ranges_from_map(&map, size) })
++    }
++
++    /// Imports must land in the synced tree under the destination bin's folder:
++    /// a file already there is left where it is, anything else is copied there;
++    /// either way the document keeps the portable `/files/` name the web build
++    /// would use. `/files/` paths are already remote references (the index
++    /// restore passes them through `file.import`), nothing stages them.
++    ///
++    /// The copy runs on the stage worker, not the caller: a large file from
++    /// slow media (a card reader, a network drive) would otherwise freeze the
++    /// import for its whole copy time. The `/files/` name maps to the project
++    /// path immediately and reads resolve to the source until the copy lands.
++    fn stage_import(&self, path: &str, folder: &[String]) -> io::Result<String> {
++        if path.starts_with("/files/") {
++            return Ok(path.to_string());
++        }
++        let src = Path::new(path);
++        let folder = import_folder(folder);
++        let rel = src.strip_prefix(&self.remote.root).ok().map(|p| p.to_string_lossy().replace('\\', "/")).filter(|r| !r.is_empty() && !r.starts_with(".wfm/"));
++        let rel = match rel {
++            Some(r) if r.rsplit_once('/').map(|(d, _)| d) == Some(folder.as_str()) => r,
++            _ => {
++                let name = src
++                    .file_name()
++                    .map(|n| n.to_string_lossy().into_owned())
++                    .filter(|n| !n.is_empty())
++                    .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, path.to_string()))?;
++                let target = self.remote.root.join(&folder);
++                std::fs::create_dir_all(&target)?;
++                let rel = {
++                    let mut files = self.files.write().unwrap_or_else(|e| e.into_inner());
++                    let dest = unique_name(&target, &name, |cand| {
++                        cand.strip_prefix(&self.remote.root).ok().is_some_and(|p| files.contains_key(&files_name(&p.to_string_lossy().replace('\\', "/"))))
++                    });
++                    let rel = format!("{folder}/{}", dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or(name));
++                    files.insert(files_name(&rel), rel.clone());
++                    rel
++                };
++                self.staged.write().unwrap_or_else(|e| e.into_inner()).insert(rel.clone(), src.to_path_buf());
++                save_staging(&self.remote.root, &self.staged);
++                self.stage_queue.push(rel.clone());
++                rel
++            }
++        };
++        self.files.write().unwrap_or_else(|e| e.into_inner()).insert(files_name(&rel), rel.clone());
++        Ok(format!("/files/{}", files_name(&rel)))
++    }
++
++    /// A save or import just changed the checkout: drop a marker the shell
++    /// watches so the push starts now rather than on its next scan.
++    fn request_push(&self) {
++        push_marker(&self.remote.root);
++    }
++
++    fn list_dir(&self, dir: &str) -> Option<io::Result<Vec<String>>> {
++        self.inner.list_dir(dir)
++    }
++
++    fn file_loader(&self) -> Option<FrameLoader> {
++        let remote = self.remote.clone();
++        let files = self.files.clone();
++        let staged = self.staged.clone();
++        Some(Arc::new(move |p: &str| {
++            let resolved = {
++                let files = files.read().unwrap_or_else(|e| e.into_inner());
++                let staged = staged.read().unwrap_or_else(|e| e.into_inner());
++                resolve(&remote, &files, &staged, p)
++            };
++            match resolved {
++                Resolved::Remote(_, url) => remote.get_all(&url),
++                Resolved::Local(f) => filmcraft_media::reader::read_regular_file(&f),
++            }
++        }))
++    }
++
++    fn list_entries(&self, dir: &str) -> Option<io::Result<Vec<filmcraft_engine::media_browser::DirEntry>>> {
++        self.inner.list_entries(dir)
++    }
++
++    fn volumes(&self) -> Vec<filmcraft_engine::media_browser::Volume> {
++        self.inner.volumes()
++    }
++
++    fn home_dir(&self) -> Option<String> {
++        self.inner.home_dir()
++    }
++}
++
++/// The bin under `root` matching the folder chain `dirs`, created piece by
++/// piece when missing: the id of the deepest bin (the root's own id for an
++/// empty chain).
++fn bin_for(root: &filmcraft_engine::project::Bin, s: &mut filmcraft_engine::Session, dirs: &[String]) -> Result<filmcraft_engine::project::BinId, String> {
++    use filmcraft_engine::project::{BinEntry, BinId};
++    let mut parent = root.id;
++    for name in dirs {
++        parent = match root.find_bin(parent).and_then(|b| {
++            b.children.iter().find_map(|c| match c {
++                BinEntry::Bin(b) if b.name == *name => Some(b.id),
++                _ => None,
++            })
++        }) {
++            Some(id) => id,
++            None => match s.execute("file.newBin", serde_json::json!({"name": name, "parent": parent.0})) {
++                Ok(v) => BinId(v.get("bin").and_then(serde_json::Value::as_u64).unwrap_or_default()),
++                Err(e) => return Err(e.to_string()),
++            },
++        };
++    }
++    Ok(parent)
++}
++
++/// `Raw/A-Roll/clip.wav` → `["Raw", "A-Roll"]`: the folder chain a media path
++/// sits in, used for its bin.
++fn dir_chain(rel: &str) -> Vec<String> {
++    rel.rsplit_once('/').map(|(d, _)| d).unwrap_or("").split('/').filter(|d| !d.is_empty()).map(str::to_string).collect()
++}
++
++/// Rebuild what the web host's open sends: the server's folders become bins,
++/// and every media file the open project does not already reference is
++/// imported under the bin matching its folder, by the `/files/` name a saved
++/// document holds for it. A document round-trips between the builds either
++/// way: a file it names resolves through the same index. Nothing to do
++/// outside a lazy open.
++fn generated_proxy(rel: &str) -> bool {
++    let lower = rel.to_ascii_lowercase();
++    lower.ends_with(".proxy.mp4") && lower.split('/').any(|part| part == "proxies")
++}
++
++/// The server's playback policy (`user`/`proxy`/`raw`), applied to the media pool once at
++/// startup: forced modes pin the monitor's Proxy/Raw choice. A failed fetch leaves the
++/// default, users choose.
++pub fn apply_policy(s: &mut filmcraft_engine::Session) {
 +    let Some((base, token, pid, _)) = filmcraft_ui_egui::wfm_host::remote_config() else {
-         return;
-     };
-     let url = format!("{}/api/projects/{}/proxy-status", base.trim_end_matches('/'), pid);
-@@ -1449,10 +1441,7 @@ pub fn apply_policy(s: &mut filmcraft_engine::Session) {
- }
- 
- pub fn restore(s: &mut filmcraft_engine::Session) {
--    let Some(root) = std::env::var_os("FILMCRAFT_REMOTE_ROOT")
--        .map(PathBuf::from)
--        .filter(|p| !p.as_os_str().is_empty())
--    else {
++        return;
++    };
++    let url = format!("{}/api/projects/{}/proxy-status", base.trim_end_matches('/'), pid);
++    let body = agent().get(&url).header("Authorization", &format!("Bearer {token}")).call().ok().and_then(|mut r| r.body_mut().read_to_vec().ok());
++    let Some(body) = body else { return };
++    let Ok(v) = serde_json::from_slice::<serde_json::Value>(&body) else { return };
++    let policy = match v.get("policy").and_then(|p| p.as_str()) {
++        Some("proxy") => 1,
++        Some("raw") => 2,
++        _ => 0,
++    };
++    s.media.set_proxy_policy(policy);
++}
++
++pub fn restore(s: &mut filmcraft_engine::Session) {
 +    let Some((_, _, _, root)) = filmcraft_ui_egui::wfm_host::remote_config() else {
-         return;
-     };
-     let Some(ix) = remote_index(&root) else {
++        return;
++    };
++    let Some(ix) = remote_index(&root) else {
++        return;
++    };
++    // A `/files/` name the document still holds but the server no longer has
++    // is a file deleted on WFM: drop the dead entry instead of asking for a
++    // relink. Entries still on a sequence are offlined by `project.delete`
++    // rather than dropped, so the edit survives.
++    let mut files = index_files(&ix);
++    checkout_files(&root, &mut files);
++    for (rel, (src, _)) in staging_entries(&root) {
++        if src.exists() {
++            files.insert(files_name(&rel), rel.clone());
++        }
++    }
++    let dead: Vec<filmcraft_engine::project::ItemId> = s
++        .project
++        .items
++        .iter()
++        .filter_map(|(id, item)| {
++            let path = match &item.kind {
++                filmcraft_engine::project::ItemKind::Media(m) => match &m.media {
++                    filmcraft_engine::project::MediaRef::File { path } => path.as_str(),
++                    _ => return None,
++                },
++                _ => return None,
++            };
++            let alive = match path.strip_prefix("/files/") {
++                Some(name) => files.contains_key(name),
++                None => Path::new(path).exists() || Path::new(path).strip_prefix(&root).ok().is_some_and(|rel| ix.media.iter().any(|m| rel == Path::new(m))),
++            };
++            (!alive).then_some(*id)
++        })
++        .collect();
++    if !dead.is_empty() {
++        s.state.project_selection = dead.clone();
++        let ids: Vec<u64> = dead.iter().map(|i| i.0).collect();
++        if let Err(e) = s.execute("project.delete", serde_json::json!({"items": ids})) {
++            log::warn!("remote index: dead media prune failed: {e}");
++        }
++        s.state.project_selection.clear();
++    }
++    for dirs in ix
++        .folders
++        .iter()
++        .map(|f| f.split('/').filter(|d| !d.is_empty()).map(str::to_string).collect::<Vec<_>>())
++        .chain(ix.media.iter().filter(|m| !generated_proxy(m)).map(|m| dir_chain(m)))
++    {
++        let proot = s.project.root.clone();
++        if let Err(e) = bin_for(&proot, s, &dirs) {
++            log::warn!("remote index: {e}");
++        }
++    }
++    for rel in &ix.media {
++        if generated_proxy(rel) {
++            continue;
++        }
++        let path = format!("/files/{}", files_name(rel));
++        let mut candidates = vec![path.clone()];
++        if let Some(base) = rel.rsplit('/').next().filter(|b| *b != rel.as_str()) {
++            candidates.push(format!("/files/{base}"));
++        }
++        candidates.push(root.join(rel).to_string_lossy().replace('\\', "/"));
++        let referenced = s.project.items.values().any(|i| match &i.kind {
++            filmcraft_engine::project::ItemKind::Media(m) => {
++                matches!(&m.media, filmcraft_engine::project::MediaRef::File { path: p } if candidates.iter().any(|c| c == p))
++            }
++            _ => false,
++        });
++        if referenced {
++            continue;
++        }
++        let dirs = dir_chain(rel);
++        let proot = s.project.root.clone();
++        let bin = match bin_for(&proot, s, &dirs) {
++            Ok(b) => b,
++            Err(e) => {
++                log::warn!("remote index: {e}");
++                continue;
++            }
++        };
++        if let Err(e) = s.execute("file.import", serde_json::json!({"paths": [path], "bin": bin.0})) {
++            log::warn!("remote index: {rel}: {e}");
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::io::{Read, Write};
++    use std::net::TcpListener;
++
++    fn reader(len: u64, store: Arc<Mutex<ChunkStore>>, pump: Arc<MediaPump>) -> ChunkedReader {
++        let bin_path = store.lock().unwrap_or_else(|e| e.into_inner()).bin_path.clone();
++        let bin = std::fs::File::open(bin_path).unwrap();
++        ChunkedReader { len, store, pump, bin }
++    }
++
++    fn staging_services(root: PathBuf) -> LazyServices {
++        LazyServices {
++            inner: FsServices,
++            remote: Arc::new(Remote { agent: agent(), url: "http://127.0.0.1/download".into(), token: String::new(), root }),
++            files: Arc::new(std::sync::RwLock::new(HashMap::new())),
++            pumps: Arc::new(Mutex::new(HashMap::new())),
++            staged: Arc::new(std::sync::RwLock::new(HashMap::new())),
++            stage_queue: Arc::new(StageQueue::default()),
++            chunks: Arc::new(std::sync::RwLock::new(HashMap::new())),
++        }
++    }
++
++    #[test]
++    fn import_folder_is_confined_to_the_media_roots() {
++        assert_eq!(import_folder(&[]), "Raw");
++        assert_eq!(import_folder(&["Selects".to_string()]), "Raw/Selects");
++        assert_eq!(import_folder(&["Raw".to_string(), "A-Roll".to_string()]), "Raw/A-Roll");
++        assert_eq!(import_folder(&["Audio".to_string(), "VA".to_string()]), "Audio/VA");
++        assert_eq!(import_folder(&["Raw".to_string(), "A/Roll".to_string()]), "Raw/A-Roll");
++    }
++
++    #[test]
++    fn staged_import_follows_the_selected_bin() {
++        let root = std::env::temp_dir().join(format!("wfm-stage-{}", std::process::id()));
++        let _ = std::fs::remove_dir_all(&root);
++        std::fs::create_dir_all(&root).unwrap();
++        let src = std::env::temp_dir().join(format!("wfm-source-{}.wav", std::process::id()));
++        std::fs::write(&src, b"wav").unwrap();
++        let services = staging_services(root.clone());
++        let folder = vec!["Raw".to_string(), "A-Roll".to_string()];
++        let staged = services.stage_import(&src.to_string_lossy(), &folder).unwrap();
++        let name = src.file_name().unwrap().to_string_lossy();
++        assert_eq!(staged, format!("/files/Raw_A-Roll_{name}"));
++        assert!(services.staged.read().unwrap_or_else(|e| e.into_inner()).contains_key(&format!("Raw/A-Roll/{name}")));
++        let _ = std::fs::remove_dir_all(&root);
++        let _ = std::fs::remove_file(&src);
++    }
++
++    #[test]
++    fn prime_order_fetches_the_tail_then_the_whole_short_file() {
++        let n = (80u64 << 20).div_ceil(READ_AHEAD);
++        let order = prime_order(n, true, PUMP_WINDOW);
++        assert_eq!(order.first().copied(), Some(n - 1));
++        assert_eq!(order.get(1).copied(), Some(0));
++        assert_eq!(order.len(), n as usize);
++    }
++
++    fn fresh_pump() -> PumpState {
++        PumpState {
++            high: VecDeque::new(),
++            low: VecDeque::new(),
++            seen: HashSet::new(),
++            ready: HashSet::new(),
++            inflight: 0,
++            low_inflight: 0,
++            anchor: 0,
++            failed: HashMap::new(),
++        }
++    }
++
++    #[test]
++    fn playhead_chunks_finish_before_the_rest_of_the_window_starts() {
++        let mut g = fresh_pump();
++        for i in 0..8 {
++            g.high.push_back(i);
++        }
++        g.low.push_back(50);
++        let mut got = Vec::new();
++        for _ in 0..8 {
++            match claim_job(&mut g) {
++                Some(job) => got.push(job.ci),
++                None => break,
++            }
++        }
++        assert_eq!(got, vec![0, 1]);
++        assert!(g.low.contains(&50));
++        g.inflight -= 1;
++        assert_eq!(claim_job(&mut g).map(|j| j.ci), Some(2));
++        assert!(g.low.contains(&50));
++    }
++
++    #[test]
++    fn scattered_chunks_wait_behind_the_playhead() {
++        let mut g = fresh_pump();
++        g.anchor = 100;
++        g.low.push_back(400);
++        g.low.push_back(108);
++        assert_eq!(claim_job(&mut g).map(|j| j.ci), Some(108));
++        assert!(claim_job(&mut g).is_none());
++        assert!(g.low.contains(&400));
++        assert_eq!(claim_far(&mut g).map(|j| j.ci), Some(400));
++    }
++
++    #[test]
++    fn background_fill_runs_only_when_the_playhead_is_idle() {
++        let mut g = fresh_pump();
++        g.low.push_back(9);
++        let job = claim_job(&mut g).unwrap();
++        assert!(job.low);
++        assert_eq!(job.ci, 9);
++        g.high.push_back(1);
++        let job = claim_job(&mut g).unwrap();
++        assert!(!job.low);
++        assert_eq!(job.ci, 1);
++    }
++
++    #[test]
++    fn prime_order_keeps_a_long_file_to_one_window() {
++        let n = 1000;
++        let order = prime_order(n, false, PUMP_WINDOW);
++        assert_eq!(order[0], n - 1);
++        assert!(order.len() as u64 <= PUMP_WINDOW + 1);
++    }
++
++    #[test]
++    fn ranged_bytes_keeps_an_exact_answer_and_slices_a_whole_file() {
++        assert_eq!(ranged_bytes(vec![1, 2, 3, 4], 0, 4), vec![1, 2, 3, 4]);
++        assert_eq!(ranged_bytes((0..20).collect(), 8, 4), vec![8, 9, 10, 11]);
++    }
++
++    #[test]
++    fn pump_reads_a_clip_from_a_local_server_without_the_caller_fetching() {
++        let body = vec![9u8; 64];
++        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
++        let port = listener.local_addr().unwrap().port();
++        let payload = body.clone();
++        std::thread::spawn(move || {
++            for _ in 0..8 {
++                let Ok((mut sock, _)) = listener.accept() else { break };
++                let mut buf = [0u8; 4096];
++                let _ = sock.read(&mut buf);
++                let header =
++                    format!("HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes 0-63/64\r\nConnection: close\r\n\r\n", payload.len());
++                let _ = sock.write_all(header.as_bytes());
++                let _ = sock.write_all(&payload);
++            }
++        });
++        let root = std::env::temp_dir().join(format!("wfm-pump-{port}"));
++        let _ = std::fs::remove_dir_all(&root);
++        std::fs::create_dir_all(&root).unwrap();
++        let url = format!("http://127.0.0.1:{port}/clip.mov");
++        let remote = Arc::new(Remote { agent: agent(), url: url.clone(), token: "t".into(), root: root.clone() });
++        let store = Arc::new(Mutex::new(ChunkStore::open(&root, "Raw/clip.mov", body.len() as u64).unwrap()));
++        let pump = MediaPump::start(remote, url, body.len() as u64, Arc::clone(&store));
++        let reader = reader(body.len() as u64, store, pump);
++        let mut out = [0u8; 64];
++        reader.read_at(0, &mut out).unwrap();
++        assert_eq!(out.as_slice(), body.as_slice());
++        let _ = std::fs::remove_dir_all(&root);
++    }
++
++    #[test]
++    fn pump_plays_four_k_then_reads_with_the_server_gone() {
++        let clip = std::path::PathBuf::from("/tmp/wfm-media/scene1-4k.MOV");
++        let file = std::fs::read(&clip).expect("4k fixture");
++        assert!(file.len() >= 80 << 20, "fixture is {} bytes", file.len());
++        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
++        let port = listener.local_addr().unwrap().port();
++        listener.set_nonblocking(true).unwrap();
++        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
++        let hits: Arc<Mutex<Vec<(u64, u64)>>> = Arc::new(Mutex::new(Vec::new()));
++        let serve_stop = Arc::clone(&stop);
++        let serve_hits = Arc::clone(&hits);
++        let serve_file = file.clone();
++        std::thread::spawn(move || {
++            while !serve_stop.load(std::sync::atomic::Ordering::Relaxed) {
++                let sock = match listener.accept() {
++                    Ok((s, _)) => s,
++                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
++                        std::thread::sleep(std::time::Duration::from_millis(5));
++                        continue;
++                    }
++                    Err(_) => break,
++                };
++                let _ = sock.set_nonblocking(false);
++                let mut sock = sock;
++                let mut buf = Vec::new();
++                let mut tmp = [0u8; 8192];
++                while !buf.windows(4).any(|w| w == b"\r\n\r\n") && buf.len() < 64 * 1024 {
++                    match sock.read(&mut tmp) {
++                        Ok(0) | Err(_) => break,
++                        Ok(n) => buf.extend_from_slice(&tmp[..n]),
++                    }
++                }
++                let req = String::from_utf8_lossy(&buf);
++                let mut start = 0u64;
++                let mut end = serve_file.len().saturating_sub(1) as u64;
++                if let Some(line) = req.lines().find(|l| l.to_ascii_lowercase().starts_with("range:")) {
++                    if let Some(spec) = line.split_once('=').map(|(_, s)| s.trim()) {
++                        if let Some((a, b)) = spec.split_once('-') {
++                            start = a.trim().parse().unwrap_or(0);
++                            end = b.trim().parse().unwrap_or(end);
++                        }
++                    }
++                }
++                end = end.min(serve_file.len().saturating_sub(1) as u64);
++                if start > end {
++                    start = 0;
++                }
++                serve_hits.lock().unwrap().push((start, end));
++                let slice = &serve_file[start as usize..=end as usize];
++                let header = format!(
++                    "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {start}-{end}/{}\r\nConnection: close\r\n\r\n",
++                    slice.len(),
++                    serve_file.len()
++                );
++                let _ = sock.write_all(header.as_bytes());
++                let _ = sock.write_all(slice);
++            }
++        });
++        let root = std::env::temp_dir().join(format!("wfm-pump-4k-{port}"));
++        let _ = std::fs::remove_dir_all(&root);
++        std::fs::create_dir_all(&root).unwrap();
++        let url = format!("http://127.0.0.1:{port}/scene%201.MOV");
++        let len = file.len() as u64;
++        let remote = Arc::new(Remote { agent: agent(), url: url.clone(), token: String::new(), root: root.clone() });
++        let store = Arc::new(Mutex::new(ChunkStore::open(&root, "Raw/A-Roll/scene 1.MOV", len).unwrap()));
++        let pump = MediaPump::start(remote, url, len, Arc::clone(&store));
++        let reader = reader(len, store, pump);
++        let mut tail = [0u8; 16];
++        reader.read_at(len - 16, &mut tail).unwrap();
++        assert_eq!(tail.as_slice(), &file[file.len() - 16..]);
++        let mut head = [0u8; 12];
++        reader.read_at(0, &mut head).unwrap();
++        assert_eq!(head.as_slice(), &file[..12]);
++        assert_eq!(&head[4..8], b"ftyp");
++        let mut off = 0u64;
++        while off < len {
++            let n = (1 << 20).min((len - off) as usize);
++            let mut buf = vec![0u8; n];
++            reader.read_at(off, &mut buf).unwrap();
++            assert_eq!(&buf[..], &file[off as usize..off as usize + n], "mismatch at {off}");
++            off += n as u64;
++        }
++        stop.store(true, std::sync::atomic::Ordering::Relaxed);
++        let ranges = hits.lock().unwrap().clone();
++        assert!(!ranges.is_empty());
++        let tail_at = len - len % READ_AHEAD;
++        let tail_start = if tail_at == len { len - READ_AHEAD } else { tail_at };
++        assert!(ranges.iter().any(|(a, _)| *a == tail_start), "tail chunk {tail_start} was never requested: {ranges:?}");
++        assert!(ranges.iter().all(|(a, b)| b.saturating_sub(*a) + 1 <= READ_AHEAD), "a range was bigger than one chunk: {ranges:?}");
++        let started = std::time::Instant::now();
++        let mut slowest = std::time::Duration::ZERO;
++        off = 0;
++        while off < len {
++            let n = (256 * 1024).min((len - off) as usize);
++            let mut buf = vec![0u8; n];
++            let t = std::time::Instant::now();
++            reader.read_at(off, &mut buf).unwrap();
++            slowest = slowest.max(t.elapsed());
++            assert_eq!(buf[0], file[off as usize]);
++            off += n as u64;
++        }
++        assert!(slowest < std::time::Duration::from_millis(200), "a cached read took {slowest:?} after the server stopped");
++        assert!(started.elapsed() < std::time::Duration::from_secs(5), "scrubbing the cached 4k take took {:?}", started.elapsed());
++        let _ = std::fs::remove_dir_all(&root);
++    }
++
++    #[test]
++    fn a_deferred_read_returns_at_once_and_stays_off_the_playhead_queue() {
++        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
++        let port = listener.local_addr().unwrap().port();
++        listener.set_nonblocking(true).unwrap();
++        let hold = Arc::new(std::sync::atomic::AtomicUsize::new(4));
++        let hold2 = Arc::clone(&hold);
++        std::thread::spawn(move || {
++            for _ in 0..32 {
++                let sock = match listener.accept() {
++                    Ok((s, _)) => s,
++                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
++                        std::thread::sleep(std::time::Duration::from_millis(5));
++                        continue;
++                    }
++                    Err(_) => break,
++                };
++                if hold2.try_update(std::sync::atomic::Ordering::Relaxed, std::sync::atomic::Ordering::Relaxed, |n| n.checked_sub(1)).is_ok() {
++                    std::thread::sleep(std::time::Duration::from_millis(800));
++                }
++                let _ = sock.set_nonblocking(false);
++                let mut sock = sock;
++                let mut buf = [0u8; 2048];
++                let _ = sock.read(&mut buf);
++                let body = b"x";
++                let header = format!("HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
++                let _ = sock.write_all(header.as_bytes());
++                let _ = sock.write_all(body);
++            }
++        });
++        let root = std::env::temp_dir().join(format!("wfm-pump-defer-{port}"));
++        let _ = std::fs::remove_dir_all(&root);
++        std::fs::create_dir_all(&root).unwrap();
++        let len = 256 * READ_AHEAD;
++        let url = format!("http://127.0.0.1:{port}/huge.mp4");
++        let remote = Arc::new(Remote { agent: agent(), url: url.clone(), token: String::new(), root: root.clone() });
++        let store = Arc::new(Mutex::new(ChunkStore::open(&root, "Raw/huge.mp4", len).unwrap()));
++        store.lock().unwrap_or_else(|e| e.into_inner()).put(40, &vec![7u8; READ_AHEAD as usize]).unwrap();
++        let pump = MediaPump::start(remote, url, len, Arc::clone(&store));
++        let rd = reader(len, store, Arc::clone(&pump));
++        let mut cached = [0u8; 4];
++        let t = std::time::Instant::now();
++        rd.read_at(40 * READ_AHEAD, &mut cached).unwrap();
++        assert_eq!(cached, [7, 7, 7, 7]);
++        assert!(t.elapsed() < std::time::Duration::from_millis(200), "cached read waited {:?}", t.elapsed());
++        filmcraft_media::pending::defer_missing(true);
++        let mut missing = [0u8; 8];
++        let t = std::time::Instant::now();
++        let err = rd.read_at(200 * READ_AHEAD, &mut missing).unwrap_err();
++        filmcraft_media::pending::defer_missing(false);
++        assert_eq!(err.kind(), std::io::ErrorKind::WouldBlock);
++        assert!(filmcraft_media::pending::is_set());
++        let _ = filmcraft_media::pending::take();
++        assert!(t.elapsed() < std::time::Duration::from_millis(200), "deferred read waited {:?}", t.elapsed());
++        let (high, low) = pump.queued();
++        assert!(!high.contains(&200), "missing chunk joined the playhead queue: {high:?}");
++        assert!(!high.contains(&201) && !low.contains(&201), "a deferred read queued the window: high {high:?} low {low:?}");
++        assert!(low.contains(&200), "missing chunk was not left on the background queue: {low:?}");
++        let _ = std::fs::remove_dir_all(&root);
++    }
++}
 diff --git a/apps/filmcraft/src/lib.rs b/apps/filmcraft/src/lib.rs
 new file mode 100644
-index 0000000..3b89d56
+index 00000000..448a1233
 --- /dev/null
 +++ b/apps/filmcraft/src/lib.rs
-@@ -0,0 +1,814 @@
+@@ -0,0 +1,809 @@
 +//! FilmCraft desktop app.
 +//!
 +//! Usage: `filmcraft [--control <port>] [--demo|--empty] [--recover|--no-recover] [--data-dir <dir>]
@@ -661,19 +2636,19 @@ index 0000000..3b89d56
 +mod control_server;
 +#[cfg(target_os = "linux")]
 +mod dev_icon;
++#[cfg(target_os = "ios")]
++pub mod embedded;
 +mod file_filters;
 +mod graphics;
++mod lazy_remote;
 +mod logging;
 +#[cfg(target_os = "macos")]
 +mod native_color;
-+mod lazy_remote;
 +#[cfg(target_os = "macos")]
 +mod native_menu;
-+mod window_raise;
 +#[cfg(any(target_os = "ios", target_os = "android"))]
 +mod rfd;
-+#[cfg(target_os = "ios")]
-+pub mod embedded;
++mod window_raise;
 +
 +use args::{Cli, Launch};
 +use chrono::TimeZone;
@@ -754,8 +2729,7 @@ index 0000000..3b89d56
 +    // project file and a per-project data dir. A bare start has no checkout to
 +    // save back into, so it gets a clear message instead of an editor that
 +    // looks usable but silently drops everything.
-+    let hosted = launch.files.iter().any(|f| args::is_project(f))
-+        && (launch.data_dir.is_some() || std::env::var_os("FILMCRAFT_DATA_DIR").is_some());
++    let hosted = launch.files.iter().any(|f| args::is_project(f)) && (launch.data_dir.is_some() || std::env::var_os("FILMCRAFT_DATA_DIR").is_some());
 +    if !hosted {
 +        let msg = "FilmCraft can only be opened from WFM. Open the project from the WFM app.";
 +        log::error!("{msg}");
@@ -930,13 +2904,11 @@ index 0000000..3b89d56
 +
 +/// The main window's options; built for each start attempt (they hold a one-shot hook).
 +fn native_options(agent: bool, hidden: bool) -> eframe::NativeOptions {
-+    let viewport = egui::ViewportBuilder::default()
-+        .with_title("FilmCraft")
-+        .with_drag_and_drop(true);
++    let viewport = egui::ViewportBuilder::default().with_title("FilmCraft").with_drag_and_drop(true);
 +    #[cfg(not(any(target_os = "ios", target_os = "android")))]
-+    let viewport = viewport
-+        .with_inner_size([1600.0, 980.0])
-+        .with_min_inner_size([900.0, 560.0]);
++    let viewport = viewport.with_inner_size([1600.0, 980.0]).with_min_inner_size([900.0, 560.0]);
++    #[cfg(any(target_os = "ios", target_os = "android"))]
++    let viewport = viewport.with_window_level(egui::WindowLevel::AlwaysOnTop);
 +    eframe::NativeOptions {
 +        viewport: viewport
 +            .with_fullsize_content_view(true)
@@ -991,9 +2963,8 @@ index 0000000..3b89d56
 +        );
 +        let lazy_services = lazy_remote::from_env();
 +        let remote_media = lazy_services.is_some();
-+        let services: Arc<dyn filmcraft_engine::Services> = lazy_services
-+            .map(|s| Arc::new(s) as Arc<dyn filmcraft_engine::Services>)
-+            .unwrap_or_else(|| Arc::new(filmcraft_engine::FsServices));
++        let services: Arc<dyn filmcraft_engine::Services> =
++            lazy_services.map(|s| Arc::new(s) as Arc<dyn filmcraft_engine::Services>).unwrap_or_else(|| Arc::new(filmcraft_engine::FsServices));
 +        let mut session = Session::new(services);
 +        // The WFM shell owns the project lifecycle; the recovery journal would
 +        // only prompt to restore changes it already pushed or dropped.
@@ -1022,8 +2993,7 @@ index 0000000..3b89d56
 +                session.path = Some(p);
 +                if let Some(name) = filmcraft_ui_egui::wfm_host::project_name() {
 +                    if !name.trim().is_empty() {
-+                        session.project =
-+                            std::sync::Arc::new(filmcraft_project::Project::new(name.trim()));
++                        session.project = std::sync::Arc::new(filmcraft_project::Project::new(name.trim()));
 +                    }
 +                }
 +            }
@@ -1444,7 +3414,7 @@ index 0000000..3b89d56
 +    }
 +}
 diff --git a/apps/filmcraft/src/logging.rs b/apps/filmcraft/src/logging.rs
-index 3c848d1..0175dd2 100644
+index 3c848d1b..0175dd2b 100644
 --- a/apps/filmcraft/src/logging.rs
 +++ b/apps/filmcraft/src/logging.rs
 @@ -291,7 +291,7 @@ pub fn install() -> Option<&'static AppLogger> {
@@ -1457,7 +3427,7 @@ index 3c848d1..0175dd2 100644
      Some(logger)
  }
 diff --git a/apps/filmcraft/src/main.rs b/apps/filmcraft/src/main.rs
-index 443d251..d6cfbda 100644
+index 443d251c..d6cfbdab 100644
 --- a/apps/filmcraft/src/main.rs
 +++ b/apps/filmcraft/src/main.rs
 @@ -1,801 +1,5 @@
@@ -2265,7 +4235,7 @@ index 443d251..d6cfbda 100644
  }
 diff --git a/apps/filmcraft/src/rfd.rs b/apps/filmcraft/src/rfd.rs
 new file mode 100644
-index 0000000..ac2d31b
+index 00000000..ac2d31b9
 --- /dev/null
 +++ b/apps/filmcraft/src/rfd.rs
 @@ -0,0 +1,89 @@
@@ -2359,7 +4329,7 @@ index 0000000..ac2d31b
 +    }
 +}
 diff --git a/crates/platform/Cargo.toml b/crates/platform/Cargo.toml
-index 426c0a1..60e0982 100644
+index 426c0a1f..60e09827 100644
 --- a/crates/platform/Cargo.toml
 +++ b/crates/platform/Cargo.toml
 @@ -34,7 +34,7 @@ filmcraft-isobmff = { workspace = true }
@@ -2372,7 +4342,7 @@ index 426c0a1..60e0982 100644
  objc2-core-media = "0.3.2"
  objc2-core-video = "0.3.2"
 diff --git a/crates/platform/src/lib.rs b/crates/platform/src/lib.rs
-index 8744da0..b9b88ab 100644
+index 8744da0e..b9b88abe 100644
 --- a/crates/platform/src/lib.rs
 +++ b/crates/platform/src/lib.rs
 @@ -2,7 +2,7 @@
@@ -2472,7 +4442,7 @@ index 8744da0..b9b88ab 100644
      if !filmcraft_codecs::hw::hardware_decoding() {
          return None;
 diff --git a/crates/ui-egui/Cargo.toml b/crates/ui-egui/Cargo.toml
-index 232d3cd..51af2d5 100644
+index 232d3cd2..51af2d5d 100644
 --- a/crates/ui-egui/Cargo.toml
 +++ b/crates/ui-egui/Cargo.toml
 @@ -29,7 +29,7 @@ filmcraft-gpu = { workspace = true }
@@ -2492,7 +4462,7 @@ index 232d3cd..51af2d5 100644
 +[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
 +eframe = { workspace = true, features = ["clipboard"] }
 diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
-index bb87013..35dad4b 100644
+index bb870133..35dad4b8 100644
 --- a/crates/ui-egui/src/app.rs
 +++ b/crates/ui-egui/src/app.rs
 @@ -132,6 +132,7 @@ impl FilmcraftApp {
@@ -2513,7 +4483,7 @@ index bb87013..35dad4b 100644
      };
      let Ok(s) = std::fs::read_to_string(f) else {
 diff --git a/crates/ui-egui/src/app/frame.rs b/crates/ui-egui/src/app/frame.rs
-index 9bd771a..5422dca 100644
+index 9bd771ae..5422dca2 100644
 --- a/crates/ui-egui/src/app/frame.rs
 +++ b/crates/ui-egui/src/app/frame.rs
 @@ -55,7 +55,8 @@ impl FilmcraftApp {
@@ -2527,7 +4497,7 @@ index 9bd771a..5422dca 100644
              self.mobile_workspace = narrow;
              if narrow {
 diff --git a/crates/ui-egui/src/app/prefs.rs b/crates/ui-egui/src/app/prefs.rs
-index 254513e..9f86de0 100644
+index 254513e2..9f86de07 100644
 --- a/crates/ui-egui/src/app/prefs.rs
 +++ b/crates/ui-egui/src/app/prefs.rs
 @@ -7,6 +7,13 @@ impl FilmcraftApp {
@@ -2562,7 +4532,7 @@ index 254513e..9f86de0 100644
          zoom
      }
 diff --git a/crates/ui-egui/src/header.rs b/crates/ui-egui/src/header.rs
-index 0da75e9..ce5d1d2 100644
+index 0da75e93..ce5d1d2a 100644
 --- a/crates/ui-egui/src/header.rs
 +++ b/crates/ui-egui/src/header.rs
 @@ -95,6 +95,9 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
@@ -2576,7 +4546,7 @@ index 0da75e9..ce5d1d2 100644
          app.show_panel(crate::dock::PanelKind::Effects);
      }
 diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
-index b9e0256..41ab155 100644
+index b9e0256b..41ab1556 100644
 --- a/crates/ui-egui/src/lib.rs
 +++ b/crates/ui-egui/src/lib.rs
 @@ -75,6 +75,7 @@ pub mod theme;
@@ -2597,55 +4567,320 @@ index b9e0256..41ab155 100644
      /// and workspace name kept here.
      mobile_workspace: bool,
 diff --git a/crates/ui-egui/src/sync_status.rs b/crates/ui-egui/src/sync_status.rs
-index 43a0525..6dc3580 100644
---- a/crates/ui-egui/src/sync_status.rs
+new file mode 100644
+index 00000000..6dc35804
+--- /dev/null
 +++ b/crates/ui-egui/src/sync_status.rs
-@@ -68,7 +68,7 @@ pub struct SyncStatus {
- impl SyncStatus {
-     pub fn new() -> Self {
-         Self {
--            path: std::env::var_os("WFM_SYNC_STATUS").map(PathBuf::from),
+@@ -0,0 +1,243 @@
++//! What the hosting shell writes next to the project: `WFM_SYNC_STATUS` points
++//! at a JSON file (`.wfm/sync.json` in the checkout) it rewrites while pulling
++//! or pushing the project tree. The status bar shows the transfer and the quit
++//! guard waits for it, so an in-flight upload is never invisible.
++//!
++//! The file is optional and rewritten whole, so a missing or half-written read
++//! is just "no state" until the next poll — never an error the user sees. No
++//! wall clocks: staleness and speed count polls, so this module also runs in
++//! the web build where `SystemTime` is unavailable.
++
++use serde::Deserialize;
++use std::path::PathBuf;
++
++/// One shell-written record; fields it does not send stay at their defaults.
++#[derive(Clone, Debug, Default, Deserialize)]
++pub struct SyncState {
++    #[serde(default)]
++    pub state: String,
++    #[serde(default)]
++    pub phase: String,
++    #[serde(default)]
++    pub file: String,
++    #[serde(default)]
++    pub done: u64,
++    #[serde(default)]
++    pub total: u64,
++    #[serde(default)]
++    pub sent: u64,
++    #[serde(default)]
++    pub bytes: u64,
++    #[serde(default)]
++    pub error: String,
++    /// Epoch milliseconds when the shell wrote the file.
++    #[serde(default)]
++    pub updated: u64,
++}
++
++impl SyncState {
++    /// Upload fraction of the current file, when the shell reports bytes.
++    pub fn fraction(&self) -> Option<f64> {
++        (self.state == "syncing" && self.bytes > 0)
++            .then(|| (self.sent as f64 / self.bytes as f64).clamp(0.0, 1.0))
++    }
++}
++
++/// How often the file is re-read, in egui seconds; cheap for a status line.
++const POLL_S: f64 = 0.4;
++
++/// A "syncing" entry this many polls old without the `updated` stamp moving
++/// counts as abandoned: a live transfer reports bytes constantly, only a dead
++/// shell goes quiet. ~16 s at the poll cadence.
++const STALE_POLLS: u32 = 40;
++
++pub struct SyncStatus {
++    pub path: Option<PathBuf>,
++    pub state: Option<SyncState>,
++    /// Set when a close request landed during an upload: the window closes
++    /// itself once the shell goes idle or the entry goes stale.
++    pub quit_after_sync: bool,
++    last_poll: f64,
++    last_updated: u64,
++    unchanged: u32,
++    /// Previous poll's byte count, for a rough upload-rate estimate.
++    last_sent: u64,
++    per_poll: f64,
++}
++
++impl SyncStatus {
++    pub fn new() -> Self {
++        Self {
 +            path: crate::wfm_host::sync_status_file(),
-             state: None,
-             quit_after_sync: false,
-             last_poll: -POLL_S,
++            state: None,
++            quit_after_sync: false,
++            last_poll: -POLL_S,
++            last_updated: 0,
++            unchanged: 0,
++            last_sent: 0,
++            per_poll: 0.0,
++        }
++    }
++
++    /// Re-reads the file at most every [`POLL_S`]; call every frame with the
++    /// frame's `now` (egui seconds).
++    pub fn poll(&mut self, now: f64) {
++        if self.path.is_none() || now - self.last_poll < POLL_S {
++            return;
++        }
++        self.last_poll = now;
++        let read = self
++            .path
++            .as_ref()
++            .and_then(|p| std::fs::read_to_string(p).ok())
++            .and_then(|s| serde_json::from_str::<SyncState>(&s).ok());
++        let Some(st) = read else { return };
++        if st.state == "syncing" && st.updated == self.last_updated {
++            self.unchanged += 1;
++        } else {
++            self.unchanged = 0;
++            self.last_updated = st.updated;
++        }
++        if st.state == "syncing" && st.file == self.state.as_ref().map(|s| s.file.as_str()).unwrap_or("") {
++            self.per_poll = st.sent.saturating_sub(self.last_sent) as f64;
++        }
++        self.last_sent = st.sent;
++        self.state = Some(st);
++    }
++
++    /// True while the shell reports an active, fresh transfer.
++    pub fn syncing(&self) -> bool {
++        self.state
++            .as_ref()
++            .is_some_and(|s| s.state == "syncing" && self.unchanged < STALE_POLLS)
++    }
++
++    /// Seconds of upload left at the observed rate, when there is one.
++    pub fn eta_secs(&self) -> Option<u64> {
++        let st = self.state.as_ref()?;
++        (self.per_poll > 0.0 && st.bytes > st.sent).then(|| {
++            ((st.bytes - st.sent) as f64 / self.per_poll * POLL_S) as u64
++        })
++    }
++}
++
++/// The transfer as a popup: the file on the wire, a progress bar, how much is
++/// left, and a line saying the window waits for the upload to finish if it was
++/// asked to close. The status bar opens it on click or while a close waits on
++/// a transfer; OK dismisses it and the status bar keeps reporting.
++pub fn dialog(app: &mut crate::FilmcraftApp, ctx: &egui::Context) {
++    if !app.ui.sync_popup {
++        return;
++    }
++    use egui::{Align, CornerRadius, Frame, Layout, Margin, RichText};
++    let t = app.tokens;
++    let st = app.sync_status.state.clone();
++    let syncing = app.sync_status.syncing();
++    let eta = app.sync_status.eta_secs();
++    let waiting = app.sync_status.quit_after_sync;
++    let mut open = true;
++    egui::Modal::new(egui::Id::unique("sync-modal"))
++        .frame(crate::panels::file_dialogs::modal_frame(&t))
++        .show(ctx, |ui| {
++            ui.set_width(420.0);
++            Frame::new()
++                .inner_margin(Margin { left: 28, right: 28, top: 24, bottom: 20 })
++                .show(ui, |ui| {
++                    let title = match st.as_ref().map(|s| s.state.as_str()) {
++                        _ if syncing => tl!("Syncing to WFM"),
++                        Some("error") => tl!("Sync failed"),
++                        _ => tl!("Synced"),
++                    };
++                    ui.label(RichText::new(title).size(18.0).strong().color(t.text));
++                    ui.add_space(6.0);
++                    ui.separator();
++                    ui.add_space(10.0);
++                    if let Some(st) = &st {
++                        if syncing && !st.file.is_empty() {
++                            let file = if st.total > 1 {
++                                format!("{} ({}/{})", st.file, st.done, st.total)
++                            } else {
++                                st.file.clone()
++                            };
++                            ui.label(RichText::new(file).size(13.5).color(t.text));
++                        }
++                        let what = if st.phase == "pull" { tl!("Downloading") } else { tl!("Uploading") };
++                        let line = if st.state == "error" && !st.error.is_empty() {
++                            tlf!("Sync failed: {error}", error = st.error.clone()).to_string()
++                        } else if st.state == "error" {
++                            tl!("Sync failed").to_string()
++                        } else if syncing {
++                            match st.fraction() {
++                                Some(f) => format!("{what}… {:.0}%", f * 100.0),
++                                None => format!("{what}…"),
++                            }
++                        } else {
++                            tl!("All changes synced.").to_string()
++                        };
++                        ui.label(RichText::new(line).size(13.0).color(t.text_dim));
++                        if syncing {
++                            ui.add_space(8.0);
++                            let f = st.fraction().unwrap_or(0.0) as f32;
++                            let bar = egui::ProgressBar::new(f)
++                                .desired_width(ui.available_width())
++                                .desired_height(6.0)
++                                .fill(t.accent)
++                                .corner_radius(CornerRadius::same(3));
++                            let r = ui.add(if st.bytes > 0 { bar } else { bar.animate(true) });
++                            app.auto.add("sync.progress", r.rect, &format!("{:.0}%", f * 100.0));
++                            ui.add_space(4.0);
++                            let mut bits = String::new();
++                            if st.bytes > 0 {
++                                bits = format!("{} / {}", fmt_bytes(st.sent), fmt_bytes(st.bytes));
++                            }
++                            if let Some(secs) = eta {
++                                if !bits.is_empty() {
++                                    bits.push_str(" · ");
++                                }
++                                bits.push_str(&tlf!("~{secs}s left", secs = secs));
++                            }
++                            if !bits.is_empty() {
++                                ui.label(RichText::new(bits).size(12.0).color(t.text_dim));
++                            }
++                            ui.add_space(6.0);
++                            ui.label(
++                                RichText::new(if waiting {
++                                    tl!("The window will close when the upload finishes.")
++                                } else {
++                                    tl!("Keep the app open until this finishes — your work uploads to the WFM server.")
++                                })
++                                .size(12.0)
++                                .color(t.text_faint),
++                            );
++                        }
++                    } else {
++                        ui.label(RichText::new(tl!("Waiting for the sync status…")).size(13.0).color(t.text_dim));
++                    }
++                    ui.add_space(18.0);
++                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
++                        if crate::panels::file_dialogs::button(app, ui, "sync.ok", tl!("OK"), true) {
++                            open = false;
++                        }
++                    });
++                });
++        });
++    app.ui.sync_popup = open;
++}
++
++/// `12.3 MB` — one decimal under 10, whole units after.
++fn fmt_bytes(n: u64) -> String {
++    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
++    let mut v = n as f64;
++    let mut u = 0;
++    while v >= 1024.0 && u < UNITS.len() - 1 {
++        v /= 1024.0;
++        u += 1;
++    }
++    if u == 0 {
++        format!("{n} {}", UNITS[u])
++    } else if v < 10.0 {
++        format!("{v:.1} {}", UNITS[u])
++    } else {
++        format!("{v:.0} {}", UNITS[u])
++    }
++}
 diff --git a/crates/ui-egui/src/wfm_ai.rs b/crates/ui-egui/src/wfm_ai.rs
-index 6745067..c5024f9 100644
---- a/crates/ui-egui/src/wfm_ai.rs
+new file mode 100644
+index 00000000..c5024f97
+--- /dev/null
 +++ b/crates/ui-egui/src/wfm_ai.rs
-@@ -1,11 +1,11 @@
- use std::path::{Path, PathBuf};
- 
- fn control_file() -> Option<PathBuf> {
--    std::env::var_os("WFM_AI_CONTROL_FILE").map(PathBuf::from)
+@@ -0,0 +1,57 @@
++use std::path::{Path, PathBuf};
++
++fn control_file() -> Option<PathBuf> {
 +    crate::wfm_host::ai_control_file()
- }
- 
- pub fn available() -> bool {
--    control_file().is_some() && std::env::var_os("WFM_FILMCRAFT_CONTROL_PORT").is_some()
++}
++
++pub fn available() -> bool {
 +    control_file().is_some() && crate::wfm_host::control_port().is_some()
- }
- 
- pub fn enabled() -> bool {
-@@ -45,12 +45,12 @@ fn cli_path() -> Result<PathBuf, String> {
- }
- 
- pub fn prompt() -> Result<String, String> {
--    let port = std::env::var("WFM_FILMCRAFT_CONTROL_PORT").map_err(|_| "AI control is unavailable in this session".to_string())?;
--    let token = std::env::var("WFM_FILMCRAFT_CONTROL_TOKEN").map_err(|_| "AI control is unavailable in this session".to_string())?;
++}
++
++pub fn enabled() -> bool {
++    control_file().is_some_and(|p| std::fs::read_to_string(p).is_ok_and(|s| s.trim() == "1"))
++}
++
++pub fn set_enabled(on: bool) -> Result<(), String> {
++    let Some(path) = control_file() else { return Err("AI control is unavailable in this session".into()) };
++    if on {
++        if let Some(dir) = path.parent() {
++            std::fs::create_dir_all(dir).map_err(|e| format!("cannot prepare AI control state: {e}"))?;
++        }
++        std::fs::write(path, "1\n").map_err(|e| format!("cannot enable AI control: {e}"))
++    } else {
++        match std::fs::remove_file(path) {
++            Ok(()) => Ok(()),
++            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
++            Err(e) => Err(format!("cannot disable AI control: {e}")),
++        }
++    }
++}
++
++pub fn enabled_at(path: &Path) -> bool {
++    std::fs::read_to_string(path).is_ok_and(|s| s.trim() == "1")
++}
++
++fn shell_quote(s: &str) -> String {
++    format!("'{}'", s.replace('\'', "'\\''"))
++}
++
++fn cli_path() -> Result<PathBuf, String> {
++    let exe = std::env::current_exe().map_err(|e| format!("cannot locate FilmCraft: {e}"))?;
++    let Some(dir) = exe.parent() else { return Err("cannot locate the WFM FilmCraft CLI".into()) };
++    let name = if cfg!(windows) { "wfm-filmcraft-cli.exe" } else { "wfm-filmcraft-cli" };
++    let cli = dir.join(name);
++    if cli.is_file() { Ok(cli) } else { Err(format!("WFM FilmCraft CLI is missing at {}", cli.display())) }
++}
++
++pub fn prompt() -> Result<String, String> {
 +    let port = crate::wfm_host::control_port().ok_or_else(|| "AI control is unavailable in this session".to_string())?;
 +    let token = crate::wfm_host::control_token().ok_or_else(|| "AI control is unavailable in this session".to_string())?;
-     let cli = cli_path()?;
-     let cli = shell_quote(&cli.to_string_lossy());
-     let bridge = format!("127.0.0.1:{port}");
--    let project = std::env::var("WFM_PROJECT_NAME").unwrap_or_else(|_| "this project".into());
++    let cli = cli_path()?;
++    let cli = shell_quote(&cli.to_string_lossy());
++    let bridge = format!("127.0.0.1:{port}");
 +    let project = crate::wfm_host::project_name().unwrap_or_else(|| "this project".into());
-     Ok(format!(
-         "You can control the FilmCraft project \"{project}\" currently open on this computer.\n\nUse only WFM's patched FilmCraft CLI at {cli}. Do not use any filmcraft-cli installed on PATH: it speaks the upstream control protocol and cannot control this WFM build.\n\nBefore CLI calls, use this environment variable:\nexport WFM_FILMCRAFT_CONTROL_TOKEN={token}\n\nBridge address: {bridge}\n\nUseful commands:\n{cli} --bridge {bridge} inspect\n{cli} --bridge {bridge} commands\n{cli} --bridge {bridge} exec sequence.addEdit '{{}}'\n\nFor an MCP stdio server, run:\n{cli} --bridge {bridge} mcp\n\nThis credential works only for this project session on this computer. Do not write it to a file or share it. Always control the live editor through this bridge; never open the checkout with --project or another headless CLI. Inspect the project before editing, save after editing so WFM can sync the project, and inspect the result before reporting back."
-     ))
++    Ok(format!(
++        "You can control the FilmCraft project \"{project}\" currently open on this computer.\n\nUse only WFM's patched FilmCraft CLI at {cli}. Do not use any filmcraft-cli installed on PATH: it speaks the upstream control protocol and cannot control this WFM build.\n\nBefore CLI calls, use this environment variable:\nexport WFM_FILMCRAFT_CONTROL_TOKEN={token}\n\nBridge address: {bridge}\n\nUseful commands:\n{cli} --bridge {bridge} inspect\n{cli} --bridge {bridge} commands\n{cli} --bridge {bridge} exec sequence.addEdit '{{}}'\n\nFor an MCP stdio server, run:\n{cli} --bridge {bridge} mcp\n\nThis credential works only for this project session on this computer. Do not write it to a file or share it. Always control the live editor through this bridge; never open the checkout with --project or another headless CLI. Inspect the project before editing, save after editing so WFM can sync the project, and inspect the result before reporting back."
++    ))
++}
 diff --git a/crates/ui-egui/src/wfm_host.rs b/crates/ui-egui/src/wfm_host.rs
 new file mode 100644
-index 0000000..0d737af
+index 00000000..0d737afb
 --- /dev/null
 +++ b/crates/ui-egui/src/wfm_host.rs
 @@ -0,0 +1,90 @@

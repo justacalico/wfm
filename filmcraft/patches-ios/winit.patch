@@ -39,6 +39,52 @@ index 233374be..a61c11a7 100644
      /// Creates an [`EventLoopProxy`] that can be used to dispatch user events
      /// to the main event loop, possibly from another thread.
      pub fn create_proxy(&self) -> EventLoopProxy<T> {
+diff --git a/src/platform_impl/ios/app_state.rs b/src/platform_impl/ios/app_state.rs
+index e34bf43c..5a8c8aa5 100644
+--- a/src/platform_impl/ios/app_state.rs
++++ b/src/platform_impl/ios/app_state.rs
+@@ -10,8 +10,9 @@ use std::{fmt, mem, ptr};
+ use core_foundation::base::CFRelease;
+ use core_foundation::date::CFAbsoluteTimeGetCurrent;
+ use core_foundation::runloop::{
+-    kCFRunLoopCommonModes, CFRunLoopAddTimer, CFRunLoopGetMain, CFRunLoopRef, CFRunLoopTimerCreate,
++    CFRunLoopAddTimer, CFRunLoopGetMain, CFRunLoopRef, CFRunLoopTimerCreate,
+     CFRunLoopTimerInvalidate, CFRunLoopTimerRef, CFRunLoopTimerSetNextFireDate,
++    kCFRunLoopCommonModes,
+ };
+ use objc2::rc::Retained;
+ use objc2::runtime::AnyObject;
+@@ -417,11 +418,15 @@ impl AppState {
+     }
+ }
+ 
+-pub(crate) fn set_key_window(mtm: MainThreadMarker, window: &Retained<WinitUIWindow>) {
++pub(crate) fn set_key_window(
++    mtm: MainThreadMarker,
++    window: &Retained<WinitUIWindow>,
++    visible: bool,
++) {
+     let mut this = AppState::get_mut(mtm);
+     match this.state_mut() {
+         &mut AppStateImpl::NotLaunched { ref mut queued_windows, .. } => {
+-            return queued_windows.push(window.clone())
++            return queued_windows.push(window.clone());
+         },
+         &mut AppStateImpl::ProcessingEvents { .. }
+         | &mut AppStateImpl::InUserCallback { .. }
+@@ -434,7 +439,11 @@ pub(crate) fn set_key_window(mtm: MainThreadMarker, window: &Retained<WinitUIWin
+         },
+     }
+     drop(this);
+-    window.makeKeyAndVisible();
++    if visible {
++        window.makeKeyAndVisible();
++    } else {
++        unsafe { window.makeKeyWindow() };
++    }
+ }
+ 
+ pub(crate) fn queue_gl_or_metal_redraw(mtm: MainThreadMarker, window: Retained<WinitUIWindow>) {
 diff --git a/src/platform_impl/ios/event_loop.rs b/src/platform_impl/ios/event_loop.rs
 index a093b7b5..ee287d42 100644
 --- a/src/platform_impl/ios/event_loop.rs
@@ -81,19 +127,35 @@ index a093b7b5..ee287d42 100644
          EventLoopProxy::new(self.sender.clone())
      }
 diff --git a/src/platform_impl/ios/window.rs b/src/platform_impl/ios/window.rs
-index a386ecaa..c3c99004 100644
+index a386ecaa..5561c703 100644
 --- a/src/platform_impl/ios/window.rs
 +++ b/src/platform_impl/ios/window.rs
-@@ -10,7 +10,7 @@ use objc2_foundation::{
+@@ -4,13 +4,13 @@ use std::collections::VecDeque;
+ 
+ use objc2::rc::Retained;
+ use objc2::runtime::{AnyObject, NSObject};
+-use objc2::{class, declare_class, msg_send, msg_send_id, mutability, ClassType, DeclaredClass};
++use objc2::{ClassType, DeclaredClass, class, declare_class, msg_send, msg_send_id, mutability};
+ use objc2_foundation::{
+     CGFloat, CGPoint, CGRect, CGSize, MainThreadBound, MainThreadMarker, NSObjectProtocol,
  };
  use objc2_ui_kit::{
      UIApplication, UICoordinateSpace, UIResponder, UIScreen, UIScreenOverscanCompensation,
 -    UIViewController, UIWindow,
-+    UIViewController, UIWindow, UIWindowScene,
++    UIViewController, UIWindow, UIWindowLevelNormal, UIWindowScene,
  };
  use tracing::{debug, warn};
  
-@@ -80,7 +80,22 @@ impl WinitUIWindow {
+@@ -24,7 +24,7 @@ use crate::event::{Event, WindowEvent};
+ use crate::icon::Icon;
+ use crate::platform::ios::{ScreenEdge, StatusBarStyle, ValidOrientations};
+ use crate::platform_impl::platform::{
+-    app_state, monitor, ActiveEventLoop, Fullscreen, MonitorHandle,
++    ActiveEventLoop, Fullscreen, MonitorHandle, app_state, monitor,
+ };
+ use crate::window::{
+     CursorGrabMode, ImePurpose, ResizeDirection, Theme, UserAttentionType, WindowAttributes,
+@@ -80,7 +80,23 @@ impl WinitUIWindow {
          frame: CGRect,
          view_controller: &UIViewController,
      ) -> Retained<Self> {
@@ -114,6 +176,53 @@ index a386ecaa..c3c99004 100644
 +        if with_scene {
 +            this.setFrame(frame);
 +        }
++        unsafe { this.setWindowLevel(window_level_value(window_attributes.window_level)) };
  
          this.setRootViewController(Some(view_controller));
  
+@@ -106,6 +122,15 @@ impl WinitUIWindow {
+     }
+ }
+ 
++fn window_level_value(level: WindowLevel) -> objc2_ui_kit::UIWindowLevel {
++    let normal = unsafe { UIWindowLevelNormal };
++    match level {
++        WindowLevel::AlwaysOnBottom => normal - 1.0,
++        WindowLevel::Normal => normal,
++        WindowLevel::AlwaysOnTop => normal + 1.0,
++    }
++}
++
+ pub struct Inner {
+     window: Retained<WinitUIWindow>,
+     view_controller: Retained<WinitViewController>,
+@@ -131,8 +156,7 @@ impl Inner {
+     }
+ 
+     pub fn is_visible(&self) -> Option<bool> {
+-        warn!("`Window::is_visible` is ignored on iOS");
+-        None
++        Some(!self.window.isHidden())
+     }
+ 
+     pub fn request_redraw(&self) {
+@@ -355,8 +379,8 @@ impl Inner {
+         true
+     }
+ 
+-    pub fn set_window_level(&self, _level: WindowLevel) {
+-        warn!("`Window::set_window_level` is ignored on iOS")
++    pub fn set_window_level(&self, level: WindowLevel) {
++        unsafe { self.window.setWindowLevel(window_level_value(level)) };
+     }
+ 
+     pub fn set_window_icon(&self, _icon: Option<Icon>) {
+@@ -533,7 +557,7 @@ impl Window {
+         let view_controller = WinitViewController::new(mtm, &window_attributes, &view);
+         let window = WinitUIWindow::new(mtm, &window_attributes, frame, &view_controller);
+ 
+-        app_state::set_key_window(mtm, &window);
++        app_state::set_key_window(mtm, &window, window_attributes.visible);
+ 
+         // Like the Windows and macOS backends, we send a `ScaleFactorChanged` and `Resized`
+         // event on window creation if the DPI factor != 1.0
