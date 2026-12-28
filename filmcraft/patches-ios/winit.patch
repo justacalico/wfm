@@ -86,7 +86,7 @@ index e34bf43c..5a8c8aa5 100644
  
  pub(crate) fn queue_gl_or_metal_redraw(mtm: MainThreadMarker, window: Retained<WinitUIWindow>) {
 diff --git a/src/platform_impl/ios/event_loop.rs b/src/platform_impl/ios/event_loop.rs
-index a093b7b5..ee287d42 100644
+index a093b7b5..6a74500e 100644
 --- a/src/platform_impl/ios/event_loop.rs
 +++ b/src/platform_impl/ios/event_loop.rs
 @@ -315,6 +315,36 @@ impl<T: 'static> EventLoop<T> {
@@ -126,6 +126,88 @@ index a093b7b5..ee287d42 100644
      pub fn create_proxy(&self) -> EventLoopProxy<T> {
          EventLoopProxy::new(self.sender.clone())
      }
+@@ -411,12 +441,14 @@ fn setup_control_flow_observers() {
+             activity: CFRunLoopActivity,
+             _: *mut c_void,
+         ) {
+-            let mtm = MainThreadMarker::new().unwrap();
+-            #[allow(non_upper_case_globals)]
+-            match activity {
+-                kCFRunLoopAfterWaiting => app_state::handle_wakeup_transition(mtm),
+-                _ => unreachable!(),
+-            }
++            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
++                let mtm = MainThreadMarker::new().unwrap();
++                #[allow(non_upper_case_globals)]
++                match activity {
++                    kCFRunLoopAfterWaiting => app_state::handle_wakeup_transition(mtm),
++                    _ => unreachable!(),
++                }
++            }));
+         }
+ 
+         // Core Animation registers its `CFRunLoopObserver` that performs drawing operations in
+@@ -435,13 +467,15 @@ fn setup_control_flow_observers() {
+             activity: CFRunLoopActivity,
+             _: *mut c_void,
+         ) {
+-            let mtm = MainThreadMarker::new().unwrap();
+-            #[allow(non_upper_case_globals)]
+-            match activity {
+-                kCFRunLoopBeforeWaiting => app_state::handle_main_events_cleared(mtm),
+-                kCFRunLoopExit => {}, // may happen when running on macOS
+-                _ => unreachable!(),
+-            }
++            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
++                let mtm = MainThreadMarker::new().unwrap();
++                #[allow(non_upper_case_globals)]
++                match activity {
++                    kCFRunLoopBeforeWaiting => app_state::handle_main_events_cleared(mtm),
++                    kCFRunLoopExit => {}, // may happen when running on macOS
++                    _ => unreachable!(),
++                }
++            }));
+         }
+ 
+         // end is queued with the lowest priority to ensure it is processed after other observers
+@@ -450,13 +484,15 @@ fn setup_control_flow_observers() {
+             activity: CFRunLoopActivity,
+             _: *mut c_void,
+         ) {
+-            let mtm = MainThreadMarker::new().unwrap();
+-            #[allow(non_upper_case_globals)]
+-            match activity {
+-                kCFRunLoopBeforeWaiting => app_state::handle_events_cleared(mtm),
+-                kCFRunLoopExit => {}, // may happen when running on macOS
+-                _ => unreachable!(),
+-            }
++            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
++                let mtm = MainThreadMarker::new().unwrap();
++                #[allow(non_upper_case_globals)]
++                match activity {
++                    kCFRunLoopBeforeWaiting => app_state::handle_events_cleared(mtm),
++                    kCFRunLoopExit => {}, // may happen when running on macOS
++                    _ => unreachable!(),
++                }
++            }));
+         }
+ 
+         let main_loop = CFRunLoopGetMain();
+diff --git a/src/platform_impl/ios/notification_center.rs b/src/platform_impl/ios/notification_center.rs
+index 652bf1d0..2d587dd6 100644
+--- a/src/platform_impl/ios/notification_center.rs
++++ b/src/platform_impl/ios/notification_center.rs
+@@ -14,7 +14,9 @@ pub fn create_observer(
+     handler: impl Fn(&NSNotification) + 'static,
+ ) -> Retained<NSObject> {
+     let block = RcBlock::new(move |notification: NonNull<NSNotification>| {
+-        handler(unsafe { notification.as_ref() });
++        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
++            handler(unsafe { notification.as_ref() });
++        }));
+     });
+     unsafe {
+         center.addObserverForName_object_queue_usingBlock(
 diff --git a/src/platform_impl/ios/window.rs b/src/platform_impl/ios/window.rs
 index a386ecaa..5561c703 100644
 --- a/src/platform_impl/ios/window.rs
