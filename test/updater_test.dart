@@ -161,15 +161,21 @@ void main() {
     final session = await startDesktopUpdater('9.9');
     final seen = <DesktopUpdateStatus>[];
     final done = Completer<void>();
-    final sub = session!.statuses.listen(seen.add, onDone: done.complete);
+    final preparing = Completer<void>();
+    final sub = session!.statuses.listen((status) {
+      seen.add(status);
+      if (status.state == DesktopUpdateState.preparing &&
+          !preparing.isCompleted) {
+        preparing.complete();
+      }
+    }, onDone: done.complete);
     final file = File('${tmp.path}/updater/status.json');
     await Future.delayed(const Duration(milliseconds: 10));
     file.writeAsStringSync('broken');
     await Future.delayed(const Duration(milliseconds: 10));
     file.writeAsStringSync('{"state":"preparing","version":"9.9"}');
-    await Future.delayed(const Duration(milliseconds: 10));
+    await preparing.future.timeout(const Duration(seconds: 2));
     file.writeAsStringSync('{"state":"preparing","version":"9.9"}');
-    await Future.delayed(const Duration(milliseconds: 10));
     file.writeAsStringSync('{"state":"error","version":"9.9","message":"bad"}');
     await done.future.timeout(const Duration(seconds: 2));
     await sub.cancel();
