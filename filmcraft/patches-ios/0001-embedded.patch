@@ -206,10 +206,10 @@ index 6f9598ee..144c46e1 100644
              }
 diff --git a/apps/filmcraft/src/embedded.rs b/apps/filmcraft/src/embedded.rs
 new file mode 100644
-index 00000000..050c1789
+index 00000000..56387838
 --- /dev/null
 +++ b/apps/filmcraft/src/embedded.rs
-@@ -0,0 +1,437 @@
+@@ -0,0 +1,477 @@
 +//! FilmCraft embedded in the WFM iOS application.
 +//!
 +//! The desktop shell spawns FilmCraft and hands the launch over in arguments and environment
@@ -324,100 +324,140 @@ index 00000000..050c1789
 +        state.stop_requested = false;
 +        state.stage = None;
 +    }
-+}
 +
-+impl ApplicationHandler<UserEvent> for EmbeddedHost {
-+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-+        let mut state = self.state.borrow_mut();
-+        state.note_stage("resumed");
-+        state.pending_resume = false;
-+        if let Some(app) = state.app.as_mut() {
-+            app.resumed(event_loop);
-+        }
-+        drop(state);
-+        self.finish_if_closed();
-+    }
-+
-+    fn window_event(&mut self, event_loop: &ActiveEventLoop, window_id: WindowId, event: WindowEvent) {
-+        let destroyed = matches!(event, WindowEvent::Destroyed);
-+        let mut state = self.state.borrow_mut();
-+        if state.window_id.is_none() {
-+            state.note_stage("window-event");
-+        }
-+        state.window_id = Some(window_id);
-+        if let Some(app) = state.app.as_mut() {
-+            app.window_event(event_loop, window_id, event);
-+        }
-+        if destroyed {
-+            if let Some(graphics) = state.graphics.take() {
-+                graphics.finish();
-+            }
-+            state.app = None;
++    fn finish_after_panic(&self) {
++        let (app, graphics) = {
++            let mut state = self.state.borrow_mut();
 +            state.window_id = None;
 +            state.pending_resume = false;
 +            state.stop_requested = false;
 +            state.stage = None;
++            (state.app.take(), state.graphics.take())
++        };
++        drop(app);
++        if let Some(graphics) = graphics {
++            graphics.finish();
 +        }
-+        drop(state);
-+        self.finish_if_closed();
++        write_editor_state("panic-caught");
++    }
++
++    fn guarded(&mut self, f: impl FnOnce(&mut Self)) {
++        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(self))).is_err() {
++            self.finish_after_panic();
++        }
++    }
++}
++
++impl ApplicationHandler<UserEvent> for EmbeddedHost {
++    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
++        self.guarded(|this| {
++            let mut state = this.state.borrow_mut();
++            state.note_stage("resumed");
++            state.pending_resume = false;
++            if let Some(app) = state.app.as_mut() {
++                app.resumed(event_loop);
++            }
++            drop(state);
++            this.finish_if_closed();
++        });
++    }
++
++    fn window_event(&mut self, event_loop: &ActiveEventLoop, window_id: WindowId, event: WindowEvent) {
++        self.guarded(|this| {
++            let destroyed = matches!(event, WindowEvent::Destroyed);
++            let mut state = this.state.borrow_mut();
++            if state.window_id.is_none() {
++                state.note_stage("window-event");
++            }
++            state.window_id = Some(window_id);
++            if let Some(app) = state.app.as_mut() {
++                app.window_event(event_loop, window_id, event);
++            }
++            if destroyed {
++                if let Some(graphics) = state.graphics.take() {
++                    graphics.finish();
++                }
++                state.app = None;
++                state.window_id = None;
++                state.pending_resume = false;
++                state.stop_requested = false;
++                state.stage = None;
++            }
++            drop(state);
++            this.finish_if_closed();
++        });
 +    }
 +
 +    fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: StartCause) {
-+        self.state.borrow_mut().note_stage("new-events");
-+        if let Some(app) = self.state.borrow_mut().app.as_mut() {
-+            app.new_events(event_loop, cause);
-+        }
-+        self.finish_if_closed();
++        self.guarded(|this| {
++            this.state.borrow_mut().note_stage("new-events");
++            if let Some(app) = this.state.borrow_mut().app.as_mut() {
++                app.new_events(event_loop, cause);
++            }
++            this.finish_if_closed();
++        });
 +    }
 +
 +    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
-+        self.state.borrow_mut().note_stage("user-event");
-+        let stop = self.state.borrow().stop_requested;
-+        if stop {
-+            self.close_current(event_loop);
-+            return;
-+        }
-+        self.resume_pending(event_loop);
-+        if let Some(app) = self.state.borrow_mut().app.as_mut() {
-+            app.user_event(event_loop, event);
-+        }
-+        self.finish_if_closed();
++        self.guarded(|this| {
++            this.state.borrow_mut().note_stage("user-event");
++            let stop = this.state.borrow().stop_requested;
++            if stop {
++                this.close_current(event_loop);
++                return;
++            }
++            this.resume_pending(event_loop);
++            if let Some(app) = this.state.borrow_mut().app.as_mut() {
++                app.user_event(event_loop, event);
++            }
++            this.finish_if_closed();
++        });
 +    }
 +
 +    fn device_event(&mut self, event_loop: &ActiveEventLoop, device_id: winit::event::DeviceId, event: winit::event::DeviceEvent) {
-+        if let Some(app) = self.state.borrow_mut().app.as_mut() {
-+            app.device_event(event_loop, device_id, event);
-+        }
-+        self.finish_if_closed();
++        self.guarded(|this| {
++            if let Some(app) = this.state.borrow_mut().app.as_mut() {
++                app.device_event(event_loop, device_id, event);
++            }
++            this.finish_if_closed();
++        });
 +    }
 +
 +    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-+        self.state.borrow_mut().note_stage("about-to-wait");
-+        if let Some(app) = self.state.borrow_mut().app.as_mut() {
-+            app.about_to_wait(event_loop);
-+        }
-+        self.finish_if_closed();
++        self.guarded(|this| {
++            this.state.borrow_mut().note_stage("about-to-wait");
++            if let Some(app) = this.state.borrow_mut().app.as_mut() {
++                app.about_to_wait(event_loop);
++            }
++            this.finish_if_closed();
++        });
 +    }
 +
 +    fn suspended(&mut self, event_loop: &ActiveEventLoop) {
-+        if let Some(app) = self.state.borrow_mut().app.as_mut() {
-+            app.suspended(event_loop);
-+        }
-+        self.finish_if_closed();
++        self.guarded(|this| {
++            if let Some(app) = this.state.borrow_mut().app.as_mut() {
++                app.suspended(event_loop);
++            }
++            this.finish_if_closed();
++        });
 +    }
 +
 +    fn exiting(&mut self, event_loop: &ActiveEventLoop) {
-+        if let Some(app) = self.state.borrow_mut().app.as_mut() {
-+            app.exiting(event_loop);
-+        }
-+        self.finish_if_closed();
++        self.guarded(|this| {
++            if let Some(app) = this.state.borrow_mut().app.as_mut() {
++                app.exiting(event_loop);
++            }
++            this.finish_if_closed();
++        });
 +    }
 +
 +    fn memory_warning(&mut self, event_loop: &ActiveEventLoop) {
-+        if let Some(app) = self.state.borrow_mut().app.as_mut() {
-+            app.memory_warning(event_loop);
-+        }
-+        self.finish_if_closed();
++        self.guarded(|this| {
++            if let Some(app) = this.state.borrow_mut().app.as_mut() {
++                app.memory_warning(event_loop);
++            }
++            this.finish_if_closed();
++        });
 +    }
 +}
 +
