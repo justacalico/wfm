@@ -38,7 +38,7 @@ jobs:
           - target: android
             os: ubuntu-latest
           - target: ios
-            os: macos-26
+            os: macos-26-intel
     runs-on: ${{ matrix.os }}
     env:
       VERSION: ${{ inputs.version }}
@@ -83,7 +83,7 @@ jobs:
 
       - name: Build FilmCraft iOS library
         if: matrix.target == 'ios'
-        run: bash scripts/build-filmcraft-ios.sh --device-only
+        run: CARGO_BUILD_JOBS=3 CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 bash scripts/build-filmcraft-ios.sh --device-only
 
       - name: Save FilmCraft iOS build cache
         if: matrix.target == 'ios' && steps.filmcraft-ios-cache.outputs.cache-hit != 'true'
