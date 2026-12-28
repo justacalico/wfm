@@ -60,6 +60,7 @@ jobs:
         with:
           path: .cache/filmcraft-ios
           key: filmcraft-ios-${{ runner.arch }}-${{ hashFiles('filmcraft/VERSION', 'filmcraft/REVISION', 'filmcraft/patches/**', 'filmcraft/patches-native/**', 'filmcraft/patches-ios/**', 'scripts/build-filmcraft-ios.sh') }}
+          restore-keys: filmcraft-ios-${{ runner.arch }}-
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
