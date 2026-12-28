@@ -1,5 +1,5 @@
 diff --git a/crates/eframe/src/lib.rs b/crates/eframe/src/lib.rs
-index 7fd9f3a9..3ad954e9 100644
+index 7fd9f3a..3ad954e 100644
 --- a/crates/eframe/src/lib.rs
 +++ b/crates/eframe/src/lib.rs
 @@ -211,6 +211,9 @@ pub use native::macos::WindowChromeMetrics;
@@ -43,7 +43,7 @@ index 7fd9f3a9..3ad954e9 100644
  #[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]
  fn init_native(app_name: &str, native_options: &mut NativeOptions) -> Renderer {
 diff --git a/crates/eframe/src/native/run.rs b/crates/eframe/src/native/run.rs
-index e42b4582..77964b94 100644
+index e42b458..68da396 100644
 --- a/crates/eframe/src/native/run.rs
 +++ b/crates/eframe/src/native/run.rs
 @@ -1,9 +1,11 @@
@@ -64,7 +64,7 @@ index e42b4582..77964b94 100644
      return_result: Result<(), crate::Error>,
      run_and_return: bool,
 +    #[cfg(target_os = "ios")]
-+    redraw_cycle: bool,
++    new_events_active: bool,
 +    closed: Option<Rc<Cell<bool>>>,
 +    start_error: Option<Rc<RefCell<Option<String>>>>,
  }
@@ -87,7 +87,7 @@ index e42b4582..77964b94 100644
              return_result: Ok(()),
              run_and_return,
 +            #[cfg(target_os = "ios")]
-+            redraw_cycle: false,
++            new_events_active: false,
 +            closed,
 +            start_error,
          }
@@ -118,41 +118,31 @@ index e42b4582..77964b94 100644
                      return true; // not yet ready
                  }
  
-+                // winit's iOS state machine panics when a redraw is queued before the
-+                // current redraw batch has finished.
++                // winit's iOS state machine panics when a redraw is queued after redraw
++                // processing has begun.
 +                #[cfg(target_os = "ios")]
-+                if self.redraw_cycle {
++                if !self.new_events_active {
 +                    return true;
 +                }
 +
                  if let Some(window) = self.winit_app.window(*window_id) {
                      // On Windows, invisible windows don't receive RedrawRequested
                      // events, so pending viewport commands (e.g. Visible(true)) would
-@@ -399,6 +433,11 @@ impl<T: WinitApp> ApplicationHandler<UserEvent> for WinitAppWrapper<T> {
-     }
- 
-     fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: winit::event::StartCause) {
-+        #[cfg(target_os = "ios")]
-+        {
-+            self.redraw_cycle = false;
-+        }
-+
-         if let winit::event::StartCause::ResumeTimeReached { .. } = cause {
+@@ -403,6 +437,13 @@ impl<T: WinitApp> ApplicationHandler<UserEvent> for WinitAppWrapper<T> {
              log::trace!("Woke up to check next_repaint_time");
          }
-@@ -414,6 +453,11 @@ impl<T: WinitApp> ApplicationHandler<UserEvent> for WinitAppWrapper<T> {
-     ) {
-         profiling::function_scope!(egui_winit::short_window_event_description(&event));
  
 +        #[cfg(target_os = "ios")]
-+        if matches!(&event, winit::event::WindowEvent::RedrawRequested) {
-+            self.redraw_cycle = true;
++        {
++            self.new_events_active = true;
++            self.check_redraw_requests(event_loop);
++            self.new_events_active = false;
 +        }
-+
-         // Nb: Make sure this guard is dropped after this function returns.
-         event_loop_context::with_event_loop_context(event_loop, move || {
-             let event_result = match event {
-@@ -531,6 +575,43 @@ pub fn create_wgpu<'a>(
++        #[cfg(not(target_os = "ios"))]
+         self.check_redraw_requests(event_loop);
+     }
+ 
+@@ -531,6 +572,43 @@ pub fn create_wgpu<'a>(
      WinitAppWrapper::new(wgpu_eframe, true)
  }
  
@@ -196,7 +186,7 @@ index e42b4582..77964b94 100644
  // ----------------------------------------------------------------------------
  
  /// A proxy to the eframe application that implements [`ApplicationHandler`].
-@@ -540,6 +621,8 @@ pub fn create_wgpu<'a>(
+@@ -540,6 +618,8 @@ pub fn create_wgpu<'a>(
  pub struct EframeWinitApplication<'a> {
      wrapper: Box<dyn ApplicationHandler<UserEvent> + 'a>,
      control_flow: ControlFlow,
@@ -205,15 +195,15 @@ index e42b4582..77964b94 100644
  }
  
  impl ApplicationHandler<UserEvent> for EframeWinitApplication<'_> {
-@@ -596,9 +679,36 @@ impl<'a> EframeWinitApplication<'a> {
+@@ -596,9 +676,36 @@ impl<'a> EframeWinitApplication<'a> {
          Self {
              wrapper: Box::new(app),
              control_flow: ControlFlow::default(),
 +            closed: None,
 +            start_error: None,
-+        }
-+    }
-+
+         }
+     }
+ 
 +    pub(crate) fn with_close_state<T: ApplicationHandler<UserEvent> + 'a>(
 +        app: T,
 +        closed: Rc<Cell<bool>>,
@@ -224,9 +214,9 @@ index e42b4582..77964b94 100644
 +            control_flow: ControlFlow::default(),
 +            closed: Some(closed),
 +            start_error: Some(start_error),
-         }
-     }
- 
++        }
++    }
++
 +    /// Whether the root viewport has closed and its windows have been destroyed.
 +    pub fn is_closed(&self) -> bool {
 +        self.closed.as_ref().is_some_and(|closed| closed.get())
@@ -243,7 +233,7 @@ index e42b4582..77964b94 100644
      ///
      /// Returns either the exit code for the application or the final state of the [`ControlFlow`]
 diff --git a/crates/eframe/src/native/wgpu_integration.rs b/crates/eframe/src/native/wgpu_integration.rs
-index 2880c369..2ce24de0 100644
+index 2880c36..2ce24de 100644
 --- a/crates/eframe/src/native/wgpu_integration.rs
 +++ b/crates/eframe/src/native/wgpu_integration.rs
 @@ -135,6 +135,22 @@ impl<'app> WgpuWinitApp<'app> {
@@ -303,7 +293,7 @@ index 2880c369..2ce24de0 100644
      let window = egui_winit::create_window(egui_ctx, event_loop, &viewport_builder)?;
      epi_integration::apply_window_settings(&window, window_settings);
 diff --git a/crates/egui-wgpu/src/setup.rs b/crates/egui-wgpu/src/setup.rs
-index 3c9ceae5..064562a1 100644
+index 3c9ceae..064562a 100644
 --- a/crates/egui-wgpu/src/setup.rs
 +++ b/crates/egui-wgpu/src/setup.rs
 @@ -264,14 +264,17 @@ impl WgpuSetupCreateNew {
