@@ -201,7 +201,7 @@ index e42b4582..36c3c616 100644
      ///
      /// Returns either the exit code for the application or the final state of the [`ControlFlow`]
 diff --git a/crates/eframe/src/native/wgpu_integration.rs b/crates/eframe/src/native/wgpu_integration.rs
-index 2880c369..ddc201ec 100644
+index 2880c369..2ce24de0 100644
 --- a/crates/eframe/src/native/wgpu_integration.rs
 +++ b/crates/eframe/src/native/wgpu_integration.rs
 @@ -135,6 +135,22 @@ impl<'app> WgpuWinitApp<'app> {
@@ -236,7 +236,17 @@ index 2880c369..ddc201ec 100644
              app_name: app_name.to_owned(),
              native_options,
              running: None,
-@@ -1192,8 +1208,12 @@ fn create_window(
+@@ -322,6 +338,9 @@ impl<'app> WgpuWinitApp<'app> {
+             egui_winit.init_accesskit(event_loop, &window, event_loop_proxy);
+         }
+ 
++        #[cfg(target_os = "ios")]
++        window.set_visible(true);
++
+         let app_creator = core::mem::take(&mut self.app_creator)
+             .expect("Single-use AppCreator has unexpectedly already been taken");
+ 
+@@ -1192,8 +1211,11 @@ fn create_window(
          event_loop,
          native_options,
          &mut window_settings,
@@ -244,9 +254,8 @@ index 2880c369..ddc201ec 100644
 -    .with_visible(false); // Start hidden until we render the first frame to fix white flash on startup (https://github.com/emilk/egui/pull/3631)
 +    );
 +    // Start hidden until we render the first frame to fix white flash on startup
-+    // (https://github.com/emilk/egui/pull/3631). An embedded iOS window must instead be
-+    // visible at once: UIKit does not promise draw callbacks for a hidden or occluded window.
-+    #[cfg(not(target_os = "ios"))]
++    // (https://github.com/emilk/egui/pull/3631). Embedded iOS shows the window as soon as
++    // AccessKit has been initialized, before the first paint is requested.
 +    let viewport_builder = viewport_builder.with_visible(false);
  
      let window = egui_winit::create_window(egui_ctx, event_loop, &viewport_builder)?;
