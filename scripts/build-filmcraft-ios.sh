@@ -38,7 +38,7 @@ sh "$ROOT/scripts/verify-pinned-revision.sh" "$SRC" "$REV"
 cd "$SRC"
 git clean -fd
 git restore .
-for p in "$ROOT"/filmcraft/patches/*.patch "$ROOT"/filmcraft/patches-native/*.patch "$ROOT"/filmcraft/patches-ios/0001-embedded.patch; do
+for p in "$ROOT"/filmcraft/patches/*.patch "$ROOT"/filmcraft/patches-native/*.patch "$ROOT"/filmcraft/patches-ios/[0-9]*.patch; do
   git apply "$p"
 done
 

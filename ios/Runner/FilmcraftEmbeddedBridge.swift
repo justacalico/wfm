@@ -1,4 +1,5 @@
 import AVFoundation
+import Darwin
 import Flutter
 import UIKit
 
@@ -67,7 +68,37 @@ final class FilmcraftEmbeddedBridge: NSObject, FlutterPlugin {
     }
   }
 
+  private static let miniPads: Set<String> = [
+    "iPad2,5", "iPad2,6", "iPad2,7",
+    "iPad4,4", "iPad4,5", "iPad4,6", "iPad4,7", "iPad4,8", "iPad4,9",
+    "iPad5,1", "iPad5,2",
+    "iPad11,1", "iPad11,2",
+    "iPad14,1", "iPad14,2",
+    "iPad16,1", "iPad16,2",
+  ]
+
+  private func machineIdentifier() -> String {
+    var systemInfo = utsname()
+    uname(&systemInfo)
+    return withUnsafeBytes(of: &systemInfo.machine) { bytes in
+      String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
+    }
+  }
+
+  private func hostFormFactor() -> String {
+    switch UIDevice.current.userInterfaceIdiom {
+    case .phone:
+      return "phone"
+    case .pad:
+      return Self.miniPads.contains(machineIdentifier()) ? "small-tablet" : "tablet"
+    default:
+      return "phone"
+    }
+  }
+
   private func start(env: [String: String], args: [String]) -> Bool {
+    var env = env
+    env["WFM_HOST_FORM_FACTOR"] = hostFormFactor()
     let launch: [String: Any] = ["env": env, "args": args]
     guard JSONSerialization.isValidJSONObject(launch),
       let data = try? JSONSerialization.data(withJSONObject: launch, options: [])
