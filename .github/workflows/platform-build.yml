@@ -38,7 +38,7 @@ jobs:
           - target: android
             os: ubuntu-latest
           - target: ios
-            os: macos-26-intel
+            os: macos-26
     runs-on: ${{ matrix.os }}
     env:
       VERSION: ${{ inputs.version }}
