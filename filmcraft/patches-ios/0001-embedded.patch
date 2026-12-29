@@ -1,0 +1,2852 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index d23b7446..05c13168 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -1906,6 +1906,7 @@ dependencies = [
+  "filmcraft-engine",
+  "filmcraft-export",
+  "filmcraft-gpu",
++ "filmcraft-media",
+  "filmcraft-platform",
+  "filmcraft-project",
+  "filmcraft-render",
+@@ -1920,9 +1921,12 @@ dependencies = [
+  "open",
+  "pollster 1.0.1",
+  "rfd",
++ "rustls",
++ "rustls-rustcrypto",
+  "serde_json",
+  "subtle",
+  "sys-locale",
++ "ureq",
+  "winit",
+  "winreg",
+  "winresource",
+@@ -2291,6 +2295,13 @@ dependencies = [
+  "thiserror 2.0.21",
+ ]
+ 
++[[package]]
++name = "filmcraft-ios"
++version = "0.20.1"
++dependencies = [
++ "filmcraft",
++]
++
+ [[package]]
+ name = "filmcraft-isobmff"
+ version = "0.20.1"
+diff --git a/apps/filmcraft-ios/Cargo.toml b/apps/filmcraft-ios/Cargo.toml
+new file mode 100644
+index 00000000..7ab13d3b
+--- /dev/null
++++ b/apps/filmcraft-ios/Cargo.toml
+@@ -0,0 +1,24 @@
++[package]
++name = "filmcraft-ios"
++description = "FilmCraft embedded in the WFM iOS app"
++version.workspace = true
++edition = "2021"
++license.workspace = true
++
++[lints.rust]
++unsafe_code = "deny"
++
++[lints.clippy]
++cognitive_complexity = "deny"
++too_many_arguments = "deny"
++wildcard_imports = "deny"
++dbg_macro = "warn"
++todo = "warn"
++needless_range_loop = "allow"
++type_complexity = "allow"
++
++[lib]
++crate-type = ["staticlib", "rlib"]
++
++[target.'cfg(target_os = "ios")'.dependencies]
++filmcraft = { path = "../filmcraft" }
+diff --git a/apps/filmcraft-ios/src/lib.rs b/apps/filmcraft-ios/src/lib.rs
+new file mode 100644
+index 00000000..91140f0c
+--- /dev/null
++++ b/apps/filmcraft-ios/src/lib.rs
+@@ -0,0 +1,57 @@
++#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable))]
++
++#[cfg(target_os = "ios")]
++fn start_inner() -> i32 {
++    match filmcraft::embedded::start() {
++        Ok(()) => 0,
++        Err(_) => 1,
++    }
++}
++
++#[cfg(not(target_os = "ios"))]
++fn start_inner() -> i32 {
++    2
++}
++
++#[cfg(target_os = "ios")]
++fn stop_inner() -> i32 {
++    i32::from(filmcraft::embedded::stop())
++}
++
++#[cfg(not(target_os = "ios"))]
++fn stop_inner() -> i32 {
++    0
++}
++
++#[cfg(target_os = "ios")]
++fn open_inner() -> i32 {
++    i32::from(filmcraft::embedded::is_open())
++}
++
++#[cfg(not(target_os = "ios"))]
++fn open_inner() -> i32 {
++    0
++}
++
++fn guarded(f: fn() -> i32) -> i32 {
++    std::panic::catch_unwind(f).unwrap_or(3)
++}
++
++// The Swift bridge binds these fixed symbol names.
++#[allow(unsafe_code)]
++#[unsafe(no_mangle)]
++pub extern "C" fn wfm_filmcraft_start() -> i32 {
++    guarded(start_inner)
++}
++
++#[allow(unsafe_code)]
++#[unsafe(no_mangle)]
++pub extern "C" fn wfm_filmcraft_stop() -> i32 {
++    guarded(stop_inner)
++}
++
++#[allow(unsafe_code)]
++#[unsafe(no_mangle)]
++pub extern "C" fn wfm_filmcraft_is_open() -> i32 {
++    guarded(open_inner)
++}
+diff --git a/apps/filmcraft/Cargo.toml b/apps/filmcraft/Cargo.toml
+index 65c58939..5207567d 100644
+--- a/apps/filmcraft/Cargo.toml
++++ b/apps/filmcraft/Cargo.toml
+@@ -28,19 +28,16 @@ filmcraft-gpu = { workspace = true }
+ filmcraft-ui-egui = { workspace = true }
+ filmcraft-platform = { workspace = true }
+ egui = { workspace = true }
+-eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit", "clipboard", "wayland", "x11"] }
++eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit"] }
+ serde_json = { workspace = true }
+ # Constant-time comparison of control-channel credentials.
+ subtle = "2.6"
+ log = { workspace = true }
+-rfd = { workspace = true }
+ cpal = "0.16"
+ # Lazy remote media: ranged HTTPS reads against the WFM server (pure-Rust TLS, OS roots).
+ ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+ rustls = { version = "0.23", default-features = false }
+ rustls-rustcrypto = "0.0.2-alpha"
+-# Files and images on the system clipboard for Paste (#611); egui already uses it for text.
+-arboard = "3"
+ chrono = { workspace = true, features = ["clock"] }
+ sys-locale = "0.3"
+ # Help menu / About / Discord links in the system browser (MIT; as PhotoCraft).
+@@ -52,6 +49,12 @@ pollster = "1"
+ [dev-dependencies]
+ glob = "0.3"
+ 
++[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
++rfd = { workspace = true }
++eframe = { workspace = true, features = ["clipboard"] }
++# Files and images on the system clipboard for Paste (#611); egui already uses it for text.
++arboard = "3"
++
+ [target.'cfg(target_os = "macos")'.dependencies]
+ muda = "0.21"
+ objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSProcessInfo", "NSString", "NSArray"] }
+@@ -60,8 +63,12 @@ objc2 = "0.6"
+ # Same winit as eframe: macOS event-loop options (no app activation when driven by an agent).
+ winit = { version = "0.30", default-features = false }
+ 
+-[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
++[target.'cfg(all(unix, not(target_os = "macos"), not(target_os = "ios"), not(target_os = "android")))'.dependencies]
+ winit = { version = "0.30", default-features = false, features = ["x11"] }
++eframe = { workspace = true, features = ["wayland", "x11"] }
++
++[target.'cfg(target_os = "ios")'.dependencies]
++winit = { version = "0.30", default-features = false }
+ 
+ [target.'cfg(target_os = "linux")'.dependencies]
+ # Settings ▸ Appearance ▸ Sync with system: the XDG desktop portal's colour scheme. The zbus the
+diff --git a/apps/filmcraft/src/control_server.rs b/apps/filmcraft/src/control_server.rs
+index 6f9598ee..144c46e1 100644
+--- a/apps/filmcraft/src/control_server.rs
++++ b/apps/filmcraft/src/control_server.rs
+@@ -65,7 +65,7 @@ impl DisabledWhy {
+ /// answer requests (until then they are rejected with a retryable error), and — when the server
+ /// is *not* running — why (#3436), for the log and (for a bad token) the status bar.
+ pub fn start(port: u16, ctx: egui::Context) -> (Receiver<ControlRequest>, Arc<AtomicBool>, Option<DisabledWhy>) {
+-    start_with_token(port, ctx, std::env::var("WFM_FILMCRAFT_CONTROL_TOKEN").ok())
++    start_with_token(port, ctx, filmcraft_ui_egui::wfm_host::control_token())
+ }
+ 
+ fn start_with_token(port: u16, ctx: egui::Context, token: Option<String>) -> (Receiver<ControlRequest>, Arc<AtomicBool>, Option<DisabledWhy>) {
+@@ -154,7 +154,7 @@ fn serve_with_timeout(
+         if !ready.load(Ordering::Relaxed) {
+             return Some(json!({"ok": false, "error": "FilmCraft is still starting; send the request again"}));
+         }
+-        if let Some(path) = std::env::var_os("WFM_AI_CONTROL_FILE") {
++        if let Some(path) = filmcraft_ui_egui::wfm_host::ai_control_file() {
+             if !filmcraft_ui_egui::wfm_ai::enabled_at(std::path::Path::new(&path)) {
+                 return Some(json!({"ok": false, "error": "AI control is disabled for this project"}));
+             }
+diff --git a/apps/filmcraft/src/embedded.rs b/apps/filmcraft/src/embedded.rs
+new file mode 100644
+index 00000000..cce8cd3c
+--- /dev/null
++++ b/apps/filmcraft/src/embedded.rs
+@@ -0,0 +1,474 @@
++//! FilmCraft embedded in the WFM iOS application.
++//!
++//! The desktop shell spawns FilmCraft and hands the launch over in arguments and environment
++//! variables. On iOS there is one process, so the shell writes the same record to
++//! `wfm-filmcraft-launch.json` in the shared temporary directory. Starting installs winit's event
++//! observers in the already-running UIApplication run loop; sessions come and go as eframe
++//! applications inside that one platform event loop.
++
++use std::cell::RefCell;
++use std::collections::HashMap;
++use std::ffi::OsString;
++use std::path::PathBuf;
++use std::rc::Rc;
++use std::sync::Arc;
++use std::sync::atomic::AtomicBool;
++use std::time::Instant;
++
++use eframe::UserEvent;
++use filmcraft_ui_egui::wfm_host::WfmHostConfig;
++use winit::application::ApplicationHandler;
++use winit::event::{StartCause, WindowEvent};
++use winit::event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy};
++use winit::window::WindowId;
++
++use crate::args::{self, Cli, Launch};
++use crate::graphics::{self, GraphicsStart};
++
++const LAUNCH_FILE: &str = "wfm-filmcraft-launch.json";
++const ERROR_FILE: &str = "wfm-filmcraft-error.txt";
++const MAX_ITEMS: usize = 256;
++const MAX_TEXT: usize = 64 * 1024;
++
++struct SessionState {
++    app: Option<eframe::EframeWinitApplication<'static>>,
++    graphics: Option<GraphicsStart>,
++    window_id: Option<WindowId>,
++    pending_resume: bool,
++    stop_requested: bool,
++    stage: Option<&'static str>,
++}
++
++impl SessionState {
++    fn new() -> Self {
++        Self { app: None, graphics: None, window_id: None, pending_resume: false, stop_requested: false, stage: None }
++    }
++
++    fn note_stage(&mut self, stage: &'static str) {
++        if self.stage == Some(stage) {
++            return;
++        }
++        self.stage = Some(stage);
++        write_editor_state(stage);
++    }
++}
++
++struct EmbeddedRuntime {
++    proxy: EventLoopProxy<UserEvent>,
++    state: Rc<RefCell<SessionState>>,
++}
++
++thread_local! {
++    static RUNTIME: RefCell<Option<EmbeddedRuntime>> = const { RefCell::new(None) };
++}
++
++struct EmbeddedHost {
++    state: Rc<RefCell<SessionState>>,
++}
++
++impl EmbeddedHost {
++    fn resume_pending(&self, event_loop: &ActiveEventLoop) {
++        let mut state = self.state.borrow_mut();
++        if !state.pending_resume {
++            return;
++        }
++        state.pending_resume = false;
++        if let Some(app) = state.app.as_mut() {
++            app.resumed(event_loop);
++        }
++    }
++
++    fn close_current(&self, event_loop: &ActiveEventLoop) {
++        let mut state = self.state.borrow_mut();
++        let window_id = state.window_id;
++        if let (Some(app), Some(window_id)) = (state.app.as_mut(), window_id) {
++            app.window_event(event_loop, window_id, WindowEvent::CloseRequested);
++        }
++        if let Some(graphics) = state.graphics.take() {
++            graphics.finish();
++        }
++        state.app = None;
++        state.window_id = None;
++        state.pending_resume = false;
++        state.stop_requested = false;
++        state.stage = None;
++    }
++
++    fn finish_if_closed(&self) {
++        let mut state = self.state.borrow_mut();
++        let startup_error = state.app.as_ref().and_then(|app| app.startup_error());
++        if !state.app.as_ref().is_some_and(|app| app.is_closed()) && startup_error.is_none() {
++            return;
++        }
++        if let Some(error) = startup_error {
++            write_editor_error(&error);
++        }
++        if let Some(graphics) = state.graphics.take() {
++            graphics.finish();
++        }
++        state.app = None;
++        state.window_id = None;
++        state.pending_resume = false;
++        state.stop_requested = false;
++        state.stage = None;
++    }
++
++    fn finish_after_panic(&self) {
++        let (app, graphics) = {
++            let mut state = self.state.borrow_mut();
++            state.window_id = None;
++            state.pending_resume = false;
++            state.stop_requested = false;
++            state.stage = None;
++            (state.app.take(), state.graphics.take())
++        };
++        drop(app);
++        if let Some(graphics) = graphics {
++            graphics.finish();
++        }
++        write_editor_state("panic-caught");
++    }
++
++    fn guarded(&mut self, f: impl FnOnce(&mut Self)) {
++        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(self))).is_err() {
++            self.finish_after_panic();
++        }
++    }
++}
++
++impl ApplicationHandler<UserEvent> for EmbeddedHost {
++    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
++        self.guarded(|this| {
++            let mut state = this.state.borrow_mut();
++            state.note_stage("resumed");
++            state.pending_resume = false;
++            if let Some(app) = state.app.as_mut() {
++                app.resumed(event_loop);
++            }
++            drop(state);
++            this.finish_if_closed();
++        });
++    }
++
++    fn window_event(&mut self, event_loop: &ActiveEventLoop, window_id: WindowId, event: WindowEvent) {
++        self.guarded(|this| {
++            let destroyed = matches!(event, WindowEvent::Destroyed);
++            let mut state = this.state.borrow_mut();
++            if state.window_id.is_none() {
++                state.note_stage("window-event");
++            }
++            state.window_id = Some(window_id);
++            if let Some(app) = state.app.as_mut() {
++                app.window_event(event_loop, window_id, event);
++            }
++            if destroyed {
++                if let Some(graphics) = state.graphics.take() {
++                    graphics.finish();
++                }
++                state.app = None;
++                state.window_id = None;
++                state.pending_resume = false;
++                state.stop_requested = false;
++                state.stage = None;
++            }
++            drop(state);
++            this.finish_if_closed();
++        });
++    }
++
++    fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: StartCause) {
++        self.guarded(|this| {
++            this.state.borrow_mut().note_stage("new-events");
++            if let Some(app) = this.state.borrow_mut().app.as_mut() {
++                app.new_events(event_loop, cause);
++            }
++            this.finish_if_closed();
++        });
++    }
++
++    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
++        self.guarded(|this| {
++            this.state.borrow_mut().note_stage("user-event");
++            let stop = this.state.borrow().stop_requested;
++            if stop {
++                this.close_current(event_loop);
++                return;
++            }
++            this.resume_pending(event_loop);
++            if let Some(app) = this.state.borrow_mut().app.as_mut() {
++                app.user_event(event_loop, event);
++            }
++            this.finish_if_closed();
++        });
++    }
++
++    fn device_event(&mut self, event_loop: &ActiveEventLoop, device_id: winit::event::DeviceId, event: winit::event::DeviceEvent) {
++        self.guarded(|this| {
++            if let Some(app) = this.state.borrow_mut().app.as_mut() {
++                app.device_event(event_loop, device_id, event);
++            }
++            this.finish_if_closed();
++        });
++    }
++
++    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
++        self.guarded(|this| {
++            this.state.borrow_mut().note_stage("about-to-wait");
++            if let Some(app) = this.state.borrow_mut().app.as_mut() {
++                app.about_to_wait(event_loop);
++            }
++            this.finish_if_closed();
++        });
++    }
++
++    fn suspended(&mut self, event_loop: &ActiveEventLoop) {
++        self.guarded(|this| {
++            if let Some(app) = this.state.borrow_mut().app.as_mut() {
++                app.suspended(event_loop);
++            }
++            this.finish_if_closed();
++        });
++    }
++
++    fn exiting(&mut self, event_loop: &ActiveEventLoop) {
++        self.guarded(|this| {
++            if let Some(app) = this.state.borrow_mut().app.as_mut() {
++                app.exiting(event_loop);
++            }
++            this.finish_if_closed();
++        });
++    }
++
++    fn memory_warning(&mut self, event_loop: &ActiveEventLoop) {
++        self.guarded(|this| {
++            if let Some(app) = this.state.borrow_mut().app.as_mut() {
++                app.memory_warning(event_loop);
++            }
++            this.finish_if_closed();
++        });
++    }
++}
++
++fn launch_path() -> PathBuf {
++    std::env::temp_dir().join(LAUNCH_FILE)
++}
++
++pub fn error_path() -> PathBuf {
++    std::env::temp_dir().join(ERROR_FILE)
++}
++
++fn write_error(message: &str) {
++    let _ = std::fs::write(error_path(), message);
++}
++
++fn editor_file(name: &str) -> Option<PathBuf> {
++    filmcraft_ui_egui::wfm_host::ready_file().and_then(|f| f.parent().map(|d| d.join(name)))
++}
++
++fn write_editor_error(message: &str) {
++    if let Some(path) = editor_file("editor-error") {
++        if let Some(d) = path.parent() {
++            let _ = std::fs::create_dir_all(d);
++        }
++        let _ = std::fs::write(path, message);
++    }
++}
++
++fn write_editor_state(stage: &str) {
++    if let Some(path) = editor_file("editor-state") {
++        if let Some(d) = path.parent() {
++            let _ = std::fs::create_dir_all(d);
++        }
++        let previous = std::fs::read_to_string(&path).unwrap_or_default();
++        let _ = std::fs::write(path, format!("{previous}{stage}\n"));
++    }
++}
++
++fn install_embedded_panic_hook() {
++    static ONCE: std::sync::Once = std::sync::Once::new();
++    ONCE.call_once(|| {
++        let previous = std::panic::take_hook();
++        std::panic::set_hook(Box::new(move |info| {
++            let message = info
++                .payload()
++                .downcast_ref::<&str>()
++                .map(|s| s.to_string())
++                .or_else(|| info.payload().downcast_ref::<String>().cloned())
++                .unwrap_or_else(|| "panic".into());
++            let location = info.location().map(|l| format!("{}:{}", l.file(), l.line())).unwrap_or_default();
++            let thread = std::thread::current().name().unwrap_or("unnamed").to_string();
++            write_editor_error(&format!("FilmCraft panicked: {message} at {location}, thread {thread}"));
++            write_editor_state("panic");
++            previous(info);
++        }));
++    });
++}
++
++fn read_launch() -> Result<(Launch, WfmHostConfig), String> {
++    let path = launch_path();
++    let text = std::fs::read_to_string(&path).map_err(|e| format!("cannot read the FilmCraft launch record: {e}"))?;
++    let _ = std::fs::remove_file(&path);
++    if text.len() > 1024 * 1024 {
++        return Err("the FilmCraft launch record is too large".into());
++    }
++    let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("the FilmCraft launch record is not JSON: {e}"))?;
++    let args_json = v.get("args").and_then(|v| v.as_array()).ok_or("the FilmCraft launch record has no argument list")?;
++    if args_json.len() > MAX_ITEMS {
++        return Err("the FilmCraft launch record has too many arguments".into());
++    }
++    let mut argv = Vec::with_capacity(args_json.len());
++    for arg in args_json {
++        let Some(arg) = arg.as_str().filter(|s| s.len() <= MAX_TEXT) else {
++            return Err("the FilmCraft launch record has an invalid argument".into());
++        };
++        argv.push(OsString::from(arg));
++    }
++    let empty = serde_json::Map::new();
++    let env = v.get("env").and_then(|v| v.as_object()).unwrap_or(&empty);
++    if env.len() > MAX_ITEMS {
++        return Err("the FilmCraft launch record has too many environment values".into());
++    }
++    let mut values = HashMap::new();
++    for (key, value) in env {
++        if key.len() > MAX_TEXT {
++            return Err("the FilmCraft launch record has an invalid environment name".into());
++        }
++        let Some(value) = value.as_str().filter(|s| s.len() <= MAX_TEXT) else {
++            return Err("the FilmCraft launch record has an invalid environment value".into());
++        };
++        values.insert(key.clone(), value.to_owned());
++    }
++    let mut launch = match args::parse(None, argv) {
++        Ok(Cli::Run(launch)) => launch,
++        Ok(Cli::Help | Cli::Version) => return Err("the embedded FilmCraft launch cannot be a help or version request".into()),
++        Err(e) => return Err(format!("the FilmCraft launch arguments are invalid: {e}")),
++    };
++    if launch.data_dir.is_none() {
++        launch.data_dir = values.get("FILMCRAFT_DATA_DIR").filter(|s| !s.is_empty()).map(PathBuf::from);
++    }
++    if !launch.files.iter().any(|f| args::is_project(f)) || launch.data_dir.is_none() {
++        return Err("FilmCraft can only be opened from WFM with a project and data folder".into());
++    }
++    let host = WfmHostConfig {
++        project_name: values.get("WFM_PROJECT_NAME").filter(|s| !s.is_empty()).cloned(),
++        shortcuts_file: values.get("WFM_SHORTCUTS").filter(|s| !s.is_empty()).map(PathBuf::from),
++        sync_status_file: values.get("WFM_SYNC_STATUS").filter(|s| !s.is_empty()).map(PathBuf::from),
++        ai_control_file: values.get("WFM_AI_CONTROL_FILE").filter(|s| !s.is_empty()).map(PathBuf::from),
++        ready_file: values.get("WFM_READY_FILE").filter(|s| !s.is_empty()).map(PathBuf::from),
++        control_port: values.get("WFM_FILMCRAFT_CONTROL_PORT").filter(|s| !s.is_empty()).cloned(),
++        control_token: values.get("WFM_FILMCRAFT_CONTROL_TOKEN").filter(|s| !s.is_empty()).cloned(),
++        remote_url: values.get("FILMCRAFT_REMOTE_URL").filter(|s| !s.is_empty()).cloned(),
++        remote_token: values.get("FILMCRAFT_REMOTE_TOKEN").filter(|s| !s.is_empty()).cloned(),
++        remote_project: values.get("FILMCRAFT_REMOTE_PROJECT").filter(|s| !s.is_empty()).cloned(),
++        remote_root: values.get("FILMCRAFT_REMOTE_ROOT").filter(|s| !s.is_empty()).map(PathBuf::from),
++    };
++    Ok((launch, host))
++}
++
++fn ensure_runtime() -> Result<EmbeddedRuntime, String> {
++    RUNTIME.with(|slot| {
++        if let Some(runtime) = slot.borrow().as_ref() {
++            return Ok(EmbeddedRuntime { proxy: runtime.proxy.clone(), state: Rc::clone(&runtime.state) });
++        }
++        let event_loop = EventLoop::<UserEvent>::with_user_event().build().map_err(|e| format!("cannot create the FilmCraft event loop: {e}"))?;
++        let proxy = event_loop.create_proxy();
++        let state = Rc::new(RefCell::new(SessionState::new()));
++        let host = Box::leak(Box::new(EmbeddedHost { state: Rc::clone(&state) }));
++        event_loop.run_embedded_app(host).map_err(|e| format!("cannot attach FilmCraft to the application event loop: {e}"))?;
++        let installed = EmbeddedRuntime { proxy, state };
++        *slot.borrow_mut() = Some(EmbeddedRuntime { proxy: installed.proxy.clone(), state: Rc::clone(&installed.state) });
++        Ok(installed)
++    })
++}
++
++fn wake(runtime: &EmbeddedRuntime) -> Result<(), String> {
++    runtime
++        .proxy
++        .send_event(UserEvent::RequestRepaint { viewport_id: egui::ViewportId::ROOT, when: Instant::now(), cumulative_pass_nr: 0 })
++        .map_err(|_| "the FilmCraft event loop is closed".to_string())
++}
++
++fn start_inner() -> Result<(), String> {
++    let (mut launch, host) = read_launch()?;
++    filmcraft_ui_egui::wfm_host::set_wfm_host_config(host);
++    install_embedded_panic_hook();
++    write_editor_state("launch-read");
++    let runtime = ensure_runtime()?;
++    write_editor_state("runtime-installed");
++    if runtime.state.borrow().app.is_some() {
++        return Err("FilmCraft is already open".into());
++    }
++    let logger = crate::logging::install();
++    let data_root = launch.data_dir.clone().or_else(filmcraft_engine::autosave::default_data_dir);
++    let log_dir = data_root.as_ref().map(|d| d.join(crate::logging::LOG_DIR));
++    if let (Some(logger), Some(dir)) = (logger, log_dir.as_deref()) {
++        match logger.attach_dir(dir) {
++            Ok(path) => log::info!("log file {}", path.display()),
++            Err(e) => log::warn!("no log file: {e}"),
++        }
++    }
++    filmcraft_ui_egui::crash::install(log_dir.clone());
++    crate::register_hardware_decoders();
++    crate::register_gpu_frame_renderer();
++
++    launch.graphics = None;
++    let backend_override = eframe::wgpu::Backends::from_env();
++    let mut graphics = GraphicsStart::begin(data_root.as_deref(), backend_override.is_some(), launch.graphics);
++    if graphics.mode() != graphics::Mode::Default {
++        graphics.switch_to(graphics::Mode::Default);
++    }
++    let mut options = crate::native_options(true, false);
++    crate::graphics::apply(&mut options, graphics.mode(), backend_override);
++    let created = Arc::new(AtomicBool::new(false));
++    let creator = crate::app_creator(launch, graphics.clone(), created);
++    let runtime = RUNTIME
++        .with(|slot| slot.borrow().as_ref().map(|r| EmbeddedRuntime { proxy: r.proxy.clone(), state: Rc::clone(&r.state) }))
++        .ok_or("the FilmCraft event loop is not installed")?;
++    let app = eframe::create_wgpu_native_with_proxy("FilmCraft", options, creator, runtime.proxy.clone());
++    {
++        let mut state = runtime.state.borrow_mut();
++        state.app = Some(app);
++        state.graphics = Some(graphics);
++        state.pending_resume = true;
++        state.stop_requested = false;
++        state.window_id = None;
++        state.note_stage("app-created");
++    }
++    wake(&runtime)?;
++    write_editor_state("wake-sent");
++    Ok(())
++}
++
++pub fn start() -> Result<(), String> {
++    let result = start_inner();
++    if let Err(e) = &result {
++        log::error!("embedded FilmCraft start failed: {e}");
++        write_error(e);
++        write_editor_error(e);
++    } else {
++        let _ = std::fs::remove_file(error_path());
++        if let Some(path) = editor_file("editor-error") {
++            let _ = std::fs::remove_file(path);
++        }
++    }
++    result
++}
++
++pub fn stop() -> bool {
++    RUNTIME.with(|slot| {
++        let runtime = slot.borrow().as_ref().map(|r| EmbeddedRuntime { proxy: r.proxy.clone(), state: Rc::clone(&r.state) });
++        let Some(runtime) = runtime else { return false };
++        {
++            let mut state = runtime.state.borrow_mut();
++            if state.app.is_none() {
++                return false;
++            }
++            state.stop_requested = true;
++        }
++        wake(&runtime).is_ok()
++    })
++}
++
++pub fn is_open() -> bool {
++    RUNTIME.with(|slot| slot.borrow().as_ref().is_some_and(|runtime| runtime.state.borrow().app.is_some()))
++}
+diff --git a/apps/filmcraft/src/graphics.rs b/apps/filmcraft/src/graphics.rs
+index 22115ff9..3dc4df9c 100644
+--- a/apps/filmcraft/src/graphics.rs
++++ b/apps/filmcraft/src/graphics.rs
+@@ -119,7 +119,7 @@ impl Mode {
+ /// The modes tried in order on this platform. macOS has only Metal, and no software adapter.
+ pub const LADDER: &[Mode] = if cfg!(target_os = "windows") {
+     &[Mode::Default, Mode::Dx12, Mode::Software]
+-} else if cfg!(target_os = "macos") {
++} else if cfg!(any(target_os = "macos", target_os = "ios")) {
+     &[Mode::Default]
+ } else {
+     &[Mode::Default, Mode::LowPower, Mode::Software]
+diff --git a/apps/filmcraft/src/lazy_remote.rs b/apps/filmcraft/src/lazy_remote.rs
+index 23a70b3e..a9092db7 100644
+--- a/apps/filmcraft/src/lazy_remote.rs
++++ b/apps/filmcraft/src/lazy_remote.rs
+@@ -1051,11 +1051,7 @@ fn stage_worker(root: PathBuf, staged: Arc<std::sync::RwLock<HashMap<String, Pat
+ 
+ /// Shell env set → lazy services; unset → `None` and the app stays offline.
+ pub fn from_env() -> Option<LazyServices> {
+-    let base = std::env::var("FILMCRAFT_REMOTE_URL").ok().filter(|s| !s.is_empty())?;
+-    let token = std::env::var("FILMCRAFT_REMOTE_TOKEN").ok().filter(|s| !s.is_empty())?;
+-    let pid = std::env::var("FILMCRAFT_REMOTE_PROJECT").ok().filter(|s| !s.is_empty())?;
+-    let root = std::env::var("FILMCRAFT_REMOTE_ROOT").ok().filter(|s| !s.is_empty())?;
+-    let root = PathBuf::from(root);
++    let (base, token, pid, root) = filmcraft_ui_egui::wfm_host::remote_config()?;
+     let mut files = remote_index(&root).map(|ix| index_files(&ix)).unwrap_or_default();
+     checkout_files(&root, &mut files);
+     let mut staged = HashMap::new();
+@@ -1424,11 +1420,7 @@ fn generated_proxy(rel: &str) -> bool {
+ /// startup: forced modes pin the monitor's Proxy/Raw choice. A failed fetch leaves the
+ /// default, users choose.
+ pub fn apply_policy(s: &mut filmcraft_engine::Session) {
+-    let (Some(base), Some(token), Some(pid)) = (
+-        std::env::var("FILMCRAFT_REMOTE_URL").ok().filter(|s| !s.is_empty()),
+-        std::env::var("FILMCRAFT_REMOTE_TOKEN").ok().filter(|s| !s.is_empty()),
+-        std::env::var("FILMCRAFT_REMOTE_PROJECT").ok().filter(|s| !s.is_empty()),
+-    ) else {
++    let Some((base, token, pid, _)) = filmcraft_ui_egui::wfm_host::remote_config() else {
+         return;
+     };
+     let url = format!("{}/api/projects/{}/proxy-status", base.trim_end_matches('/'), pid);
+@@ -1449,10 +1441,7 @@ pub fn apply_policy(s: &mut filmcraft_engine::Session) {
+ }
+ 
+ pub fn restore(s: &mut filmcraft_engine::Session) {
+-    let Some(root) = std::env::var_os("FILMCRAFT_REMOTE_ROOT")
+-        .map(PathBuf::from)
+-        .filter(|p| !p.as_os_str().is_empty())
+-    else {
++    let Some((_, _, _, root)) = filmcraft_ui_egui::wfm_host::remote_config() else {
+         return;
+     };
+     let Some(ix) = remote_index(&root) else {
+diff --git a/apps/filmcraft/src/lib.rs b/apps/filmcraft/src/lib.rs
+new file mode 100644
+index 00000000..448a1233
+--- /dev/null
++++ b/apps/filmcraft/src/lib.rs
+@@ -0,0 +1,809 @@
++//! FilmCraft desktop app.
++//!
++//! Usage: `filmcraft [--control <port>] [--demo|--empty] [--recover|--no-recover] [--data-dir <dir>]
++//! [project.fcproj | media files…]`; `--help` prints the options, `--version` the version. An
++//! unknown option is an error (exit code 2), not a file to open.
++//!
++//! Without a project, `--demo` or `--empty`, Settings ▸ General ▸ At Startup decides: Show Home
++//! (the demo project), Open Most Recent, or an empty project.
++//!
++//! `--control <port>` (or `FILMCRAFT_CONTROL_PORT`) starts a localhost JSON-lines control server;
++//! `FILMCRAFT_CONTROL_TOKEN` is required (see `docs/control-protocol.md`).
++//! see `filmcraft_ui_egui::control` for the methods. A port that is not a number is an error from
++//! either source.
++//!
++//! Auto-save and the crash-recovery journal run in every session (data in `--data-dir`, else
++//! `FILMCRAFT_DATA_DIR`, else the per-user application data folder). If a previous session died
++//! with unsaved changes the app asks to recover them; `--recover` recovers the newest without
++//! asking, `--no-recover` starts without asking (the changes stay available via File ▸ Recover
++//! Unsaved Changes…).
++//!
++//! `log` records go to standard error and `<data dir>/Logs/filmcraft.log` (`RUST_LOG` sets the
++//! levels); see [`logging`].
++#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable))]
++
++mod app_nap;
++mod appearance;
++mod args;
++mod audio;
++mod audio_in;
++mod control_server;
++#[cfg(target_os = "linux")]
++mod dev_icon;
++#[cfg(target_os = "ios")]
++pub mod embedded;
++mod file_filters;
++mod graphics;
++mod lazy_remote;
++mod logging;
++#[cfg(target_os = "macos")]
++mod native_color;
++#[cfg(target_os = "macos")]
++mod native_menu;
++#[cfg(any(target_os = "ios", target_os = "android"))]
++mod rfd;
++mod window_raise;
++
++use args::{Cli, Launch};
++use chrono::TimeZone;
++use filmcraft_engine::Session;
++use filmcraft_engine::autosave::{AutosaveConfig, default_data_dir};
++use filmcraft_ui_egui::FilmcraftApp;
++use serde_json::json;
++use std::sync::Arc;
++use std::sync::atomic::{AtomicBool, Ordering};
++
++/// Reverse-DNS app id: Linux `.desktop` file, hicolor icon name and Wayland app id.
++const APP_ID: &str = "gitlab.httpanimations.wfm.filmcraft";
++
++/// The window, Dock, taskbar and app-switcher icon (`assets/app-icon/`, regenerated by
++/// `packaging/icons.sh`). macOS gets the tile inside Apple's transparent margin so it matches the
++/// size of other Dock icons; Windows and Linux get the full-bleed tile.
++fn app_icon() -> egui::IconData {
++    #[cfg(target_os = "macos")]
++    let png: &[u8] = include_bytes!("../../../assets/app-icon/filmcraft-macos-512.png");
++    #[cfg(not(target_os = "macos"))]
++    let png: &[u8] = include_bytes!("../../../assets/app-icon/hicolor/256x256/apps/ai.storyteller.filmcraft.png");
++    eframe::icon_data::from_png_bytes(png).unwrap_or_default()
++}
++
++/// Print `text` (stdout, or stderr for an error). A Windows release build has no console
++/// (`windows_subsystem = "windows"`), so there it is also shown in a message box: otherwise `--help`
++/// would print nothing and a bad option would quit without a word.
++fn tell(text: &str, error: bool) {
++    if error {
++        eprint!("{text}");
++    } else {
++        print!("{text}");
++    }
++    #[cfg(all(target_os = "windows", not(debug_assertions)))]
++    {
++        let level = if error { rfd::MessageLevel::Error } else { rfd::MessageLevel::Info };
++        let _ = rfd::MessageDialog::new().set_level(level).set_title("FilmCraft").set_description(text).show();
++    }
++}
++
++pub fn run() -> eframe::Result {
++    // Windows: the update helper is a copy of this program started with `--finish-update`.
++    #[cfg(windows)]
++    if let Some(result) = craft_update::self_update::finish(&filmcraft_ui_egui::UPDATE_APP, &std::env::args_os().skip(1).collect::<Vec<_>>()) {
++        std::process::exit(i32::from(result.is_err()));
++    }
++    // Windows: the graphics test start (graphics/probe.rs) is this program started with
++    // `--test-graphics-start <mode>`. It creates the device the window would, then exits.
++    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
++    let test_setup = |mode| {
++        let mut options = native_options(false, false);
++        graphics::apply(&mut options, mode, eframe::wgpu::Backends::from_env());
++        options.wgpu_options.wgpu_setup
++    };
++    if let Some(code) = graphics::probe::child_main(&args, test_setup) {
++        std::process::exit(code);
++    }
++    // First, so the panic hook and every start-up record are logged (`logging`).
++    let logger = logging::install();
++    // lossy, so a value that is not Unicode is reported like any other bad port instead of ignored
++    let env_port = std::env::var_os("FILMCRAFT_CONTROL_PORT").map(|p| p.to_string_lossy().into_owned());
++    let launch = match args::parse(env_port, std::env::args_os().skip(1)) {
++        Ok(Cli::Run(l)) => l,
++        Ok(Cli::Help) => {
++            tell(args::USAGE, false);
++            return Ok(());
++        }
++        Ok(Cli::Version) => {
++            tell(&format!("filmcraft {}\n", env!("CARGO_PKG_VERSION")), false);
++            return Ok(());
++        }
++        Err(e) => {
++            tell(&format!("filmcraft: {e}\n\n{}", args::USAGE), true);
++            std::process::exit(2);
++        }
++    };
++    // The WFM-bundled build is only ever started by the WFM app, which passes a
++    // project file and a per-project data dir. A bare start has no checkout to
++    // save back into, so it gets a clear message instead of an editor that
++    // looks usable but silently drops everything.
++    let hosted = launch.files.iter().any(|f| args::is_project(f)) && (launch.data_dir.is_some() || std::env::var_os("FILMCRAFT_DATA_DIR").is_some());
++    if !hosted {
++        let msg = "FilmCraft can only be opened from WFM. Open the project from the WFM app.";
++        log::error!("{msg}");
++        let _ = rfd::MessageDialog::new().set_title("FilmCraft").set_description(msg).set_level(rfd::MessageLevel::Error).show();
++        std::process::exit(2);
++    }
++    let data_root = launch.data_dir.clone().or_else(default_data_dir);
++    let log_dir = data_root.as_ref().map(|d| d.join(logging::LOG_DIR));
++    log::info!("FilmCraft {} ({} {})", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH);
++    // The log file lives next to the crash logs; opened after the arguments, so `--help`,
++    // `--version` and usage errors leave no file behind. Records logged until now go in first.
++    let mut log_file = None;
++    if let Some(logger) = logger {
++        match log_dir.as_deref().map(|d| logger.attach_dir(d)) {
++            Some(Ok(path)) => {
++                log::info!("log file {}", path.display());
++                log_file = Some(path);
++            }
++            Some(Err(e)) => log::warn!("no log file: {e}"),
++            None => {
++                logger.stderr_only();
++                log::warn!("no log file: no data directory (set FILMCRAFT_DATA_DIR or --data-dir)");
++            }
++        }
++    }
++    app_nap::disable();
++    #[cfg(target_os = "linux")]
++    dev_icon::ensure_dev_desktop_entry();
++    // Panics anywhere go to <data dir>/Logs/crash-<day>.log with a backtrace; the UI pass and
++    // frame workers catch them and keep running (see filmcraft_ui_egui::crash).
++    filmcraft_ui_egui::crash::install(log_dir);
++    // OS hardware video decoders (VideoToolbox on macOS) in front of our own; Settings ▸ Playback ▸
++    // Hardware decoding switches them off. Unsupported streams and failures use our decoders.
++    register_hardware_decoders();
++    // Which graphics backends and adapter the window starts with: `--graphics`, else the saved
++    // mode, which moves on after starts that died before their window painted (a driver crash),
++    // see graphics.rs.
++    let backend_override = eframe::wgpu::Backends::from_env();
++    let mut graphics = graphics::GraphicsStart::begin(data_root.as_deref(), backend_override.is_some(), launch.graphics);
++    // Windows: test the mode in a child process first when anything changed since the last start
++    // that worked, so a driver that hangs moves on to the next mode, or ends in a message saying
++    // what each mode did, instead of a FilmCraft that runs with no window (#1061, #2634).
++    if let Err(msg) = graphics::probe::choose(&mut graphics, launch.graphics.is_some(), backend_override.is_some(), log_file.as_deref()) {
++        log::error!("{msg}");
++        filmcraft_ui_egui::crash::record(&msg);
++        graphics.abandon();
++        let _ = rfd::MessageDialog::new().set_title("FilmCraft").set_description(&msg).set_level(rfd::MessageLevel::Error).show();
++        std::process::exit(1);
++    }
++    // The GPU export renderer creates its own wgpu instance with every backend; after a start
++    // fell back, that would load the driver that failed. Exports then composite on the CPU.
++    if graphics.mode() == graphics::Mode::Default {
++        register_gpu_frame_renderer();
++    }
++    // A panic in a FilmCraft started again for it saved the next mode for the next launch.
++    let mut next_saved = false;
++    let started = loop {
++        let mut options = native_options(launch.control_port.is_some(), launch.control_input_only);
++        // Before eframe creates the wgpu instance (e.g. no OpenGL on Windows, see graphics.rs).
++        graphics::apply(&mut options, graphics.mode(), backend_override);
++        let app_created = Arc::new(AtomicBool::new(false));
++        let creator = app_creator(launch.clone(), graphics.clone(), Arc::clone(&app_created));
++        let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| eframe::run_native("FilmCraft", options, creator)));
++        let app_created = app_created.load(Ordering::Relaxed);
++        let result = match run {
++            Ok(result) => result,
++            // After start-up the app's own guards had their chance: as before, the panic goes on.
++            Err(panic) if app_created => std::panic::resume_unwind(panic),
++            // wgpu turns its validation errors into panics: one before the app existed is a
++            // failed graphics start, e.g. a GPU that claimed the window's surface and could not
++            // configure it (NVIDIA 470 on Wayland, #2553). The crash log has the backtrace.
++            Err(panic) => {
++                let what = format!("the graphics device panicked: {}", panic_text(panic.as_ref()));
++                log::warn!("graphics start failed: {what}");
++                // Logged; not for the in-app error window of a start that follows.
++                let _ = filmcraft_ui_egui::crash::take_last();
++                // The next mode is saved either way, so the next launch starts in it instead of
++                // the ones that failed (software after the integrated GPU).
++                next_saved = graphics.step_down(&what);
++                // The event loop does not run again in a process it unwound out of (a second
++                // `run_native` returns at once, #2558): FilmCraft starts again in that mode, once.
++                if next_saved && std::env::var_os(RELAUNCHED).is_none() {
++                    graphics.finish();
++                    match relaunch(graphics.mode()) {
++                        Ok(code) => std::process::exit(code),
++                        Err(e) => log::error!("can't start FilmCraft again in graphics mode {}: {e}", graphics.mode().name()),
++                    }
++                }
++                Err(eframe::Error::AppCreation(what.into()))
++            }
++        };
++        match &result {
++            // wgpu reported the failure (no adapter, device creation failed) before the app
++            // existed: try the next mode in this process.
++            Err(e) if !app_created && graphics::is_graphics_failure(e) && graphics.step_down(&e.to_string()) => {
++                log::warn!("graphics start failed: {e}");
++                continue;
++            }
++            // Closed before the second frame: the window still came up.
++            Ok(()) if app_created => graphics.confirm(),
++            _ => {}
++        }
++        break result;
++    };
++    // However it ended, this start no longer counts as one that died.
++    graphics.finish();
++    // The window could not be created (no usable GPU / graphics driver, no display): say so
++    // instead of exiting silently, and keep the reason in the crash log.
++    if let Err(e) = &started {
++        // `--control-input-only` without a control server: the session is unreachable by design,
++        // and an unattended launch cannot dismiss a dialog. Exit directly with the reason in the
++        // log (#3436); every other start failure keeps the window-failure dialog below.
++        if let eframe::Error::AppCreation(inner) = e
++            && inner.downcast_ref::<control_server::ControlServerRequired>().is_some()
++        {
++            log::error!("{inner}");
++            std::process::exit(1);
++        }
++        let mut msg = graphics::failure_message(&e.to_string(), graphics.failed(), log_file.as_deref());
++        // A panic saved the next mode, and this start could not go on in it: the next one will.
++        if next_saved {
++            msg.push_str(&format!("\n\nThe next start uses {}.", graphics.mode().label()));
++        }
++        log::error!("{msg}");
++        filmcraft_ui_egui::crash::record(&msg);
++        let _ = rfd::MessageDialog::new().set_title("FilmCraft").set_description(&msg).set_level(rfd::MessageLevel::Error).show();
++    }
++    started
++}
++
++/// Set for a FilmCraft started again after its graphics panicked (#2553), so that one does not
++/// start a third.
++const RELAUNCHED: &str = "FILMCRAFT_GRAPHICS_RELAUNCHED";
++
++/// Start FilmCraft again with the same arguments in graphics `mode` and wait for it; its exit code.
++fn relaunch(mode: graphics::Mode) -> std::io::Result<i32> {
++    // an AppImage runs from a mount that ends with its first process: start the AppImage itself
++    let exe = match std::env::var_os("APPIMAGE") {
++        Some(image) => std::path::PathBuf::from(image),
++        None => std::env::current_exe()?,
++    };
++    log::warn!("starting FilmCraft again in graphics mode {}", mode.name());
++    let status = std::process::Command::new(exe).args(relaunch_args(std::env::args_os().skip(1), mode)).env(RELAUNCHED, "1").status()?;
++    Ok(status.code().unwrap_or(1))
++}
++
++/// `args` with any `--graphics <mode>` replaced by `--graphics <mode>` for the new start. The
++/// option goes before a `--`, and what follows `--` (files, whatever their names) is kept as it is.
++fn relaunch_args(args: impl IntoIterator<Item = std::ffi::OsString>, mode: graphics::Mode) -> Vec<std::ffi::OsString> {
++    let mut out = Vec::new();
++    let mut args = args.into_iter();
++    while let Some(a) = args.next() {
++        if a == "--" {
++            out.extend(["--graphics".into(), mode.name().into(), a]);
++            out.extend(args);
++            return out;
++        }
++        if a == "--graphics" {
++            let _ = args.next();
++        } else {
++            out.push(a);
++        }
++    }
++    out.extend(["--graphics".into(), mode.name().into()]);
++    out
++}
++
++/// The message of a caught panic, if it has one.
++fn panic_text(panic: &(dyn std::any::Any + Send)) -> &str {
++    panic.downcast_ref::<String>().map(String::as_str).or_else(|| panic.downcast_ref::<&str>().copied()).unwrap_or("no message")
++}
++
++/// The main window's options; built for each start attempt (they hold a one-shot hook).
++fn native_options(agent: bool, hidden: bool) -> eframe::NativeOptions {
++    let viewport = egui::ViewportBuilder::default().with_title("FilmCraft").with_drag_and_drop(true);
++    #[cfg(not(any(target_os = "ios", target_os = "android")))]
++    let viewport = viewport.with_inner_size([1600.0, 980.0]).with_min_inner_size([900.0, 560.0]);
++    #[cfg(any(target_os = "ios", target_os = "android"))]
++    let viewport = viewport.with_window_level(egui::WindowLevel::AlwaysOnTop);
++    eframe::NativeOptions {
++        viewport: viewport
++            .with_fullsize_content_view(true)
++            .with_titlebar_shown(false)
++            .with_title_shown(false)
++            // Started for an agent (`--control`): open without taking the user's keyboard focus.
++            .with_active(!agent)
++            // A `--control-input-only` launch renders for its host, not for a user: keep the
++            // window hidden. Hidden logic ticks still drive jobs and drain the control queue.
++            .with_visible(!hidden)
++            .with_icon(app_icon())
++            // Wayland matches the window to `packaging/linux/ai.storyteller.filmcraft.desktop`.
++            .with_app_id(APP_ID),
++        event_loop_builder: agent_event_loop(agent),
++        ..Default::default()
++    }
++}
++
++/// Creates the app once eframe has its window and graphics device; sets `created` when it runs,
++/// and confirms the graphics mode once two frames have painted.
++fn app_creator(launch: Launch, graphics: graphics::GraphicsStart, created: Arc<AtomicBool>) -> eframe::AppCreator<'static> {
++    let Launch { control_port, control_input_only, files, demo, startup_flag, recover, data_dir, graphics: _ } = launch;
++    Box::new(move |cc| {
++        filmcraft_ui_egui::install_ime_reset_callbacks(&cc.egui_ctx);
++        created.store(true, Ordering::Relaxed);
++        // Start the control server before anything touches recovery state: `file.recover`
++        // consumes its candidate, and an input-only session that must abort (no server) may not
++        // take that step first, or the recovered work is lost (#3436).
++        let control = control_port.map(|port| control_server::start(port, cc.egui_ctx.clone()));
++        if control_input_only && let Some((_, _, Some(why))) = &control {
++            return Err(Box::new(control_server::ControlServerRequired(why.reason())));
++        }
++        // A fallback graphics mode says so in the window, with a button back to the default.
++        let notice = graphics.degraded().then(|| {
++            let start = graphics.clone();
++            filmcraft_ui_egui::graphics_notice::GraphicsNotice::new(graphics.mode().label(), Box::new(move || start.reset_to_default()))
++        });
++        let confirmed = AtomicBool::new(false);
++        cc.egui_ctx.on_end_pass(
++            "graphics-start",
++            Arc::new(move |ui| {
++                if ui.ctx().cumulative_frame_nr() >= 2 && !confirmed.swap(true, Ordering::Relaxed) {
++                    graphics.confirm();
++                    if let Some(f) = filmcraft_ui_egui::wfm_host::ready_file() {
++                        if let Some(d) = f.parent() {
++                            let _ = std::fs::create_dir_all(d);
++                        }
++                        let _ = std::fs::write(&f, "1");
++                    }
++                }
++            }),
++        );
++        let lazy_services = lazy_remote::from_env();
++        let remote_media = lazy_services.is_some();
++        let services: Arc<dyn filmcraft_engine::Services> =
++            lazy_services.map(|s| Arc::new(s) as Arc<dyn filmcraft_engine::Services>).unwrap_or_else(|| Arc::new(filmcraft_engine::FsServices));
++        let mut session = Session::new(services);
++        // The WFM shell owns the project lifecycle; the recovery journal would
++        // only prompt to restore changes it already pushed or dropped.
++        session.prefs.auto_save.recovery_journal = false;
++        if let Some(dir) = data_dir.clone().or_else(default_data_dir) {
++            let mut cfg = AutosaveConfig::new(dir);
++            cfg.local_offset = local_offset;
++            if let Err(e) = session.start_autosave(cfg) {
++                log::warn!("auto-save and crash recovery unavailable: {e}");
++            }
++        }
++        if remote_media {
++            session.prefs.media.enable_proxies = true;
++            session.media.set_use_proxies(true);
++            lazy_remote::apply_policy(&mut session);
++        }
++        // voice-over recording reads the microphone through cpal
++        session.voiceover.input = Some(Box::new(audio_in::CpalIn::new(&session.prefs.audio_hardware.device_class)));
++        let (project, media) = args::project_and_media(&files);
++        if let Some(p) = project {
++            if std::path::Path::new(&p).is_file() {
++                if let Err(e) = session.execute("file.open", json!({"path": p})) {
++                    log::error!("{e}");
++                }
++            } else {
++                session.path = Some(p);
++                if let Some(name) = filmcraft_ui_egui::wfm_host::project_name() {
++                    if !name.trim().is_empty() {
++                        session.project = std::sync::Arc::new(filmcraft_project::Project::new(name.trim()));
++                    }
++                }
++            }
++        } else if !startup_flag && session.prefs.general.at_startup == "openMostRecent" {
++            // Settings ▸ General ▸ At Startup ▸ Open Most Recent
++            let recent = session.prefs.general.recent_projects.iter().find(|p| std::path::Path::new(p).exists()).cloned();
++            match recent {
++                Some(p) => {
++                    if let Err(e) = session.execute("file.open", json!({"path": p})) {
++                        log::error!("{e}");
++                    }
++                }
++                None => {
++                    let _ = session.execute("file.openDemoProject", json!({}));
++                }
++            }
++        } else if !startup_flag && session.prefs.general.at_startup == "emptyProject" {
++        } else if demo {
++            let _ = session.execute("file.openDemoProject", json!({}));
++        }
++        // The WFM shell's remote index: the server folders come back as bins
++        // and the media the open project does not already reference is
++        // imported into them, like the web host's folder/media-ref messages.
++        lazy_remote::restore(&mut session);
++        if !media.is_empty() {
++            let _ = session.execute("file.import", json!({"paths": media}));
++        }
++        if recover == Some(true) && !session.recovery_candidates().is_empty() {
++            let id = session.recovery_candidates()[0].id.clone();
++            match session.execute("file.recover", json!({"id": id})) {
++                Ok(r) => log::info!("recovered {r}"),
++                Err(e) => log::error!("recovery failed: {e}"),
++            }
++        }
++        let mut app = FilmcraftApp::new(session);
++        app.embedded_touch = cfg!(target_os = "ios");
++        app.set_startup_update_check(false);
++        app.graphics_notice = notice;
++        // No recovery prompt either: a leftover journal from an older build
++        // must not gate the project open the shell just did.
++        app.dialog = None;
++        app.integrated_titlebar = cfg!(target_os = "macos");
++        if let Some(rs) = cc.wgpu_render_state.clone()
++            && std::env::var_os("FILMCRAFT_CPU_COMPOSITE").is_none()
++        {
++            app.set_wgpu(rs);
++        }
++        // Keep device selection available even when the default device is unavailable.
++        // Settings ▸ Audio Hardware is applied on the first frame (`apply_prefs`).
++        app.audio = Some(Box::new(audio::CpalOut::new()));
++        // The scrub grain gets its own output on its own thread (#2633): opening a device stream
++        // can take ~0.6 s, which must never happen in a playhead-drag frame.
++        let document_rate = app.session.active_sequence().map(|q| q.settings.sample_rate);
++        app.scrub_out = Some(Box::new(audio::CpalScrubOut::new(&app.session.prefs.audio_hardware, document_rate)));
++        app.hooks.pick_files = Some(Box::new(|exts: &[&str]| {
++            rfd::FileDialog::new()
++                .add_filter(filmcraft_ui_egui::i18n::t("Media"), &file_filters::extensions(exts))
++                .pick_files()
++                .unwrap_or_default()
++                .into_iter()
++                .map(|p| p.to_string_lossy().to_string())
++                .collect()
++        }));
++        // Link Media ▸ Locate…, Attach Proxies, Reconnect Full Resolution: one path, not imported.
++        app.hooks.pick_file_for_relink = Some(Box::new(|exts: &[&str], _hint| {
++            rfd::FileDialog::new()
++                .add_filter(filmcraft_ui_egui::i18n::t("Media"), &file_filters::extensions(exts))
++                .pick_file()
++                .map(|p| p.to_string_lossy().to_string())
++        }));
++        app.hooks.pick_save = Some(Box::new(|name: &str| {
++            rfd::FileDialog::new()
++                .add_filter(filmcraft_ui_egui::i18n::t("FilmCraft Project"), &file_filters::extensions(&["fcproj"]))
++                .set_file_name(name)
++                .save_file()
++                .map(|p| p.to_string_lossy().to_string())
++        }));
++        app.hooks.pick_save_as = Some(Box::new(|filter: &str, exts: &[&str], name: &str| {
++            // a full path (Quick Export, Export mode) opens the dialog in its folder
++            let path = std::path::Path::new(name);
++            let mut dialog = rfd::FileDialog::new()
++                .add_filter(filmcraft_ui_egui::i18n::t(filter), &file_filters::extensions(exts))
++                .set_file_name(path.file_name().map_or(name.into(), std::ffi::OsStr::to_string_lossy));
++            if let Some(dir) = path.parent().filter(|d| d.is_dir()) {
++                dialog = dialog.set_directory(dir);
++            }
++            dialog.save_file().map(|p| p.to_string_lossy().to_string())
++        }));
++        app.hooks.pick_folder = Some(Box::new(|| rfd::FileDialog::new().pick_folder().map(|p| p.to_string_lossy().to_string())));
++        app.hooks.pick_folder_at =
++            Some(Box::new(|dir: &str| rfd::FileDialog::new().set_directory(dir).pick_folder().map(|p| p.to_string_lossy().into_owned())));
++        // Linux: the XDG portal call blocks until the user chooses, which would stop the frame
++        // loop (GNOME offers to force-quit the window after about five seconds, #260). Show the
++        // dialog on its own thread instead; the app keeps running and acts on the answer.
++        #[cfg(target_os = "linux")]
++        {
++            app.hooks.run_dialog = Some(Box::new(run_dialog_off_thread));
++        }
++        app.hooks.open_path = Some(Box::new(open_path));
++        // Help menu, About and Discord links (#642): eframe is built without its `links`
++        // feature, so `ctx.open_url` does nothing on the desktop. Detached, so a launcher
++        // that waits for the browser never freezes the UI.
++        app.hooks.open_url = Some(Box::new(|url: &str| open::that_detached(url).map_err(|e| e.to_string())));
++        #[cfg(not(any(target_os = "ios", target_os = "android")))]
++        {
++            app.hooks.clipboard_media = Some(Box::new(clipboard_media));
++        }
++        // Settings ▸ General ▸ Interface Language ▸ System Language (#218).
++        app.hooks.cursor_screen_position = Some(Box::new(filmcraft_platform::cursor::cursor_screen_position));
++        app.hooks.system_languages = Some(Box::new(|| sys_locale::get_locales().collect()));
++        // Settings ▸ Appearance ▸ Appearance Mode ▸ Sync with system on Linux desktops whose
++        // compositor reports no theme to winit (no polling: see appearance.rs).
++        app.hooks.system_theme = appearance::service();
++        app.hooks.raise_without_focus = Some(Box::new(|| {
++            window_raise::raise_without_focus();
++        }));
++        app.hooks.pick_open_file = Some(Box::new(|filter: &str, exts: &[&str]| {
++            rfd::FileDialog::new()
++                .add_filter(filmcraft_ui_egui::i18n::t(filter), &file_filters::extensions(exts))
++                .pick_file()
++                .map(|p| p.to_string_lossy().to_string())
++        }));
++        app.hooks.pick_open_project = Some(Box::new(|| {
++            rfd::FileDialog::new()
++                .add_filter(filmcraft_ui_egui::i18n::t("FilmCraft Project"), &file_filters::extensions(&["fcproj"]))
++                // #1644: where the system MIME database doesn't know `.fcproj`, the project
++                // filter hides every saved project; "All files" keeps them reachable.
++                .add_filter(filmcraft_ui_egui::i18n::t("All files"), &file_filters::all_files())
++                .pick_file()
++                .map(|p| p.to_string_lossy().to_string())
++        }));
++        #[cfg(target_os = "macos")]
++        {
++            let (rx, update, text_menu) = native_menu::install(&app, cc.egui_ctx.clone());
++            app.hooks.pick_color = Some(native_color::picker(text_menu));
++            app.command_inbox = Some(rx);
++            app.hooks.menu_changed = Some(update);
++            app.ui.show_menu_bar = false;
++        }
++        if let Some((rx, ready, disabled)) = control {
++            app = if control_input_only { app.with_control_input_only(rx) } else { app.with_control(rx) };
++            // The token cause is shown in the app as a fully translated sentence (the English
++            // `reason()` stays for the log and the input-only error); a bind failure stays in the
++            // log for now — port-collision reporting is #3318's rework.
++            if let Some(control_server::DisabledWhy::Token) = &disabled {
++                app = app.with_control_notice(filmcraft_ui_egui::ControlNotice::Token);
++            }
++            // From here the app drains the queue on its first pass: stop rejecting requests.
++            ready.store(true, Ordering::Relaxed);
++        }
++        Ok(Box::new(app))
++    })
++}
++
++/// Files copied in the file manager, else an image, on the system clipboard (Paste, #611).
++#[cfg(not(any(target_os = "ios", target_os = "android")))]
++fn clipboard_media() -> Option<filmcraft_ui_egui::ClipboardMedia> {
++    let mut clipboard = arboard::Clipboard::new().ok()?;
++    if let Ok(files) = clipboard.get().file_list()
++        && !files.is_empty()
++    {
++        return Some(filmcraft_ui_egui::ClipboardMedia::Files(files.iter().map(|p| p.to_string_lossy().into_owned()).collect()));
++    }
++    let image = clipboard.get_image().ok()?;
++    Some(filmcraft_ui_egui::ClipboardMedia::Image { width: image.width, height: image.height, rgba: image.bytes.into_owned() })
++}
++
++/// Open a file in its default application, or reveal it in the file manager (Edit Original,
++/// Reveal Log Files).
++fn open_path(path: &str, reveal: bool) -> Result<(), String> {
++    if cfg!(any(target_os = "ios", target_os = "android")) {
++        return Err(format!("opening files externally is unavailable on this platform: {path}"));
++    }
++    let mut cmd = if cfg!(target_os = "macos") {
++        let mut c = std::process::Command::new("open");
++        if reveal {
++            c.arg("-R");
++        }
++        c.arg(path);
++        c
++    } else if cfg!(target_os = "windows") {
++        let mut c = std::process::Command::new("explorer");
++        if reveal {
++            c.arg(format!("/select,{path}"));
++        } else {
++            c.arg(path);
++        }
++        c
++    } else {
++        // Linux file managers have no select-file flag: open the parent folder instead.
++        let mut c = std::process::Command::new("xdg-open");
++        let p = std::path::Path::new(path);
++        c.arg(if reveal { p.parent().unwrap_or(p) } else { p });
++        c
++    };
++    cmd.spawn().map(|_| ()).map_err(|e| format!("can't open {path}: {e}"))
++}
++
++/// The GPU export frame renderer (filmcraft-gpu's off-screen compositor behind filmcraft-export's
++/// frame-renderer hook): exports with GPU rendering Auto composite on the GPU and fall back to the
++/// CPU reference renderer wherever it cannot.
++struct GpuFrameRenderer(filmcraft_gpu::ExportRenderer);
++
++impl filmcraft_export::FrameRenderer for GpuFrameRenderer {
++    fn render(
++        &mut self,
++        project: &filmcraft_project::Project,
++        seq: filmcraft_project::ItemId,
++        t: filmcraft_time::Tick,
++        opts: filmcraft_render::RenderOptions,
++        sources: &dyn filmcraft_render::SourceProvider,
++    ) -> Option<filmcraft_render::Image> {
++        self.0.render(project, seq, t, opts, sources)
++    }
++
++    fn caps(&self) -> filmcraft_render::plan::DeviceCaps {
++        self.0.caps()
++    }
++}
++
++fn register_gpu_frame_renderer() {
++    filmcraft_export::register_frame_renderer(|| {
++        filmcraft_gpu::ExportRenderer::new().map(|r| Box::new(GpuFrameRenderer(r)) as Box<dyn filmcraft_export::FrameRenderer>)
++    });
++}
++
++/// Put the OS hardware video decoders in front of our own. Registered in a statement of its own:
++/// a log macro does not evaluate its arguments while no logger takes its level, which left the
++/// hardware decoders out of every run.
++fn register_hardware_decoders() -> filmcraft_platform::Availability {
++    let hardware = filmcraft_platform::register();
++    log::info!("hardware decoding: {hardware:?}");
++    hardware
++}
++
++/// Local UTC offset at a unix time (auto-save file names and recovery times use local time).
++fn local_offset(unix: i64) -> i32 {
++    chrono::Local.timestamp_opt(unix, 0).single().map(|d| d.offset().local_minus_utc()).unwrap_or(0)
++}
++
++/// Driven by an agent (`--control`): don't activate the app on launch, so the user's keyboard
++/// focus stays where it is (macOS; winit activates ignoring other apps by default).
++fn agent_event_loop(agent: bool) -> Option<eframe::EventLoopBuilderHook> {
++    #[cfg(target_os = "macos")]
++    if agent {
++        return Some(Box::new(|b| {
++            use winit::platform::macos::EventLoopBuilderExtMacOS;
++            b.with_activate_ignoring_other_apps(false);
++        }));
++    }
++    // winit has no file drag-and-drop on Wayland (only on X11), so dropping files from the file
++    // manager showed a "no" cursor. Run through XWayland when it's there; FILMCRAFT_WAYLAND=1
++    // keeps the native Wayland backend.
++    #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
++    if std::env::var_os("DISPLAY").is_some() && std::env::var_os("FILMCRAFT_WAYLAND").is_none() {
++        return Some(Box::new(|b| {
++            use winit::platform::x11::EventLoopBuilderExtX11;
++            b.with_x11();
++        }));
++    }
++    let _ = agent;
++    None
++}
++
++/// Show `dialog` with rfd on a worker thread and answer on the returned channel (#260). Filter
++/// names are translated here, on the UI thread (the interface language is per thread). A dialog
++/// thread that can't start or panics drops the sender: the app takes that as cancelled.
++#[cfg(target_os = "linux")]
++fn run_dialog_off_thread(dialog: filmcraft_ui_egui::native_dialogs::FileDialog) -> std::sync::mpsc::Receiver<Vec<String>> {
++    use filmcraft_ui_egui::native_dialogs::FileDialog;
++    let t = |s: &str| filmcraft_ui_egui::i18n::t(s).to_string();
++    let media = t("Media");
++    let project = t("FilmCraft Project");
++    let all_files = t("All files");
++    let all_files_exts = file_filters::all_files();
++    let project_exts = project_patterns();
++    let dialog = prepare_dialog(dialog);
++    let (tx, rx) = std::sync::mpsc::channel();
++    let spawned = std::thread::Builder::new().name("file-dialog".into()).spawn(move || {
++        let shown = std::panic::catch_unwind(move || {
++            let path = |p: std::path::PathBuf| p.to_string_lossy().into_owned();
++            match dialog {
++                FileDialog::OpenFiles { exts } => {
++                    rfd::FileDialog::new().add_filter(&media, &exts).pick_files().unwrap_or_default().into_iter().map(path).collect()
++                }
++                FileDialog::OpenFile { filter, exts } => rfd::FileDialog::new().add_filter(&filter, &exts).pick_file().map(path).into_iter().collect(),
++                FileDialog::Relink { exts, .. } => rfd::FileDialog::new().add_filter(&media, &exts).pick_file().map(path).into_iter().collect(),
++                FileDialog::OpenProject => rfd::FileDialog::new()
++                    .add_filter(&project, &project_exts)
++                    // #1644: same "All files" fallback as the synchronous picker, so a
++                    // project hidden by an unregistered `.fcproj` MIME type stays openable.
++                    .add_filter(&all_files, &all_files_exts)
++                    .pick_file()
++                    .map(path)
++                    .into_iter()
++                    .collect(),
++                FileDialog::SaveProject { name } => {
++                    rfd::FileDialog::new().add_filter(&project, &project_exts).set_file_name(name).save_file().map(path).into_iter().collect()
++                }
++                FileDialog::SaveAs { filter, exts, name, .. } => {
++                    rfd::FileDialog::new().add_filter(&filter, &exts).set_file_name(name).save_file().map(path).into_iter().collect()
++                }
++                FileDialog::Folder { at } => {
++                    let d = rfd::FileDialog::new();
++                    let d = match at {
++                        Some(dir) if !dir.is_empty() => d.set_directory(dir),
++                        _ => d,
++                    };
++                    d.pick_folder().map(path).into_iter().collect::<Vec<_>>()
++                }
++            }
++        });
++        match shown {
++            Ok(paths) => {
++                let _ = tx.send(paths);
++            }
++            Err(_) => log::warn!("the file dialog thread panicked; taken as cancelled"),
++        }
++    });
++    if let Err(e) = spawned {
++        log::warn!("could not start the file dialog thread: {e}");
++    }
++    rx
++}
++
++/// A dialog as the Linux dialog thread shows it: filter names translated (here, on the UI thread:
++/// the interface language is per thread) and every extension list turned into the
++/// case-insensitive patterns the synchronous pickers use, so `CLIP.MP4` stays visible (#262).
++#[cfg(target_os = "linux")]
++fn prepare_dialog(dialog: filmcraft_ui_egui::native_dialogs::FileDialog) -> filmcraft_ui_egui::native_dialogs::FileDialog {
++    use filmcraft_ui_egui::native_dialogs::FileDialog;
++    let t = |s: &str| filmcraft_ui_egui::i18n::t(s).to_string();
++    let patterns = |exts: Vec<String>| file_filters::extensions(&exts.iter().map(String::as_str).collect::<Vec<_>>());
++    match dialog {
++        FileDialog::OpenFiles { exts } => FileDialog::OpenFiles { exts: patterns(exts) },
++        FileDialog::OpenFile { filter, exts } => FileDialog::OpenFile { filter: t(&filter), exts: patterns(exts) },
++        FileDialog::SaveAs { filter, exts, name, adds_ext } => FileDialog::SaveAs { filter: t(&filter), exts: patterns(exts), name, adds_ext },
++        FileDialog::Relink { exts, hint } => FileDialog::Relink { exts: patterns(exts), hint },
++        other => other,
++    }
++}
++
++/// The project dialogs' filter patterns (`EDIT.FCPROJ` included).
++#[cfg(target_os = "linux")]
++fn project_patterns() -> Vec<String> {
++    file_filters::extensions(&["fcproj"])
++}
++
++#[cfg(test)]
++mod tests {
++    /// The new start after a graphics panic keeps the arguments and picks the next mode, replacing a
++    /// `--graphics` that was given (#2558).
++    #[test]
++    fn a_relaunch_keeps_the_arguments_with_the_next_mode() {
++        let os = |v: &[&str]| v.iter().map(std::ffi::OsString::from).collect::<Vec<_>>();
++        let low = crate::graphics::Mode::LowPower;
++        assert_eq!(super::relaunch_args(os(&["--demo"]), low), os(&["--demo", "--graphics", "low-power"]));
++        assert_eq!(super::relaunch_args(os(&["--graphics", "default", "a.fcproj"]), low), os(&["a.fcproj", "--graphics", "low-power"]));
++        // a trailing `--graphics` without its value does not take anything else along
++        assert_eq!(super::relaunch_args(os(&["x", "--graphics"]), low), os(&["x", "--graphics", "low-power"]));
++        // the option stays before `--`; files after it, named like options too, are kept
++        assert_eq!(
++            super::relaunch_args(os(&["--graphics", "default", "--", "--graphics", "a.fcproj"]), low),
++            os(&["--graphics", "low-power", "--", "--graphics", "a.fcproj"])
++        );
++    }
++
++    /// A panic out of a graphics start is reported with its message, whatever its payload (#2553).
++    #[test]
++    fn a_caught_panic_keeps_its_message() {
++        let owned = std::panic::catch_unwind(|| std::panic::panic_any(String::from("Invalid surface"))).unwrap_err();
++        assert_eq!(super::panic_text(owned.as_ref()), "Invalid surface");
++        let literal = std::panic::catch_unwind(|| std::panic::panic_any("Invalid surface")).unwrap_err();
++        assert_eq!(super::panic_text(literal.as_ref()), "Invalid surface");
++        let other = std::panic::catch_unwind(|| std::panic::panic_any(7_u8)).unwrap_err();
++        assert_eq!(super::panic_text(other.as_ref()), "no message");
++    }
++
++    /// Start-up registers the hardware decoders whether or not anything is logged (no logger is
++    /// installed here, as in a normal run).
++    #[test]
++    fn startup_registers_the_hardware_decoders_without_a_logger() {
++        assert!(!log::log_enabled!(log::Level::Info));
++        let hardware = super::register_hardware_decoders();
++        // always on macOS and Windows; on Linux when a VA-API driver or NVIDIA's driver (NVDEC) is there
++        let expected = cfg!(any(target_os = "macos", target_os = "windows"))
++            || (cfg!(target_os = "linux") && matches!(hardware, filmcraft_platform::Availability::Available(_)));
++        assert_eq!(filmcraft_platform::registered(), expected, "{hardware:?}");
++    }
++
++    /// #262 on Linux: the dialogs shown off the UI thread (#260) filter with the same
++    /// case-insensitive patterns as the synchronous pickers, so upper- and mixed-case files show.
++    #[cfg(target_os = "linux")]
++    #[test]
++    fn off_thread_dialogs_keep_case_insensitive_filters() {
++        use filmcraft_ui_egui::RelinkHint;
++        use filmcraft_ui_egui::native_dialogs::FileDialog;
++        let mp4 = || vec!["mp4".to_string()];
++        let hint = RelinkHint { command: "media.relink".into(), params: serde_json::json!({}) };
++        for dialog in [
++            FileDialog::OpenFiles { exts: mp4() },
++            FileDialog::OpenFile { filter: "Media".into(), exts: mp4() },
++            FileDialog::SaveAs { filter: "Media".into(), exts: mp4(), name: "clip.mp4".into(), adds_ext: true },
++            FileDialog::Relink { exts: mp4(), hint },
++        ] {
++            let exts = match super::prepare_dialog(dialog) {
++                FileDialog::OpenFiles { exts } | FileDialog::OpenFile { exts, .. } | FileDialog::SaveAs { exts, .. } | FileDialog::Relink { exts, .. } => exts,
++                other => panic!("the dialog changed kind: {other:?}"),
++            };
++            assert_eq!(exts.first().map(String::as_str), Some("mp4"), "the literal extension stays first (save suffix)");
++            assert!(exts.iter().any(|e| e == "[mM][pP]4"), "{exts:?}");
++        }
++        let project = super::project_patterns();
++        assert_eq!(project.first().map(String::as_str), Some("fcproj"));
++        assert!(project.iter().any(|e| e == "[fF][cC][pP][rR][oO][jJ]"), "{project:?}");
++        // #1644: the Open Project dialog's "All files" fallback is a single `*`.
++        assert_eq!(super::file_filters::all_files(), ["*"]);
++    }
++}
+diff --git a/apps/filmcraft/src/logging.rs b/apps/filmcraft/src/logging.rs
+index 3c848d1b..0175dd2b 100644
+--- a/apps/filmcraft/src/logging.rs
++++ b/apps/filmcraft/src/logging.rs
+@@ -291,7 +291,7 @@ pub fn install() -> Option<&'static AppLogger> {
+     let filter = Filter::parse(spec.as_deref().unwrap_or(DEFAULT_FILTER));
+     let max = filter.max();
+     let logger = LOGGER.get_or_init(|| AppLogger::new(filter, true));
+-    log::set_logger(logger).ok()?;
++    let _ = log::set_logger(logger);
+     log::set_max_level(max);
+     Some(logger)
+ }
+diff --git a/apps/filmcraft/src/main.rs b/apps/filmcraft/src/main.rs
+index 443d251c..d6cfbdab 100644
+--- a/apps/filmcraft/src/main.rs
++++ b/apps/filmcraft/src/main.rs
+@@ -1,801 +1,5 @@
+-//! FilmCraft desktop app.
+-//!
+-//! Usage: `filmcraft [--control <port>] [--demo|--empty] [--recover|--no-recover] [--data-dir <dir>]
+-//! [project.fcproj | media files…]`; `--help` prints the options, `--version` the version. An
+-//! unknown option is an error (exit code 2), not a file to open.
+-//!
+-//! Without a project, `--demo` or `--empty`, Settings ▸ General ▸ At Startup decides: Show Home
+-//! (the demo project), Open Most Recent, or an empty project.
+-//!
+-//! `--control <port>` (or `FILMCRAFT_CONTROL_PORT`) starts a localhost JSON-lines control server;
+-//! `FILMCRAFT_CONTROL_TOKEN` is required (see `docs/control-protocol.md`).
+-//! see `filmcraft_ui_egui::control` for the methods. A port that is not a number is an error from
+-//! either source.
+-//!
+-//! Auto-save and the crash-recovery journal run in every session (data in `--data-dir`, else
+-//! `FILMCRAFT_DATA_DIR`, else the per-user application data folder). If a previous session died
+-//! with unsaved changes the app asks to recover them; `--recover` recovers the newest without
+-//! asking, `--no-recover` starts without asking (the changes stay available via File ▸ Recover
+-//! Unsaved Changes…).
+-//!
+-//! `log` records go to standard error and `<data dir>/Logs/filmcraft.log` (`RUST_LOG` sets the
+-//! levels); see [`logging`].
+ #![cfg_attr(all(target_os = "windows", not(debug_assertions)), windows_subsystem = "windows")]
+-#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable))]
+-
+-mod app_nap;
+-mod appearance;
+-mod args;
+-mod audio;
+-mod audio_in;
+-mod control_server;
+-#[cfg(target_os = "linux")]
+-mod dev_icon;
+-mod file_filters;
+-mod graphics;
+-mod logging;
+-#[cfg(target_os = "macos")]
+-mod native_color;
+-mod lazy_remote;
+-#[cfg(target_os = "macos")]
+-mod native_menu;
+-mod window_raise;
+-
+-use args::{Cli, Launch};
+-use chrono::TimeZone;
+-use filmcraft_engine::Session;
+-use filmcraft_engine::autosave::{AutosaveConfig, default_data_dir};
+-use filmcraft_ui_egui::FilmcraftApp;
+-use serde_json::json;
+-use std::sync::Arc;
+-use std::sync::atomic::{AtomicBool, Ordering};
+-
+-/// Reverse-DNS app id: Linux `.desktop` file, hicolor icon name and Wayland app id.
+-const APP_ID: &str = "gitlab.httpanimations.wfm.filmcraft";
+-
+-/// The window, Dock, taskbar and app-switcher icon (`assets/app-icon/`, regenerated by
+-/// `packaging/icons.sh`). macOS gets the tile inside Apple's transparent margin so it matches the
+-/// size of other Dock icons; Windows and Linux get the full-bleed tile.
+-fn app_icon() -> egui::IconData {
+-    #[cfg(target_os = "macos")]
+-    let png: &[u8] = include_bytes!("../../../assets/app-icon/filmcraft-macos-512.png");
+-    #[cfg(not(target_os = "macos"))]
+-    let png: &[u8] = include_bytes!("../../../assets/app-icon/hicolor/256x256/apps/ai.storyteller.filmcraft.png");
+-    eframe::icon_data::from_png_bytes(png).unwrap_or_default()
+-}
+-
+-/// Print `text` (stdout, or stderr for an error). A Windows release build has no console
+-/// (`windows_subsystem = "windows"`), so there it is also shown in a message box: otherwise `--help`
+-/// would print nothing and a bad option would quit without a word.
+-fn tell(text: &str, error: bool) {
+-    if error {
+-        eprint!("{text}");
+-    } else {
+-        print!("{text}");
+-    }
+-    #[cfg(all(target_os = "windows", not(debug_assertions)))]
+-    {
+-        let level = if error { rfd::MessageLevel::Error } else { rfd::MessageLevel::Info };
+-        let _ = rfd::MessageDialog::new().set_level(level).set_title("FilmCraft").set_description(text).show();
+-    }
+-}
+ 
+ fn main() -> eframe::Result {
+-    // Windows: the update helper is a copy of this program started with `--finish-update`.
+-    #[cfg(windows)]
+-    if let Some(result) = craft_update::self_update::finish(&filmcraft_ui_egui::UPDATE_APP, &std::env::args_os().skip(1).collect::<Vec<_>>()) {
+-        std::process::exit(i32::from(result.is_err()));
+-    }
+-    // Windows: the graphics test start (graphics/probe.rs) is this program started with
+-    // `--test-graphics-start <mode>`. It creates the device the window would, then exits.
+-    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+-    let test_setup = |mode| {
+-        let mut options = native_options(false, false);
+-        graphics::apply(&mut options, mode, eframe::wgpu::Backends::from_env());
+-        options.wgpu_options.wgpu_setup
+-    };
+-    if let Some(code) = graphics::probe::child_main(&args, test_setup) {
+-        std::process::exit(code);
+-    }
+-    // First, so the panic hook and every start-up record are logged (`logging`).
+-    let logger = logging::install();
+-    // lossy, so a value that is not Unicode is reported like any other bad port instead of ignored
+-    let env_port = std::env::var_os("FILMCRAFT_CONTROL_PORT").map(|p| p.to_string_lossy().into_owned());
+-    let launch = match args::parse(env_port, std::env::args_os().skip(1)) {
+-        Ok(Cli::Run(l)) => l,
+-        Ok(Cli::Help) => {
+-            tell(args::USAGE, false);
+-            return Ok(());
+-        }
+-        Ok(Cli::Version) => {
+-            tell(&format!("filmcraft {}\n", env!("CARGO_PKG_VERSION")), false);
+-            return Ok(());
+-        }
+-        Err(e) => {
+-            tell(&format!("filmcraft: {e}\n\n{}", args::USAGE), true);
+-            std::process::exit(2);
+-        }
+-    };
+-    // The WFM-bundled build is only ever started by the WFM app, which passes a
+-    // project file and a per-project data dir. A bare start has no checkout to
+-    // save back into, so it gets a clear message instead of an editor that
+-    // looks usable but silently drops everything.
+-    let hosted = launch.files.iter().any(|f| args::is_project(f))
+-        && (launch.data_dir.is_some() || std::env::var_os("FILMCRAFT_DATA_DIR").is_some());
+-    if !hosted {
+-        let msg = "FilmCraft can only be opened from WFM. Open the project from the WFM app.";
+-        log::error!("{msg}");
+-        let _ = rfd::MessageDialog::new().set_title("FilmCraft").set_description(msg).set_level(rfd::MessageLevel::Error).show();
+-        std::process::exit(2);
+-    }
+-    let data_root = launch.data_dir.clone().or_else(default_data_dir);
+-    let log_dir = data_root.as_ref().map(|d| d.join(logging::LOG_DIR));
+-    log::info!("FilmCraft {} ({} {})", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH);
+-    // The log file lives next to the crash logs; opened after the arguments, so `--help`,
+-    // `--version` and usage errors leave no file behind. Records logged until now go in first.
+-    let mut log_file = None;
+-    if let Some(logger) = logger {
+-        match log_dir.as_deref().map(|d| logger.attach_dir(d)) {
+-            Some(Ok(path)) => {
+-                log::info!("log file {}", path.display());
+-                log_file = Some(path);
+-            }
+-            Some(Err(e)) => log::warn!("no log file: {e}"),
+-            None => {
+-                logger.stderr_only();
+-                log::warn!("no log file: no data directory (set FILMCRAFT_DATA_DIR or --data-dir)");
+-            }
+-        }
+-    }
+-    app_nap::disable();
+-    #[cfg(target_os = "linux")]
+-    dev_icon::ensure_dev_desktop_entry();
+-    // Panics anywhere go to <data dir>/Logs/crash-<day>.log with a backtrace; the UI pass and
+-    // frame workers catch them and keep running (see filmcraft_ui_egui::crash).
+-    filmcraft_ui_egui::crash::install(log_dir);
+-    // OS hardware video decoders (VideoToolbox on macOS) in front of our own; Settings ▸ Playback ▸
+-    // Hardware decoding switches them off. Unsupported streams and failures use our decoders.
+-    register_hardware_decoders();
+-    // Which graphics backends and adapter the window starts with: `--graphics`, else the saved
+-    // mode, which moves on after starts that died before their window painted (a driver crash),
+-    // see graphics.rs.
+-    let backend_override = eframe::wgpu::Backends::from_env();
+-    let mut graphics = graphics::GraphicsStart::begin(data_root.as_deref(), backend_override.is_some(), launch.graphics);
+-    // Windows: test the mode in a child process first when anything changed since the last start
+-    // that worked, so a driver that hangs moves on to the next mode, or ends in a message saying
+-    // what each mode did, instead of a FilmCraft that runs with no window (#1061, #2634).
+-    if let Err(msg) = graphics::probe::choose(&mut graphics, launch.graphics.is_some(), backend_override.is_some(), log_file.as_deref()) {
+-        log::error!("{msg}");
+-        filmcraft_ui_egui::crash::record(&msg);
+-        graphics.abandon();
+-        let _ = rfd::MessageDialog::new().set_title("FilmCraft").set_description(&msg).set_level(rfd::MessageLevel::Error).show();
+-        std::process::exit(1);
+-    }
+-    // The GPU export renderer creates its own wgpu instance with every backend; after a start
+-    // fell back, that would load the driver that failed. Exports then composite on the CPU.
+-    if graphics.mode() == graphics::Mode::Default {
+-        register_gpu_frame_renderer();
+-    }
+-    // A panic in a FilmCraft started again for it saved the next mode for the next launch.
+-    let mut next_saved = false;
+-    let started = loop {
+-        let mut options = native_options(launch.control_port.is_some(), launch.control_input_only);
+-        // Before eframe creates the wgpu instance (e.g. no OpenGL on Windows, see graphics.rs).
+-        graphics::apply(&mut options, graphics.mode(), backend_override);
+-        let app_created = Arc::new(AtomicBool::new(false));
+-        let creator = app_creator(launch.clone(), graphics.clone(), Arc::clone(&app_created));
+-        let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| eframe::run_native("FilmCraft", options, creator)));
+-        let app_created = app_created.load(Ordering::Relaxed);
+-        let result = match run {
+-            Ok(result) => result,
+-            // After start-up the app's own guards had their chance: as before, the panic goes on.
+-            Err(panic) if app_created => std::panic::resume_unwind(panic),
+-            // wgpu turns its validation errors into panics: one before the app existed is a
+-            // failed graphics start, e.g. a GPU that claimed the window's surface and could not
+-            // configure it (NVIDIA 470 on Wayland, #2553). The crash log has the backtrace.
+-            Err(panic) => {
+-                let what = format!("the graphics device panicked: {}", panic_text(panic.as_ref()));
+-                log::warn!("graphics start failed: {what}");
+-                // Logged; not for the in-app error window of a start that follows.
+-                let _ = filmcraft_ui_egui::crash::take_last();
+-                // The next mode is saved either way, so the next launch starts in it instead of
+-                // the ones that failed (software after the integrated GPU).
+-                next_saved = graphics.step_down(&what);
+-                // The event loop does not run again in a process it unwound out of (a second
+-                // `run_native` returns at once, #2558): FilmCraft starts again in that mode, once.
+-                if next_saved && std::env::var_os(RELAUNCHED).is_none() {
+-                    graphics.finish();
+-                    match relaunch(graphics.mode()) {
+-                        Ok(code) => std::process::exit(code),
+-                        Err(e) => log::error!("can't start FilmCraft again in graphics mode {}: {e}", graphics.mode().name()),
+-                    }
+-                }
+-                Err(eframe::Error::AppCreation(what.into()))
+-            }
+-        };
+-        match &result {
+-            // wgpu reported the failure (no adapter, device creation failed) before the app
+-            // existed: try the next mode in this process.
+-            Err(e) if !app_created && graphics::is_graphics_failure(e) && graphics.step_down(&e.to_string()) => {
+-                log::warn!("graphics start failed: {e}");
+-                continue;
+-            }
+-            // Closed before the second frame: the window still came up.
+-            Ok(()) if app_created => graphics.confirm(),
+-            _ => {}
+-        }
+-        break result;
+-    };
+-    // However it ended, this start no longer counts as one that died.
+-    graphics.finish();
+-    // The window could not be created (no usable GPU / graphics driver, no display): say so
+-    // instead of exiting silently, and keep the reason in the crash log.
+-    if let Err(e) = &started {
+-        // `--control-input-only` without a control server: the session is unreachable by design,
+-        // and an unattended launch cannot dismiss a dialog. Exit directly with the reason in the
+-        // log (#3436); every other start failure keeps the window-failure dialog below.
+-        if let eframe::Error::AppCreation(inner) = e
+-            && inner.downcast_ref::<control_server::ControlServerRequired>().is_some()
+-        {
+-            log::error!("{inner}");
+-            std::process::exit(1);
+-        }
+-        let mut msg = graphics::failure_message(&e.to_string(), graphics.failed(), log_file.as_deref());
+-        // A panic saved the next mode, and this start could not go on in it: the next one will.
+-        if next_saved {
+-            msg.push_str(&format!("\n\nThe next start uses {}.", graphics.mode().label()));
+-        }
+-        log::error!("{msg}");
+-        filmcraft_ui_egui::crash::record(&msg);
+-        let _ = rfd::MessageDialog::new().set_title("FilmCraft").set_description(&msg).set_level(rfd::MessageLevel::Error).show();
+-    }
+-    started
+-}
+-
+-/// Set for a FilmCraft started again after its graphics panicked (#2553), so that one does not
+-/// start a third.
+-const RELAUNCHED: &str = "FILMCRAFT_GRAPHICS_RELAUNCHED";
+-
+-/// Start FilmCraft again with the same arguments in graphics `mode` and wait for it; its exit code.
+-fn relaunch(mode: graphics::Mode) -> std::io::Result<i32> {
+-    // an AppImage runs from a mount that ends with its first process: start the AppImage itself
+-    let exe = match std::env::var_os("APPIMAGE") {
+-        Some(image) => std::path::PathBuf::from(image),
+-        None => std::env::current_exe()?,
+-    };
+-    log::warn!("starting FilmCraft again in graphics mode {}", mode.name());
+-    let status = std::process::Command::new(exe).args(relaunch_args(std::env::args_os().skip(1), mode)).env(RELAUNCHED, "1").status()?;
+-    Ok(status.code().unwrap_or(1))
+-}
+-
+-/// `args` with any `--graphics <mode>` replaced by `--graphics <mode>` for the new start. The
+-/// option goes before a `--`, and what follows `--` (files, whatever their names) is kept as it is.
+-fn relaunch_args(args: impl IntoIterator<Item = std::ffi::OsString>, mode: graphics::Mode) -> Vec<std::ffi::OsString> {
+-    let mut out = Vec::new();
+-    let mut args = args.into_iter();
+-    while let Some(a) = args.next() {
+-        if a == "--" {
+-            out.extend(["--graphics".into(), mode.name().into(), a]);
+-            out.extend(args);
+-            return out;
+-        }
+-        if a == "--graphics" {
+-            let _ = args.next();
+-        } else {
+-            out.push(a);
+-        }
+-    }
+-    out.extend(["--graphics".into(), mode.name().into()]);
+-    out
+-}
+-
+-/// The message of a caught panic, if it has one.
+-fn panic_text(panic: &(dyn std::any::Any + Send)) -> &str {
+-    panic.downcast_ref::<String>().map(String::as_str).or_else(|| panic.downcast_ref::<&str>().copied()).unwrap_or("no message")
+-}
+-
+-/// The main window's options; built for each start attempt (they hold a one-shot hook).
+-fn native_options(agent: bool, hidden: bool) -> eframe::NativeOptions {
+-    eframe::NativeOptions {
+-        viewport: egui::ViewportBuilder::default()
+-            .with_title("FilmCraft")
+-            .with_inner_size([1600.0, 980.0])
+-            .with_min_inner_size([900.0, 560.0])
+-            .with_drag_and_drop(true)
+-            .with_fullsize_content_view(true)
+-            .with_titlebar_shown(false)
+-            .with_title_shown(false)
+-            // Started for an agent (`--control`): open without taking the user's keyboard focus.
+-            .with_active(!agent)
+-            // A `--control-input-only` launch renders for its host, not for a user: keep the
+-            // window hidden. Hidden logic ticks still drive jobs and drain the control queue.
+-            .with_visible(!hidden)
+-            .with_icon(app_icon())
+-            // Wayland matches the window to `packaging/linux/ai.storyteller.filmcraft.desktop`.
+-            .with_app_id(APP_ID),
+-        event_loop_builder: agent_event_loop(agent),
+-        ..Default::default()
+-    }
+-}
+-
+-/// Creates the app once eframe has its window and graphics device; sets `created` when it runs,
+-/// and confirms the graphics mode once two frames have painted.
+-fn app_creator(launch: Launch, graphics: graphics::GraphicsStart, created: Arc<AtomicBool>) -> eframe::AppCreator<'static> {
+-    let Launch { control_port, control_input_only, files, demo, startup_flag, recover, data_dir, graphics: _ } = launch;
+-    Box::new(move |cc| {
+-        filmcraft_ui_egui::install_ime_reset_callbacks(&cc.egui_ctx);
+-        created.store(true, Ordering::Relaxed);
+-        // Start the control server before anything touches recovery state: `file.recover`
+-        // consumes its candidate, and an input-only session that must abort (no server) may not
+-        // take that step first, or the recovered work is lost (#3436).
+-        let control = control_port.map(|port| control_server::start(port, cc.egui_ctx.clone()));
+-        if control_input_only && let Some((_, _, Some(why))) = &control {
+-            return Err(Box::new(control_server::ControlServerRequired(why.reason())));
+-        }
+-        // A fallback graphics mode says so in the window, with a button back to the default.
+-        let notice = graphics.degraded().then(|| {
+-            let start = graphics.clone();
+-            filmcraft_ui_egui::graphics_notice::GraphicsNotice::new(graphics.mode().label(), Box::new(move || start.reset_to_default()))
+-        });
+-        let confirmed = AtomicBool::new(false);
+-        cc.egui_ctx.on_end_pass(
+-            "graphics-start",
+-            Arc::new(move |ui| {
+-                if ui.ctx().cumulative_frame_nr() >= 2 && !confirmed.swap(true, Ordering::Relaxed) {
+-                    graphics.confirm();
+-                    if let Some(f) = std::env::var_os("WFM_READY_FILE") {
+-                        let f = std::path::PathBuf::from(f);
+-                        if let Some(d) = f.parent() {
+-                            let _ = std::fs::create_dir_all(d);
+-                        }
+-                        let _ = std::fs::write(&f, "1");
+-                    }
+-                }
+-            }),
+-        );
+-        let lazy_services = lazy_remote::from_env();
+-        let remote_media = lazy_services.is_some();
+-        let services: Arc<dyn filmcraft_engine::Services> = lazy_services
+-            .map(|s| Arc::new(s) as Arc<dyn filmcraft_engine::Services>)
+-            .unwrap_or_else(|| Arc::new(filmcraft_engine::FsServices));
+-        let mut session = Session::new(services);
+-        // The WFM shell owns the project lifecycle; the recovery journal would
+-        // only prompt to restore changes it already pushed or dropped.
+-        session.prefs.auto_save.recovery_journal = false;
+-        if let Some(dir) = data_dir.clone().or_else(default_data_dir) {
+-            let mut cfg = AutosaveConfig::new(dir);
+-            cfg.local_offset = local_offset;
+-            if let Err(e) = session.start_autosave(cfg) {
+-                log::warn!("auto-save and crash recovery unavailable: {e}");
+-            }
+-        }
+-        if remote_media {
+-            session.prefs.media.enable_proxies = true;
+-            session.media.set_use_proxies(true);
+-            lazy_remote::apply_policy(&mut session);
+-        }
+-        // voice-over recording reads the microphone through cpal
+-        session.voiceover.input = Some(Box::new(audio_in::CpalIn::new(&session.prefs.audio_hardware.device_class)));
+-        let (project, media) = args::project_and_media(&files);
+-        if let Some(p) = project {
+-            if std::path::Path::new(&p).is_file() {
+-                if let Err(e) = session.execute("file.open", json!({"path": p})) {
+-                    log::error!("{e}");
+-                }
+-            } else {
+-                session.path = Some(p);
+-                if let Ok(name) = std::env::var("WFM_PROJECT_NAME") {
+-                    if !name.trim().is_empty() {
+-                        session.project =
+-                            std::sync::Arc::new(filmcraft_project::Project::new(name.trim()));
+-                    }
+-                }
+-            }
+-        } else if !startup_flag && session.prefs.general.at_startup == "openMostRecent" {
+-            // Settings ▸ General ▸ At Startup ▸ Open Most Recent
+-            let recent = session.prefs.general.recent_projects.iter().find(|p| std::path::Path::new(p).exists()).cloned();
+-            match recent {
+-                Some(p) => {
+-                    if let Err(e) = session.execute("file.open", json!({"path": p})) {
+-                        log::error!("{e}");
+-                    }
+-                }
+-                None => {
+-                    let _ = session.execute("file.openDemoProject", json!({}));
+-                }
+-            }
+-        } else if !startup_flag && session.prefs.general.at_startup == "emptyProject" {
+-        } else if demo {
+-            let _ = session.execute("file.openDemoProject", json!({}));
+-        }
+-        // The WFM shell's remote index: the server folders come back as bins
+-        // and the media the open project does not already reference is
+-        // imported into them, like the web host's folder/media-ref messages.
+-        lazy_remote::restore(&mut session);
+-        if !media.is_empty() {
+-            let _ = session.execute("file.import", json!({"paths": media}));
+-        }
+-        if recover == Some(true) && !session.recovery_candidates().is_empty() {
+-            let id = session.recovery_candidates()[0].id.clone();
+-            match session.execute("file.recover", json!({"id": id})) {
+-                Ok(r) => log::info!("recovered {r}"),
+-                Err(e) => log::error!("recovery failed: {e}"),
+-            }
+-        }
+-        let mut app = FilmcraftApp::new(session);
+-        app.set_startup_update_check(false);
+-        app.graphics_notice = notice;
+-        // No recovery prompt either: a leftover journal from an older build
+-        // must not gate the project open the shell just did.
+-        app.dialog = None;
+-        app.integrated_titlebar = cfg!(target_os = "macos");
+-        if let Some(rs) = cc.wgpu_render_state.clone()
+-            && std::env::var_os("FILMCRAFT_CPU_COMPOSITE").is_none()
+-        {
+-            app.set_wgpu(rs);
+-        }
+-        // Keep device selection available even when the default device is unavailable.
+-        // Settings ▸ Audio Hardware is applied on the first frame (`apply_prefs`).
+-        app.audio = Some(Box::new(audio::CpalOut::new()));
+-        // The scrub grain gets its own output on its own thread (#2633): opening a device stream
+-        // can take ~0.6 s, which must never happen in a playhead-drag frame.
+-        let document_rate = app.session.active_sequence().map(|q| q.settings.sample_rate);
+-        app.scrub_out = Some(Box::new(audio::CpalScrubOut::new(&app.session.prefs.audio_hardware, document_rate)));
+-        app.hooks.pick_files = Some(Box::new(|exts: &[&str]| {
+-            rfd::FileDialog::new()
+-                .add_filter(filmcraft_ui_egui::i18n::t("Media"), &file_filters::extensions(exts))
+-                .pick_files()
+-                .unwrap_or_default()
+-                .into_iter()
+-                .map(|p| p.to_string_lossy().to_string())
+-                .collect()
+-        }));
+-        // Link Media ▸ Locate…, Attach Proxies, Reconnect Full Resolution: one path, not imported.
+-        app.hooks.pick_file_for_relink = Some(Box::new(|exts: &[&str], _hint| {
+-            rfd::FileDialog::new()
+-                .add_filter(filmcraft_ui_egui::i18n::t("Media"), &file_filters::extensions(exts))
+-                .pick_file()
+-                .map(|p| p.to_string_lossy().to_string())
+-        }));
+-        app.hooks.pick_save = Some(Box::new(|name: &str| {
+-            rfd::FileDialog::new()
+-                .add_filter(filmcraft_ui_egui::i18n::t("FilmCraft Project"), &file_filters::extensions(&["fcproj"]))
+-                .set_file_name(name)
+-                .save_file()
+-                .map(|p| p.to_string_lossy().to_string())
+-        }));
+-        app.hooks.pick_save_as = Some(Box::new(|filter: &str, exts: &[&str], name: &str| {
+-            // a full path (Quick Export, Export mode) opens the dialog in its folder
+-            let path = std::path::Path::new(name);
+-            let mut dialog = rfd::FileDialog::new()
+-                .add_filter(filmcraft_ui_egui::i18n::t(filter), &file_filters::extensions(exts))
+-                .set_file_name(path.file_name().map_or(name.into(), std::ffi::OsStr::to_string_lossy));
+-            if let Some(dir) = path.parent().filter(|d| d.is_dir()) {
+-                dialog = dialog.set_directory(dir);
+-            }
+-            dialog.save_file().map(|p| p.to_string_lossy().to_string())
+-        }));
+-        app.hooks.pick_folder = Some(Box::new(|| rfd::FileDialog::new().pick_folder().map(|p| p.to_string_lossy().to_string())));
+-        app.hooks.pick_folder_at =
+-            Some(Box::new(|dir: &str| rfd::FileDialog::new().set_directory(dir).pick_folder().map(|p| p.to_string_lossy().into_owned())));
+-        // Linux: the XDG portal call blocks until the user chooses, which would stop the frame
+-        // loop (GNOME offers to force-quit the window after about five seconds, #260). Show the
+-        // dialog on its own thread instead; the app keeps running and acts on the answer.
+-        #[cfg(target_os = "linux")]
+-        {
+-            app.hooks.run_dialog = Some(Box::new(run_dialog_off_thread));
+-        }
+-        app.hooks.open_path = Some(Box::new(open_path));
+-        // Help menu, About and Discord links (#642): eframe is built without its `links`
+-        // feature, so `ctx.open_url` does nothing on the desktop. Detached, so a launcher
+-        // that waits for the browser never freezes the UI.
+-        app.hooks.open_url = Some(Box::new(|url: &str| open::that_detached(url).map_err(|e| e.to_string())));
+-        app.hooks.clipboard_media = Some(Box::new(clipboard_media));
+-        // Settings ▸ General ▸ Interface Language ▸ System Language (#218).
+-        app.hooks.cursor_screen_position = Some(Box::new(filmcraft_platform::cursor::cursor_screen_position));
+-        app.hooks.system_languages = Some(Box::new(|| sys_locale::get_locales().collect()));
+-        // Settings ▸ Appearance ▸ Appearance Mode ▸ Sync with system on Linux desktops whose
+-        // compositor reports no theme to winit (no polling: see appearance.rs).
+-        app.hooks.system_theme = appearance::service();
+-        app.hooks.raise_without_focus = Some(Box::new(|| {
+-            window_raise::raise_without_focus();
+-        }));
+-        app.hooks.pick_open_file = Some(Box::new(|filter: &str, exts: &[&str]| {
+-            rfd::FileDialog::new()
+-                .add_filter(filmcraft_ui_egui::i18n::t(filter), &file_filters::extensions(exts))
+-                .pick_file()
+-                .map(|p| p.to_string_lossy().to_string())
+-        }));
+-        app.hooks.pick_open_project = Some(Box::new(|| {
+-            rfd::FileDialog::new()
+-                .add_filter(filmcraft_ui_egui::i18n::t("FilmCraft Project"), &file_filters::extensions(&["fcproj"]))
+-                // #1644: where the system MIME database doesn't know `.fcproj`, the project
+-                // filter hides every saved project; "All files" keeps them reachable.
+-                .add_filter(filmcraft_ui_egui::i18n::t("All files"), &file_filters::all_files())
+-                .pick_file()
+-                .map(|p| p.to_string_lossy().to_string())
+-        }));
+-        #[cfg(target_os = "macos")]
+-        {
+-            let (rx, update, text_menu) = native_menu::install(&app, cc.egui_ctx.clone());
+-            app.hooks.pick_color = Some(native_color::picker(text_menu));
+-            app.command_inbox = Some(rx);
+-            app.hooks.menu_changed = Some(update);
+-            app.ui.show_menu_bar = false;
+-        }
+-        if let Some((rx, ready, disabled)) = control {
+-            app = if control_input_only { app.with_control_input_only(rx) } else { app.with_control(rx) };
+-            // The token cause is shown in the app as a fully translated sentence (the English
+-            // `reason()` stays for the log and the input-only error); a bind failure stays in the
+-            // log for now — port-collision reporting is #3318's rework.
+-            if let Some(control_server::DisabledWhy::Token) = &disabled {
+-                app = app.with_control_notice(filmcraft_ui_egui::ControlNotice::Token);
+-            }
+-            // From here the app drains the queue on its first pass: stop rejecting requests.
+-            ready.store(true, Ordering::Relaxed);
+-        }
+-        Ok(Box::new(app))
+-    })
+-}
+-
+-/// Files copied in the file manager, else an image, on the system clipboard (Paste, #611).
+-fn clipboard_media() -> Option<filmcraft_ui_egui::ClipboardMedia> {
+-    let mut clipboard = arboard::Clipboard::new().ok()?;
+-    if let Ok(files) = clipboard.get().file_list()
+-        && !files.is_empty()
+-    {
+-        return Some(filmcraft_ui_egui::ClipboardMedia::Files(files.iter().map(|p| p.to_string_lossy().into_owned()).collect()));
+-    }
+-    let image = clipboard.get_image().ok()?;
+-    Some(filmcraft_ui_egui::ClipboardMedia::Image { width: image.width, height: image.height, rgba: image.bytes.into_owned() })
+-}
+-
+-/// Open a file in its default application, or reveal it in the file manager (Edit Original,
+-/// Reveal Log Files).
+-fn open_path(path: &str, reveal: bool) -> Result<(), String> {
+-    let mut cmd = if cfg!(target_os = "macos") {
+-        let mut c = std::process::Command::new("open");
+-        if reveal {
+-            c.arg("-R");
+-        }
+-        c.arg(path);
+-        c
+-    } else if cfg!(target_os = "windows") {
+-        let mut c = std::process::Command::new("explorer");
+-        if reveal {
+-            c.arg(format!("/select,{path}"));
+-        } else {
+-            c.arg(path);
+-        }
+-        c
+-    } else {
+-        // Linux file managers have no select-file flag: open the parent folder instead.
+-        let mut c = std::process::Command::new("xdg-open");
+-        let p = std::path::Path::new(path);
+-        c.arg(if reveal { p.parent().unwrap_or(p) } else { p });
+-        c
+-    };
+-    cmd.spawn().map(|_| ()).map_err(|e| format!("can't open {path}: {e}"))
+-}
+-
+-/// The GPU export frame renderer (filmcraft-gpu's off-screen compositor behind filmcraft-export's
+-/// frame-renderer hook): exports with GPU rendering Auto composite on the GPU and fall back to the
+-/// CPU reference renderer wherever it cannot.
+-struct GpuFrameRenderer(filmcraft_gpu::ExportRenderer);
+-
+-impl filmcraft_export::FrameRenderer for GpuFrameRenderer {
+-    fn render(
+-        &mut self,
+-        project: &filmcraft_project::Project,
+-        seq: filmcraft_project::ItemId,
+-        t: filmcraft_time::Tick,
+-        opts: filmcraft_render::RenderOptions,
+-        sources: &dyn filmcraft_render::SourceProvider,
+-    ) -> Option<filmcraft_render::Image> {
+-        self.0.render(project, seq, t, opts, sources)
+-    }
+-
+-    fn caps(&self) -> filmcraft_render::plan::DeviceCaps {
+-        self.0.caps()
+-    }
+-}
+-
+-fn register_gpu_frame_renderer() {
+-    filmcraft_export::register_frame_renderer(|| {
+-        filmcraft_gpu::ExportRenderer::new().map(|r| Box::new(GpuFrameRenderer(r)) as Box<dyn filmcraft_export::FrameRenderer>)
+-    });
+-}
+-
+-/// Put the OS hardware video decoders in front of our own. Registered in a statement of its own:
+-/// a log macro does not evaluate its arguments while no logger takes its level, which left the
+-/// hardware decoders out of every run.
+-fn register_hardware_decoders() -> filmcraft_platform::Availability {
+-    let hardware = filmcraft_platform::register();
+-    log::info!("hardware decoding: {hardware:?}");
+-    hardware
+-}
+-
+-/// Local UTC offset at a unix time (auto-save file names and recovery times use local time).
+-fn local_offset(unix: i64) -> i32 {
+-    chrono::Local.timestamp_opt(unix, 0).single().map(|d| d.offset().local_minus_utc()).unwrap_or(0)
+-}
+-
+-/// Driven by an agent (`--control`): don't activate the app on launch, so the user's keyboard
+-/// focus stays where it is (macOS; winit activates ignoring other apps by default).
+-fn agent_event_loop(agent: bool) -> Option<eframe::EventLoopBuilderHook> {
+-    #[cfg(target_os = "macos")]
+-    if agent {
+-        return Some(Box::new(|b| {
+-            use winit::platform::macos::EventLoopBuilderExtMacOS;
+-            b.with_activate_ignoring_other_apps(false);
+-        }));
+-    }
+-    // winit has no file drag-and-drop on Wayland (only on X11), so dropping files from the file
+-    // manager showed a "no" cursor. Run through XWayland when it's there; FILMCRAFT_WAYLAND=1
+-    // keeps the native Wayland backend.
+-    #[cfg(all(unix, not(target_os = "macos")))]
+-    if std::env::var_os("DISPLAY").is_some() && std::env::var_os("FILMCRAFT_WAYLAND").is_none() {
+-        return Some(Box::new(|b| {
+-            use winit::platform::x11::EventLoopBuilderExtX11;
+-            b.with_x11();
+-        }));
+-    }
+-    let _ = agent;
+-    None
+-}
+-
+-/// Show `dialog` with rfd on a worker thread and answer on the returned channel (#260). Filter
+-/// names are translated here, on the UI thread (the interface language is per thread). A dialog
+-/// thread that can't start or panics drops the sender: the app takes that as cancelled.
+-#[cfg(target_os = "linux")]
+-fn run_dialog_off_thread(dialog: filmcraft_ui_egui::native_dialogs::FileDialog) -> std::sync::mpsc::Receiver<Vec<String>> {
+-    use filmcraft_ui_egui::native_dialogs::FileDialog;
+-    let t = |s: &str| filmcraft_ui_egui::i18n::t(s).to_string();
+-    let media = t("Media");
+-    let project = t("FilmCraft Project");
+-    let all_files = t("All files");
+-    let all_files_exts = file_filters::all_files();
+-    let project_exts = project_patterns();
+-    let dialog = prepare_dialog(dialog);
+-    let (tx, rx) = std::sync::mpsc::channel();
+-    let spawned = std::thread::Builder::new().name("file-dialog".into()).spawn(move || {
+-        let shown = std::panic::catch_unwind(move || {
+-            let path = |p: std::path::PathBuf| p.to_string_lossy().into_owned();
+-            match dialog {
+-                FileDialog::OpenFiles { exts } => {
+-                    rfd::FileDialog::new().add_filter(&media, &exts).pick_files().unwrap_or_default().into_iter().map(path).collect()
+-                }
+-                FileDialog::OpenFile { filter, exts } => rfd::FileDialog::new().add_filter(&filter, &exts).pick_file().map(path).into_iter().collect(),
+-                FileDialog::Relink { exts, .. } => rfd::FileDialog::new().add_filter(&media, &exts).pick_file().map(path).into_iter().collect(),
+-                FileDialog::OpenProject => rfd::FileDialog::new()
+-                    .add_filter(&project, &project_exts)
+-                    // #1644: same "All files" fallback as the synchronous picker, so a
+-                    // project hidden by an unregistered `.fcproj` MIME type stays openable.
+-                    .add_filter(&all_files, &all_files_exts)
+-                    .pick_file()
+-                    .map(path)
+-                    .into_iter()
+-                    .collect(),
+-                FileDialog::SaveProject { name } => {
+-                    rfd::FileDialog::new().add_filter(&project, &project_exts).set_file_name(name).save_file().map(path).into_iter().collect()
+-                }
+-                FileDialog::SaveAs { filter, exts, name, .. } => {
+-                    rfd::FileDialog::new().add_filter(&filter, &exts).set_file_name(name).save_file().map(path).into_iter().collect()
+-                }
+-                FileDialog::Folder { at } => {
+-                    let d = rfd::FileDialog::new();
+-                    let d = match at {
+-                        Some(dir) if !dir.is_empty() => d.set_directory(dir),
+-                        _ => d,
+-                    };
+-                    d.pick_folder().map(path).into_iter().collect::<Vec<_>>()
+-                }
+-            }
+-        });
+-        match shown {
+-            Ok(paths) => {
+-                let _ = tx.send(paths);
+-            }
+-            Err(_) => log::warn!("the file dialog thread panicked; taken as cancelled"),
+-        }
+-    });
+-    if let Err(e) = spawned {
+-        log::warn!("could not start the file dialog thread: {e}");
+-    }
+-    rx
+-}
+-
+-/// A dialog as the Linux dialog thread shows it: filter names translated (here, on the UI thread:
+-/// the interface language is per thread) and every extension list turned into the
+-/// case-insensitive patterns the synchronous pickers use, so `CLIP.MP4` stays visible (#262).
+-#[cfg(target_os = "linux")]
+-fn prepare_dialog(dialog: filmcraft_ui_egui::native_dialogs::FileDialog) -> filmcraft_ui_egui::native_dialogs::FileDialog {
+-    use filmcraft_ui_egui::native_dialogs::FileDialog;
+-    let t = |s: &str| filmcraft_ui_egui::i18n::t(s).to_string();
+-    let patterns = |exts: Vec<String>| file_filters::extensions(&exts.iter().map(String::as_str).collect::<Vec<_>>());
+-    match dialog {
+-        FileDialog::OpenFiles { exts } => FileDialog::OpenFiles { exts: patterns(exts) },
+-        FileDialog::OpenFile { filter, exts } => FileDialog::OpenFile { filter: t(&filter), exts: patterns(exts) },
+-        FileDialog::SaveAs { filter, exts, name, adds_ext } => FileDialog::SaveAs { filter: t(&filter), exts: patterns(exts), name, adds_ext },
+-        FileDialog::Relink { exts, hint } => FileDialog::Relink { exts: patterns(exts), hint },
+-        other => other,
+-    }
+-}
+-
+-/// The project dialogs' filter patterns (`EDIT.FCPROJ` included).
+-#[cfg(target_os = "linux")]
+-fn project_patterns() -> Vec<String> {
+-    file_filters::extensions(&["fcproj"])
+-}
+-
+-#[cfg(test)]
+-mod tests {
+-    /// The new start after a graphics panic keeps the arguments and picks the next mode, replacing a
+-    /// `--graphics` that was given (#2558).
+-    #[test]
+-    fn a_relaunch_keeps_the_arguments_with_the_next_mode() {
+-        let os = |v: &[&str]| v.iter().map(std::ffi::OsString::from).collect::<Vec<_>>();
+-        let low = crate::graphics::Mode::LowPower;
+-        assert_eq!(super::relaunch_args(os(&["--demo"]), low), os(&["--demo", "--graphics", "low-power"]));
+-        assert_eq!(super::relaunch_args(os(&["--graphics", "default", "a.fcproj"]), low), os(&["a.fcproj", "--graphics", "low-power"]));
+-        // a trailing `--graphics` without its value does not take anything else along
+-        assert_eq!(super::relaunch_args(os(&["x", "--graphics"]), low), os(&["x", "--graphics", "low-power"]));
+-        // the option stays before `--`; files after it, named like options too, are kept
+-        assert_eq!(
+-            super::relaunch_args(os(&["--graphics", "default", "--", "--graphics", "a.fcproj"]), low),
+-            os(&["--graphics", "low-power", "--", "--graphics", "a.fcproj"])
+-        );
+-    }
+-
+-    /// A panic out of a graphics start is reported with its message, whatever its payload (#2553).
+-    #[test]
+-    fn a_caught_panic_keeps_its_message() {
+-        let owned = std::panic::catch_unwind(|| std::panic::panic_any(String::from("Invalid surface"))).unwrap_err();
+-        assert_eq!(super::panic_text(owned.as_ref()), "Invalid surface");
+-        let literal = std::panic::catch_unwind(|| std::panic::panic_any("Invalid surface")).unwrap_err();
+-        assert_eq!(super::panic_text(literal.as_ref()), "Invalid surface");
+-        let other = std::panic::catch_unwind(|| std::panic::panic_any(7_u8)).unwrap_err();
+-        assert_eq!(super::panic_text(other.as_ref()), "no message");
+-    }
+-
+-    /// Start-up registers the hardware decoders whether or not anything is logged (no logger is
+-    /// installed here, as in a normal run).
+-    #[test]
+-    fn startup_registers_the_hardware_decoders_without_a_logger() {
+-        assert!(!log::log_enabled!(log::Level::Info));
+-        let hardware = super::register_hardware_decoders();
+-        // always on macOS and Windows; on Linux when a VA-API driver or NVIDIA's driver (NVDEC) is there
+-        let expected = cfg!(any(target_os = "macos", target_os = "windows"))
+-            || (cfg!(target_os = "linux") && matches!(hardware, filmcraft_platform::Availability::Available(_)));
+-        assert_eq!(filmcraft_platform::registered(), expected, "{hardware:?}");
+-    }
+-
+-    /// #262 on Linux: the dialogs shown off the UI thread (#260) filter with the same
+-    /// case-insensitive patterns as the synchronous pickers, so upper- and mixed-case files show.
+-    #[cfg(target_os = "linux")]
+-    #[test]
+-    fn off_thread_dialogs_keep_case_insensitive_filters() {
+-        use filmcraft_ui_egui::RelinkHint;
+-        use filmcraft_ui_egui::native_dialogs::FileDialog;
+-        let mp4 = || vec!["mp4".to_string()];
+-        let hint = RelinkHint { command: "media.relink".into(), params: serde_json::json!({}) };
+-        for dialog in [
+-            FileDialog::OpenFiles { exts: mp4() },
+-            FileDialog::OpenFile { filter: "Media".into(), exts: mp4() },
+-            FileDialog::SaveAs { filter: "Media".into(), exts: mp4(), name: "clip.mp4".into(), adds_ext: true },
+-            FileDialog::Relink { exts: mp4(), hint },
+-        ] {
+-            let exts = match super::prepare_dialog(dialog) {
+-                FileDialog::OpenFiles { exts } | FileDialog::OpenFile { exts, .. } | FileDialog::SaveAs { exts, .. } | FileDialog::Relink { exts, .. } => exts,
+-                other => panic!("the dialog changed kind: {other:?}"),
+-            };
+-            assert_eq!(exts.first().map(String::as_str), Some("mp4"), "the literal extension stays first (save suffix)");
+-            assert!(exts.iter().any(|e| e == "[mM][pP]4"), "{exts:?}");
+-        }
+-        let project = super::project_patterns();
+-        assert_eq!(project.first().map(String::as_str), Some("fcproj"));
+-        assert!(project.iter().any(|e| e == "[fF][cC][pP][rR][oO][jJ]"), "{project:?}");
+-        // #1644: the Open Project dialog's "All files" fallback is a single `*`.
+-        assert_eq!(super::file_filters::all_files(), ["*"]);
+-    }
++    filmcraft::run()
+ }
+diff --git a/apps/filmcraft/src/rfd.rs b/apps/filmcraft/src/rfd.rs
+new file mode 100644
+index 00000000..ac2d31b9
+--- /dev/null
++++ b/apps/filmcraft/src/rfd.rs
+@@ -0,0 +1,89 @@
++//! Dialog API surface used by the desktop host, as a no-op on touch platforms.
++//!
++//! The embedded editor receives its project and media from the WFM shell. Mobile document picking
++//! belongs to that shell bridge; until a platform implementation is installed, every dialog answer
++//! is a cancellation rather than a crash or an unsupported-backend compile error.
++
++use std::path::PathBuf;
++
++#[allow(dead_code)]
++#[derive(Clone, Copy, Debug, Default)]
++pub enum MessageLevel {
++    #[default]
++    Info,
++    Warning,
++    Error,
++}
++
++#[allow(dead_code)]
++#[derive(Clone, Debug, Default)]
++pub enum MessageDialogResult {
++    Yes,
++    No,
++    Ok,
++    #[default]
++    Cancel,
++    Custom(String),
++}
++
++#[derive(Clone, Debug, Default)]
++pub struct MessageDialog;
++
++impl MessageDialog {
++    pub fn new() -> Self {
++        Self
++    }
++
++    pub fn set_level(self, _level: MessageLevel) -> Self {
++        self
++    }
++
++    pub fn set_title(self, _text: impl Into<String>) -> Self {
++        self
++    }
++
++    pub fn set_description(self, _text: impl Into<String>) -> Self {
++        self
++    }
++
++    pub fn show(self) -> MessageDialogResult {
++        MessageDialogResult::Cancel
++    }
++}
++
++#[derive(Clone, Debug, Default)]
++pub struct FileDialog;
++
++impl FileDialog {
++    pub fn new() -> Self {
++        Self
++    }
++
++    pub fn add_filter(self, _name: impl Into<String>, _extensions: &[impl ToString]) -> Self {
++        self
++    }
++
++    pub fn set_directory<P: AsRef<std::path::Path>>(self, _path: P) -> Self {
++        self
++    }
++
++    pub fn set_file_name(self, _file_name: impl Into<String>) -> Self {
++        self
++    }
++
++    pub fn pick_file(self) -> Option<PathBuf> {
++        None
++    }
++
++    pub fn pick_files(self) -> Option<Vec<PathBuf>> {
++        None
++    }
++
++    pub fn pick_folder(self) -> Option<PathBuf> {
++        None
++    }
++
++    pub fn save_file(self) -> Option<PathBuf> {
++        None
++    }
++}
+diff --git a/crates/platform/Cargo.toml b/crates/platform/Cargo.toml
+index 426c0a1f..60e09827 100644
+--- a/crates/platform/Cargo.toml
++++ b/crates/platform/Cargo.toml
+@@ -34,7 +34,7 @@ filmcraft-isobmff = { workspace = true }
+ filmcraft-time = { workspace = true }
+ log = { workspace = true }
+ 
+-[target.'cfg(target_os = "macos")'.dependencies]
++[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+ objc2-core-foundation = "0.3.2"
+ objc2-core-media = "0.3.2"
+ objc2-core-video = "0.3.2"
+diff --git a/crates/platform/src/lib.rs b/crates/platform/src/lib.rs
+index 8744da0e..b9b88abe 100644
+--- a/crates/platform/src/lib.rs
++++ b/crates/platform/src/lib.rs
+@@ -2,7 +2,7 @@
+ //! system's codecs.
+ //!
+ //! [`register`] puts the platform's hardware decoder factory in front of FilmCraft's own decoders
+-//! (`filmcraft_codecs::register_video_decoder`). Today that is VideoToolbox on macOS for H.264
++//! (`filmcraft_codecs::register_video_decoder`). Today that is VideoToolbox on macOS and iOS for H.264
+ //! (`avcC`) and HEVC (`hvcC`) streams, 8- and 10-bit, 4:2:0 and 4:2:2; Media Foundation / DXVA on
+ //! Windows; NVDEC ([`nvdec`], NVIDIA's driver) and VA-API ([`vaapi`]) on Linux for H.264 and HEVC; on other systems (and on
+ //! Linux with neither) registration does nothing and reports [`Availability::Unavailable`]. It also registers a
+@@ -46,7 +46,7 @@ pub mod nvdec;
+ pub mod nvenc;
+ #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+ pub mod vaapi;
+-#[cfg(target_os = "macos")]
++#[cfg(any(target_os = "macos", target_os = "ios"))]
+ #[allow(unsafe_code)]
+ pub mod videotoolbox;
+ #[cfg(target_os = "macos")]
+@@ -70,14 +70,17 @@ pub enum Availability {
+ pub fn register() -> Availability {
+     #[cfg(all(target_os = "linux", target_pointer_width = "64"))]
+     filmcraft_export::register_encoder(nvenc::export::factory);
+-    #[cfg(target_os = "macos")]
++    #[cfg(any(target_os = "macos", target_os = "ios"))]
+     {
+         filmcraft_codecs::register_video_decoder(videotoolbox_factory);
+-        filmcraft_export::register_encoder(hardware_encode::videotoolbox_encoder_factory);
+-        filmcraft_export::register_format_probe(filmcraft_export::Format::Hevc, hardware_encode::hevc_available);
+-        // the probe creates a hardware session (about 0.1 s): answer it now, off the UI thread,
+-        // before the first draw of the format list asks
+-        hardware_encode::warm_hevc_probe();
++        #[cfg(target_os = "macos")]
++        {
++            filmcraft_export::register_encoder(hardware_encode::videotoolbox_encoder_factory);
++            filmcraft_export::register_format_probe(filmcraft_export::Format::Hevc, hardware_encode::hevc_available);
++            // the probe creates a hardware session (about 0.1 s): answer it now, off the UI thread,
++            // before the first draw of the format list asks
++            hardware_encode::warm_hevc_probe();
++        }
+         filmcraft_codecs::hw::set_hw_backend("VideoToolbox");
+         Availability::Available("VideoToolbox")
+     }
+@@ -132,7 +135,7 @@ pub fn register() -> Availability {
+         }
+         available
+     }
+-    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
++    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "windows", target_os = "linux")))]
+     {
+         Availability::Unavailable("no hardware video decoder for this system yet")
+     }
+@@ -140,7 +143,7 @@ pub fn register() -> Availability {
+ 
+ /// Whether [`register`] has put a hardware decoder factory in front of our decoders.
+ pub fn registered() -> bool {
+-    #[cfg(target_os = "macos")]
++    #[cfg(any(target_os = "macos", target_os = "ios"))]
+     {
+         filmcraft_codecs::video_decoder_registered(videotoolbox_factory)
+     }
+@@ -156,7 +159,7 @@ pub fn registered() -> bool {
+         }
+         filmcraft_codecs::video_decoder_registered(vaapi_factory)
+     }
+-    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
++    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "windows", target_os = "linux")))]
+     {
+         false
+     }
+@@ -165,7 +168,7 @@ pub fn registered() -> bool {
+ /// Whether this system's hardware decoder takes the stream of `entry` (whatever the Hardware
+ /// decoding setting says): diagnostics and tests.
+ pub fn hardware_decoder_for(entry: &filmcraft_isobmff::SampleEntry) -> bool {
+-    #[cfg(target_os = "macos")]
++    #[cfg(any(target_os = "macos", target_os = "ios"))]
+     {
+         filmcraft_codecs::hw::NalStreamInfo::from_entry(entry).and_then(|r| r.ok()).is_some_and(|info| videotoolbox::VtDecoder::new(info).is_ok())
+     }
+@@ -183,7 +186,7 @@ pub fn hardware_decoder_for(entry: &filmcraft_isobmff::SampleEntry) -> bool {
+             vaapi::VaDecoder::new(info).is_ok()
+         })
+     }
+-    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
++    #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "windows", target_os = "linux")))]
+     {
+         let _ = entry;
+         false
+@@ -192,7 +195,7 @@ pub fn hardware_decoder_for(entry: &filmcraft_isobmff::SampleEntry) -> bool {
+ 
+ /// The VideoToolbox factory: a [`HybridDecoder`] around [`videotoolbox::VtDecoder`] for `avcC` /
+ /// `hvcC` streams VideoToolbox can decode in hardware, `None` otherwise.
+-#[cfg(target_os = "macos")]
++#[cfg(any(target_os = "macos", target_os = "ios"))]
+ pub fn videotoolbox_factory(entry: &filmcraft_isobmff::SampleEntry) -> Option<filmcraft_codecs::Result<Box<dyn filmcraft_codecs::VideoDecoder>>> {
+     if !filmcraft_codecs::hw::hardware_decoding() {
+         return None;
+diff --git a/crates/ui-egui/Cargo.toml b/crates/ui-egui/Cargo.toml
+index 232d3cd2..51af2d5d 100644
+--- a/crates/ui-egui/Cargo.toml
++++ b/crates/ui-egui/Cargo.toml
+@@ -29,7 +29,7 @@ filmcraft-gpu = { workspace = true }
+ filmcraft-scopes = { workspace = true }
+ egui = { workspace = true }
+ egui_extras = { workspace = true }
+-eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit", "clipboard"] }
++eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit"] }
+ serde = { workspace = true }
+ serde_json = { workspace = true }
+ log = { workspace = true }
+@@ -68,3 +68,6 @@ toml = "1"
+ 
+ [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+ craft-update = { workspace = true }
++
++[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
++eframe = { workspace = true, features = ["clipboard"] }
+diff --git a/crates/ui-egui/src/app.rs b/crates/ui-egui/src/app.rs
+index bb870133..35dad4b8 100644
+--- a/crates/ui-egui/src/app.rs
++++ b/crates/ui-egui/src/app.rs
+@@ -132,6 +132,7 @@ impl FilmcraftApp {
+             workspace_restored: false,
+             workspaces,
+             menu_workspaces: Default::default(),
++            embedded_touch: false,
+             mobile_workspace: false,
+             pre_mobile_dock: None,
+             pre_mobile_workspace: None,
+@@ -214,7 +215,7 @@ impl FilmcraftApp {
+ /// message carries; `""` clears a binding. Malformed entries are dropped,
+ /// never fatal; a missing file just keeps the session's own bindings.
+ fn apply_wfm_shortcuts(sc: &mut filmcraft_engine::shortcuts::Shortcuts) {
+-    let Some(f) = std::env::var_os("WFM_SHORTCUTS") else {
++    let Some(f) = crate::wfm_host::shortcuts_file() else {
+         return;
+     };
+     let Ok(s) = std::fs::read_to_string(f) else {
+diff --git a/crates/ui-egui/src/app/frame.rs b/crates/ui-egui/src/app/frame.rs
+index 9bd771ae..5422dca2 100644
+--- a/crates/ui-egui/src/app/frame.rs
++++ b/crates/ui-egui/src/app/frame.rs
+@@ -55,7 +55,8 @@ impl FilmcraftApp {
+         // Phones and other narrow windows get the "Mobile" workspace: one full-width tab group
+         // over the timeline strip instead of a multi-pane grid. Widening restores the layout and
+         // workspace that were in use, unless the user picked another one while narrow.
+-        let narrow = self.ui.mode == state::Mode::Edit && full.width() < 820.0;
++        let narrow = self.ui.mode == state::Mode::Edit
++            && (self.embedded_touch || full.width() < 820.0);
+         if narrow != self.mobile_workspace {
+             self.mobile_workspace = narrow;
+             if narrow {
+diff --git a/crates/ui-egui/src/app/prefs.rs b/crates/ui-egui/src/app/prefs.rs
+index 254513e2..9f86de07 100644
+--- a/crates/ui-egui/src/app/prefs.rs
++++ b/crates/ui-egui/src/app/prefs.rs
+@@ -7,6 +7,13 @@ impl FilmcraftApp {
+         let highlight = filmcraft_engine::settings::parse_hex(&a.highlight_color);
+         self.tokens = Tokens::for_kind(k).with_appearance(highlight, a.accessible_contrast);
+         theme::apply_visuals(ctx, &self.tokens);
++        if self.embedded_touch {
++            ctx.global_style_mut(|s| {
++                s.spacing.item_spacing = egui::vec2(8.0, 6.0);
++                s.spacing.button_padding = egui::vec2(10.0, 5.0);
++                s.spacing.interact_size.y = 32.0;
++            });
++        }
+         self.apply_tooltips(ctx);
+         self.ui.dark = k != ThemeKind::Light;
+     }
+@@ -42,6 +49,7 @@ impl FilmcraftApp {
+         let prev = self.applied_ui_scale.replace((want, native));
+         match want {
+             Some(scale) => ctx.set_zoom_factor(scale / native),
++            None if self.embedded_touch => ctx.set_zoom_factor(1.25),
+             None if prev.is_some_and(|(p, _)| p.is_some()) => ctx.set_zoom_factor(1.0),
+             None => {}
+         }
+@@ -52,7 +60,7 @@ impl FilmcraftApp {
+     /// Returns the zoom factor set (egui reports it from the next pass on).
+     pub(crate) fn reset_ui_zoom(&mut self, ctx: &egui::Context) -> f32 {
+         let native = ctx.native_pixels_per_point().filter(|v| v.is_finite() && *v > 0.0).unwrap_or(1.0);
+-        let zoom = self.session.prefs.appearance.ui_scale_factor().map_or(1.0, |scale| scale / native);
++        let zoom = self.session.prefs.appearance.ui_scale_factor().map_or(if self.embedded_touch { 1.25 } else { 1.0 }, |scale| scale / native);
+         ctx.set_zoom_factor(zoom);
+         zoom
+     }
+diff --git a/crates/ui-egui/src/header.rs b/crates/ui-egui/src/header.rs
+index 0da75e93..ce5d1d2a 100644
+--- a/crates/ui-egui/src/header.rs
++++ b/crates/ui-egui/src/header.rs
+@@ -95,6 +95,9 @@ pub fn show(app: &mut FilmcraftApp, ui: &mut egui::Ui, rect: Rect) {
+         icons::paint(ui.painter(), r.shrink(6.0), icon, if resp.hovered() { t.text } else { t.text_dim });
+         resp
+     };
++    if app.embedded_touch && btn(ui, Icon::Close, "close", tl!("Close"), app).clicked() {
++        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
++    }
+     if btn(ui, Icon::Search, "search", tl!("Search"), app).clicked() {
+         app.show_panel(crate::dock::PanelKind::Effects);
+     }
+diff --git a/crates/ui-egui/src/lib.rs b/crates/ui-egui/src/lib.rs
+index b9e0256b..41ab1556 100644
+--- a/crates/ui-egui/src/lib.rs
++++ b/crates/ui-egui/src/lib.rs
+@@ -75,6 +75,7 @@ pub mod theme;
+ pub mod updates_ui;
+ pub mod widgets;
+ pub mod wfm_ai;
++pub mod wfm_host;
+ 
+ use std::collections::HashMap;
+ use std::sync::mpsc::{Receiver, Sender};
+@@ -401,6 +402,8 @@ pub struct FilmcraftApp {
+     pub workspaces: dock::WorkspacePrefs,
+     /// Workspace names and the current one, as last handed to the native menu.
+     menu_workspaces: (Vec<String>, String),
++    /// An embedded touch host shows window-close chrome and wider touch targets.
++    pub embedded_touch: bool,
+     /// A narrow window swapped the dock to the "Mobile" workspace; widening restores the layout
+     /// and workspace name kept here.
+     mobile_workspace: bool,
+diff --git a/crates/ui-egui/src/sync_status.rs b/crates/ui-egui/src/sync_status.rs
+index 43a0525e..6dc35804 100644
+--- a/crates/ui-egui/src/sync_status.rs
++++ b/crates/ui-egui/src/sync_status.rs
+@@ -68,7 +68,7 @@ pub struct SyncStatus {
+ impl SyncStatus {
+     pub fn new() -> Self {
+         Self {
+-            path: std::env::var_os("WFM_SYNC_STATUS").map(PathBuf::from),
++            path: crate::wfm_host::sync_status_file(),
+             state: None,
+             quit_after_sync: false,
+             last_poll: -POLL_S,
+diff --git a/crates/ui-egui/src/wfm_ai.rs b/crates/ui-egui/src/wfm_ai.rs
+index 67450677..c5024f97 100644
+--- a/crates/ui-egui/src/wfm_ai.rs
++++ b/crates/ui-egui/src/wfm_ai.rs
+@@ -1,11 +1,11 @@
+ use std::path::{Path, PathBuf};
+ 
+ fn control_file() -> Option<PathBuf> {
+-    std::env::var_os("WFM_AI_CONTROL_FILE").map(PathBuf::from)
++    crate::wfm_host::ai_control_file()
+ }
+ 
+ pub fn available() -> bool {
+-    control_file().is_some() && std::env::var_os("WFM_FILMCRAFT_CONTROL_PORT").is_some()
++    control_file().is_some() && crate::wfm_host::control_port().is_some()
+ }
+ 
+ pub fn enabled() -> bool {
+@@ -45,12 +45,12 @@ fn cli_path() -> Result<PathBuf, String> {
+ }
+ 
+ pub fn prompt() -> Result<String, String> {
+-    let port = std::env::var("WFM_FILMCRAFT_CONTROL_PORT").map_err(|_| "AI control is unavailable in this session".to_string())?;
+-    let token = std::env::var("WFM_FILMCRAFT_CONTROL_TOKEN").map_err(|_| "AI control is unavailable in this session".to_string())?;
++    let port = crate::wfm_host::control_port().ok_or_else(|| "AI control is unavailable in this session".to_string())?;
++    let token = crate::wfm_host::control_token().ok_or_else(|| "AI control is unavailable in this session".to_string())?;
+     let cli = cli_path()?;
+     let cli = shell_quote(&cli.to_string_lossy());
+     let bridge = format!("127.0.0.1:{port}");
+-    let project = std::env::var("WFM_PROJECT_NAME").unwrap_or_else(|_| "this project".into());
++    let project = crate::wfm_host::project_name().unwrap_or_else(|| "this project".into());
+     Ok(format!(
+         "You can control the FilmCraft project \"{project}\" currently open on this computer.\n\nUse only WFM's patched FilmCraft CLI at {cli}. Do not use any filmcraft-cli installed on PATH: it speaks the upstream control protocol and cannot control this WFM build.\n\nBefore CLI calls, use this environment variable:\nexport WFM_FILMCRAFT_CONTROL_TOKEN={token}\n\nBridge address: {bridge}\n\nUseful commands:\n{cli} --bridge {bridge} inspect\n{cli} --bridge {bridge} commands\n{cli} --bridge {bridge} exec sequence.addEdit '{{}}'\n\nFor an MCP stdio server, run:\n{cli} --bridge {bridge} mcp\n\nThis credential works only for this project session on this computer. Do not write it to a file or share it. Always control the live editor through this bridge; never open the checkout with --project or another headless CLI. Inspect the project before editing, save after editing so WFM can sync the project, and inspect the result before reporting back."
+     ))
+diff --git a/crates/ui-egui/src/wfm_host.rs b/crates/ui-egui/src/wfm_host.rs
+new file mode 100644
+index 00000000..0d737afb
+--- /dev/null
++++ b/crates/ui-egui/src/wfm_host.rs
+@@ -0,0 +1,90 @@
++//! Configuration handed from the WFM shell to an embedded FilmCraft session.
++//!
++//! The desktop shell passes this state as environment variables to a child process. An embedded
++//! editor runs inside the shell process instead, so the shell writes the same launch record before
++//! the editor starts and this module hands it to the same code paths. Environment variables stay
++//! the fallback everywhere, which keeps the child-process build unchanged.
++
++use std::path::PathBuf;
++use std::sync::{PoisonError, RwLock};
++
++#[derive(Clone, Debug, Default)]
++pub struct WfmHostConfig {
++    pub project_name: Option<String>,
++    pub shortcuts_file: Option<PathBuf>,
++    pub sync_status_file: Option<PathBuf>,
++    pub ai_control_file: Option<PathBuf>,
++    pub ready_file: Option<PathBuf>,
++    pub control_port: Option<String>,
++    pub control_token: Option<String>,
++    pub remote_url: Option<String>,
++    pub remote_token: Option<String>,
++    pub remote_project: Option<String>,
++    pub remote_root: Option<PathBuf>,
++}
++
++static CONFIG: RwLock<Option<WfmHostConfig>> = RwLock::new(None);
++
++pub fn set_wfm_host_config(config: WfmHostConfig) {
++    *CONFIG.write().unwrap_or_else(PoisonError::into_inner) = Some(config);
++}
++
++fn configured<T: Clone>(pick: impl Fn(&WfmHostConfig) -> Option<T>) -> Option<T> {
++    CONFIG.read().unwrap_or_else(PoisonError::into_inner).as_ref().and_then(pick)
++}
++
++fn string(pick: impl Fn(&WfmHostConfig) -> Option<String>, env: &str) -> Option<String> {
++    configured(pick).or_else(|| std::env::var(env).ok()).filter(|s| !s.is_empty())
++}
++
++fn path(pick: impl Fn(&WfmHostConfig) -> Option<PathBuf>, env: &str) -> Option<PathBuf> {
++    configured(pick).or_else(|| std::env::var_os(env).map(PathBuf::from)).filter(|p| !p.as_os_str().is_empty())
++}
++
++pub fn project_name() -> Option<String> {
++    string(|c| c.project_name.clone(), "WFM_PROJECT_NAME")
++}
++
++pub fn shortcuts_file() -> Option<PathBuf> {
++    path(|c| c.shortcuts_file.clone(), "WFM_SHORTCUTS")
++}
++
++pub fn sync_status_file() -> Option<PathBuf> {
++    path(|c| c.sync_status_file.clone(), "WFM_SYNC_STATUS")
++}
++
++pub fn ai_control_file() -> Option<PathBuf> {
++    path(|c| c.ai_control_file.clone(), "WFM_AI_CONTROL_FILE")
++}
++
++pub fn ready_file() -> Option<PathBuf> {
++    path(|c| c.ready_file.clone(), "WFM_READY_FILE")
++}
++
++pub fn control_port() -> Option<String> {
++    string(|c| c.control_port.clone(), "WFM_FILMCRAFT_CONTROL_PORT")
++}
++
++pub fn control_token() -> Option<String> {
++    string(|c| c.control_token.clone(), "WFM_FILMCRAFT_CONTROL_TOKEN")
++}
++
++pub fn remote_config() -> Option<(String, String, String, PathBuf)> {
++    let from_config = configured(|c| {
++        Some((
++            c.remote_url.clone()?,
++            c.remote_token.clone()?,
++            c.remote_project.clone()?,
++            c.remote_root.clone()?,
++        ))
++    });
++    from_config.or_else(|| {
++        Some((
++            std::env::var("FILMCRAFT_REMOTE_URL").ok()?,
++            std::env::var("FILMCRAFT_REMOTE_TOKEN").ok()?,
++            std::env::var("FILMCRAFT_REMOTE_PROJECT").ok()?,
++            std::env::var_os("FILMCRAFT_REMOTE_ROOT").map(PathBuf::from)?,
++        ))
++    })
++    .filter(|(url, token, project, root)| !url.is_empty() && !token.is_empty() && !project.is_empty() && !root.as_os_str().is_empty())
++}

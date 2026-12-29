@@ -72,6 +72,11 @@ class _SettingsPageState extends State<SettingsPage> {
         () => _editorsExternal = Prefs.i.getBool('editorsExternal') ?? false,
       );
     }
+    if (isIos) {
+      unawaited(detectIosDeviceType().then((_) {
+        if (mounted) setState(() {});
+      }));
+    }
     if (Api.i.caps.creatable.isNotEmpty) _loadAutoShares();
   }
 
@@ -625,6 +630,33 @@ class _SettingsPageState extends State<SettingsPage> {
                   Prefs.i.set('editorsExternal', v);
                 },
               ),
+            if (isIos) ...[
+              section(l10n.experimentalSection),
+              if (isIpad(context))
+                SwitchListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  secondary: const Icon(Icons.tablet_mac_outlined, size: 18),
+                  title: Text(l10n.nativeFilmcraftIpadOS),
+                  subtitle: Text(l10n.nativeFilmcraftIpadOSHint),
+                  value: Prefs.i.getBool('nativeFilmcraftIpadOS') ?? false,
+                  onChanged: (v) => setState(
+                    () => Prefs.i.set('nativeFilmcraftIpadOS', v),
+                  ),
+                )
+              else
+                SwitchListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  secondary: const Icon(Icons.phone_iphone_outlined, size: 18),
+                  title: Text(l10n.nativeFilmcraftIOS),
+                  subtitle: Text(l10n.nativeFilmcraftIOSHint),
+                  value: Prefs.i.getBool('nativeFilmcraftIOS') ?? false,
+                  onChanged: (v) => setState(
+                    () => Prefs.i.set('nativeFilmcraftIOS', v),
+                  ),
+                ),
+            ],
             if (Api.i.caps.creatable.isNotEmpty) ...[
               section(l10n.autoShares, l10n.autoSharesHint),
               for (final a in _autoShares ?? [])

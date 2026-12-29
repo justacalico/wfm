@@ -2,11 +2,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wfm/api.dart';
 import 'package:wfm/main.dart';
 import 'package:wfm/platform.dart';
+import 'package:wfm/prefs.dart';
 import 'package:wfm/projects.dart';
 import 'package:wfm/settings.dart';
 import 'helpers.dart';
@@ -25,12 +27,19 @@ void main() {
     openExternalForTesting = null;
     openEditorForTesting = null;
     pickFilesForTesting = null;
+    Prefs.i.resetForTesting();
   });
 
   tearDown(() {
     isNativeAppForTesting = null;
     isDesktopForTesting = null;
     isMobileForTesting = null;
+    isIosForTesting = null;
+    isIpadForTesting = null;
+    resetIosDeviceTypeForTesting();
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('wfm/device'), null);
+    Prefs.i.resetForTesting();
   });
 
   Future<void> phone(WidgetTester t) async {
@@ -63,6 +72,58 @@ void main() {
     isDesktopForTesting = null;
   });
 
+  testWidgets('native iPad detection overrides the size fallback', (t) async {
+    isIosForTesting = true;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('wfm/device'),
+            (call) async => call.method == 'isPad');
+    await detectIosDeviceType();
+    BuildContext? ctx;
+    await t.pumpWidget(testApp(MediaQuery(
+      data: const MediaQueryData(size: Size(400, 800)),
+      child: Builder(builder: (c) {
+        ctx = c;
+        return const SizedBox();
+      }),
+    )));
+    expect(isIpad(ctx!), isTrue);
+
+    resetIosDeviceTypeForTesting();
+    isIpadForTesting = false;
+    expect(isIpad(ctx!), isFalse);
+  });
+
+  testWidgets('native FilmCraft preference follows the form factor', (
+    t,
+  ) async {
+    BuildContext? ctx;
+    Future<void> pumpSize(Size size) async {
+      await t.pumpWidget(testApp(MediaQuery(
+        data: MediaQueryData(size: size),
+        child: Builder(builder: (c) {
+          ctx = c;
+          return const SizedBox();
+        }),
+      )));
+    }
+
+    await pumpSize(const Size(800, 700));
+    expect(nativeFilmcraftEnabled(ctx!), isFalse);
+    isIosForTesting = true;
+    expect(nativeFilmcraftEnabled(ctx!), isFalse);
+    Prefs.i.set('nativeFilmcraftIpadOS', true);
+    expect(nativeFilmcraftEnabled(ctx!), isTrue);
+    Prefs.i.set('nativeFilmcraftIpadOS', false);
+    Prefs.i.set('nativeFilmcraftIOS', true);
+    expect(nativeFilmcraftEnabled(ctx!), isFalse);
+
+    await pumpSize(const Size(400, 800));
+    expect(nativeFilmcraftEnabled(ctx!), isTrue);
+    Prefs.i.set('nativeFilmcraftIOS', false);
+    Prefs.i.set('nativeFilmcraftIpadOS', true);
+    expect(nativeFilmcraftEnabled(ctx!), isFalse);
+  });
+
   testWidgets('openEditor is a no-op on mobile', (t) async {
     isMobileForTesting = true;
     installApi();
@@ -73,7 +134,24 @@ void main() {
 
   testWidgets('mobile hides the craft buttons', (t) async {
     isMobileForTesting = true;
-    installApi();
+    installApi(extra: {
+      'GET /api/projects': (_) => [
+            {
+              'id': 'p1',
+              'name': 'short-film',
+              'displayName': 'Short Film',
+              'createdAt': 1700000000,
+            },
+            {
+              'id': 'p2',
+              'name': 'shared-film',
+              'displayName': 'Shared Film',
+              'ownerId': 'u2',
+              'access': 'view',
+              'createdAt': 1700000000,
+            },
+          ],
+    });
     await phone(t);
     await t.pumpWidget(testApp(const ProjectsPage()));
     await settle(t);
@@ -87,6 +165,68 @@ void main() {
     expect(find.byTooltip('Edit'), findsNothing);
     expect(find.byTooltip('Write'), findsNothing);
     expect(find.byTooltip('Plan'), findsNothing);
+  });
+
+  testWidgets('mobile shows only FilmCraft edit when native editor is enabled',
+      (t) async {
+    isMobileForTesting = true;
+    isIosForTesting = true;
+    isIpadForTesting = true;
+    Prefs.i.set('nativeFilmcraftIpadOS', true);
+    var opened = '';
+    openEditorForTesting = (u) => opened = u;
+    installApi(extra: {'GET /api/projects/p1/renders': (_) => []});
+    await t.binding.setSurfaceSize(const Size(800, 1000));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.pumpWidget(testApp(const ProjectsPage()));
+    await settle(t);
+    expect(find.text('Short Film'), findsOneWidget);
+    expect(find.text('Edit'), findsOneWidget);
+    expect(find.text('Write'), findsNothing);
+    expect(find.text('Plan'), findsNothing);
+
+    await t.tap(find.text('Edit'));
+    await settle(t);
+    expect(opened, contains('/filmcraft/wfm.html?project=p1'));
+
+    await t.tap(find.text('Short Film'));
+    await settle(t);
+    expect(find.byType(ProjectPage), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Edit'), findsOneWidget);
+    expect(find.byTooltip('Write'), findsNothing);
+    expect(find.byTooltip('Plan'), findsNothing);
+  });
+
+  testWidgets(
+      'mobile does not open a device render editor without native FilmCraft',
+      (t) async {
+    isMobileForTesting = true;
+    var retried = 0;
+    var opened = '';
+    openEditorForTesting = (u) => opened = u;
+    installApi(extra: {
+      'GET /api/projects/p1/renders': (_) => [
+            {
+              'id': 'r1',
+              'status': 'failed',
+              'outputName': 'bad',
+              'error': 'ffmpeg exploded',
+              'createdAt': 0,
+            },
+          ],
+      'POST /api/renders/r1/retry': (_) {
+        retried++;
+        return {'id': 'r5', 'status': 'running', 'mode': 'device'};
+      },
+    });
+    await phone(t);
+    await t.pumpWidget(testApp(Scaffold(body: RendersTab(project: p1))));
+    await settle(t);
+
+    await t.tap(find.byIcon(Icons.refresh));
+    await settle(t);
+    expect(retried, 1);
+    expect(opened, isEmpty);
   });
 
   testWidgets('mobile shell shows native nav without downloads', (t) async {

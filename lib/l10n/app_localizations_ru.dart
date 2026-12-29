@@ -2508,5 +2508,22 @@ class AppLocalizationsRu extends AppLocalizations {
   String get reupload => 'Повторно загрузить';
 
   @override
+  String get experimentalSection => 'Экспериментальные функции';
+
+  @override
+  String get nativeFilmcraftIpadOS => 'Нативный FilmCraft для iPadOS';
+
+  @override
+  String get nativeFilmcraftIpadOSHint =>
+      'Использовать встроенный нативный редактор на iPad. После изменения откройте редактор заново.';
+
+  @override
+  String get nativeFilmcraftIOS => 'Нативный FilmCraft для iOS';
+
+  @override
+  String get nativeFilmcraftIOSHint =>
+      'Использовать встроенный нативный редактор на iPhone. Эта раскладка экспериментальная.';
+
+  @override
   String get reuploadVideo => 'Повторная загрузка видео';
 }

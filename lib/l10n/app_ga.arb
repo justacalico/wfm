@@ -1167,5 +1167,10 @@
   "contentExternal": "Uaslódáilte lasmuigh de WFM",
   "viewOnPlatform": "Féach ar an ardán",
   "reupload": "Athuaslódáil",
+  "experimentalSection": "Gnéithe trialacha",
+  "nativeFilmcraftIpadOS": "FilmCraft dúchais le haghaidh iPadOS",
+  "nativeFilmcraftIpadOSHint": "Úsáid an t-eagarthóir dúchais ionsuite ar iPad. Athoscail an t-eagarthóir tar éis é seo a athrú.",
+  "nativeFilmcraftIOS": "FilmCraft dúchais le haghaidh iOS",
+  "nativeFilmcraftIOSHint": "Úsáid an t-eagarthóir dúchais ionsuite ar iPhone. Tá an leagan amach seo trialach.",
   "reuploadVideo": "Athuaslódáil an físeán"
 }

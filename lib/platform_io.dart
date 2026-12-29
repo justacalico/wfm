@@ -6,7 +6,7 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart' as fp;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'
-    show Clipboard, ClipboardData, MissingPluginException;
+    show Clipboard, ClipboardData, MethodChannel, MissingPluginException;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -14,6 +14,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'api.dart';
+import 'craft/embedded.dart';
 import 'craft/log.dart';
 import 'prefs.dart';
 import 'craft/client_render.dart';
@@ -47,6 +48,32 @@ bool get isMobile => isMobileForTesting ?? Platform.isAndroid || Platform.isIOS;
 bool? isNativeAppForTesting;
 bool? isDesktopForTesting;
 bool? isMobileForTesting;
+bool? isIosForTesting;
+bool get isIos => isIosForTesting ?? Platform.isIOS;
+bool? isIpadForTesting;
+bool? _isIpadNative;
+
+bool isIpad(BuildContext context) {
+  final test = isIpadForTesting;
+  if (test != null) return test;
+  final native = _isIpadNative;
+  if (native != null) return native;
+  return MediaQuery.sizeOf(context).shortestSide >= 600;
+}
+
+Future<void> detectIosDeviceType() async {
+  if (!isIos) return;
+  try {
+    final pad = await const MethodChannel(
+      'wfm/device',
+    ).invokeMethod<bool>('isPad');
+    if (pad != null) _isIpadNative = pad;
+  } catch (_) {}
+}
+
+void resetIosDeviceTypeForTesting() {
+  _isIpadNative = null;
+}
 
 Future<void> Function()? initNativeWindowForTesting;
 Future<bool> Function()? windowIsMaximizedForTesting;
@@ -217,6 +244,12 @@ bool? picksFromPhotoLibraryForTesting;
 bool? lastPickPhotosForTesting;
 bool get picksFromPhotoLibrary =>
     picksFromPhotoLibraryForTesting ?? Platform.isIOS;
+
+bool nativeFilmcraftEnabled(BuildContext context) {
+  if (!isIos) return false;
+  final key = isIpad(context) ? 'nativeFilmcraftIpadOS' : 'nativeFilmcraftIOS';
+  return Prefs.i.getBool(key) ?? false;
+}
 
 Future<void> openExternal(String url) async {
   final f = openExternalForTesting;
@@ -624,10 +657,17 @@ Future<void> openEditor(BuildContext context, Api api, String url,
     t(url);
     return;
   }
-  if (isMobile) return;
   final uri = Uri.parse(url);
   final seg = uri.pathSegments.isEmpty ? '' : uri.pathSegments.first;
   final pid = uri.queryParameters['project'] ?? '';
+  if (isMobile &&
+      (!isIos ||
+          seg != 'filmcraft' ||
+          pid.isEmpty ||
+          uri.queryParameters.containsKey('render') ||
+          !nativeFilmcraftEnabled(context))) {
+    return;
+  }
   unawaited(appSupport().then(CraftLog.initGlobal));
   final log = CraftLog('$seg:$pid');
   log.add('openEditor url=$url');
@@ -673,9 +713,11 @@ Future<void> _openFilmcraft(BuildContext context, Api api, String pid,
     String? projectName, CraftLog log) async {
   unawaited(markLocalProjectUsed(api, pid));
   final l10n = context.l10n;
-  final exe = await craftBinary('wfm-filmcraft');
+  final embedded = isIos && nativeFilmcraftEnabled(context);
+  final exe =
+      embedded ? 'embedded-filmcraft' : await craftBinary('wfm-filmcraft');
   log.add('editor binary: ${exe.isEmpty ? 'none' : exe}');
-  if (exe.isEmpty || !await File(exe).exists()) {
+  if (!embedded && (exe.isEmpty || !await File(exe).exists())) {
     // No bundled editor: fall back to the hosted one.
     log.add('no bundled editor, hosted fallback');
     var to = api.projectUrl(pid);
@@ -787,6 +829,8 @@ Future<void> _openFilmcraft(BuildContext context, Api api, String pid,
         projectName: projectName,
         pullMedia: false,
         log: log,
+        spawn: embedded ? embeddedFilmcraftSpawn : null,
+        exeRequired: !embedded,
         takeOver: (detail) async =>
             context.mounted &&
             await confirm(

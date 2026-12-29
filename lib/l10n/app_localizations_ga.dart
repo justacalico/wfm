@@ -2526,5 +2526,22 @@ class AppLocalizationsGa extends AppLocalizations {
   String get reupload => 'Athuaslódáil';
 
   @override
+  String get experimentalSection => 'Gnéithe trialacha';
+
+  @override
+  String get nativeFilmcraftIpadOS => 'FilmCraft dúchais le haghaidh iPadOS';
+
+  @override
+  String get nativeFilmcraftIpadOSHint =>
+      'Úsáid an t-eagarthóir dúchais ionsuite ar iPad. Athoscail an t-eagarthóir tar éis é seo a athrú.';
+
+  @override
+  String get nativeFilmcraftIOS => 'FilmCraft dúchais le haghaidh iOS';
+
+  @override
+  String get nativeFilmcraftIOSHint =>
+      'Úsáid an t-eagarthóir dúchais ionsuite ar iPhone. Tá an leagan amach seo trialach.';
+
+  @override
   String get reuploadVideo => 'Athuaslódáil an físeán';
 }

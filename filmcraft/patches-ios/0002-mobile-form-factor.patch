@@ -1,0 +1,103 @@
+--- a/apps/filmcraft/src/embedded.rs
++++ b/apps/filmcraft/src/embedded.rs
+@@ -351,6 +351,7 @@
+     }
+     let host = WfmHostConfig {
+         project_name: values.get("WFM_PROJECT_NAME").filter(|s| !s.is_empty()).cloned(),
++        form_factor: values.get("WFM_HOST_FORM_FACTOR").filter(|s| !s.is_empty()).cloned(),
+         shortcuts_file: values.get("WFM_SHORTCUTS").filter(|s| !s.is_empty()).map(PathBuf::from),
+         sync_status_file: values.get("WFM_SYNC_STATUS").filter(|s| !s.is_empty()).map(PathBuf::from),
+         ai_control_file: values.get("WFM_AI_CONTROL_FILE").filter(|s| !s.is_empty()).map(PathBuf::from),
+--- a/apps/filmcraft/src/lib.rs
++++ b/apps/filmcraft/src/lib.rs
+@@ -424,6 +424,13 @@
+         }
+         let mut app = FilmcraftApp::new(session);
+         app.embedded_touch = cfg!(target_os = "ios");
++        if app.embedded_touch
++            && app.workspaces.current.is_empty()
++            && filmcraft_ui_egui::wfm_host::form_factor().is_some_and(|f| f == "tablet")
++        {
++            app.ui.workspace = "All Panels".into();
++            app.ui.dock = filmcraft_ui_egui::dock::workspace("All Panels");
++        }
+         app.set_startup_update_check(false);
+         app.graphics_notice = notice;
+         // No recovery prompt either: a leftover journal from an older build
+--- a/crates/ui-egui/src/app/frame.rs
++++ b/crates/ui-egui/src/app/frame.rs
+@@ -55,8 +55,15 @@
+         // Phones and other narrow windows get the "Mobile" workspace: one full-width tab group
+         // over the timeline strip instead of a multi-pane grid. Widening restores the layout and
+         // workspace that were in use, unless the user picked another one while narrow.
+-        let narrow = self.ui.mode == state::Mode::Edit
+-            && (self.embedded_touch || full.width() < 820.0);
++        let form_factor = crate::wfm_host::form_factor();
++        let native = full.size() * ctx.zoom_factor();
++        let small_touch_screen = match form_factor.as_deref() {
++            Some("phone" | "small-tablet") => true,
++            Some("tablet") => false,
++            _ => self.embedded_touch && native.x.min(native.y) < 800.0,
++        };
++        let narrow_window = if self.embedded_touch { native.x < 1000.0 } else { full.width() < 820.0 };
++        let narrow = self.ui.mode == state::Mode::Edit && (small_touch_screen || narrow_window);
+         if narrow != self.mobile_workspace {
+             self.mobile_workspace = narrow;
+             if narrow {
+--- a/crates/ui-egui/src/menus.rs
++++ b/crates/ui-egui/src/menus.rs
+@@ -905,6 +905,9 @@
+ 
+ pub fn menu_items(app: &FilmcraftApp) -> Vec<MenuItem> {
+     let mut v = menu_items_for(&app.session);
++    if crate::wfm_host::mobile_form_factor() {
++        v.retain(|it| it.path.first().map(String::as_str) != Some("AI"));
++    }
+     for it in &mut v {
+         it.label = app.ui.language.tr(&it.label).to_string();
+         match it.id.as_str() {
+@@ -1195,6 +1198,9 @@
+         let mut titles = Vec::with_capacity(MENUS.len());
+         for top in MENUS {
+             let mine: Vec<&MenuItem> = items.iter().filter(|i| i.path.first().map(String::as_str) == Some(top)).collect();
++            if top == "AI" && mine.is_empty() {
++                continue;
++            }
+             let r = ui.menu_button(app.ui.language.tr(top), |ui| {
+                 ui.set_min_width(260.0);
+                 if mine.is_empty() {
+@@ -1224,6 +1230,9 @@
+         ui.menu_button(tl!("Menu"), |ui| {
+             for top in MENUS {
+                 let mine: Vec<&MenuItem> = items.iter().filter(|i| i.path.first().map(String::as_str) == Some(top)).collect();
++                if top == "AI" && mine.is_empty() {
++                    continue;
++                }
+                 ui.menu_button(app.ui.language.tr(top), |ui| {
+                     ui.set_min_width(260.0);
+                     if mine.is_empty() {
+--- a/crates/ui-egui/src/wfm_host.rs
++++ b/crates/ui-egui/src/wfm_host.rs
+@@ -11,6 +11,7 @@
+ #[derive(Clone, Debug, Default)]
+ pub struct WfmHostConfig {
+     pub project_name: Option<String>,
++    pub form_factor: Option<String>,
+     pub shortcuts_file: Option<PathBuf>,
+     pub sync_status_file: Option<PathBuf>,
+     pub ai_control_file: Option<PathBuf>,
+@@ -43,6 +44,14 @@
+ 
+ pub fn project_name() -> Option<String> {
+     string(|c| c.project_name.clone(), "WFM_PROJECT_NAME")
++}
++
++pub fn form_factor() -> Option<String> {
++    string(|c| c.form_factor.clone(), "WFM_HOST_FORM_FACTOR")
++}
++
++pub fn mobile_form_factor() -> bool {
++    form_factor().is_some_and(|f| matches!(f.as_str(), "phone" | "small-tablet" | "tablet"))
+ }
+ 
+ pub fn shortcuts_file() -> Option<PathBuf> {

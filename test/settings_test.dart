@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1561,6 +1562,76 @@ void main() {
     await t.tap(find.text('Check for updates'));
     await settle(t, 60);
     expect(find.text('Update check failed'), findsOneWidget);
+  });
+
+  testWidgets('iPad shows only the iPadOS native FilmCraft toggle', (t) async {
+    installApi(extra: {'GET *': (_) => []});
+    Prefs.i.resetForTesting();
+    isIosForTesting = true;
+    isIpadForTesting = true;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('wfm/device'),
+      (call) async => call.method == 'isPad',
+    );
+    addTearDown(() {
+      isIosForTesting = null;
+      isIpadForTesting = null;
+      resetIosDeviceTypeForTesting();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(const MethodChannel('wfm/device'), null);
+    });
+    await t.binding.setSurfaceSize(const Size(900, 1100));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await goSettings(t);
+    expect(find.text('Experimental', skipOffstage: false), findsOneWidget);
+    expect(
+      find.text('Native FilmCraft for iOS', skipOffstage: false),
+      findsNothing,
+    );
+
+    final ipad = find.widgetWithText(
+      SwitchListTile,
+      'Native FilmCraft for iPadOS',
+    );
+    await scrollTo(t, ipad);
+    await t.tap(ipad);
+    await settle(t);
+    expect(Prefs.i.getBool('nativeFilmcraftIpadOS'), isTrue);
+    await Prefs.i.settleForTesting();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool('nativeFilmcraftIpadOS'), isTrue);
+  });
+
+  testWidgets('iPhone shows only the iOS native FilmCraft toggle', (t) async {
+    installApi(extra: {'GET *': (_) => []});
+    Prefs.i.resetForTesting();
+    isIosForTesting = true;
+    isIpadForTesting = false;
+    addTearDown(() {
+      isIosForTesting = null;
+      isIpadForTesting = null;
+    });
+    await t.binding.setSurfaceSize(const Size(1000, 900));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await goSettings(t);
+    expect(find.text('Experimental', skipOffstage: false), findsOneWidget);
+    expect(
+      find.text('Native FilmCraft for iPadOS', skipOffstage: false),
+      findsNothing,
+    );
+
+    final phone = find.widgetWithText(
+      SwitchListTile,
+      'Native FilmCraft for iOS',
+    );
+    await scrollTo(t, phone);
+    await t.tap(phone);
+    await settle(t);
+    expect(Prefs.i.getBool('nativeFilmcraftIOS'), isTrue);
+    await Prefs.i.settleForTesting();
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool('nativeFilmcraftIOS'), isTrue);
   });
 
   testWidgets('editors external toggle persists the preference', (t) async {

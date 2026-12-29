@@ -2442,5 +2442,20 @@ class AppLocalizationsZh extends AppLocalizations {
   String get reupload => '重新上传';
 
   @override
+  String get experimentalSection => '实验功能';
+
+  @override
+  String get nativeFilmcraftIpadOS => '适用于 iPadOS 的原生 FilmCraft';
+
+  @override
+  String get nativeFilmcraftIpadOSHint => '在 iPad 上使用内置原生编辑器。更改后请重新打开编辑器。';
+
+  @override
+  String get nativeFilmcraftIOS => '适用于 iOS 的原生 FilmCraft';
+
+  @override
+  String get nativeFilmcraftIOSHint => '在 iPhone 上使用内置原生编辑器。此布局仍处于实验阶段。';
+
+  @override
   String get reuploadVideo => '重新上传视频';
 }

@@ -2497,6 +2497,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reupload => 'Reupload';
 
   @override
+  String get experimentalSection => 'Experimental';
+
+  @override
+  String get nativeFilmcraftIpadOS => 'Native FilmCraft for iPadOS';
+
+  @override
+  String get nativeFilmcraftIpadOSHint =>
+      'Use the built-in native editor on iPad. Reopen the editor after changing this.';
+
+  @override
+  String get nativeFilmcraftIOS => 'Native FilmCraft for iOS';
+
+  @override
+  String get nativeFilmcraftIOSHint =>
+      'Use the built-in native editor on iPhone. This layout is experimental.';
+
+  @override
   String get reuploadVideo => 'Reupload video';
 }
 
@@ -3998,6 +4015,23 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
 
   @override
   String get reupload => 'Reupload';
+
+  @override
+  String get experimentalSection => 'Experimental';
+
+  @override
+  String get nativeFilmcraftIpadOS => 'Native FilmCraft for iPadOS';
+
+  @override
+  String get nativeFilmcraftIpadOSHint =>
+      'Use the built-in native editor on iPad. Reopen the editor after changing this.';
+
+  @override
+  String get nativeFilmcraftIOS => 'Native FilmCraft for iOS';
+
+  @override
+  String get nativeFilmcraftIOSHint =>
+      'Use the built-in native editor on iPhone. This layout is experimental.';
 
   @override
   String get reuploadVideo => 'Reupload video';

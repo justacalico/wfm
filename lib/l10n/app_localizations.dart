@@ -4490,6 +4490,36 @@ abstract class AppLocalizations {
   /// **'Reupload'**
   String get reupload;
 
+  /// No description provided for @experimentalSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Experimental'**
+  String get experimentalSection;
+
+  /// No description provided for @nativeFilmcraftIpadOS.
+  ///
+  /// In en, this message translates to:
+  /// **'Native FilmCraft for iPadOS'**
+  String get nativeFilmcraftIpadOS;
+
+  /// No description provided for @nativeFilmcraftIpadOSHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the built-in native editor on iPad. Reopen the editor after changing this.'**
+  String get nativeFilmcraftIpadOSHint;
+
+  /// No description provided for @nativeFilmcraftIOS.
+  ///
+  /// In en, this message translates to:
+  /// **'Native FilmCraft for iOS'**
+  String get nativeFilmcraftIOS;
+
+  /// No description provided for @nativeFilmcraftIOSHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the built-in native editor on iPhone. This layout is experimental.'**
+  String get nativeFilmcraftIOSHint;
+
   /// No description provided for @reuploadVideo.
   ///
   /// In en, this message translates to:
