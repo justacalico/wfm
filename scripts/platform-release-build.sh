@@ -7,28 +7,40 @@ SHA="${GITHUB_SHA:?GITHUB_SHA is required}"
 REPO="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}"
 CALLER_RUN_ID="${GITHUB_RUN_ID:?GITHUB_RUN_ID is required}"
 VERSION="${VERSION:?VERSION is required}"
+TITLE="platform-$CALLER_RUN_ID"
 
 TRIGGER_TS=$(date -u -d "@$(( $(date +%s) - 120 ))" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u +%Y-%m-%dT%H:%M:%SZ)
-gh workflow run "$WORKFLOW" -R "$REPO" --ref "$REF" \
+dispatch_out=$(gh workflow run "$WORKFLOW" -R "$REPO" --ref "$REF" \
   -f "version=$VERSION" \
   -f "caller_run_id=$CALLER_RUN_ID" \
-  -f "sha=$SHA"
-
+  -f "sha=$SHA")
+if [ -n "$dispatch_out" ]; then
+  printf '%s\n' "$dispatch_out"
+fi
 echo "Triggered $WORKFLOW for $REF"
 
 run_id=""
-for _ in {1..36}; do
-  sleep 5
-  runs=$(gh api --method GET "repos/$REPO/actions/workflows/$WORKFLOW/runs" \
-    -f "event=workflow_dispatch" -f per_page=10 2>/dev/null || true)
-  if [ -n "$runs" ]; then
-    run_id=$(printf '%s' "$runs" | jq -r --arg since "$TRIGGER_TS" --arg ref "$REF" --arg title "platform-$CALLER_RUN_ID" \
-      '[.workflow_runs[] | select(.created_at >= $since and .head_branch == $ref and .display_title == $title) | .id] | first // empty')
-  fi
-  if [ -n "$run_id" ]; then
-    break
-  fi
-done
+if [[ "$dispatch_out" =~ actions/runs/([0-9]+) ]]; then
+  run_id="${BASH_REMATCH[1]}"
+fi
+
+if [ -z "$run_id" ]; then
+  for _ in {1..60}; do
+    sleep 5
+    runs=$(gh api --method GET "repos/$REPO/actions/workflows/$WORKFLOW/runs?event=workflow_dispatch&per_page=20" 2>/dev/null || true)
+    if [ -n "$runs" ]; then
+      run_id=$(printf '%s' "$runs" | jq -r --arg since "$TRIGGER_TS" --arg title "$TITLE" --arg sha "$SHA" --arg ref "$REF" \
+        '[.workflow_runs[] | select(
+          .created_at >= $since
+          and (.display_title == $title or .name == $title)
+          and (.head_sha == $sha or .head_branch == $ref)
+        ) | .id] | first // empty')
+    fi
+    if [ -n "$run_id" ]; then
+      break
+    fi
+  done
+fi
 
 if [ -z "$run_id" ]; then
   echo "Could not find the dispatched platform build run" >&2
