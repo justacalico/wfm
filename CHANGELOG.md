@@ -2,6 +2,34 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.104.0 - 2026-12-29
+#### Features
+- (**filmcraft**) 接入嵌入式编辑器会话 - (b405a85) - calico
+- (**filmcraft**) 嵌入 iOS 原生编辑器 - (2e2f12f) - calico
+- (**settings**) 添加原生 FilmCraft 实验开关 - (9f809a8) - calico
+#### Bug Fixes
+- (**craft**) 改用轮询同步标记 - (20706f8) - calico
+- (**filmcraft**) 兼容新版 Xcode 路径接口 - (ea6d9a5) - calico
+- (**filmcraft**) 修正 iOS 桥接编译 - (f438e80) - calico
+- (**filmcraft**) 兼容 Xcode 音频选项 - (2c90b66) - calico
+- (**filmcraft**) 统一嵌入代码格式 - (ea762d9) - calico
+- (**filmcraft**) 处理嵌入窗口关闭状态 - (1602ee8) - calico
+- (**ios**) 区分移动设备形态 - (ba0ff24) - calico
+- (**ios**) 推迟重绘请求 - (98b703d) - calico
+- (**ios**) 延迟重绘排队 - (1157ad1) - calico
+- (**ios**) 保护嵌入事件循环 - (d05bc55) - calico
+- (**ios**) 记录嵌入线程 panic - (5e77308) - calico
+- (**ios**) 捕获嵌入界面 panic - (144034f) - calico
+- (**ios**) 修正嵌入 panic 记录 - (2ec9f26) - calico
+- (**ios**) 修正辅助功能启动崩溃 - (0c7593a) - calico
+- (**ios**) 适配 Metal 着色器限制 - (a316d4a) - calico
+- (**ios**) 修正嵌入补丁叠加 - (454f6bd) - calico
+- (**ios**) 修正嵌入编辑器窗口显示 - (5f6da20) - calico
+- (**ios**) 按设备显示原生编辑器入口 - (abdf58d) - calico
+- (**ios**) 移除缺失的 AudioUnit 框架 - (3adaf95) - calico
+
+- - -
+
 ## v0.103.3 - 2026-12-27
 #### Bug Fixes
 - (**filmcraft**) 修复配音同步路径 - (1c594fb) - calico
