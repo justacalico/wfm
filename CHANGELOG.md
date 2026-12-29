@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## v0.104.1 - 2026-12-29
+#### Bug Fixes
+- (**ci**) 从 gh 输出读取已触发的平台构建 run - (c4297e5) - calico
+
+- - -
+
 ## v0.104.0 - 2026-12-29
 #### Features
 - (**filmcraft**) 接入嵌入式编辑器会话 - (b405a85) - calico
